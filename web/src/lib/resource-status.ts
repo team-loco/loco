@@ -39,3 +39,17 @@ export function problemRollout(problem: ResourceProblem): Rollout | undefined {
 	if (problem.status !== ResourceStatus.HEALTHY && problem.status !== ResourceStatus.DEGRADED) return undefined;
 	return placementRollout(problem.placementStatus);
 }
+
+export interface FailureNotice {
+	message: string;
+	detail: string;
+}
+
+/** What a failing region says while a resource is degraded or unavailable; null when it is not failing or says nothing. */
+export function failureNotice(environment: EnvironmentStatus | undefined): FailureNotice | null {
+	if (environment?.status !== ResourceStatus.DEGRADED && environment?.status !== ResourceStatus.UNAVAILABLE)
+		return null;
+	const region = environment.regions.find((r) => (r.message ?? "") !== "" && r.status !== ResourceStatus.HEALTHY);
+	if (region?.message === undefined) return null;
+	return { message: region.message, detail: region.detail };
+}

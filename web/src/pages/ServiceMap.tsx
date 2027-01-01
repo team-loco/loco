@@ -45,7 +45,10 @@ import {
 	withIcons,
 	type Graph,
 	type MapNode,
-	type VariableEdge,
+	trafficWithVolumes,
+	DASHES,
+	type ConfiguredEdge,
+	type TrafficEdge,
 } from "@/pages/map/graph";
 import { CARD_SIZE, fitZoom, join, type Area, type MapLayout, type Point } from "@/pages/map/geometry";
 import { arrangedMap, drawnMap } from "@/pages/map/lines";
@@ -101,8 +104,8 @@ function MapView({
 	setOpened,
 }: {
 	/** The boxes, with the lines variables draw. */
-	graph: Graph<VariableEdge>;
-	traffic: Graph["edges"];
+	graph: Graph<ConfiguredEdge>;
+	traffic: readonly TrafficEdge[];
 	kind: LineKind;
 	setKind: (kind: LineKind) => void;
 	/** Whether the lines of this kind are read. */
@@ -119,13 +122,14 @@ function MapView({
 	const [details] = useState(createDetailsHandle);
 	// The box being dragged, and the area its drag has opened up so far.
 	const [held, setHeld] = useState<{ id: string; at: Point; area: Area } | null>(null);
+	const called = trafficWithVolumes(references.edges, traffic);
 	const lines = {
 		references: references.edges,
-		traffic,
+		traffic: called,
 		kind,
 	};
 	const map = drawnMap({ ...lines, resting, held });
-	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: traffic };
+	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: called };
 	const room = held?.area ?? opened?.area;
 	const area = room === undefined ? map : join(room, map);
 	const canvasRef = useRef<HTMLDivElement>(null);
@@ -316,7 +320,8 @@ function MapView({
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				{known && <Legend label={kind === "traffic" ? "Calls" : "Reads variables from"} />}
-				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" broken />}
+				{graph.edges.some((edge) => edge.kind === "volume") && <Legend label="Uses a volume" line="volume" />}
+				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" line="unresolved" />}
 				{status}
 				{arranging !== undefined && (
 					<>
@@ -328,7 +333,9 @@ function MapView({
 					className="ml-auto"
 					facts={[
 						{ label: "Resources", value: String(graph.nodes.length) },
-						...(known ? [{ label: COUNTED[kind], value: String(graph.edges.length) }] : []),
+						...(known
+							? [{ label: COUNTED[kind], value: String(graph.edges.filter((edge) => edge.kind === kind).length) }]
+							: []),
 					]}
 				/>
 			</div>
@@ -339,15 +346,15 @@ function MapView({
 /** What the lines of each kind are counted as. */
 const COUNTED: Record<LineKind, string> = { traffic: "Traffic lines", variables: "References" };
 
-function Legend({ label, broken = false }: { label: string; broken?: boolean }) {
+function Legend({ label, line }: { label: string; line?: "unresolved" | "volume" }) {
 	return (
 		<span className="flex items-center gap-2">
 			<svg width={28} height={16} aria-hidden>
 				<path
 					d="M0 8 H28"
-					stroke={broken ? "var(--err)" : "var(--fg4)"}
+					stroke={line === "unresolved" ? "var(--err)" : "var(--fg4)"}
 					strokeWidth={1.4}
-					strokeDasharray={broken ? "5 4" : undefined}
+					strokeDasharray={line === undefined ? undefined : DASHES[line]}
 				/>
 			</svg>
 			{label}
@@ -420,7 +427,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		references: { error: referencesError, retry: refetch },
 		trafficLines: { error: trafficError, retry: refetchTraffic },
 	});
-	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;
+	const noReferences = kind === "variables" && !linesUnknown && !graph.edges.some((edge) => edge.kind === "variables");
 	const status =
 		kind === "traffic" ? (
 			<TrafficStatus

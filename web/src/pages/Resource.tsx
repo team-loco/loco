@@ -21,6 +21,7 @@ import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectque
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { BucketPage } from "@/pages/bucket/BucketPage";
+import { VolumePage } from "@/pages/volume/VolumePage";
 import { JobPage } from "@/pages/job/JobPage";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
@@ -198,7 +199,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const rawRange = search.get("range");
 	const badTab = rawTab !== null && !(VIEWS as readonly string[]).includes(rawTab);
 	// A bucket's usage ranges differ from these, so its page keeps its own.
-	const usesMetricRanges = loaded !== undefined && loaded.type !== ResourceType.BUCKET;
+	const usesMetricRanges =
+		loaded !== undefined && loaded.type !== ResourceType.BUCKET && loaded.type !== ResourceType.VOLUME;
 	const badRange = usesMetricRanges && rawRange !== null && !(METRIC_RANGES as readonly string[]).includes(rawRange);
 	useEffect(() => {
 		if (badTab || badRange)
@@ -224,6 +226,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		);
 	if (loaded?.type === ResourceType.BUCKET)
 		return <BucketPage resource={loaded} environmentId={environmentId} refresh={refresh} />;
+	if (loaded?.type === ResourceType.VOLUME)
+		return <VolumePage resource={loaded} environmentId={environmentId} refresh={refresh} />;
 	if (configQuery.isPending && configError === null) return <ResourceSkeleton />;
 	if (configError !== null)
 		return (

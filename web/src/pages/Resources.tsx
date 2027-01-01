@@ -26,19 +26,21 @@ import {
 	NEW_JOB,
 	NEW_REPOSITORY,
 	NEW_RESOURCE_PARAM,
+	NEW_VOLUME,
 	NEW_SOURCE_PARAM,
 	newBucketPath,
 	newJobPath,
 	newResourcePath,
+	newVolumePath,
 	serviceMapPath,
 } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
-import { NewBucket } from "@/pages/resources/NewBucket";
+import { NewStorage } from "@/pages/resources/NewStorage";
 import { DraftSheet, NewImageResource } from "@/pages/resources/NewService";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 
-const TYPED_KINDS = new Set([NEW_JOB, NEW_BUCKET]);
+const TYPED_KINDS = new Set([NEW_JOB, NEW_BUCKET, NEW_VOLUME]);
 const TOTAL_POLL_MS = 15_000;
 const RESOURCES_PARAMS = {
 	[DRAFT_PARAM]: parseAsString,
@@ -90,6 +92,7 @@ export function Resources() {
 	const serviceHref = newResourcePath(orgId, workspaceId, envParam);
 	const jobHref = newJobPath(orgId, workspaceId, envParam);
 	const bucketHref = newBucketPath(orgId, workspaceId, envParam);
+	const volumeHref = newVolumePath(orgId, workspaceId, envParam);
 
 	const body = (() => {
 		if (failure !== null) {
@@ -138,6 +141,7 @@ export function Resources() {
 								serviceHref={serviceHref}
 								jobHref={jobHref}
 								bucketHref={bucketHref}
+								volumeHref={volumeHref}
 								disabled={createBlocked !== null || limitsRead.loading}
 								pending={createBlocked === null && limitsRead.loading}
 							/>
@@ -146,8 +150,10 @@ export function Resources() {
 				}
 			/>
 			{body}
-			{newKind === NEW_BUCKET && (
-				<NewBucket
+			{(newKind === NEW_BUCKET || newKind === NEW_VOLUME) && (
+				<NewStorage
+					key={newKind}
+					type={newKind === NEW_BUCKET ? "bucket" : "volume"}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}

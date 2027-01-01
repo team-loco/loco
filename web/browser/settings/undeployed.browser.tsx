@@ -3,6 +3,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DeploymentService, ObservabilityConfigSchema } from "@gen/loco/deployment/v1/deployment_pb";
+import { VolumeMountSchema } from "@gen/loco/deployment/v1/volume_pb";
 import { RegionTargetSchema, ResourceService, RunSettingsSchema } from "@gen/loco/resource/v1/resource_pb";
 import { WEST, addTo, discard, field, renderSettings, settingsFixture } from "./settings-fixture";
 
@@ -77,6 +78,21 @@ test("the image, the command and the variables save in one request", async () =>
 		build: { type: "image", image: `${IMAGE}:2` },
 		env: { LOG_LEVEL: "debug" },
 		args: ["--quiet"],
+	});
+});
+
+test("saving variables keeps the attached volume", async () => {
+	const fixture = storedFixture();
+	const environment = fixture.state.resource.environments[0]!;
+	environment.run!.volume = create(VolumeMountSchema, { volumeId: "res-vol", path: "/data", user: 999n });
+	const { api } = await renderSettings(fixture);
+	await page.getByRole("button", { name: "Environment", exact: true }).click();
+	await page.getByLabelText("Value of LOG_LEVEL", { exact: true }).fill("debug");
+	await saveChanges();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(api.requests(ResourceService, "updateResource")[0]?.run).toMatchObject({
+		env: { LOG_LEVEL: "debug" },
+		volume: { volumeId: "res-vol", path: "/data", user: 999n },
 	});
 });
 

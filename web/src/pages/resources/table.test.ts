@@ -192,7 +192,7 @@ describe("bucket rows", () => {
 
 	test("a bucket's cell carries its configured region and its row has no address", () => {
 		const [row] = buildRows([bucket], [[]], envs, "e-prod");
-		expect(row?.cells.get("e-prod")?.bucketRegion).toBe("us-east-1");
+		expect(row?.cells.get("e-prod")?.storageRegion).toBe("us-east-1");
 		expect(row?.cells.get("e-prod")?.regions).toEqual(["us-east-1"]);
 		expect(row?.address).toBeNull();
 		expect(row?.replicas).toBeNull();
@@ -288,6 +288,7 @@ describe("URL state", () => {
 			page: ["t1", "t2"],
 			jobPage: ["j1"],
 			bucketPage: ["b1"],
+			volumePage: ["v1"],
 			cols: { ...shown, version: false, replicas: true, image: true },
 		};
 		const written = serialize(state);

@@ -41,7 +41,7 @@ interface JobFixture {
 	disabled?: string[];
 	schedule?: string;
 	/** The stored run settings. */
-	run?: { args?: string[]; env?: Record<string, string> };
+	run?: { args?: string[]; env?: Record<string, string>; volume?: { volumeId: string; path: string } };
 }
 
 function jobResource(job: JobFixture): Resource {
@@ -485,6 +485,19 @@ test("where nothing runs, a command change is stored and no deployment starts", 
 	await expect.element(save()).not.toBeInTheDocument();
 });
 
+test("where nothing runs, saving a command keeps the job's volume", async () => {
+	const volume = { volumeId: "vol-1", path: "/data" };
+	const { api } = await renderJobSettings(jobResource({ run: { ...STORED, volume } }), {
+		repository: "acme/web",
+		live: {},
+	});
+	await command().fill("./report");
+	await saveAndSettle(api);
+	await expect.poll(() => runSaves(api)).toHaveLength(1);
+	expect(runSaves(api)[0]?.run?.volume).toMatchObject(volume);
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
 test("where nothing runs, a schedule change saves before the command and no deployment starts", async () => {
 	const { api } = await renderFailedFirstBuild();
 	await zone().fill("Europe/Berlin");
@@ -565,7 +578,7 @@ test("a job whose regions run different deployments still deploys", async () => 
 });
 
 test("a job managed by loco.yaml is read-only apart from its name", async () => {
-	const resource = jobResource({});
+	const resource = jobResource({ run: { volume: { volumeId: "vol-1", path: "/data" } } });
 	resource.partial = "app";
 	await renderJobSettings(resource);
 	await expect
@@ -581,6 +594,10 @@ test("a job managed by loco.yaml is read-only apart from its name", async () => 
 	await expect.element(page.getByRole("textbox", { name: "Description" })).toBeDisabled();
 	await expect.element(page.getByRole("textbox", { name: "Name", exact: true })).toBeEnabled();
 	await expect.element(page.getByText("Deleting here causes drift with loco.yaml.")).toBeVisible();
+	await expect.element(page.getByText("/data", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("so a volume can’t be attached here", { exact: false })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Change", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Detach" })).not.toBeInTheDocument();
 });
 
 test("edits left unsaved when loco.yaml takes a job over are not saved", async () => {

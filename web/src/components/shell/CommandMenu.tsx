@@ -3,7 +3,7 @@ import { useInSystem } from "@/hooks/useInSystem";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { createConnectQueryKey, useQuery as useConnectQuery, useTransport } from "@connectrpc/connect-query";
 import { getResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import { listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { createClient } from "@connectrpc/connect";
 import { WorkspaceService } from "@gen/loco/workspace/v1/workspace_pb";
@@ -253,7 +253,9 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 			icon: <StatusGlyph glyph={resourceStatusStyle(environmentStatus(r, activeEnv?.id)?.status).glyph} />,
 			...goTo(resourcePath(orgId, workspaceId, r.id, { env })),
 		});
-		for (const v of RESOURCE_VIEWS) {
+		// A volume runs nothing, so it has no logs, metrics or traces.
+		const views = r.type === ResourceType.VOLUME ? [] : RESOURCE_VIEWS;
+		for (const v of views) {
 			items.push({
 				id: `resource-${r.id}-${v.view}`,
 				group: "Resources",
@@ -290,7 +292,7 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 			icon: <ArrowRightIcon />,
 			...goTo(resourcePath(orgId, workspaceId, r.id, { env })),
 		});
-		for (const v of RESOURCE_VIEWS)
+		for (const v of views)
 			sub(v.view, {
 				label: v.label,
 				icon: v.icon,

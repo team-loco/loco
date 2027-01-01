@@ -68,14 +68,22 @@ test("resources: the Created column sends descending creation order", async () =
 	expect(table.element().querySelectorAll("th[aria-sort]")).toHaveLength(1);
 });
 
-test("new resources offer service, job and bucket while unavailable types explain Soon", async () => {
+test("new resources offer service, job, bucket and volume while unavailable types explain Soon", async () => {
 	await renderShell(`${base}/resources?env=production`, shellApi());
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	const items = page.getByRole("menu").getByRole("menuitem");
-	const labels = ["New service", "New job", "New bucket", /Database\s*Soon/, /Cache\s*Soon/, /Queue\s*Soon/];
+	const labels = [
+		"New service",
+		"New job",
+		"New bucket",
+		"New volume",
+		/Database\s*Soon/,
+		/Cache\s*Soon/,
+		/Queue\s*Soon/,
+	];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
-	for (const index of [0, 1, 2]) await expect.element(items.nth(index)).not.toHaveAttribute("aria-disabled", "true");
+	for (const index of [0, 1, 2, 3]) await expect.element(items.nth(index)).not.toHaveAttribute("aria-disabled", "true");
 	for (const label of ["Database", "Cache", "Queue"])
 		await expect.element(page.getByRole("menuitem", { name: new RegExp(`^${label}`) })).toBeDisabled();
 	await expect.element(page.getByRole("menuitem", { name: /Blob/ })).not.toBeInTheDocument();

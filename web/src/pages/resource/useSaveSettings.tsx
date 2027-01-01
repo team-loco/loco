@@ -295,6 +295,8 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 						env: plainEnv(current?.env ?? {}, draft),
 						command: draft.command ?? configuration.run?.command ?? [],
 						args: draft.args ?? configuration.run?.args ?? [],
+						// The API detaches a volume that `run` leaves out.
+						...(configuration.run?.volume === undefined ? {} : { volume: configuration.run.volume }),
 					},
 				});
 				next = omit(next, RUN_KEYS);

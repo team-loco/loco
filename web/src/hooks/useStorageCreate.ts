@@ -1,29 +1,30 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { createClient } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceService, ResourceType, type ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { countCreatedResource } from "@/hooks/workspace-resources";
-import { rulesToSpec, type RuleDraft } from "@/lib/bucket-expiry";
 import { getErrorMessage } from "@/lib/error-handler";
 
-export interface BucketCreateForm {
+export interface StorageCreateForm {
 	name: string;
 	description: string;
-	region: string;
-	rules: readonly RuleDraft[];
+	spec: Extract<NonNullable<MessageInitShape<typeof ResourceSpecSchema>["spec"]>, { case: "bucket" | "volume" }>;
 }
 
-/** Creates a bucket in the environment; resolves to its id, or undefined with `error` set. */
-export function useBucketCreate(workspaceId: string, env: Environment) {
+const TYPES = { bucket: ResourceType.BUCKET, volume: ResourceType.VOLUME };
+
+/** Creates a bucket or volume in the environment; resolves to its id, or undefined with `error` set. */
+export function useStorageCreate(workspaceId: string, env: Environment) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const [isPending, setIsPending] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	const create = async (form: BucketCreateForm): Promise<string | undefined> => {
+	const create = async (form: StorageCreateForm): Promise<string | undefined> => {
 		setError(null);
 		setIsPending(true);
 		try {
@@ -32,20 +33,15 @@ export function useBucketCreate(workspaceId: string, env: Environment) {
 				workspaceId,
 				environmentId: env.id,
 				name: form.name.trim(),
-				type: ResourceType.BUCKET,
+				type: TYPES[form.spec.case],
 				...(description === "" ? {} : { description }),
-				spec: {
-					spec: {
-						case: "bucket",
-						value: { region: form.region, expiryRules: rulesToSpec(form.rules) },
-					},
-				},
+				spec: { spec: form.spec },
 			});
 			countCreatedResource(queryClient, transport, workspaceId);
 			void invalidateDeploys(queryClient, transport, workspaceId, resourceId);
 			return resourceId;
 		} catch (err) {
-			setError(getErrorMessage(err, "Couldn't create the bucket"));
+			setError(getErrorMessage(err, `Couldn't create the ${form.spec.case}`));
 			return undefined;
 		} finally {
 			setIsPending(false);

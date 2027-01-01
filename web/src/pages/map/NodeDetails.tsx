@@ -40,6 +40,7 @@ function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
 		const to = resourcePath(orgId, workspaceId, id, { env: envSlug, browse: "1" });
 		return [{ label: "Browse objects", icon: <FolderOpenIcon />, to }];
 	}
+	if (type === ResourceType.VOLUME) return [];
 	if (type === ResourceType.JOB) return [logs];
 	return [
 		logs,

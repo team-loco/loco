@@ -108,7 +108,12 @@ export function useResourceFacets(countInput: ResourcesInput, allRegionsInput: R
 
 export type ResourceGroup = ReturnType<typeof useResourceGroup>;
 
-const GROUP_TYPE = { service: ResourceType.SERVICE, job: ResourceType.JOB, bucket: ResourceType.BUCKET } as const;
+const GROUP_TYPE = {
+	service: ResourceType.SERVICE,
+	job: ResourceType.JOB,
+	bucket: ResourceType.BUCKET,
+	volume: ResourceType.VOLUME,
+} as const;
 
 /**
  * One type's polled page of the resources matching the view, with that type's own total, pager and page size, the

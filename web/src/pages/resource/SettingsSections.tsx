@@ -11,7 +11,7 @@ import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { SliderValue, StepSlider, stepLabel } from "@/components/design/StepSlider";
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from "@/components/design/InputGroup";
+import { UnitInput } from "@/components/design/UnitInput";
 import { AutoscalingSwitch, ScalingFields } from "@/components/design/ScalingFields";
 import { SoonTag } from "@/components/design/SoonTag";
 import { Switch } from "@/components/design/Switch";
@@ -306,51 +306,6 @@ export function SizeSection({
 				</span>
 			</div>
 		</SectionBody>
-	);
-}
-
-function UnitInput({
-	label,
-	unit,
-	value,
-	error,
-	locked,
-	reserve = true,
-	describedBy,
-	onChange,
-}: {
-	label: string;
-	unit: string;
-	value: string;
-	error: ReactNode;
-	locked: boolean;
-	reserve?: boolean;
-	describedBy: string | undefined;
-	onChange: (value: string) => void;
-}) {
-	return (
-		<Field label={label} error={error} reserve={reserve}>
-			<InputGroup>
-				<InputGroupInput
-					className="font-mono"
-					inputMode="numeric"
-					aria-label={label}
-					value={value}
-					disabled={locked}
-					aria-describedby={describedBy}
-					aria-invalid={error !== undefined}
-					onChange={(e) => {
-						onChange(e.target.value);
-					}}
-				/>
-				<InputGroupAddon
-					align="inline-end"
-					className="h-full self-stretch rounded-r-[inherit] border-l border-line2 bg-panel px-2.5"
-				>
-					<InputGroupText>{unit}</InputGroupText>
-				</InputGroupAddon>
-			</InputGroup>
-		</Field>
 	);
 }
 

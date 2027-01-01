@@ -22,7 +22,7 @@ import { shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
 import { createDetailsHandle } from "./details-handle";
 import { PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
-import { boxNames, publicIds, withIcons, type Graph } from "./graph";
+import { boxNames, publicIds, withIcons, type Graph, trafficWithVolumes } from "./graph";
 import { arrangedMap, drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas } from "./MapCanvas";
@@ -179,14 +179,15 @@ function WidgetBody({
 		references: { error: referencesError, retry: refetch },
 		trafficLines: { error: trafficError, retry: refetchTraffic },
 	});
+	const lines = trafficWithVolumes(graph.edges, called);
 	const drawn = drawnMap({
 		resting: layout,
 		held: null,
 		references: graph.edges,
-		traffic: called,
+		traffic: lines,
 		kind,
 	});
-	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: called };
+	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: lines };
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
 		<div ref={seen} className="flex h-full flex-col">

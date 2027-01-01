@@ -27,7 +27,7 @@ import { withCode } from "@/components/design/InlineCode";
 import { RowMenu } from "@/components/design/RowMenu";
 import { useCopy } from "@/hooks/useCopy";
 import { useDrafts } from "@/hooks/useDrafts";
-import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
+import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
 import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
@@ -35,6 +35,7 @@ import { pluralize } from "@/lib/format";
 import { bucketAddress } from "@/lib/bucket";
 import { BucketCopyItems } from "@/pages/bucket/BucketCopyItems";
 import { environmentStatus } from "@/lib/resource-status";
+import { volumeState } from "@/lib/volume";
 import { activitySearch, draftSearch, observabilityPath, resourcePath } from "@/lib/routes";
 import { toast } from "@/lib/toast";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
@@ -47,6 +48,8 @@ import {
 	type KeyedSource,
 } from "@/pages/resource/redeploy";
 import { DiscardDraftDialog } from "@/pages/resources/DiscardDraftDialog";
+import { DeleteVolumeDialog } from "@/pages/volume/DeleteVolumeDialog";
+import { useVolumeDeletion } from "@/pages/volume/useVolumeDeletion";
 
 import { useCells } from "./cells";
 import { isDraftRow, linkEnvironment, type DraftRow, type ListRow, type ResourceRow } from "./table";
@@ -290,6 +293,76 @@ function BucketActions({ row }: { row: ResourceRow }) {
 	);
 }
 
+function VolumeActions({ row }: { row: ResourceRow }) {
+	const { orgId, workspaceId, environments, active } = useCells();
+	const navigate = useNavigate();
+	const { holds } = useMyScopes();
+	const [confirming, setConfirming] = useState(false);
+	const { resource } = row;
+	const env = linkEnvironment(row, environments, active);
+	const deletion = useVolumeDeletion(resource, env);
+	const canWrite = holds(orgId, workspaceId, Scope.WRITE, resource.id);
+	const canDelete = holds(orgId, workspaceId, Scope.ADMIN, resource.id);
+	const state = volumeState(resource, env?.id ?? "");
+	const user = state?.usedBy;
+	const deleting = state?.deleteAfter !== undefined;
+	const deletable = env !== undefined && user === undefined;
+	const settings = resourcePath(orgId, workspaceId, resource.id, { tab: "settings", env: env?.slug ?? null });
+
+	const confirmDelete = async () => {
+		if (await deletion.confirmDelete()) setConfirming(false);
+	};
+
+	return (
+		<>
+			<RowMenu label={`Actions for ${resource.name}`}>
+				<DropdownMenuItem onClick={() => void navigate(settings)}>
+					<Settings2Icon className="text-fg3" />
+					Settings
+				</DropdownMenuItem>
+				<DropdownMenuSeparator />
+				{deleting && (
+					<DropdownMenuItem
+						disabled={!canWrite || deletion.restorePending}
+						title={canWrite ? undefined : NEEDS_WRITE}
+						onClick={() => void deletion.confirmRestore()}
+					>
+						<Undo2Icon className="text-fg3" />
+						Restore
+					</DropdownMenuItem>
+				)}
+				<DropdownMenuItem
+					variant="destructive"
+					disabled={!canDelete || !deletable}
+					title={canDelete ? undefined : NEEDS_ADMIN}
+					onClick={() => {
+						setConfirming(true);
+					}}
+				>
+					<Trash2Icon />
+					<span className="flex-1">{deleting ? "Delete now" : "Delete volume"}</span>
+					{user !== undefined && (
+						<span className="text-[11.5px] text-fg3">
+							{user.detached ? `Still running on ${user.resourceName}` : `Used by ${user.resourceName}`}
+						</span>
+					)}
+				</DropdownMenuItem>
+			</RowMenu>
+			{env !== undefined && (
+				<DeleteVolumeDialog
+					open={confirming}
+					onOpenChange={setConfirming}
+					resource={resource}
+					environmentName={env.name}
+					deletion={deletion.deletion}
+					pending={deletion.deletePending}
+					onConfirm={() => void confirmDelete()}
+				/>
+			)}
+		</>
+	);
+}
+
 function DraftActions({ row }: { row: DraftRow }) {
 	const { orgId, workspaceId } = useCells();
 	const navigate = useNavigate();
@@ -332,5 +405,6 @@ function DraftActions({ row }: { row: DraftRow }) {
 /** The one row menu of a resource list: a resource's actions, or a draft's. */
 export function RowActions({ row }: { row: ListRow }) {
 	if (isDraftRow(row)) return <DraftActions row={row} />;
+	if (row.resource.type === ResourceType.VOLUME) return <VolumeActions row={row} />;
 	return row.resource.type === ResourceType.BUCKET ? <BucketActions row={row} /> : <ResourceActions row={row} />;
 }

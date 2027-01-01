@@ -55,6 +55,7 @@ import {
 	type ImageDraft,
 	type RetainedJob,
 	type ServiceDraft,
+	isStorageDraft,
 } from "@/lib/drafts";
 import {
 	EMPTY_SOURCE,
@@ -83,7 +84,8 @@ import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { deployErrorText, useDraftDeploy } from "@/hooks/useDraftDeploy";
 import { servicePlan } from "@/lib/deploy-plan";
 import { SourceFields } from "@/pages/resource/SourceFields";
-import { BucketForm } from "./NewBucket";
+import { BucketForm } from "./BucketForm";
+import { VolumeForm } from "./VolumeForm";
 import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
 import { JobForm } from "./JobForm";
 import { TypeChip } from "./TypeChip";
@@ -437,7 +439,7 @@ function DraftPanel({
 						setUnsavedJob(saved ? undefined : job);
 					}
 				: undefined,
-		resumed: draft?.type === "bucket" ? undefined : draft?.progress,
+		resumed: draft === undefined || isStorageDraft(draft) ? undefined : draft.progress,
 		onProgress: (progress) => store.setProgress(draftId, progress),
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readProgress: () => store.savedProgress(draftId),
@@ -581,6 +583,29 @@ function DraftPanel({
 					holder={taken.holder(draft)}
 					onEdit={(edits) => {
 						persist(store.editBucket(draft.id, edits));
+					}}
+					onCreated={(resourceId) => {
+						store.discard(draft.id);
+						toast.success(withCode`Created ${draft.name}`);
+						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
+					}}
+					onDiscard={() => {
+						setDiscarding(true);
+					}}
+				/>
+			);
+		}
+		if (draft.type === "volume") {
+			return (
+				<VolumeForm
+					workspaceId={workspaceId}
+					env={env}
+					draft={draft}
+					regions={regionsQuery.data.regions}
+					defaultRegion={config.defaultRegion}
+					holder={taken.holder(draft)}
+					onEdit={(edits) => {
+						persist(store.editVolume(draft.id, edits));
 					}}
 					onCreated={(resourceId) => {
 						store.discard(draft.id);

@@ -7,9 +7,9 @@ import {
 	type VariableReference,
 } from "@gen/loco/resource/v1/resource_pb";
 
-import { configuredBucket } from "@/lib/bucket";
-import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
+import { configuredRegions, resourceConfiguration, storedRegion } from "@/lib/resource-regions";
 import { environmentDomain } from "@/lib/resource-status";
+import { volumeState } from "@/lib/volume";
 
 import { iconOf, INTERNET, type Boxes } from "./boxes";
 import { nodeStatus, type NodeStatus } from "./node-kind";
@@ -42,7 +42,15 @@ export interface TrafficEdge extends Ends {
 	kind: "traffic";
 }
 
-export type MapEdge = VariableEdge | TrafficEdge;
+/** A line from a service or job to the volume it uses. */
+export interface VolumeEdge extends Ends {
+	kind: "volume";
+}
+
+/** The lines that stand for what is configured, whichever calls are seen. */
+export type ConfiguredEdge = VariableEdge | VolumeEdge;
+
+export type MapEdge = ConfiguredEdge | TrafficEdge;
 
 /** Whether something is wrong along a line, which draws it red. */
 export const isBad = (edge: MapEdge) => edge.kind === "variables" && edge.unresolved.length > 0;
@@ -51,6 +59,14 @@ export interface Graph<E extends MapEdge = MapEdge> {
 	nodes: MapNode[];
 	edges: E[];
 }
+
+/** The calls seen, with the lines to volumes, which no call is seen along. */
+export function trafficWithVolumes(configured: readonly ConfiguredEdge[], calls: readonly TrafficEdge[]): MapEdge[] {
+	return [...calls, ...configured.filter((edge) => edge.kind === "volume")];
+}
+
+/** The dash pattern of each kind of line that isn't solid. */
+export const DASHES: Partial<Record<string, string>> = { unresolved: "5 4", volume: "2 4" };
 
 /** Outputs that name the bare service, which resolves only inside one region's cluster. */
 const PRIVATE_KEYS = new Set(["PRIVATE_HOST", "PRIVATE_URL"]);
@@ -65,8 +81,8 @@ export function unresolvedRegions(
 }
 
 function mapNode(resource: Resource, environmentId: string, activity: JobActivity | undefined): MapNode {
-	const bucketRegion = configuredBucket(resource, environmentId)?.region ?? "";
-	const regions = bucketRegion === "" ? configuredRegions(resource, environmentId) : [bucketRegion];
+	const stored = storedRegion(resource, environmentId) ?? "";
+	const regions = stored === "" ? configuredRegions(resource, environmentId) : [stored];
 	return { id: resource.id, resource, regions, status: nodeStatus(resource, environmentId, activity?.lastFinishedRun) };
 }
 
@@ -76,11 +92,11 @@ export function buildGraph(
 	outputs: readonly ResourceOutputs[],
 	environmentId: string,
 	activities: ReadonlyMap<string, JobActivity> = new Map(),
-): Graph<VariableEdge> {
+): Graph<ConfiguredEdge> {
 	const bySlug = new Map(
 		resources.map((resource) => [resource.slug, mapNode(resource, environmentId, activities.get(resource.id))]),
 	);
-	const edges = outputs.flatMap((output) => {
+	const reads = outputs.flatMap((output) => {
 		const target = bySlug.get(output.resourceSlug);
 		if (target === undefined) return [];
 		return output.usedBy.flatMap(({ resourceSlug, references }): VariableEdge[] => {
@@ -90,6 +106,12 @@ export function buildGraph(
 			return [{ kind: "variables" as const, from: caller.id, to: target.id, references, unresolved }];
 		});
 	});
+	const byId = new Set([...bySlug.values()].map(({ id }) => id));
+	const uses = resources.flatMap((volume): VolumeEdge[] => {
+		const user = volumeState(volume, environmentId)?.usedBy?.resourceId;
+		return user !== undefined && byId.has(user) ? [{ kind: "volume", from: user, to: volume.id }] : [];
+	});
+	const edges = [...reads, ...uses];
 	const linked = new Set(edges.flatMap((edge) => [edge.from, edge.to]));
 	const nodes = [...bySlug.values()]
 		.filter(({ id, resource }) => {

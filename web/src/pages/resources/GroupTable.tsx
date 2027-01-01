@@ -23,8 +23,13 @@ import {
 } from "./table";
 import type { ResourceView } from "./useResourceView";
 
-const LABELS = { service: "Services", job: "Jobs", bucket: "Buckets" } as const;
-const TABLE_IDS = { service: "resources", job: "resources-jobs", bucket: "resources-buckets" } as const;
+const LABELS = { service: "Services", job: "Jobs", bucket: "Buckets", volume: "Volumes" } as const;
+const TABLE_IDS = {
+	service: "resources",
+	job: "resources-jobs",
+	bucket: "resources-buckets",
+	volume: "resources-volumes",
+} as const;
 
 /**
  * One type's heading, table and pager, its drafts after the first page's rows, the shown columns held in the URL;
@@ -55,7 +60,9 @@ export function GroupTable({
 		history: "replace",
 		urlKeys: { cols: GROUP_PARAMS[kind].cols },
 	});
-	const { deployments, loading: deploymentsPending } = useCurrentDeployments(kind === "bucket" ? [] : resources);
+	const { deployments, loading: deploymentsPending } = useCurrentDeployments(
+		kind === "bucket" || kind === "volume" ? [] : resources,
+	);
 	const rows = buildRows(resources, deployments, environments, active?.id, deploymentsPending);
 	const shownDrafts = group.pager.page === 0 ? drafts : [];
 	const data: ListRow[] = [...rows, ...shownDrafts];

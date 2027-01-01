@@ -13,7 +13,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { usePollingWorkspaceResources } from "@/hooks/useWorkspaceDeployments";
 import { listFailure } from "@/hooks/workspace-resources";
-import { newBucketPath, newJobPath, newResourcePath } from "@/lib/routes";
+import { newBucketPath, newJobPath, newResourcePath, newVolumePath } from "@/lib/routes";
 import { DashboardSkeleton } from "@/pages/dashboard/DashboardSkeleton";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { EnvironmentDashboard } from "@/pages/dashboard/EnvironmentDashboard";
@@ -103,6 +103,7 @@ export function Dashboard() {
 							serviceHref={newResourcePath(orgId, workspaceId, { env: active.slug })}
 							jobHref={newJobPath(orgId, workspaceId, { env: active.slug })}
 							bucketHref={newBucketPath(orgId, workspaceId, { env: active.slug })}
+							volumeHref={newVolumePath(orgId, workspaceId, { env: active.slug })}
 							disabled={false}
 						/>
 					}

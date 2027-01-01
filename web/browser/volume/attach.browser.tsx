@@ -1,0 +1,329 @@
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
+import {
+	RegionAvailability,
+	RegionTargetSchema,
+	ResourceSchema,
+	ResourceService,
+	ResourceSpecSchema,
+	ResourceType,
+	RunSettingsSchema,
+	type RegionTarget,
+} from "@gen/loco/resource/v1/resource_pb";
+
+import { WEST, field, renderSettings, settingsFixture } from "../settings/settings-fixture";
+
+const VOLUME_REGION = "us-va-1";
+const OTHER_REGION = "eu-west-1";
+
+/** A service in the west with a free volume in the east. */
+function attachFixture(type = ResourceType.SERVICE) {
+	const fixture = settingsFixture();
+	const volume = create(ResourceSchema, {
+		id: "res-vol",
+		workspaceId: "ws-1",
+		slug: "pgdata",
+		name: "pgdata",
+		type: ResourceType.VOLUME,
+		environments: [
+			{
+				environmentId: "env-1",
+				spec: { spec: { case: "volume", value: { region: VOLUME_REGION, sizeGib: 10 } } },
+			},
+		],
+	});
+	const { state } = fixture;
+	state.resource.type = type;
+	const environment = state.resource.environments[0]!;
+	if (type === ResourceType.JOB)
+		environment.spec = create(ResourceSpecSchema, {
+			spec: { case: "job", value: { schedule: "0 3 * * *", timeZone: "Europe/Paris", paused: true, retries: 2 } },
+		});
+	environment.revision = 7n;
+	const spec = environment.spec?.spec;
+	if (spec?.case !== "service" && spec?.case !== "job") throw new Error("Missing spec");
+	spec.value.regions = {
+		[WEST]: {
+			$typeName: "loco.resource.v1.RegionTarget",
+			enabled: true,
+			cpu: "2",
+			memory: "4Gi",
+			minReplicas: 3,
+			maxReplicas: 3,
+		},
+	};
+	environment.run = create(RunSettingsSchema, { env: { LOG_LEVEL: "info" } });
+	environment.runRevision = 3n;
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: () => ({ resources: [state.resource, volume] }),
+		getResource: ({ key }) => ({ resource: key.value === volume.id ? volume : state.resource }),
+		updateResource: ({ run, regions, job }) => {
+			if (run !== undefined) environment.run = run;
+			if (regions !== undefined) spec.value.regions = regions.targets;
+			if (job !== undefined) spec.value.regions = job.regions;
+			return {};
+		},
+	});
+	return { ...fixture, volume };
+}
+
+const updates = (fixture: Pick<ReturnType<typeof attachFixture>, "api">) =>
+	fixture.api.requests(ResourceService, "updateResource");
+
+async function fillAttach() {
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page
+		.getByRole("form", { name: "Attach a volume" })
+		.getByRole("button", { name: "Volume", exact: true })
+		.click();
+	await page.getByRole("option", { name: /pgdata/ }).click();
+	await field("Folder").fill("/var/lib/postgresql");
+	await field("Runs as user").fill("999");
+	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
+	expect(page.getByRole("alertdialog").elements()).toHaveLength(1);
+}
+
+const confirmMove = async () => {
+	await page.getByRole("button", { name: "Move and attach", exact: true }).click();
+};
+
+test("attaching a volume in another region moves the service and saves the volume in one request", async () => {
+	const fixture = await renderSettings(attachFixture(), "compute");
+	await fillAttach();
+	expect(updates(fixture)).toHaveLength(0);
+	await expect.element(page.getByText(`It stops running in ${WEST}.`, { exact: false })).toBeVisible();
+	await confirmMove();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	expect(updates(fixture)[0]).toMatchObject({
+		revision: 7n,
+		regions: { targets: { [VOLUME_REGION]: { enabled: true, minReplicas: 1, maxReplicas: 1, memory: "4Gi" } } },
+		runRevision: 3n,
+		run: { env: { LOG_LEVEL: "info" }, volume: { volumeId: "res-vol", path: "/var/lib/postgresql", user: 999n } },
+	});
+});
+
+test("a job moved by an attach keeps its schedule and pause, checked against its revision", async () => {
+	const fixture = await renderSettings(attachFixture(ResourceType.JOB), "compute");
+	await fillAttach();
+	await confirmMove();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	expect(updates(fixture)[0]).toMatchObject({
+		revision: 7n,
+		runRevision: 3n,
+		job: {
+			schedule: "0 3 * * *",
+			timeZone: "Europe/Paris",
+			paused: true,
+			retries: 2,
+			regions: { [VOLUME_REGION]: { enabled: true, cpu: "2", memory: "4Gi" } },
+		},
+	});
+	expect(Object.keys(updates(fixture)[0]?.job?.regions ?? {})).toEqual([VOLUME_REGION]);
+});
+
+test("a folder the API refuses is explained under Folder", async () => {
+	const fixture = attachFixture();
+	fixture.api.on(ResourceService, {
+		updateResource: () => {
+			throw new ConnectError("invalid volume", Code.InvalidArgument, undefined, [
+				{
+					desc: BadRequestSchema,
+					value: create(BadRequestSchema, {
+						fieldViolations: [{ field: "volume.path", description: "The image hides this folder." }],
+					}),
+				},
+			]);
+		},
+	});
+	await renderSettings(fixture, "compute");
+	await fillAttach();
+	await confirmMove();
+	await expect.element(page.getByText("The image hides this folder.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("invalid volume", { exact: false })).not.toBeInTheDocument();
+	expect(updates(fixture)).toHaveLength(1);
+});
+
+test("a refused attach of a new volume says it was created and offers it", async () => {
+	const fixture = attachFixture();
+	const pgdata = fixture.volume;
+	const listed = [fixture.state.resource];
+	fixture.api.on(ResourceService, {
+		listRegions: () => ({
+			regions: [{ region: VOLUME_REGION, availability: RegionAvailability.AVAILABLE, volumes: true }],
+		}),
+		listWorkspaceResources: () => ({ resources: listed }),
+		getResource: ({ key }) => ({
+			resource: key.value === fixture.state.resource.id ? fixture.state.resource : undefined,
+		}),
+		createResource: () => {
+			listed.push(pgdata);
+			return { resourceId: pgdata.id };
+		},
+		updateResource: () => {
+			throw new ConnectError("the service changed", Code.Aborted);
+		},
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await field("Name").fill("scratch");
+	await page
+		.getByRole("form", { name: "Attach a volume" })
+		.getByRole("button", { name: new RegExp(VOLUME_REGION) })
+		.click();
+	await field("Size").fill("5");
+	await field("Folder").fill("/data");
+	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
+	await confirmMove();
+	await expect.element(page.getByText("was created and isn't attached", { exact: false })).toBeVisible();
+	await expect
+		.element(page.getByRole("button", { name: "Existing volume", exact: true }))
+		.toHaveAttribute("aria-pressed", "true");
+});
+
+test("changing to a volume in another region says the files stay and moves in the same request", async () => {
+	const fixture = attachFixture();
+	fixture.state.resource.environments[0]!.run!.volume = create(RunSettingsSchema, {
+		volume: { volumeId: "res-vol", path: "/data" },
+	}).volume;
+	const far = create(ResourceSchema, {
+		id: "far",
+		name: "far",
+		type: ResourceType.VOLUME,
+		environments: [{ environmentId: "env-1", spec: { spec: { case: "volume", value: { region: WEST, sizeGib: 1 } } } }],
+	});
+	fixture.api.on(ResourceService, { listWorkspaceResources: () => ({ resources: [fixture.volume, far] }) });
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Change", exact: true }).click();
+	const form = page.getByRole("form", { name: "Attach a volume" });
+	await form.getByRole("button", { name: "Volume", exact: true }).click();
+	await page.getByRole("option", { name: /far/ }).click();
+	await expect.element(form.getByText("Nothing is copied to the other volume.", { exact: false })).toBeVisible();
+	await page.getByRole("button", { name: "Save volume", exact: true }).click();
+	await confirmMove();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	expect(updates(fixture)[0]?.run?.volume?.volumeId).toBe("far");
+	expect(fixture.api.requests(ResourceService, "listWorkspaceResources").map((r) => r.type)).toContain(
+		ResourceType.VOLUME,
+	);
+});
+
+const healthy =
+	(...names: string[]) =>
+	() => ({
+		regions: names.map((region) => ({ region, healthStatus: "healthy", availability: RegionAvailability.AVAILABLE })),
+	});
+
+/** The fixture with `pgdata` attached to a service or job that runs once in the volume's region. */
+function attachedFixture(type = ResourceType.SERVICE) {
+	const fixture = attachFixture(type);
+	const environment = fixture.state.resource.environments[0]!;
+	environment.run!.volume = create(RunSettingsSchema, { volume: { volumeId: "res-vol", path: "/data" } }).volume;
+	return fixture;
+}
+
+const target = (overrides: Omit<MessageInitShape<typeof RegionTargetSchema>, "$typeName"> = {}): RegionTarget =>
+	create(RegionTargetSchema, { enabled: true, cpu: "1", memory: "1Gi", ...overrides });
+
+function place(fixture: ReturnType<typeof attachFixture>, regions: Record<string, RegionTarget>) {
+	const spec = fixture.state.resource.environments[0]!.spec?.spec;
+	if (spec?.case !== "service") throw new Error("Missing spec");
+	spec.value.regions = regions;
+}
+
+test("changing the folder of a service that already fits its volume sends no regions", async () => {
+	const fixture = attachedFixture();
+	place(fixture, { [VOLUME_REGION]: target({ minReplicas: 1, maxReplicas: 1, scalers: { enabled: false } }) });
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Change", exact: true }).click();
+	await field("Folder").fill("/srv/data");
+	await page.getByRole("button", { name: "Save volume", exact: true }).click();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	expect(updates(fixture)[0]?.regions).toBeUndefined();
+	expect(updates(fixture)[0]?.run?.volume?.path).toBe("/srv/data");
+});
+
+test("attaching to a stopped service leaves it stopped", async () => {
+	const fixture = attachFixture();
+	place(fixture, { [WEST]: target({ enabled: false }) });
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page
+		.getByRole("form", { name: "Attach a volume" })
+		.getByRole("button", { name: "Volume", exact: true })
+		.click();
+	await page.getByRole("option", { name: /pgdata/ }).click();
+	await field("Folder").fill("/data");
+	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	expect(updates(fixture)[0]?.regions).toBeUndefined();
+});
+
+test("attaching says it drops unsaved region edits, and drops them", async () => {
+	const fixture = attachFixture();
+	fixture.api.on(ResourceService, {
+		listRegions: healthy(WEST, VOLUME_REGION, OTHER_REGION),
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: `Run in ${OTHER_REGION}`, exact: true }).click();
+	await expect.element(page.getByRole("button", { name: "Save & redeploy", exact: true })).toBeVisible();
+	await fillAttach();
+	await expect
+		.element(page.getByText("Saving this volume discards your unsaved region and scaling changes.", { exact: true }))
+		.toBeInTheDocument();
+	await confirmMove();
+	await expect.element(page.getByRole("button", { name: "Save & redeploy", exact: true })).not.toBeInTheDocument();
+});
+
+test("saving the page's other settings keeps what is typed in the attach form", async () => {
+	const fixture = attachFixture();
+	let finish = () => {};
+	const saved = new Promise<void>((resolve) => {
+		finish = resolve;
+	});
+	fixture.api.on(ResourceService, {
+		updateResource: async () => {
+			await saved;
+			return {};
+		},
+		listRegions: healthy(WEST, VOLUME_REGION),
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await field("Folder").fill("/srv/data");
+	await page.getByRole("button", { name: `Run in ${VOLUME_REGION}`, exact: true }).click();
+	await page.getByRole("button", { name: "Save & redeploy", exact: true }).click();
+	await expect.element(field("Folder")).toBeDisabled();
+	await expect.element(field("Folder")).toHaveValue("/srv/data");
+	finish();
+	await expect.element(field("Folder")).toBeEnabled();
+	await expect.element(field("Folder")).toHaveValue("/srv/data");
+});
+
+test.each([
+	["service", ResourceType.SERVICE],
+	["job", ResourceType.JOB],
+])("an attached volume locks a %s's regions", async (_, type) => {
+	const fixture = attachedFixture(type);
+	fixture.api.on(ResourceService, { listRegions: healthy(WEST, VOLUME_REGION) });
+	await renderSettings(fixture, "compute");
+	await expect.element(page.getByRole("link", { name: "pgdata", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: new RegExp(VOLUME_REGION) })).toBeDisabled();
+});
+
+test("an attached volume locks a service's scaling", async () => {
+	await renderSettings(attachedFixture(), "compute");
+	await expect.element(page.getByRole("switch", { name: "Autoscaling", exact: true })).toBeDisabled();
+});
+
+test("detaching saves the run settings without the volume", async () => {
+	const fixture = await renderSettings(attachedFixture(), "compute");
+	await expect.element(page.getByRole("link", { name: "pgdata", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Detach", exact: true }).click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Detach", exact: true }).click();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	expect(updates(fixture)[0]?.run?.volume).toBeUndefined();
+	expect(updates(fixture)[0]?.run?.env).toEqual({ LOG_LEVEL: "info" });
+});

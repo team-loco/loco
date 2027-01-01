@@ -3,6 +3,7 @@ import {
 	ChevronDownIcon,
 	CirclePlayIcon,
 	DatabaseIcon,
+	HardDriveIcon,
 	ListOrderedIcon,
 	PlusIcon,
 	ServerIcon,
@@ -29,12 +30,14 @@ export function NewResourceMenu({
 	serviceHref,
 	jobHref,
 	bucketHref,
+	volumeHref,
 	disabled,
 	pending = false,
 }: {
 	serviceHref: string;
 	jobHref: string;
 	bucketHref: string;
+	volumeHref: string;
 	disabled: boolean;
 	/** The action is inert only until a limit is known, so it keeps its enabled look. */
 	pending?: boolean;
@@ -43,6 +46,7 @@ export function NewResourceMenu({
 		{ href: serviceHref, label: "New service", icon: <ServerIcon /> },
 		{ href: jobHref, label: "New job", icon: <CirclePlayIcon /> },
 		{ href: bucketHref, label: "New bucket", icon: <ArchiveIcon /> },
+		{ href: volumeHref, label: "New volume", icon: <HardDriveIcon /> },
 	];
 	return (
 		<DropdownMenu>

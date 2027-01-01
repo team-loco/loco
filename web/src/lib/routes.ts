@@ -180,6 +180,16 @@ export function newBucketPath(
 	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_BUCKET })}`;
 }
 
+export const NEW_VOLUME = "volume";
+
+export function newVolumePath(
+	orgId: string,
+	workspaceId: string,
+	params: string | Record<string, string> = {},
+): string {
+	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_VOLUME })}`;
+}
+
 export function draftSearch(search: string | URLSearchParams, draftId: string): string {
 	return serializeNewResource(search, { [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: draftId });
 }

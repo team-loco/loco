@@ -18,12 +18,15 @@ import { Notice } from "@/components/design/Notice";
 import { SaveBar } from "@/components/design/SaveBar";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useDrafts } from "@/hooks/useDrafts";
+import { useEnvironments } from "@/hooks/useEnvironment";
 import { NEEDS_ADMIN } from "@/hooks/useMyScopes";
 import { useRailpackStart } from "@/hooks/useRailpackStart";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { servedDomains } from "@/lib/new-resource";
 import { isWorker, resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
+import { mountedVolume } from "@/lib/volume";
+import { VolumeAttachment } from "@/pages/volume/VolumeAttachment";
 
 import { ServingBanner } from "./Banners";
 import { MANAGED_NOTICE_ID, ManagedNotice } from "./ManagedNotice";
@@ -32,6 +35,7 @@ import { regionsWithDifferentVariables } from "./variables";
 import { NetworkingSection } from "./NetworkingSection";
 import {
 	effectiveDraft,
+	omit,
 	plainEnv,
 	changedFields,
 	domainsChange,
@@ -169,6 +173,9 @@ export function SettingsView({
 	const configQuery = useQuery(getConfig, {});
 	const sizes = sizeOptions(configQuery.data?.sizeLimits);
 	const managed = resource.partial !== undefined;
+	const { environments } = useEnvironments();
+	const environment = environments.find((candidate) => candidate.id === environmentId);
+	const mount = mountedVolume(resource, environmentId);
 	// A source and run settings are saved per environment the resource is configured in.
 	const sourceConfigured = resourceConfiguration(resource, environmentId) !== undefined;
 	const sourceQuery = useQuery(
@@ -252,6 +259,7 @@ export function SettingsView({
 				worker,
 				variables: Object.keys(plainEnv(env, effective)).toSorted(),
 				regions: onRegions.toSorted(),
+				volumePath: mount?.path,
 			}),
 		]),
 	) as Record<RowId, string>;
@@ -312,6 +320,12 @@ export function SettingsView({
 	const props = { draft, base, errors: shownErrors, locked, describedBy, onChange: change };
 	const deployed = regions.some(isDeployed);
 
+	const pinned = mount !== undefined && (
+		<Notice tone="lock">
+			A volume is attached, so the service runs as one replica in the volume's region. Detach it to change this.
+		</Notice>
+	);
+
 	const bodies: Record<RowId, ReactNode> = {
 		image: (
 			<>
@@ -333,8 +347,36 @@ export function SettingsView({
 			</>
 		),
 		command: <CommandSection {...props} workspaceId={resource.workspaceId} railpack={railpack} />,
-		regions: <RegionsSection {...props} errors={errors} available={regionsQuery.data?.regions ?? []} />,
-		scaling: <ScalingSection {...props} sizes={sizes} />,
+		volume:
+			environment === undefined ? null : (
+				<VolumeAttachment
+					resource={resource}
+					env={environment}
+					canWrite={canWrite}
+					disabled={saving}
+					discards={changed.has("regions") || changed.has("scaling")}
+					onAttached={() => {
+						onDraft(omit(edited, ["regions", "scaling"]));
+					}}
+				/>
+			),
+		regions: (
+			<>
+				{pinned}
+				<RegionsSection
+					{...props}
+					locked={locked || mount !== undefined}
+					errors={errors}
+					available={regionsQuery.data?.regions ?? []}
+				/>
+			</>
+		),
+		scaling: (
+			<>
+				{pinned}
+				<ScalingSection {...props} locked={locked || mount !== undefined} sizes={sizes} />
+			</>
+		),
 		size: <SizeSection {...props} sizes={sizes} />,
 		net: (
 			<NetworkingSection

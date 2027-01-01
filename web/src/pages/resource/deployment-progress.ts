@@ -229,6 +229,7 @@ export const PROBLEM_REASONS: Record<string, string> = {
 	health_check_failing: "Health check failing",
 	deploy_timeout: "Not healthy in time",
 	unclean_shutdown: "Unclean shutdown",
+	volume_not_ready: "Volume not ready",
 };
 
 /** The state of one node in the rollout graph. */

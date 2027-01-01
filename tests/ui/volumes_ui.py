@@ -1,0 +1,83 @@
+import argparse
+import re
+from pathlib import Path
+
+from harness import evidence, load_state, open_page, repo, session, sql
+from playwright.sync_api import expect
+
+parser = argparse.ArgumentParser(
+    description="Create, grow, delete and restore a volume through the real API"
+)
+parser.add_argument("--state")
+parser.add_argument("--keep", action="store_true")
+parser.add_argument("--out", default=str(repo / "tests/ui/out/volumes"))
+args = parser.parse_args()
+out = Path(args.out)
+out.mkdir(parents=True, exist_ok=True)
+state = load_state(
+    args, "volumes", "tests/ui/fixtures/deployment-history/scenario.json"
+)
+
+
+def volume_rows(state):
+    return sql(
+        state,
+        "SELECT count(*) FROM resources WHERE type = 'volume' AND name = 'pgdata'",
+    ).strip()
+
+
+def check_lifecycle(state, browser):
+    org = state["orgs"]["acme"]["id"]
+    workspace = state["workspaces"]["acme/shared"]
+    evidence.seed_cluster(state, "us-ca-1", default=True)
+    sql(
+        state,
+        "UPDATE clusters SET volumes = true, volume_largest_free_bytes = 107374182400",
+    )
+
+    context, page, errors = open_page(browser, state=state)
+    page.goto(f"{state['ui_url']}/org/{org}/wks/{workspace}/resources?env=production")
+    page.get_by_role("button", name="New resource", exact=True).first.click()
+    page.get_by_role("menuitem", name="New volume", exact=True).click()
+    dialog = page.get_by_role("dialog", name="New volume", exact=True)
+    dialog.get_by_role("textbox", name="Name").fill("pgdata")
+    dialog.get_by_role("button", name="Continue", exact=True).click()
+    page.get_by_role("button", name="Store in us-ca-1").click()
+    page.get_by_role("textbox", name="Size", exact=True).fill("10")
+    page.get_by_role("button", name="Create pgdata", exact=True).click()
+    expect(page.get_by_role("heading", name="pgdata", exact=True)).to_be_visible()
+    expect(page.get_by_text("10 GiB", exact=True)).to_be_visible()
+    # The stack has no telemetry store, and the page says the reading failed.
+    expect(page.get_by_text("Couldn’t load how full the volume is")).to_be_visible()
+
+    page.get_by_role("button", name="Resource settings", exact=True).click()
+    page.get_by_role("textbox", name="Size", exact=True).fill("20")
+    page.get_by_role("button", name=re.compile("^Save")).click()
+    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Overview", exact=True).click()
+    expect(page.get_by_text("20 GiB", exact=True)).to_be_visible()
+
+    def delete(menu_item, confirm):
+        page.get_by_role("button", name="More actions", exact=True).click()
+        page.get_by_role("menuitem", name=menu_item, exact=True).click()
+        prompt = page.get_by_role("alertdialog")
+        prompt.get_by_role("textbox").fill("pgdata")
+        prompt.get_by_role("button", name=confirm, exact=True).click()
+
+    delete("Delete volume", "Delete volume")
+    expect(page.get_by_text("This volume is being deleted")).to_be_visible()
+    page.get_by_role("button", name="Restore", exact=True).click()
+    expect(page.get_by_text("This volume is being deleted")).to_have_count(0)
+
+    delete("Delete volume", "Delete volume")
+    expect(page.get_by_text("This volume is being deleted")).to_be_visible()
+    delete("Delete now", "Delete now")
+    expect(page).to_have_url(re.compile(r"/resources"))
+    assert volume_rows(state) == "0"
+    assert not errors, errors
+    context.close()
+
+
+with session(out) as browser:
+    check_lifecycle(state, browser)
+print("volumes: passed")

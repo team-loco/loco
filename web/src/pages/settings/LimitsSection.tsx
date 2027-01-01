@@ -70,6 +70,19 @@ function bucketStorageRow(limits: OrgLimits | undefined): Row {
 	};
 }
 
+/** What the sizes of every volume of the organization add up to, against its limit. */
+function volumeStorageRow(limits: OrgLimits | undefined): Row {
+	const row: LimitRow = {
+		key: "volumeStorageGib",
+		label: "Volume storage",
+		per: "Organization, every volume's size together",
+		unit: "GiB",
+		used: limits === undefined ? undefined : Number(limits.volumeSizeGib),
+	};
+	const counted = limitRow(row, limits);
+	return row.used === undefined ? counted : { ...counted, used: `${formatCount(row.used)} GiB` };
+}
+
 const HISTORY = "History kept";
 
 function retentionRow(label: string, per: string, value: string): Row {
@@ -176,6 +189,7 @@ export function LimitsSection({
 	const rows: Row[] = [
 		...limitRows.map((row) => limitRow(row, limits)),
 		bucketStorageRow(limits),
+		volumeStorageRow(limits),
 		limitRow({ key: "deploymentHistory", label: "Deployments", per: "Resource, per environment" }, limits, HISTORY),
 		limitRow({ key: "buildHistory", label: "Builds", per: "Resource" }, limits, HISTORY),
 		limitRow({ key: "jobRunHistory", label: "Job runs", per: "Job, per environment" }, limits, HISTORY),

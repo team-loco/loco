@@ -58,10 +58,29 @@ export interface BucketDraft extends DraftBase {
 	edits: BucketEdits;
 }
 
+export interface VolumeEdits {
+	description?: string;
+	region?: string;
+	/** As typed. */
+	sizeGib?: string;
+}
+
+export interface VolumeDraft extends DraftBase {
+	type: "volume";
+	edits: VolumeEdits;
+}
+
 /** A draft of a resource that runs a container. */
 export type ImageDraft = ServiceDraft | JobDraft;
 
-export type Draft = ImageDraft | BucketDraft;
+/** A draft of a resource that stores data and runs no image. */
+export type StorageDraft = BucketDraft | VolumeDraft;
+
+export type Draft = ImageDraft | StorageDraft;
+
+export function isStorageDraft(draft: Draft): draft is StorageDraft {
+	return draft.type === "bucket" || draft.type === "volume";
+}
 
 const KEY_PREFIX = "loco:drafts:v1";
 
@@ -75,9 +94,9 @@ function isEntries(value: unknown): boolean {
 	return value === undefined || (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
 }
 
-/** A bucket, or a service or job with the image it runs. */
+/** A bucket or volume, or a service or job with the image it runs. */
 function hasTypeFields({ type, image }: Record<string, unknown>): boolean {
-	if (type === "bucket") return true;
+	if (type === "bucket" || type === "volume") return true;
 	const runsImage = type === "service" || type === "job";
 	return runsImage && typeof image === "string";
 }
@@ -118,6 +137,10 @@ export function editBucketDraft(drafts: readonly Draft[], id: string, edits: Buc
 	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? { ...d, edits: { ...d.edits, ...edits } } : d));
 }
 
+export function editVolumeDraft(drafts: readonly Draft[], id: string, edits: VolumeEdits): Draft[] {
+	return mapDraft(drafts, id, (d) => (d.type === "volume" ? { ...d, edits: { ...d.edits, ...edits } } : d));
+}
+
 export function editJobDraft(drafts: readonly Draft[], id: string, edits: JobEdits): Draft[] {
 	return mapDraft(drafts, id, (d) => (d.type === "job" ? { ...d, edits: { ...d.edits, ...edits } } : d));
 }
@@ -131,7 +154,7 @@ export function setDraftDescription(drafts: readonly Draft[], id: string, descri
 }
 
 export function setDraftImage(drafts: readonly Draft[], id: string, image: string): Draft[] {
-	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? d : { ...d, image }));
+	return mapDraft(drafts, id, (d) => (isStorageDraft(d) ? d : { ...d, image }));
 }
 
 export function setDraftName(drafts: readonly Draft[], id: string, name: string): Draft[] {
@@ -139,7 +162,7 @@ export function setDraftName(drafts: readonly Draft[], id: string, name: string)
 }
 
 export function setDraftProgress(drafts: readonly Draft[], id: string, progress: SourceProgress): Draft[] {
-	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? d : { ...d, progress }));
+	return mapDraft(drafts, id, (d) => (isStorageDraft(d) ? d : { ...d, progress }));
 }
 
 /** The progress a draft has in a stored drafts value, read when an attempt starts. */
@@ -147,7 +170,7 @@ export function storedProgress(raw: string | null, id: string): SourceProgress |
 	if (raw === null) return undefined;
 	try {
 		const found = parseDrafts(JSON.parse(raw)).find((d) => d.id === id);
-		return found === undefined || found.type === "bucket" ? undefined : found.progress;
+		return found === undefined || isStorageDraft(found) ? undefined : found.progress;
 	} catch {
 		return undefined;
 	}
@@ -158,15 +181,15 @@ export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {
 }
 
 export function draftRegions(draft: Draft, defaultRegion: string): string[] {
-	if (draft.type === "bucket") {
-		const region = bucketRegion(draft, defaultRegion);
+	if (isStorageDraft(draft)) {
+		const region = storageRegion(draft, defaultRegion);
 		return region === "" ? [] : [region];
 	}
 	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
 }
 
-/** The one region a bucket draft is stored in; empty when none is chosen and the platform has no default. */
-export function bucketRegion(draft: BucketDraft, defaultRegion: string): string {
+/** The one region a bucket or volume draft is stored in; empty when none is chosen and the platform has no default. */
+export function storageRegion(draft: StorageDraft, defaultRegion: string): string {
 	return draft.edits.region ?? defaultRegion;
 }
 
@@ -219,16 +242,16 @@ export function draftSizing(draft: Draft, defaults: ServiceSizing) {
 
 /** The repository a draft builds from, if it has one. */
 export function draftRepository(draft: Draft): string | undefined {
-	return draft.type === "bucket" ? undefined : draft.edits.source?.repository;
+	return isStorageDraft(draft) ? undefined : draft.edits.source?.repository;
 }
 
-/** What a draft deploys, for lists: a bucket, its repository, or its image's name. */
+/** What a draft deploys, for lists: its repository or its image's name; a bucket or volume deploys none. */
 export function draftSource(draft: Draft): string {
-	if (draft.type === "bucket") return "";
+	if (isStorageDraft(draft)) return "";
 	return draftRepository(draft) ?? imageName(draft.image);
 }
 
 /** The words a list search matches a draft on besides its name and regions. */
 export function draftSearchFields(draft: Draft): string[] {
-	return draft.type === "bucket" ? ["bucket"] : [draft.image, draftRepository(draft) ?? ""];
+	return isStorageDraft(draft) ? [draft.type] : [draft.image, draftRepository(draft) ?? ""];
 }

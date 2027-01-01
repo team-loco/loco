@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import {
 	addDraft,
-	bucketRegion,
+	storageRegion,
 	editBucketDraft,
 	draftSearchFields,
 	setDraftDescription,
@@ -128,9 +128,9 @@ describe("bucket drafts", () => {
 	});
 
 	test("the region is the chosen one, else the default, else none", () => {
-		expect(bucketRegion(bucket("a", { region: "us-ca-1" }), "us-va-1")).toBe("us-ca-1");
-		expect(bucketRegion(bucket("a"), "us-va-1")).toBe("us-va-1");
-		expect(bucketRegion(bucket("a"), "")).toBe("");
+		expect(storageRegion(bucket("a", { region: "us-ca-1" }), "us-va-1")).toBe("us-ca-1");
+		expect(storageRegion(bucket("a"), "us-va-1")).toBe("us-va-1");
+		expect(storageRegion(bucket("a"), "")).toBe("");
 		expect(draftRegions(bucket("a"), "us-va-1")).toEqual(["us-va-1"]);
 		expect(draftRegions(bucket("a"), "")).toEqual([]);
 	});

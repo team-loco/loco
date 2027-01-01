@@ -14,7 +14,7 @@ import { Sparkline } from "@/components/design/Sparkline";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Unavailable } from "@/components/design/Unavailable";
 import { deployMarkers } from "@/lib/deploy-markers";
-import { DRAFT_NOTE, draftRepository } from "@/lib/drafts";
+import { DRAFT_NOTE, draftRepository, isStorageDraft } from "@/lib/drafts";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
 import { draftSearch, resourcePath } from "@/lib/routes";
@@ -25,7 +25,7 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { objectsLabel, sizeLabel } from "./bucket-row";
 import { rowStatus } from "./row-status";
 import type { BucketUsages } from "./useBucketUsage";
-import { isDraftRow, regionNames, replicasLabel, rowName, type EnvCell, type ListRow } from "./table";
+import { isDraftRow, isStorage, regionNames, replicasLabel, rowName, type EnvCell, type ListRow } from "./table";
 
 /** The request-rate series behind the traffic column. */
 export interface TrafficCellValues {
@@ -54,7 +54,7 @@ export interface ResourceCellValues {
 /** The cell values every group of the resources page shares. */
 export type SharedCellValues = Omit<ResourceCellValues, "traffic" | "buckets">;
 
-/** The cell values of rows that show no traffic, such as jobs and buckets. */
+/** The cell values of rows that show no traffic, such as jobs, buckets and volumes. */
 export function plainCells(base: SharedCellValues, buckets: BucketUsages): ResourceCellValues {
 	return { ...base, traffic: { points: [], deploys: new Map(), loading: false, failed: false }, buckets };
 }
@@ -90,7 +90,7 @@ export function StatusCell({ row, lastRun }: { row: ListRow; lastRun?: JobRun | 
 /** The image a row deploys; a draft from a repository shows the repository. */
 export function ImageCell({ row }: { row: ListRow }) {
 	if (isDraftRow(row)) {
-		if (row.draft.type === "bucket") return <Mono text={null} />;
+		if (isStorageDraft(row.draft)) return <Mono text={null} />;
 		return draftRepository(row.draft) === undefined ? <ImageRef image={row.draft.image} /> : <Mono text={row.image} />;
 	}
 	return <ImageRef image={row.image} />;
@@ -122,21 +122,21 @@ export function BucketSizeCell({ id }: { id: string }) {
 	);
 }
 
-/** The image a service runs, or the image or repository a draft names; a bucket runs none. */
+/** The image a service runs, or the image or repository a draft names; a bucket or volume runs none. */
 export function VersionCell({ row }: { row: ListRow }) {
 	const cell = useActiveCell(row);
 	if (isDraftRow(row)) return <ImageCell row={row} />;
 	if (row.deploymentsPending) return <Skeleton className="h-3 w-24" />;
-	return cell === undefined || cell.image === "" || cell.bucketRegion !== undefined ? (
+	return cell === undefined || cell.image === "" || cell.storageRegion !== undefined ? (
 		<Mono text={null} />
 	) : (
 		<ImageRef image={cell.image} />
 	);
 }
 
-/** A job runs on a schedule and a bucket on no replicas, so neither has ready replicas to count. */
+/** A job runs on a schedule and a bucket or volume on no replicas, so none has ready replicas to count. */
 function hasNoReplicaCount(cell: EnvCell): boolean {
-	return cell.schedule !== undefined || cell.bucketRegion !== undefined;
+	return cell.schedule !== undefined || cell.storageRegion !== undefined;
 }
 
 export function ReplicasCell({ row }: { row: ListRow }) {
@@ -181,7 +181,7 @@ export function Mono({ text }: { text: string | null }) {
 
 export function ReservationCell({ row, memory }: { row: ListRow; memory: boolean }) {
 	const { reservations, reservationCoverage, reservationsLoading, reservationsFailed } = useCells();
-	if (isDraftRow(row) || row.resource.type === ResourceType.BUCKET) return <Mono text={null} />;
+	if (isDraftRow(row) || isStorage(row.resource)) return <Mono text={null} />;
 	const reservation = reservations.get(row.resource.id);
 	if (reservation === undefined && reservationsFailed) return <Unavailable what="reservations" />;
 	if (reservation === undefined)
@@ -211,10 +211,12 @@ export function DeployedCell({ row }: { row: ListRow }) {
 	return <>{deployedMs === undefined ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
 }
 
+/** The types that serve no requests. */
+const NO_TRAFFIC: ReadonlySet<ResourceType> = new Set([ResourceType.JOB, ResourceType.VOLUME]);
+
 export function TrafficCell({ row }: { row: ListRow }) {
 	const { traffic, nowMs } = useCells();
-	const noTraffic = isDraftRow(row) || row.resource.type === ResourceType.JOB;
-	if (noTraffic) return <span className="text-fg3">—</span>;
+	if (isDraftRow(row) || NO_TRAFFIC.has(row.resource.type)) return <span className="text-fg3">—</span>;
 	const { id } = row.resource;
 	const idle = traffic.loading || traffic.failed;
 	let rate: ReactNode = trafficValue(latestTraffic(traffic.points, id)?.requests, "/s");

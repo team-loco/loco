@@ -26,3 +26,9 @@ export function configuredRegions(resource: Resource, environmentId?: string): s
 	});
 	return [...new Set(names)].toSorted();
 }
+
+/** The region a bucket or volume stores its data in; undefined for other types. */
+export function storedRegion(resource: Resource, environmentId: string): string | undefined {
+	const spec = resourceConfiguration(resource, environmentId)?.spec?.spec;
+	return spec?.case === "bucket" || spec?.case === "volume" ? spec.value.region : undefined;
+}
