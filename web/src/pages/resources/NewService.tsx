@@ -166,11 +166,12 @@ export function NewImageResource({
 		updateForm((current) => ({ ...current, ...patch(current) }));
 	};
 	const continuedRef = useRef(false);
-	const suggestions = suggestedNames(kind === "image" ? image : source.repository);
+	// Only a valid image gives a name, and only a name is looked up.
+	const validImage = imageError(image) === null ? image : "";
+	const derivedFrom = kind === "image" ? validImage : source.repository;
+	const suggestions = suggestedNames(derivedFrom);
 	const taken = useTakenKeys(workspaceId, editedName === null ? suggestions : [editedName], store.drafts);
-	const name =
-		editedName ??
-		nameFromImage(kind === "image" ? image : source.repository, new Set([...taken.names, ...taken.slugs]));
+	const name = editedName ?? nameFromImage(derivedFrom, new Set([...taken.names, ...taken.slugs]));
 	return (
 		<Dialog
 			open

@@ -79,6 +79,9 @@ test("a new image derives its draft name and looks up only the first candidate n
 	await expect
 		.element(ask.getByText("Use registry/repository:tag or an @sha256 digest.", { exact: true }))
 		.toBeVisible();
+	// A lookup starts after the 300 ms typing pause.
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	expect(slugsAsked(api)).toEqual([]);
 	await image.fill(IMAGE);
 	await expect.element(field("Name")).toHaveValue("shop");
 	await ask.getByRole("button", { name: "Continue", exact: true }).click();
