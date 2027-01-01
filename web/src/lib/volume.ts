@@ -1,0 +1,81 @@
+import type { VolumeMount, VolumeSpec } from "@gen/loco/deployment/v1/volume_pb";
+import type { RegionInfo, Resource, VolumeState } from "@gen/loco/resource/v1/resource_pb";
+
+import { resourceConfiguration } from "@/lib/resource-regions";
+
+/** The disk configuration of a volume in an environment. */
+export function configuredVolume(resource: Resource, environmentId: string): VolumeSpec | undefined {
+	const spec = resourceConfiguration(resource, environmentId)?.spec?.spec;
+	return spec?.case === "volume" ? spec.value : undefined;
+}
+
+/** Who uses a volume in an environment and whether it is being deleted; undefined when the API said neither. */
+export function volumeState(resource: Resource, environmentId: string): VolumeState | undefined {
+	return resourceConfiguration(resource, environmentId)?.volume;
+}
+
+/** The volume a service or job mounts in an environment, as its stored run settings say. */
+export function mountedVolume(resource: Resource, environmentId: string): VolumeMount | undefined {
+	return resourceConfiguration(resource, environmentId)?.run?.volume;
+}
+
+export function sizeLabel(sizeGib: number): string {
+	return `${sizeGib.toLocaleString("en-US")} GiB`;
+}
+
+const WHOLE = /^\d+$/;
+const MAX_GIB = 2_147_483_647;
+
+/** What is wrong with a typed size, which is a whole number of GiB of at least `min`. */
+export function sizeError(text: string, min = 1): string | null {
+	const size = Number(text);
+	if (!WHOLE.test(text) || size > MAX_GIB) return "Enter a whole number of GiB.";
+	if (size < min) return min === 1 ? "Enter at least 1 GiB." : `A volume only grows. Enter at least ${sizeLabel(min)}.`;
+	return null;
+}
+
+const MOUNT_PATH = /^(\/[^/:]+)+$/;
+const DOT_SEGMENT = /\/\.\.?(\/|$)/;
+const MAX_PATH = 1024;
+
+/** The rule the API holds a mount path to. */
+export function mountPathError(path: string): string | null {
+	const valid = path.length <= MAX_PATH && MOUNT_PATH.test(path) && !DOT_SEGMENT.test(path);
+	return valid ? null : "Enter a folder path such as /data, with no : or .. and no / at the end.";
+}
+
+const MAX_USER = 65_535;
+
+/** What is wrong with a typed user number; empty runs as the image's own user. */
+export function mountUserError(text: string): string | null {
+	if (text === "") return null;
+	const user = Number(text);
+	return WHOLE.test(text) && user >= 1 && user <= MAX_USER
+		? null
+		: "Enter a number from 1 to 65535, or leave it empty.";
+}
+
+export const USER_HINT =
+	"The user number your image runs as, which owns the files. Use 999 for the official postgres and mongo images. Leave it empty for redis.";
+
+export const DEPLOY_OUTAGE =
+	"Each deploy has a short outage: Loco stops the running replica before it starts the new one.";
+
+/** How long Loco keeps a deleted volume's disk. */
+export const RESTORE_HOURS = 48;
+
+const GIB = 2n ** 30n;
+
+/** Why a region can't take a new volume, in a few words; undefined when it can, or when nothing is known of it. */
+export function volumeRegionNote(region: RegionInfo | undefined): string | undefined {
+	if (region === undefined) return undefined;
+	if (!region.volumes) return "Can't hold volumes";
+	const free = region.volumeLargestFreeBytes;
+	return free !== undefined && free < GIB ? "No room for volumes" : undefined;
+}
+
+/** The largest volume a region has room for, when it says. */
+export function largestVolumeGib(region: RegionInfo | undefined): number | undefined {
+	const free = region?.volumeLargestFreeBytes;
+	return free === undefined || free < GIB ? undefined : Number(free / GIB);
+}

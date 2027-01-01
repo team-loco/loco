@@ -7,6 +7,7 @@ import { ResourceStatus, ResourceType, type Resource, type ResourceFacets } from
 
 import { configuredBucket } from "@/lib/bucket";
 import { jobSchedule } from "@/lib/job";
+import { configuredVolume } from "@/lib/volume";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
@@ -23,6 +24,7 @@ export const GROUP_PAGE_SIZES = {
 	service: [25, 50, 100],
 	job: [10, 25, 50],
 	bucket: [10, 25, 50, 100],
+	volume: [10, 25, 50, 100],
 } as const satisfies Record<string, readonly number[]>;
 
 export type GroupKind = keyof typeof GROUP_PAGE_SIZES;
@@ -32,10 +34,16 @@ export const GROUP_PARAMS = {
 	service: { page: "page", size: "size", cols: "cols" },
 	job: { page: "jobPage", size: "jobSize", cols: "jobCols" },
 	bucket: { page: "bucketPage", size: "bucketSize", cols: "bucketCols" },
+	volume: { page: "volumePage", size: "volumeSize", cols: "volumeCols" },
 } as const;
 
 /** The URL state that takes every group back to its first page. */
-export const FIRST_PAGES = { page: null, jobPage: null, bucketPage: null };
+export const FIRST_PAGES = {
+	page: null,
+	jobPage: null,
+	bucketPage: null,
+	volumePage: null,
+};
 
 export const DRAFT = "draft";
 
@@ -43,12 +51,36 @@ type FilterStatus = Exclude<ResourceStatus, ResourceStatus.UNSPECIFIED>;
 
 /** Every API status has a filter; a new ResourceStatus fails the type check until it is listed. */
 const API_STATUS_FILTERS: Record<FilterStatus, { value: string; label: string; status: FilterStatus }> = {
-	[ResourceStatus.HEALTHY]: { value: "healthy", label: "Healthy", status: ResourceStatus.HEALTHY },
-	[ResourceStatus.DEPLOYING]: { value: "deploying", label: "Deploying", status: ResourceStatus.DEPLOYING },
-	[ResourceStatus.DEGRADED]: { value: "degraded", label: "Degraded", status: ResourceStatus.DEGRADED },
-	[ResourceStatus.UNAVAILABLE]: { value: "unavailable", label: "Unavailable", status: ResourceStatus.UNAVAILABLE },
-	[ResourceStatus.UNKNOWN]: { value: "unknown", label: "Unknown", status: ResourceStatus.UNKNOWN },
-	[ResourceStatus.PAUSED]: { value: "paused", label: "Paused", status: ResourceStatus.PAUSED },
+	[ResourceStatus.HEALTHY]: {
+		value: "healthy",
+		label: "Healthy",
+		status: ResourceStatus.HEALTHY,
+	},
+	[ResourceStatus.DEPLOYING]: {
+		value: "deploying",
+		label: "Deploying",
+		status: ResourceStatus.DEPLOYING,
+	},
+	[ResourceStatus.DEGRADED]: {
+		value: "degraded",
+		label: "Degraded",
+		status: ResourceStatus.DEGRADED,
+	},
+	[ResourceStatus.UNAVAILABLE]: {
+		value: "unavailable",
+		label: "Unavailable",
+		status: ResourceStatus.UNAVAILABLE,
+	},
+	[ResourceStatus.UNKNOWN]: {
+		value: "unknown",
+		label: "Unknown",
+		status: ResourceStatus.UNKNOWN,
+	},
+	[ResourceStatus.PAUSED]: {
+		value: "paused",
+		label: "Paused",
+		status: ResourceStatus.PAUSED,
+	},
 };
 
 export const STATUS_FILTERS: {
@@ -80,8 +112,8 @@ export interface EnvCell {
 	deployment: Deployment | undefined;
 	/** The schedule in words for a job, "—" before it has one; undefined for a service. */
 	schedule: string | undefined;
-	/** The region a bucket is stored in; undefined for other types. */
-	bucketRegion: string | undefined;
+	/** The region a bucket or volume is stored in; undefined for other types. */
+	storageRegion: string | undefined;
 }
 
 export interface ResourceRow {
@@ -117,6 +149,18 @@ function newestFirst(a: Deployment, b: Deployment): number {
 	return tsMs(b.createdAt) - tsMs(a.createdAt);
 }
 
+/** The region a bucket or volume stores its data in; undefined for other types. */
+function storedRegion(resource: Resource, environmentId: string): string | undefined {
+	if (resource.type === ResourceType.BUCKET) return configuredBucket(resource, environmentId)?.region;
+	if (resource.type === ResourceType.VOLUME) return configuredVolume(resource, environmentId)?.region;
+	return undefined;
+}
+
+/** Whether a resource stores data and runs no image. */
+export function isStorage({ type }: Resource): boolean {
+	return type === ResourceType.BUCKET || type === ResourceType.VOLUME;
+}
+
 function envCell(resource: Resource, environment: Environment, deployments: Deployment[]): EnvCell | undefined {
 	const status = environmentStatus(resource, environment.id);
 	const first = status?.regions[0];
@@ -125,21 +169,20 @@ function envCell(resource: Resource, environment: Environment, deployments: Depl
 	const active =
 		deployments.find((d) => d.id === activeId) ?? deployments.find((d) => d.environmentId === environment.id);
 	const image = active === undefined ? "" : deploymentImage(active);
-	const bucketRegion =
-		resource.type === ResourceType.BUCKET ? configuredBucket(resource, environment.id)?.region : undefined;
+	const storageRegion = storedRegion(resource, environment.id);
 	return {
 		status: status.status,
 		rollout: rolloutState(status.regions),
 		image,
 		ready: status.regions.reduce((n, r) => n + r.readyReplicas, 0),
 		desired: status.regions.reduce((n, r) => n + r.desiredReplicas, 0),
-		regions: bucketRegion === undefined ? status.regions.map((r) => r.region) : [bucketRegion],
+		regions: storageRegion === undefined ? status.regions.map((r) => r.region) : [storageRegion],
 		note: status.regions.find((r) => (r.message ?? "") !== "")?.message ?? "",
 		deployedMs: active === undefined ? 0 : (readyMs(active) ?? 0),
 		spec: active === undefined ? undefined : (getServiceSpec(active) ?? getJobSpec(active)),
 		deployment: active,
 		schedule: resource.type === ResourceType.JOB ? jobSchedule(resource, environment.id, active) || "—" : undefined,
-		bucketRegion,
+		storageRegion,
 	};
 }
 
@@ -192,7 +235,7 @@ export function buildRows(
 			deployments: mine,
 			deploymentsPending: pending[i] ?? false,
 			replicas: minReplicas === undefined || maxReplicas === undefined ? null : { min: minReplicas, max: maxReplicas },
-			address: resource.type === ResourceType.BUCKET ? null : environmentDomain(resource, activeEnvironmentId),
+			address: isStorage(resource) ? null : environmentDomain(resource, activeEnvironmentId),
 			image: latest === undefined ? "" : deploymentImage(latest),
 			createdMs: tsMs(resource.createdAt),
 		};
@@ -230,7 +273,7 @@ export function regionNames(row: ListRow): string[] {
 
 /** The buckets among the rows that the environment holds; usage reads name only these. */
 export function environmentBucketIds(rows: readonly ResourceRow[], environmentId: string): string[] {
-	return rows.filter((row) => row.cells.get(environmentId)?.bucketRegion !== undefined).map((row) => row.resource.id);
+	return rows.filter((row) => row.cells.get(environmentId)?.storageRegion !== undefined).map((row) => row.resource.id);
 }
 
 export function replicasLabel(row: ListRow): string | null {
@@ -263,13 +306,18 @@ export interface TableColumn extends VisibilityColumn {
 
 export const FILTER_URL_KEYS = { query: "q" };
 
-export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[] = [
+export const TYPE_FILTERS: {
+	value: string;
+	type: ResourceType;
+	label: string;
+}[] = [
 	{ value: "service", type: ResourceType.SERVICE, label: "Service" },
 	{ value: "job", type: ResourceType.JOB, label: "Job" },
 	{ value: "database", type: ResourceType.DATABASE, label: "Database" },
 	{ value: "cache", type: ResourceType.CACHE, label: "Cache" },
 	{ value: "queue", type: ResourceType.QUEUE, label: "Queue" },
 	{ value: "bucket", type: ResourceType.BUCKET, label: "Bucket" },
+	{ value: "volume", type: ResourceType.VOLUME, label: "Volume" },
 ];
 
 export const FILTER_PARSERS = {
@@ -300,7 +348,11 @@ export const DEFAULT_PLACEHOLDER_ROWS = 5;
 export function typeOptions(facets: ResourceFacets | undefined) {
 	const all = facets?.types.reduce((n, c) => n + c.count, 0);
 	return [
-		{ value: ALL, label: "All types", ...(all === undefined ? {} : { count: all }) },
+		{
+			value: ALL,
+			label: "All types",
+			...(all === undefined ? {} : { count: all }),
+		},
 		...TYPE_FILTERS.map((o) => ({
 			value: o.value,
 			label: o.label,
@@ -317,7 +369,12 @@ export interface Filters {
 }
 
 /** The URL state that clears every filter. */
-export const CLEARED_FILTERS = { query: null, status: null, region: null, type: null };
+export const CLEARED_FILTERS = {
+	query: null,
+	status: null,
+	region: null,
+	type: null,
+};
 
 /** Whether any filter differs from its default. */
 export function filtersActive(filter: Filters): boolean {
@@ -345,5 +402,6 @@ export function tableParsers(columns: readonly TableColumn[]) {
 		page: pageTokensParser,
 		jobPage: pageTokensParser,
 		bucketPage: pageTokensParser,
+		volumePage: pageTokensParser,
 	};
 }

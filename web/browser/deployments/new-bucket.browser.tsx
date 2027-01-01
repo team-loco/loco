@@ -50,7 +50,15 @@ test("the menu offers a bucket and the dialog asks only for a name that is free"
 	await renderService(bucketFixture(), undefined, `${base}/resources?env=production`);
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	const items = page.getByRole("menu", { name: "Resource types", exact: true }).getByRole("menuitem");
-	const labels = ["New service", "New job", "New bucket", /Database\s*Soon/, /Cache\s*Soon/, /Queue\s*Soon/];
+	const labels = [
+		"New service",
+		"New job",
+		"New bucket",
+		"New volume",
+		/Database\s*Soon/,
+		/Cache\s*Soon/,
+		/Queue\s*Soon/,
+	];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
 	await page.getByRole("menuitem", { name: "New bucket", exact: true }).click();
@@ -59,7 +67,13 @@ test("the menu offers a bucket and the dialog asks only for a name that is free"
 	await expect.element(field("Name")).toHaveValue("");
 	await expect.element(next).toBeDisabled();
 	await field("Name").fill("Photos");
-	await expect.element(ask.getByText("photos already exists in this workspace", { exact: false })).toBeVisible();
+	await expect
+		.element(
+			ask.getByText("photos already exists in this workspace", {
+				exact: false,
+			}),
+		)
+		.toBeVisible();
 	await expect.element(next).toBeDisabled();
 	await field("Name").fill("9lives");
 	await expect.element(ask.getByText("Start the name with a letter", { exact: true })).toBeVisible();
@@ -71,8 +85,14 @@ test("the draft shows a region and expiry rules", async () => {
 	await openDraft();
 	await expect.element(page.getByRole("heading", { name: "Region", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: "Expire objects", exact: true })).toBeVisible();
-	const home = page.getByRole("button", { name: `Store in ${REGION}`, exact: true });
-	const east = page.getByRole("button", { name: `Store in ${EAST}`, exact: true });
+	const home = page.getByRole("button", {
+		name: `Store in ${REGION}`,
+		exact: true,
+	});
+	const east = page.getByRole("button", {
+		name: `Store in ${EAST}`,
+		exact: true,
+	});
 	await expect.element(home).toHaveAttribute("aria-pressed", "true");
 	await east.click();
 	await expect.element(east).toHaveAttribute("aria-pressed", "true");
@@ -110,7 +130,12 @@ test("an invalid rule blocks Create, and a valid draft creates the bucket and op
 		environmentId: "env-1",
 		name: "uploads",
 		type: ResourceType.BUCKET,
-		spec: { spec: { case: "bucket", value: { region: EAST, expiryRules: [{ prefix: "tmp/", days: 7 }] } } },
+		spec: {
+			spec: {
+				case: "bucket",
+				value: { region: EAST, expiryRules: [{ prefix: "tmp/", days: 7 }] },
+			},
+		},
 	});
 	await expect.poll(() => router.state.location.pathname).toBe(`${base}/resource/res-1`);
 	expect(search(router, "env")).toBe("production");

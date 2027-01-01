@@ -55,6 +55,7 @@ import {
 	type ImageDraft,
 	type RetainedJob,
 	type ServiceDraft,
+	isStorageDraft,
 } from "@/lib/drafts";
 import {
 	EMPTY_SOURCE,
@@ -83,7 +84,8 @@ import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { deployErrorText, useDraftDeploy } from "@/hooks/useDraftDeploy";
 import { servicePlan } from "@/lib/deploy-plan";
 import { SourceFields } from "@/pages/resource/SourceFields";
-import { BucketForm } from "./NewBucket";
+import { BucketForm } from "./BucketForm";
+import { VolumeForm } from "./VolumeForm";
 import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
 import { JobForm } from "./JobForm";
 import { TypeChip } from "./TypeChip";
@@ -103,7 +105,11 @@ export type ServiceKind = "image" | "repository";
 function kindOptions(repositoryBlocked: string | null) {
 	return [
 		{ value: "image", label: "Container image" },
-		{ value: "repository", label: "Repository", disabled: repositoryBlocked !== null },
+		{
+			value: "repository",
+			label: "Repository",
+			disabled: repositoryBlocked !== null,
+		},
 	];
 }
 
@@ -112,7 +118,11 @@ interface DialogForm {
 	source: SourceForm;
 	editedName: string | null;
 }
-const EMPTY_FORM: DialogForm = { image: "", source: EMPTY_SOURCE, editedName: null };
+const EMPTY_FORM: DialogForm = {
+	image: "",
+	source: EMPTY_SOURCE,
+	editedName: null,
+};
 
 function parseForm(value: unknown): DialogForm {
 	if (typeof value !== "object" || value === null) return EMPTY_FORM;
@@ -127,8 +137,16 @@ function parseForm(value: unknown): DialogForm {
 const COMMAND_FIELDS: ReadonlySet<ApiField> = new Set(["command", "args"]);
 
 const DIALOG_COPY = {
-	service: { title: "New resource", placeholder: "ghcr.io/acme/web:1.4.2", formKey: "new-service" },
-	job: { title: "New job", placeholder: "ghcr.io/acme/backup:1.4.2", formKey: "new-job" },
+	service: {
+		title: "New resource",
+		placeholder: "ghcr.io/acme/web:1.4.2",
+		formKey: "new-service",
+	},
+	job: {
+		title: "New job",
+		placeholder: "ghcr.io/acme/backup:1.4.2",
+		formKey: "new-job",
+	},
 };
 
 /** The dialog that starts a service or job draft from an image or a repository. */
@@ -202,7 +220,9 @@ export function NewImageResource({
 						editForm(() => ({ image: next }));
 					}}
 					onSource={(patch) => {
-						editForm((current) => ({ source: { ...current.source, ...patch } }));
+						editForm((current) => ({
+							source: { ...current.source, ...patch },
+						}));
 					}}
 					onName={(next) => {
 						editForm(() => ({ editedName: next }));
@@ -216,7 +236,11 @@ export function NewImageResource({
 							slug: slugOf(name),
 							createdMs: Date.now(),
 						};
-						const draft: ImageDraft = { ...base, type, edits: kind === "image" ? {} : { source } };
+						const draft: ImageDraft = {
+							...base,
+							type,
+							edits: kind === "image" ? {} : { source },
+						};
 						if (store.create(draft)) {
 							clearForm();
 							continuedRef.current = true;
@@ -269,7 +293,11 @@ function ImageStep({
 	const [edited, setEdited] = useState(false);
 	const fromImage = kind === "image";
 	const imageErr = fromImage ? imageError(image) : null;
-	const pathErrors = { ...sourceErrors(source), repository: null, branch: null };
+	const pathErrors = {
+		...sourceErrors(source),
+		repository: null,
+		branch: null,
+	};
 	const error = fromImage ? imageErr : firstSourceError(sourceErrors(source));
 	const imageTyped = edited && image.trim() !== "";
 	const shown = imageTyped && imageErr !== null ? "Use registry/repository:tag or an @sha256 digest." : null;
@@ -422,7 +450,10 @@ function DraftPanel({
 	const regionsQuery = useRpcQuery(
 		listRegions,
 		{ environmentId: env.id },
-		{ refetchInterval: open ? REGION_POLL_MS : false, refetchOnWindowFocus: open },
+		{
+			refetchInterval: open ? REGION_POLL_MS : false,
+			refetchOnWindowFocus: open,
+		},
 	);
 	const domainsQuery = useRpcQuery(listAppDomains, { environmentId: env.id });
 	const draft = store.drafts.find((d) => d.id === draftId);
@@ -437,7 +468,7 @@ function DraftPanel({
 						setUnsavedJob(saved ? undefined : job);
 					}
 				: undefined,
-		resumed: draft?.type === "bucket" ? undefined : draft?.progress,
+		resumed: draft === undefined || isStorageDraft(draft) ? undefined : draft.progress,
 		onProgress: (progress) => store.setProgress(draftId, progress),
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readProgress: () => store.savedProgress(draftId),
@@ -593,6 +624,29 @@ function DraftPanel({
 				/>
 			);
 		}
+		if (draft.type === "volume") {
+			return (
+				<VolumeForm
+					workspaceId={workspaceId}
+					env={env}
+					draft={draft}
+					regions={regionsQuery.data.regions}
+					defaultRegion={config.defaultRegion}
+					holder={taken.holder(draft)}
+					onEdit={(edits) => {
+						persist(store.editVolume(draft.id, edits));
+					}}
+					onCreated={(resourceId) => {
+						store.discard(draft.id);
+						toast.success(withCode`Created ${draft.name}`);
+						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
+					}}
+					onDiscard={() => {
+						setDiscarding(true);
+					}}
+				/>
+			);
+		}
 		if (draft.type === "job") {
 			if (config.jobDefaults === undefined) return null;
 			return (
@@ -649,7 +703,9 @@ function DraftPanel({
 				resourceHref={
 					deployment.resourceId === undefined
 						? undefined
-						: resourcePath(orgId, workspaceId, deployment.resourceId, { env: env.slug })
+						: resourcePath(orgId, workspaceId, deployment.resourceId, {
+								env: env.slug,
+							})
 				}
 				tried={tried}
 				commandOpen={commandOpen}
@@ -1180,7 +1236,10 @@ function address(
 ) {
 	const subdomain = stored?.subdomainLabel ?? edits.subdomain ?? slug;
 	if (created) return { subdomain, appDomain: stored?.appDomain ?? edits.appDomain ?? "" };
-	return { subdomain, appDomain: served.find((d) => d === edits.appDomain) ?? served[0] ?? "" };
+	return {
+		subdomain,
+		appDomain: served.find((d) => d === edits.appDomain) ?? served[0] ?? "",
+	};
 }
 
 function addressErrorText(error: Error | null): string | null {
@@ -1224,7 +1283,10 @@ function HealthSection({
 					aria-label="Health check"
 					checked={health.enabled}
 					onCheckedChange={(enabled) => {
-						onChange({ enabled, path: health.path === "" ? "/healthz" : health.path });
+						onChange({
+							enabled,
+							path: health.path === "" ? "/healthz" : health.path,
+						});
 					}}
 				/>
 			}

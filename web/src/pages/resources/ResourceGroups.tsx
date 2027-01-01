@@ -12,6 +12,7 @@ import { failedRead } from "@/hooks/useHeldError";
 import { BucketsGroup } from "./BucketRows";
 import type { SharedCellValues } from "./cells";
 import { JobsGroup } from "./JobRows";
+import { VolumesGroup } from "./VolumeRows";
 import { NoResourcesMatch } from "./NoResourcesMatch";
 import { shownDrafts, useResourceGroup } from "./query";
 import { ResourceSearch, StatusFilter } from "./ResourceFilters";
@@ -19,12 +20,12 @@ import { ServicesGroup, WorkspaceBuilds } from "./ResourceList";
 import { ALL, typeOptions, type GroupKind } from "./table";
 import { useResourceView } from "./useResourceView";
 
-const GROUP_TYPES = new Set([ALL, "service", "job", "bucket"]);
+const GROUP_TYPES = new Set([ALL, "service", "job", "bucket", "volume"]);
 const RESERVATIONS_POLL_MS = 30_000;
 // The API ranks every resource when it is given no ids; this id names none, leaving the workspace build total.
 const NO_RESOURCE_IDS = ["00000000-0000-0000-0000-000000000000"];
 
-/** The workspace's services, jobs and buckets in one card, each group paging its own type under the card's search, filters and sort. */
+/** The workspace's services, jobs, buckets and volumes in one card, each group paging its own type under the card's search, filters and sort. */
 export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspaceId: string }) {
 	const view = useResourceView(orgId, workspaceId);
 	const { filter, setFilter } = view;
@@ -33,7 +34,8 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 	const services = useResourceGroup(view, "service");
 	const jobs = useResourceGroup(view, "job");
 	const buckets = useResourceGroup(view, "bucket");
-	const groups = [services, jobs, buckets];
+	const volumes = useResourceGroup(view, "volume");
+	const groups = [services, jobs, buckets, volumes];
 	const drafts = shownDrafts(view.drafts, filter);
 	const reserved = [...services.resources, ...jobs.resources].map((resource) => resource.id).toSorted();
 	const reservedPending = services.loading || jobs.loading;
@@ -125,6 +127,7 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 					<ServicesGroup view={view} cells={cells} group={services} drafts={draftsOf("service")} />
 					<JobsGroup view={view} cells={cells} group={jobs} drafts={draftsOf("job")} />
 					<BucketsGroup view={view} cells={cells} group={buckets} drafts={draftsOf("bucket")} />
+					<VolumesGroup view={view} cells={cells} group={volumes} drafts={draftsOf("volume")} />
 				</>
 			)}
 		</Section>

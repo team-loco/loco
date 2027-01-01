@@ -37,9 +37,13 @@ function views(node: MapNode, { orgId, workspaceId, envSlug }: MapScope) {
 		observabilityPath(orgId, workspaceId, view, { env: envSlug, r: [slug] });
 	const logs = { label: "Logs", icon: <ScrollTextIcon />, to: observe("logs") };
 	if (type === ResourceType.BUCKET) {
-		const to = resourcePath(orgId, workspaceId, id, { env: envSlug, browse: "1" });
+		const to = resourcePath(orgId, workspaceId, id, {
+			env: envSlug,
+			browse: "1",
+		});
 		return [{ label: "Browse objects", icon: <FolderOpenIcon />, to }];
 	}
+	if (type === ResourceType.VOLUME) return [];
 	if (type === ResourceType.JOB) return [logs];
 	return [
 		logs,
@@ -138,7 +142,15 @@ export function NodeDetails({
 		reservationsFailed: false,
 	};
 	const cells = plainCells(
-		{ orgId, workspaceId, environments, active, nowMs, creators: new Map(), ...reservations },
+		{
+			orgId,
+			workspaceId,
+			environments,
+			active,
+			nowMs,
+			creators: new Map(),
+			...reservations,
+		},
 		NO_BUCKET_USAGE,
 	);
 	return (
@@ -158,7 +170,13 @@ export function NodeDetails({
 					size="icon-xs"
 					aria-label={`Open ${resource.name}`}
 					nativeButton={false}
-					render={<Link to={resourcePath(orgId, workspaceId, resource.id, { env: envSlug })} />}
+					render={
+						<Link
+							to={resourcePath(orgId, workspaceId, resource.id, {
+								env: envSlug,
+							})}
+						/>
+					}
 				>
 					<ArrowRightIcon />
 				</Button>

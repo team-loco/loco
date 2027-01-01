@@ -6,6 +6,7 @@ import {
 	addDraft,
 	draftsKey,
 	editBucketDraft,
+	editVolumeDraft,
 	editDraft,
 	editJobDraft,
 	parseDrafts,
@@ -18,6 +19,7 @@ import {
 	storedProgress,
 	type Draft,
 	type BucketEdits,
+	type VolumeEdits,
 	type DraftEdits,
 	type JobEdits,
 	type RetainedJob,
@@ -41,6 +43,7 @@ export function useDrafts(orgId: string, workspaceId: string, environmentId: str
 		create: (draft: Draft) => change((all) => addDraft(all, draft)),
 		edit: (id: string, edits: DraftEdits) => change((all) => editDraft(all, id, edits)),
 		editBucket: (id: string, edits: BucketEdits) => change((all) => editBucketDraft(all, id, edits)),
+		editVolume: (id: string, edits: VolumeEdits) => change((all) => editVolumeDraft(all, id, edits)),
 		editJob: (id: string, edits: JobEdits) => change((all) => editJobDraft(all, id, edits)),
 		setRetained: (id: string, retained: RetainedJob | undefined) =>
 			change((all) => setDraftRetained(all, id, retained)),

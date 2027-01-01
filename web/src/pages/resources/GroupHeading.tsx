@@ -1,4 +1,4 @@
-import { ArchiveIcon, ArrowRightIcon, CirclePlayIcon, ServerIcon } from "lucide-react";
+import { ArchiveIcon, ArrowRightIcon, CirclePlayIcon, HardDriveIcon, ServerIcon } from "lucide-react";
 import { Button } from "@/components/design/Button";
 import type { GroupKind } from "./table";
 import type { ResourceView } from "./useResourceView";
@@ -7,6 +7,7 @@ const GROUPS = {
 	service: { name: "Services", icon: ServerIcon },
 	job: { name: "Jobs", icon: CirclePlayIcon },
 	bucket: { name: "Buckets", icon: ArchiveIcon },
+	volume: { name: "Volumes", icon: HardDriveIcon },
 };
 
 /** Heads one type's rows with its icon, name and number of matching resources, and narrows the page to that type. */

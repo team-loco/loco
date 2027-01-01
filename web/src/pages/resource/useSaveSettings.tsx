@@ -155,7 +155,10 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		let current: GetResourceEnvResponse | undefined;
 		if (variablesChanged(draft) || containerStored) {
 			try {
-				current = await callUnaryMethod(transport, getResourceEnv, { resourceId, environmentId });
+				current = await callUnaryMethod(transport, getResourceEnv, {
+					resourceId,
+					environmentId,
+				});
 			} catch (err) {
 				await onDone(raw, {
 					tone: "bad",
@@ -169,7 +172,11 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const deploys = planSave(regions, draft, base, plainEnv(current?.env ?? {}, draft));
 		const [problem] = Object.values(validate(current?.env ?? {}, deploys.length > 0));
 		if (problem !== undefined) {
-			await onDone(raw, { tone: "bad", title: withCode`Couldn't save ${resource.name}`, message: problem });
+			await onDone(raw, {
+				tone: "bad",
+				title: withCode`Couldn't save ${resource.name}`,
+				message: problem,
+			});
 			return {};
 		}
 
@@ -219,7 +226,12 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		if (targets !== undefined) {
 			try {
 				if (configuration === undefined) throw new Error(`${resource.name} is not in this environment yet.`);
-				await update.mutateAsync({ resourceId, environmentId, regions: { targets }, revision: configuration.revision });
+				await update.mutateAsync({
+					resourceId,
+					environmentId,
+					regions: { targets },
+					revision: configuration.revision,
+				});
 				next = omit(next, REGION_MAP_KEYS);
 			} catch (err) {
 				if (await revisionMoved(err, resource, environmentId, (c) => c?.revision)) {
@@ -295,6 +307,8 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 						env: plainEnv(current?.env ?? {}, draft),
 						command: draft.command ?? configuration.run?.command ?? [],
 						args: draft.args ?? configuration.run?.args ?? [],
+						// The API detaches a volume that `run` leaves out.
+						...(configuration.run?.volume === undefined ? {} : { volume: configuration.run.volume }),
 					},
 				});
 				next = omit(next, RUN_KEYS);
@@ -352,7 +366,11 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 					)}
 				</>
 			);
-		await onDone(next, { tone: "info", title: withCode`Saved ${renamed ? name : resource.name}`, message });
+		await onDone(next, {
+			tone: "info",
+			title: withCode`Saved ${renamed ? name : resource.name}`,
+			message,
+		});
 		return {};
 	};
 

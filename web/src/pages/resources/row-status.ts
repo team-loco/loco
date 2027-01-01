@@ -4,7 +4,10 @@ import { ResourceType, type RegionStatus, type Resource } from "@gen/loco/resour
 import { ROLLOUT_STYLE, resourceStatusStyle, type StatusStyle } from "@/components/design/StatusBadge";
 import { configuredJob, isManualJob } from "@/lib/job";
 import { environmentStatus, rolloutState } from "@/lib/resource-status";
+import { volumeState } from "@/lib/volume";
 import { JOB_STATE_STYLE, jobBadge, jobSnapshot, jobState } from "@/pages/job/state";
+
+const BEING_DELETED: StatusStyle = { label: "Being deleted", glyph: "warn" };
 
 /** Whether a status says something is wrong. */
 export function isTrouble({ glyph }: StatusStyle): boolean {
@@ -13,10 +16,16 @@ export function isTrouble({ glyph }: StatusStyle): boolean {
 
 /** A status with the environment's regions that give it; a job's run state belongs to no region. */
 function statusAndCause(resource: Resource, environmentId: string, lastRun: JobRun | undefined) {
+	if (volumeState(resource, environmentId)?.deleteAfter !== undefined)
+		return { style: BEING_DELETED, behind: [], regions: [] };
 	const environment = environmentStatus(resource, environmentId);
 	if (environment === undefined) return undefined;
 	const { regions } = environment;
-	const from = (style: StatusStyle, behind: readonly RegionStatus[]) => ({ style, behind, regions });
+	const from = (style: StatusStyle, behind: readonly RegionStatus[]) => ({
+		style,
+		behind,
+		regions,
+	});
 	if (resource.type === ResourceType.JOB) {
 		const job = configuredJob(resource, environmentId);
 		const schedule = job?.schedule ?? "";

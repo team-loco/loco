@@ -21,6 +21,7 @@ import { listSecrets } from "@gen/loco/secret/v1/secret-SecretService_connectque
 import { ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { BucketPage } from "@/pages/bucket/BucketPage";
+import { VolumePage } from "@/pages/volume/VolumePage";
 import { JobPage } from "@/pages/job/JobPage";
 
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
@@ -102,7 +103,10 @@ export function Resource() {
 	const { resourceId = "" } = useParams<{ resourceId: string }>();
 	const { active } = useEnvironments();
 	// The page starts over when the user switches environment, not when the first one loads.
-	const [shown, setShown] = useState({ environmentId: active?.id, switches: 0 });
+	const [shown, setShown] = useState({
+		environmentId: active?.id,
+		switches: 0,
+	});
 	if (active !== undefined && active.id !== shown.environmentId) {
 		setShown({
 			environmentId: active.id,
@@ -198,13 +202,20 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const rawRange = search.get("range");
 	const badTab = rawTab !== null && !(VIEWS as readonly string[]).includes(rawTab);
 	// A bucket's usage ranges differ from these, so its page keeps its own.
-	const usesMetricRanges = loaded !== undefined && loaded.type !== ResourceType.BUCKET;
+	const usesMetricRanges =
+		loaded !== undefined && loaded.type !== ResourceType.BUCKET && loaded.type !== ResourceType.VOLUME;
 	const badRange = usesMetricRanges && rawRange !== null && !(METRIC_RANGES as readonly string[]).includes(rawRange);
 	useEffect(() => {
 		if (badTab || badRange)
-			void setParams({ ...(badTab && { tab: "overview" }), ...(badRange && { range: "1h" }) } as const, {
-				history: "replace",
-			});
+			void setParams(
+				{
+					...(badTab && { tab: "overview" }),
+					...(badRange && { range: "1h" }),
+				} as const,
+				{
+					history: "replace",
+				},
+			);
 	}, [badTab, badRange, setParams]);
 
 	const setView = (next: View) => {
@@ -224,6 +235,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		);
 	if (loaded?.type === ResourceType.BUCKET)
 		return <BucketPage resource={loaded} environmentId={environmentId} refresh={refresh} />;
+	if (loaded?.type === ResourceType.VOLUME)
+		return <VolumePage resource={loaded} environmentId={environmentId} refresh={refresh} />;
 	if (configQuery.isPending && configError === null) return <ResourceSkeleton />;
 	if (configError !== null)
 		return (
@@ -293,7 +306,19 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			? observabilityPath(activeOrgId, activeWorkspaceId, obsView, {
 					...envParam,
 					r: [resource.slug],
-					q: filter === null ? null : queryStr([{ key: filter.key, value: quoteValue(filter.value), neg: false }], ""),
+					q:
+						filter === null
+							? null
+							: queryStr(
+									[
+										{
+											key: filter.key,
+											value: quoteValue(filter.value),
+											neg: false,
+										},
+									],
+									"",
+								),
 				})
 			: undefined;
 
@@ -383,10 +408,21 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		setModal({ kind: "rollback", target, current, regions: names, idempotencyKey: crypto.randomUUID() });
 	};
 	const openSpec = (dep: Deployment | undefined, shown: Deployment[] = []) => {
-		if (dep !== undefined) setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
+		if (dep !== undefined)
+			setModal({
+				kind: "spec",
+				deploymentId: dep.id,
+				compareId: null,
+				shown: [dep, ...shown],
+			});
 	};
 	const compareSpecs = (from: Deployment, to: Deployment) => {
-		setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
+		setModal({
+			kind: "spec",
+			deploymentId: from.id,
+			compareId: to.id,
+			shown: [from, to],
+		});
 	};
 	const openEvents = () => {
 		void navigate({ search: activitySearch(search, resource.slug) });
@@ -494,7 +530,11 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			<ResourceHeader
 				environmentId={environmentId ?? ""}
 				resource={resource}
-				telemetry={{ logs: obsLink("logs"), metrics: obsLink("metrics"), traces: obsLink("traces") }}
+				telemetry={{
+					logs: obsLink("logs"),
+					metrics: obsLink("metrics"),
+					traces: obsLink("traces"),
+				}}
 				environment={environment}
 				regions={regions}
 				warnings={recentWarningCount(events, nowMs)}
@@ -560,7 +600,10 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 								void setParams({ range: next });
 							}}
 							replicaLogsHref={(pod) =>
-								obsLink("logs", { key: "replica", value: replicaOf(pod, resourceWorkload(resource.id)) })
+								obsLink("logs", {
+									key: "replica",
+									value: replicaOf(pod, resourceWorkload(resource.id)),
+								})
 							}
 						/>
 					) : (

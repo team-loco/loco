@@ -8,6 +8,7 @@ import {
 	CirclePlayIcon,
 	CopyIcon,
 	GitBranchIcon,
+	HardDriveIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -24,7 +25,14 @@ import { useRepositoryBlockedReason } from "@/hooks/useGitHubConnect";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { signInCommand } from "@/lib/cli-commands";
 import { blockedNotice } from "@/lib/new-resource";
-import { NEW_REPOSITORY, NEW_SOURCE_PARAM, newBucketPath, newJobPath, newResourcePath } from "@/lib/routes";
+import {
+	NEW_REPOSITORY,
+	NEW_SOURCE_PARAM,
+	newBucketPath,
+	newJobPath,
+	newResourcePath,
+	newVolumePath,
+} from "@/lib/routes";
 import { AGENT_PROMPT, DOCS_GET_STARTED, INSTALL_COMMAND } from "@/pages/splash/links";
 
 /** Shown by the dashboard and the resources page while the workspace has no resources. */
@@ -48,7 +56,10 @@ export function EmptyWorkspace() {
 	// A missing environment is one of the blocked notices above.
 	const env = { env: active!.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, env);
-	const repositoryHref = newResourcePath(orgId, workspaceId, { ...env, [NEW_SOURCE_PARAM]: NEW_REPOSITORY });
+	const repositoryHref = newResourcePath(orgId, workspaceId, {
+		...env,
+		[NEW_SOURCE_PARAM]: NEW_REPOSITORY,
+	});
 
 	return (
 		<section className="rounded-overlay bg-panel p-[clamp(20px,3.4vw,40px)]">
@@ -80,6 +91,12 @@ export function EmptyWorkspace() {
 							title="Bucket"
 							description="Store files with an S3-compatible API"
 							href={newBucketPath(orgId, workspaceId, env)}
+						/>
+						<TypeRow
+							icon={<HardDriveIcon />}
+							title="Volume"
+							description="A disk that keeps its files, for a database such as Postgres"
+							href={newVolumePath(orgId, workspaceId, env)}
 						/>
 					</ul>
 				</div>

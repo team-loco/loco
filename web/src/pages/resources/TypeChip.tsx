@@ -1,9 +1,10 @@
-import { ArchiveIcon, CirclePlayIcon, ServerIcon } from "lucide-react";
+import { ArchiveIcon, CirclePlayIcon, HardDriveIcon, ServerIcon } from "lucide-react";
 
 const TYPES = {
 	service: { label: "Service", icon: <ServerIcon className="size-4" /> },
 	job: { label: "Job", icon: <CirclePlayIcon className="size-4" /> },
 	bucket: { label: "Bucket", icon: <ArchiveIcon className="size-4" /> },
+	volume: { label: "Volume", icon: <HardDriveIcon className="size-4" /> },
 };
 
 /** The square icon that names a resource type in the new-resource dialog and draft drawer. */
