@@ -141,8 +141,7 @@ func (r *PlacementReconciler) stoppedReplicaSets(
 		case ptr.Deref(set.Spec.Replicas, 0) > 0 &&
 			(serving == nil || deploymentRevision(set) > deploymentRevision(serving)):
 			serving = set
-		case setRevision == 0:
-		case setRevision == rollout.ProvenRevision:
+		case rollout.ProvenRevision != 0 && setRevision == rollout.ProvenRevision:
 			provenSet = set
 		case setRevision == rollout.DeployedRevision:
 			deployedSet = set
