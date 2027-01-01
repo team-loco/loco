@@ -78,8 +78,8 @@ func newEventFixture(t *testing.T) *eventFixture {
 		machine:     machine,
 		events:      NewEventServer(pool, queries, eventNotifier),
 		adminEvents: NewEventAdminServer(pool, queries, eventNotifier),
-		audit:       NewAuditServer(queries, auditNotifier),
-		adminAudit:  NewAuditAdminServer(NewAuditServer(queries, auditNotifier)),
+		audit:       NewAuditServer(pool, queries, auditNotifier),
+		adminAudit:  NewAuditAdminServer(NewAuditServer(pool, queries, auditNotifier)),
 		owner:       tn.owner(t),
 		orgID:       tn.orgID.String(),
 	}

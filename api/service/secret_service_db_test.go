@@ -905,7 +905,7 @@ func TestSecretEventsStayInTheirEnvironment(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	auditServer := NewAuditServer(f.queries, idleNotifier())
+	auditServer := NewAuditServer(f.pool, f.queries, idleNotifier())
 	for _, environmentID := range []uuid.UUID{f.environmentID, stagingID} {
 		response, err := auditServer.ListAudit(f.owner, &auditv1.ListAuditRequest{
 			OrgId: f.orgID.String(), EnvironmentId: environmentID.String(),

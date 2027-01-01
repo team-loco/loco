@@ -635,7 +635,7 @@ func newDeps(
 		auth:        authServiceHandler,
 		event:       service.NewEventServer(pool, queries, eventNotifier),
 		eventAdmin:  service.NewEventAdminServer(pool, queries, eventNotifier),
-		audit:       service.NewAuditServer(queries, auditNotifier),
+		audit:       service.NewAuditServer(pool, queries, auditNotifier),
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),

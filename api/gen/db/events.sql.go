@@ -105,7 +105,8 @@ SELECT count(*) FROM (
     $15::text[], $16::text[], $17::text[],
     $18::text[], $19::text[],
     $20::text) e
-    LIMIT $21
+    WHERE $21::bigint[] IS NULL OR e.seq = ANY($21::bigint[])
+    LIMIT $22
 ) capped
 `
 
@@ -130,6 +131,7 @@ type CountEventsParams struct {
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
 	RequestID        *string     `json:"requestId"`
+	Seqs             []int64     `json:"seqs"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -156,6 +158,7 @@ func (q *Queries) CountEvents(ctx context.Context, arg CountEventsParams) (int64
 		arg.Producers,
 		arg.Resources,
 		arg.RequestID,
+		arg.Seqs,
 		arg.RowLimit,
 	)
 	var count int64
@@ -270,8 +273,9 @@ LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+WHERE $21::bigint[] IS NULL OR e.seq = ANY($21::bigint[])
 ORDER BY e.seq DESC
-LIMIT $21
+LIMIT $22
 `
 
 type ListEventsParams struct {
@@ -295,6 +299,7 @@ type ListEventsParams struct {
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
 	RequestID        *string     `json:"requestId"`
+	Seqs             []int64     `json:"seqs"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -350,6 +355,7 @@ func (q *Queries) ListEvents(ctx context.Context, arg ListEventsParams) ([]ListE
 		arg.Producers,
 		arg.Resources,
 		arg.RequestID,
+		arg.Seqs,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -492,8 +498,9 @@ LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+WHERE $21::bigint[] IS NULL OR e.seq = ANY($21::bigint[])
 ORDER BY e.stream_position
-LIMIT $21
+LIMIT $22
 `
 
 type StreamEventsParams struct {
@@ -517,6 +524,7 @@ type StreamEventsParams struct {
 	Producers        []string    `json:"producers"`
 	Resources        []string    `json:"resources"`
 	RequestID        *string     `json:"requestId"`
+	Seqs             []int64     `json:"seqs"`
 	RowLimit         int32       `json:"rowLimit"`
 }
 
@@ -572,6 +580,7 @@ func (q *Queries) StreamEvents(ctx context.Context, arg StreamEventsParams) ([]S
 		arg.Producers,
 		arg.Resources,
 		arg.RequestID,
+		arg.Seqs,
 		arg.RowLimit,
 	)
 	if err != nil {

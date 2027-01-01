@@ -34,7 +34,7 @@ To move to a newer version later, run [`locoadm upgrade`](#upgrade). Loco's char
 
 ## Prepare infrastructure
 
-Provide Kubernetes with its CNI, PostgreSQL or a StorageClass for the [bundled PostgreSQL](#bundled-postgresql), an OIDC provider, an S3-compatible source bucket, a registry or a volume or bucket for the [bundled registry](#bundled-registry), and DNS. Builds fail unless the CNI enforces Kubernetes NetworkPolicy. Allow the cluster to pull the platform charts, images and OCI artifacts.
+Provide Kubernetes with its CNI, PostgreSQL 18 or newer or a StorageClass for the [bundled PostgreSQL](#bundled-postgresql), an OIDC provider, an S3-compatible source bucket, a registry or a volume or bucket for the [bundled registry](#bundled-registry), and DNS. Builds fail unless the CNI enforces Kubernetes NetworkPolicy. Allow the cluster to pull the platform charts, images and OCI artifacts.
 
 The control plane and each worker run on their own cluster, or together on one. Keep the staging and production installations of Loco on separate clusters. A team’s user environments can share worker clusters within one installation.
 

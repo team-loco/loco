@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/follow"
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
@@ -29,6 +30,8 @@ type Query struct {
 	BeforeSeq     int64
 	AfterPosition *int64
 	Stream        bool
+	// Seqs, when set, keeps the events with these seqs.
+	Seqs []int64
 	// Types, when set, keeps events of these types.
 	Types  []string
 	Filter Filter
@@ -114,6 +117,15 @@ func Count(ctx context.Context, db genDb.DBTX, q Query) (int64, error) {
 	return genDb.New(db).CountEvents(ctx, genDb.CountEventsParams(q.params()))
 }
 
+// Follow is q's scope for package follow. It leaves out q's conditions that are not an organization, workspace,
+// environment or resource.
+func (q Query) Follow() follow.Scope {
+	return follow.Scope{
+		Table: follow.Events, OrgID: q.OrgID, InstallationOnly: q.InstallationOnly, WorkspaceID: q.WorkspaceID,
+		ResourceID: q.ResourceID, ResourceIDs: q.ResourceIDs, EnvironmentID: q.EnvironmentID,
+	}
+}
+
 func (q Query) params() genDb.ListEventsParams {
 	p := genDb.ListEventsParams{
 		Types:         q.Types,
@@ -126,6 +138,7 @@ func (q Query) params() genDb.ListEventsParams {
 		StartTime:     q.Start,
 		EndTime:       q.End,
 		AfterPosition: q.AfterPosition,
+		Seqs:          q.Seqs,
 		FilterTypes:   q.Filter.Types,
 		Severities:    q.Filter.Severities,
 		Regions:       q.Filter.Regions,

@@ -13,16 +13,21 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/team-loco/loco/api/follow"
 )
 
 const (
-	statementTimeoutParam = "statement_timeout"
-	maxConnLifetime       = time.Hour
-	maxConnLifetimeJitter = 5 * time.Minute
-	maxConnIdleTime       = 2 * time.Minute
-	connectTimeout        = 5 * time.Second
-	sqlcNamePrefix        = "-- name: "
+	statementTimeoutParam   = "statement_timeout"
+	transactionTimeoutParam = "transaction_timeout"
+	maxConnLifetime         = time.Hour
+	maxConnLifetimeJitter   = 5 * time.Minute
+	maxConnIdleTime         = 2 * time.Minute
+	connectTimeout          = 5 * time.Second
+	sqlcNamePrefix          = "-- name: "
 )
+
+var transactionTimeoutMillis = strconv.FormatInt(follow.TransactionTimeout.Milliseconds(), 10)
 
 type Config struct {
 	URL string
@@ -56,8 +61,8 @@ func NewPool(ctx context.Context, config Config, meters metric.MeterProvider) (*
 			return nil, fmt.Errorf("invalid database pool address %q", config.PoolAddress)
 		}
 		// PgBouncer 1.26.1 cannot safely track different statement_timeout startup
-		// values (upstream #1634). PostgreSQL owns the installation's pooled timeout.
-		pooledTimeout, err = configurePooledTimeout(ctx, cfg.ConnConfig, config.StatementTimeout)
+		// values (upstream #1634). PostgreSQL owns the installation's pooled timeouts.
+		pooledTimeout, err = configurePooledTimeouts(ctx, cfg.ConnConfig, config.StatementTimeout)
 		if err != nil {
 			return nil, err
 		}
@@ -78,9 +83,12 @@ func NewPool(ctx context.Context, config Config, meters metric.MeterProvider) (*
 	cfg.MaxConnLifetime = maxConnLifetime
 	cfg.MaxConnLifetimeJitter = maxConnLifetimeJitter
 	cfg.MaxConnIdleTime = maxConnIdleTime
-	if _, ok := cfg.ConnConfig.RuntimeParams[statementTimeoutParam]; !ok && config.PoolAddress == "" {
-		milliseconds := strconv.FormatInt(config.StatementTimeout.Milliseconds(), 10)
-		cfg.ConnConfig.RuntimeParams[statementTimeoutParam] = milliseconds
+	if config.PoolAddress == "" {
+		cfg.ConnConfig.RuntimeParams[transactionTimeoutParam] = transactionTimeoutMillis
+		if _, ok := cfg.ConnConfig.RuntimeParams[statementTimeoutParam]; !ok {
+			milliseconds := strconv.FormatInt(config.StatementTimeout.Milliseconds(), 10)
+			cfg.ConnConfig.RuntimeParams[statementTimeoutParam] = milliseconds
+		}
 	}
 
 	cfg.ConnConfig.Tracer = otelpgx.NewTracer(
@@ -149,15 +157,17 @@ func NewSessionPool(ctx context.Context, config *pgx.ConnConfig, lockHolders int
 	}
 	cfg.ConnConfig = config.Copy()
 	cfg.ConnConfig.RuntimeParams[statementTimeoutParam] = "0"
+	cfg.ConnConfig.RuntimeParams[transactionTimeoutParam] = "0"
 	cfg.MaxConns = 2 + lockHolders
 	cfg.MinConns = 0
 	cfg.MaxConnIdleTime = maxConnIdleTime
 	return pgxpool.NewWithConfig(ctx, cfg)
 }
 
-// configurePooledTimeout sets only this role's default in this database. Direct
-// connections can still override it, including migrations that need no timeout.
-func configurePooledTimeout(ctx context.Context, cfg *pgx.ConnConfig, timeout time.Duration) (int64, error) {
+// configurePooledTimeouts sets only this role's defaults in this database. Direct
+// connections can still override them, including migrations that need no timeout.
+// Connections PgBouncer already holds keep their transaction timeout until it recycles them.
+func configurePooledTimeouts(ctx context.Context, cfg *pgx.ConnConfig, timeout time.Duration) (int64, error) {
 	if _, ok := cfg.RuntimeParams[statementTimeoutParam]; !ok {
 		cfg.RuntimeParams[statementTimeoutParam] = strconv.FormatInt(timeout.Milliseconds(), 10)
 	}
@@ -173,10 +183,13 @@ func configurePooledTimeout(ctx context.Context, cfg *pgx.ConnConfig, timeout ti
 	).Scan(&database, &milliseconds); err != nil {
 		return 0, fmt.Errorf("read configured statement timeout: %w", err)
 	}
-	statement := "ALTER ROLE CURRENT_USER IN DATABASE " + pgx.Identifier{database}.Sanitize() +
-		" SET statement_timeout = '" + strconv.FormatInt(milliseconds, 10) + "'"
+	alterRole := "ALTER ROLE CURRENT_USER IN DATABASE " + pgx.Identifier{database}.Sanitize() + " SET "
+	statement := alterRole + "statement_timeout = '" + strconv.FormatInt(milliseconds, 10) + "'"
 	if _, err := conn.Exec(ctx, statement); err != nil {
 		return 0, fmt.Errorf("configure pooled statement timeout: %w", err)
+	}
+	if _, err := conn.Exec(ctx, alterRole+"transaction_timeout = '"+transactionTimeoutMillis+"'"); err != nil {
+		return 0, fmt.Errorf("configure pooled transaction timeout: %w", err)
 	}
 	delete(cfg.RuntimeParams, statementTimeoutParam)
 	return milliseconds, nil
