@@ -1,0 +1,6 @@
+# device login without a terminal says once that it is retrying, then signs in.
+fakeapi identity-provider
+fakeapi device-login recovers
+exec loco login --device
+stderr -count=1 '^Loco can''t finish the sign-in yet\. Still trying\.$'
+stdout 'Authentication successful!'

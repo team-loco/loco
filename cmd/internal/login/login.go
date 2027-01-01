@@ -243,6 +243,7 @@ func printLoginSuccess(title, orgName, workspaceName string) error {
 
 type (
 	tickMsg        time.Time
+	retryingMsg    bool
 	authSuccessMsg struct {
 		Tokens *authv1.CLITokens
 	}
@@ -261,6 +262,7 @@ type model struct {
 	err             error
 	frameIndex      int
 	polling         bool
+	retrying        bool
 	done            bool
 }
 
@@ -299,6 +301,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.frameIndex = (m.frameIndex + 1) % len(loadingFrames)
 			return m, tick()
 		}
+	case retryingMsg:
+		m.retrying = bool(msg)
 	case authSuccessMsg:
 		m.polling = false
 		m.done = true
@@ -332,6 +336,11 @@ func (m model) View() tea.View {
 	instructionStyle := lipgloss.NewStyle().Foreground(ui.Fg2)
 	spinnerStyle := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
 
+	status := "Waiting for authentication..."
+	if m.retrying {
+		status = retryingLine
+	}
+
 	return tea.NewView(fmt.Sprintf(
 		"%s\n%s\n\n%s %s %s %s\n%s\n%s\n\n%s %s\n\n%s",
 		instructionStyle.Render("Open this link to approve this sign-in:"),
@@ -343,7 +352,7 @@ func (m model) View() tea.View {
 		instructionStyle.Render("Code already copied to clipboard."),
 		instructionStyle.Render(expiryLine(time.Until(m.expiresAt))),
 		spinnerStyle.Render(loadingFrames[m.frameIndex]),
-		instructionStyle.Render("Waiting for authentication..."),
+		instructionStyle.Render(status),
 		lipgloss.NewStyle().Foreground(ui.Fg3).Faint(true).Render("Press 'q' or Ctrl+C to quit"),
 	))
 }

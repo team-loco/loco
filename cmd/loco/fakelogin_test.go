@@ -27,6 +27,8 @@ const (
 
 	deviceLoginApproved = "approved"
 	deviceLoginExpired  = "expired"
+	// deviceLoginRecovers answers two polls with Unavailable, then approves.
+	deviceLoginRecovers = "recovers"
 
 	fakeApprovedExpiresIn = 60
 	fakeExpiredExpiresIn  = 1
@@ -42,7 +44,7 @@ func cmdFakeLogin(ts *testscript.TestScript, api *fakeAPI, neg bool, args []stri
 		api.identityProvider = true
 		api.mu.Unlock()
 	case "device-login":
-		requireArgs(ts, neg, args, 2, "fakeapi device-login <approved|expired>")
+		requireArgs(ts, neg, args, 2, "fakeapi device-login <approved|expired|recovers>")
 		api.mu.Lock()
 		api.deviceLogin = args[1]
 		api.mu.Unlock()
@@ -92,6 +94,13 @@ func (o *fakeAuthService) PollDeviceLogin(
 	defer f.mu.Unlock()
 	if err := f.record(connect.Spec{Procedure: authv1connect.AuthServicePollDeviceLoginProcedure}, ""); err != nil {
 		return nil, err
+	}
+	if f.deviceLogin == deviceLoginRecovers {
+		if f.failedPolls < 2 {
+			f.failedPolls++
+			return nil, connect.NewError(connect.CodeUnavailable, "sign-in is temporarily unavailable")
+		}
+		f.deviceLogin = deviceLoginApproved
 	}
 	if req.GetDeviceCode() != fakeDeviceCode || f.deviceLogin != deviceLoginApproved {
 		return &authv1.PollDeviceLoginResponse{}, nil
