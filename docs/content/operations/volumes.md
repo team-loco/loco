@@ -113,7 +113,7 @@ loco volume resize pgdata --size 20Gi
 
 The service keeps running while the disk grows. A volume can only grow. For a volume that `loco.yaml` manages, change the file too: a plan whose file has a smaller size than the volume is an error.
 
-The size of every volume of an organization together, deleted ones that can be restored included, counts toward its [volume storage limit](access.md#count-limits).
+The size of every volume of an organization together counts toward its [volume storage limit](access.md#count-limits). A deleted volume counts until its files are gone. `loco infra apply` checks the limit and changes nothing when the file goes past it; `loco infra plan` does not check it.
 
 ## Status and used space
 
