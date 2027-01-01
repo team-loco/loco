@@ -320,8 +320,7 @@ function MapView({
 				)}
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
-				{known && kind === "variables" && <Legend label="Reads variables from" />}
-				{known && kind === "traffic" && <Legend label="Calls" />}
+				{known && <Legend label={kind === "traffic" ? "Calls" : "Reads variables from"} />}
 				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" broken />}
 				{status}
 				{arranging !== undefined && (

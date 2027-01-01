@@ -16,23 +16,20 @@ const START = Date.parse("2026-12-28T10:00:00Z");
 const END = Date.parse("2026-12-28T10:30:00Z");
 const DAY_MS = 86_400_000;
 
-const read = (calls: { caller?: string; callee?: string }[] = []) => ({
-	lines: calls.map(({ caller = WEB.id, callee = API.id }) => ({
-		callerResourceId: caller,
-		calleeResourceId: callee,
-	})),
+const READ = {
+	lines: [{ callerResourceId: WEB.id, calleeResourceId: API.id }],
 	readStartTime: timestampFromMs(START),
 	readEndTime: timestampFromMs(END),
-});
+};
 
 const PUBLIC_WEB = service("web", ["us-ca-1"]);
 PUBLIC_WEB.domains = [create(ResourceDomainSchema, { environmentId: "env-1", domain: "web.example.test" })];
 
 /** The API with `web` public. */
 const publicApi = () =>
-	mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, { queryServiceMap: () => read([{}]) });
+	mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, { queryServiceMap: () => READ });
 
-const trafficApi = (map = read([{}])) => mapApi().on(ObservabilityService, { queryServiceMap: () => map });
+const trafficApi = () => mapApi().on(ObservabilityService, { queryServiceMap: () => READ });
 
 const showLines = async (name: "Traffic" | "Variables") => {
 	await page.getByRole("group", { name: "Lines" }).getByRole("button", { name, exact: true }).click();
@@ -182,7 +179,7 @@ test("a failed read of the traffic is an error that can be retried", async () =>
 		mapApi().on(ObservabilityService, {
 			queryServiceMap: () => {
 				if (fail) throw new ConnectError("clickhouse offline", Code.Internal);
-				return read([{}]);
+				return READ;
 			},
 		}),
 		TRAFFIC,
@@ -212,7 +209,7 @@ test("someone who reads only the resources sees the calls between them", async (
 test("a read that names resources stops at 100 and says how many it covers", async () => {
 	const many = Array.from({ length: 101 }, (_, i) => service(`r${String(i).padStart(3, "0")}`, ["us-ca-1"]));
 	const api = mapApi("PUBLIC_URL", many)
-		.on(ObservabilityService, { queryServiceMap: () => read() })
+		.on(ObservabilityService, { queryServiceMap: () => ({ ...READ, lines: [] }) })
 		.on(TokenService, {
 			getScopes: () => ({
 				scopes: many.map((r) => ({ entityType: EntityType.RESOURCE, entityId: r.id, scope: Scope.READ })),
@@ -232,7 +229,7 @@ test("the lines stand while a changed set of resources is read", async () => {
 			queryServiceMap: async () => {
 				reads += 1;
 				if (reads > 1) await new Promise(() => {});
-				return read([{}]);
+				return READ;
 			},
 		});
 	const { queryClient } = await setup("map", desktop, api, TRAFFIC);
@@ -265,7 +262,7 @@ test("another environment never shows the lines of the one left", async () => {
 		.on(ObservabilityService, {
 			queryServiceMap: async ({ scope }) => {
 				if (scope?.environmentId === "env-2") await new Promise(() => {});
-				return read([{}]);
+				return READ;
 			},
 		});
 	await setup("map", desktop, api, TRAFFIC);
