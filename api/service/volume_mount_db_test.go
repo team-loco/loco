@@ -10,6 +10,7 @@ import (
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -529,4 +530,26 @@ func TestJobMountsAVolume(t *testing.T) {
 	if mounted := f.placedVolume(t); mounted != nil {
 		t.Errorf("placed volume = %+v, want none", mounted)
 	}
+}
+
+func TestAJobEditAfterAFailedBuildPlacesTheStoredRunWithItsVolume(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.markClustersHealthy(t)
+	f.useJob(t, testJobSpec())
+	f.resources.deployments = NewDeploymentServer(
+		f.pool, f.queries, &fakeResolver{digest: testDigest}, testRegistryHost, testServiceDefaults(),
+		testClusterSilentAfter, testMaxPlacementBytes, limits.Defaults(), nil,
+	)
+	job := &jobFixture{
+		deployFixture: f.deployFixture, resources: f.resources, ctx: f.as(t, genDb.ScopeWrite),
+		workspaceScopes: f.workspaceReadScopes(t),
+	}
+	deployFailedBuild(t, job)
+	if err := f.saveVolume(t, f.mount()); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "UPDATE clusters SET is_default = id = $1", f.otherCluster)
+	job.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
+	f.wantPlacedVolume(t)
 }
