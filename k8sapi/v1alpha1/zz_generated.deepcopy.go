@@ -809,6 +809,10 @@ func (in *RunningVolumeCopy) DeepCopyInto(out *RunningVolumeCopy) {
 	*out = *in
 	in.PhaseAt.DeepCopyInto(&out.PhaseAt)
 	in.StartedAt.DeepCopyInto(&out.StartedAt)
+	if in.FailingAt != nil {
+		in, out := &in.FailingAt, &out.FailingAt
+		*out = (*in).DeepCopy()
+	}
 	if in.Remove != nil {
 		in, out := &in.Remove, &out.Remove
 		*out = make([]string, len(*in))

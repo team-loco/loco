@@ -111,10 +111,39 @@ func (r *VolumeBackupReconciler) cloneDisk(ctx context.Context, app *locov1alpha
 // cloneFailure is what the cluster has reported for volumeSnapshotFailing about a snapshot or the temporary disk, ""
 // for none.
 func (r *VolumeBackupReconciler) cloneFailure(ctx context.Context, app *locov1alpha1.Placement) (string, error) {
+	failure, err := r.snapshotFailure(ctx, app)
+	if err != nil {
+		return "", err
+	}
 	now := r.Clock.Now()
+	if failure != "" {
+		if now.Sub(runningCopy(app).FailingAt.Time) <= volumeSnapshotFailing {
+			return "", nil
+		}
+		return failure, nil
+	}
 	if now.Sub(runningCopy(app).PhaseAt.Time) <= volumeSnapshotFailing {
 		return "", nil
 	}
+	claim := &corev1.PersistentVolumeClaim{}
+	err = r.APIReader.Get(ctx, client.ObjectKey{Namespace: volumeCopyNamespace, Name: volumeCopyName(app)}, claim)
+	if err != nil {
+		return "", client.IgnoreNotFound(err) //nolint:wrapcheck // The reconciler's own read.
+	}
+	failure, since, err := claimFailure(ctx, r.APIReader, now, claim, reasonProvisioningFailed)
+	if err != nil {
+		return "", err
+	}
+	if !driverFailed(failure) || now.Sub(since) <= volumeSnapshotFailing {
+		return "", nil
+	}
+	return failure, nil
+}
+
+// snapshotFailure is what the driver last said about a snapshot it fails to make, "" for none. It records when the
+// failures began: a driver can say something else at every try, which renews the time beside its words.
+func (r *VolumeBackupReconciler) snapshotFailure(ctx context.Context, app *locov1alpha1.Placement) (string, error) {
+	failure := ""
 	for _, namespace := range []string{app.Namespace, volumeCopyNamespace} {
 		snapshot := &snapshotv1.VolumeSnapshot{}
 		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: volumeCopyName(app)}, snapshot)
@@ -123,29 +152,27 @@ func (r *VolumeBackupReconciler) cloneFailure(ctx context.Context, app *locov1al
 		}
 		reported := ptr.Deref(ptr.Deref(snapshot.Status, snapshotv1.VolumeSnapshotStatus{}).Error,
 			snapshotv1.VolumeSnapshotError{})
-		failure := ptr.Deref(reported.Message, "")
-		if lastingFailure(failure, ptr.Deref(reported.Time, metav1.Time{}).Time, now) {
-			return failure, nil
+		if message := ptr.Deref(reported.Message, ""); driverFailed(message) {
+			failure = message
 		}
 	}
-	claim := &corev1.PersistentVolumeClaim{}
-	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: volumeCopyNamespace, Name: volumeCopyName(app)}, claim)
-	if err != nil {
-		return "", client.IgnoreNotFound(err) //nolint:wrapcheck // The reconciler's own read.
+	if (failure != "") == (runningCopy(app).FailingAt != nil) {
+		return failure, nil
 	}
-	failure, since, err := claimFailure(ctx, r.APIReader, now, claim, reasonProvisioningFailed)
-	if err != nil || !lastingFailure(failure, since, now) {
-		return "", err
-	}
-	return failure, nil
+	return failure, r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
+		backups.Running.FailingAt = nil
+		if failure != "" {
+			backups.Running.FailingAt = &metav1.Time{Time: r.Clock.Now()}
+		}
+	})
 }
 
-// lastingFailure is whether a driver has failed for volumeSnapshotFailing. The status codes of a call that goes on
-// in the background are no failure.
-func lastingFailure(message string, since, now time.Time) bool {
+// driverFailed is whether a driver's words are a failure. The status codes of a call that goes on in the background
+// are none.
+func driverFailed(message string) bool {
 	goesOn := slices.ContainsFunc([]string{"DeadlineExceeded", "Aborted", "Canceled", "Unavailable"},
 		func(code string) bool { return strings.Contains(message, code) })
-	return message != "" && !goesOn && now.Sub(since) > volumeSnapshotFailing
+	return message != "" && !goesOn
 }
 
 // createClone takes the next step towards the temporary claim.

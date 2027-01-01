@@ -732,6 +732,11 @@ spec:
                         description: Disk is the PersistentVolume that Move hands
                           to the volume.
                         type: string
+                      failingAt:
+                        description: FailingAt is when the region's storage began
+                          to fail at the snapshot, unset while it works on it.
+                        format: date-time
+                        type: string
                       node:
                         description: Node is the one node that reaches the volume's
                           disk, empty when several do and once the backup is off the

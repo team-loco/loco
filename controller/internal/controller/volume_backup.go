@@ -294,6 +294,7 @@ func (r *VolumeBackupReconciler) enter(
 ) (ctrl.Result, error) {
 	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		backups.Running.Phase, backups.Running.PhaseAt = phase, metav1.Time{Time: r.Clock.Now()}
+		backups.Running.FailingAt = nil
 	})
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, err
 }

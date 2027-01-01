@@ -162,6 +162,9 @@ type RunningVolumeCopy struct {
 	PhaseAt metav1.Time `json:"phaseAt"`
 	// +required
 	StartedAt metav1.Time `json:"startedAt"`
+	// FailingAt is when the region's storage began to fail at the snapshot, unset while it works on it.
+	// +optional
+	FailingAt *metav1.Time `json:"failingAt,omitempty"`
 	// Node is the one node that reaches the volume's disk, empty when several do and once the backup is off the node.
 	// +optional
 	Node string `json:"node,omitempty"`

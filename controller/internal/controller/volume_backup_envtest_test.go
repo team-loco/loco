@@ -705,6 +705,24 @@ var _ = Describe("Volume backups", Ordered, func() {
 			BeTemporally("==", volumeCopySlot(f.app, f.clock.Now()).Add(volumeCopyPeriod)))
 	})
 
+	It("ends a snapshot that fails in other words at every try", func() {
+		f := newBackupFixture(cached, "snapshot-words")
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+		f.backUp()
+		for try := range 4 {
+			f.failSnapshot(fmt.Sprintf("rpc error: code = Internal desc = ./base/%d: file changed as we read it", try))
+			f.backUp()
+			f.clock.SetTime(f.clock.Now().Add(volumeSnapshotFailing / 2))
+		}
+		f.backUp()
+		Expect(f.backups().Failure).NotTo(BeNil())
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupSnapshot))
+		f.reach("")
+		Expect(f.leftovers()).To(BeEmpty())
+		f.clock.SetTime(f.backups().Failure.RetryAt.Add(time.Second))
+		f.reach(locov1alpha1.VolumeCopyUpload)
+	})
+
 	It("names the node again on a temporary disk that lost it, and ends one that keeps failing", func() {
 		f := newBackupFixture(cached, "clone-fails")
 		f.reach(locov1alpha1.VolumeCopySnapshot)
