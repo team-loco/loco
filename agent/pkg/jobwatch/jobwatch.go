@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -38,6 +40,9 @@ const (
 	maxMessageLength   = 1024
 	maxReasonLength    = 256
 )
+
+// firstRetryDelay is the wait before the first retry of an ack the cluster could not take yet.
+const firstRetryDelay = time.Second
 
 var errUnknownOutcome = errors.New("unknown job outcome")
 
@@ -148,20 +153,34 @@ func (w *Watcher) Acknowledge(ack *agentv1.JobRunAck) {
 	w.notify()
 }
 
-// Run applies acks as they arrive and retries the ones not yet applied every interval, until ctx ends.
-func (w *Watcher) Run(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+// Run applies acks as they arrive until ctx ends. It retries the ones it could not apply, doubling the
+// delay from firstRetryDelay up to maxRetryDelay; a new ack starts the delays over.
+func (w *Watcher) Run(ctx context.Context, maxRetryDelay time.Duration) {
+	delays := wait.Backoff{Duration: firstRetryDelay, Factor: 2, Steps: math.MaxInt32, Cap: maxRetryDelay}
+	backoff := delays
+	var retry <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-w.wake:
-		case <-ticker.C:
+			backoff = delays
+		case <-retry:
 		}
 		w.releaseAcked(ctx)
 		w.clearMissed(ctx)
+		retry = nil
+		if w.pending() {
+			retry = time.After(backoff.Step())
+		}
 	}
+}
+
+// pending reports whether an ack is not applied yet.
+func (w *Watcher) pending() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.acked) > 0 || len(w.missed) > 0
 }
 
 func (w *Watcher) notify() {
