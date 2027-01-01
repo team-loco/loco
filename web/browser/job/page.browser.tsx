@@ -91,8 +91,8 @@ test("a failed run says why on its status, in its panel and on its attempt", asy
 	const note = dialog.getByText(/No retries are left/);
 	await expect.element(note).toBeVisible();
 	expect((note.element() as HTMLElement).innerText).toBe(message);
-	const row = dialog.getByRole("list", { name: "Attempts" }).getByRole("listitem");
-	await expect.element(row).toMatchTextContent(/Out of memory.*exit 137/);
+	const row = dialog.getByRole("table", { name: "Attempts" }).getByRole("row").filter({ hasText: "#1" });
+	await expect.element(row).toMatchTextContent(/Out of memory.*137/);
 });
 
 test("a job's deploy step counts no replicas", async () => {
