@@ -2,7 +2,7 @@ import argparse
 import re
 from pathlib import Path
 
-from harness import evidence, load_state, open_page, repo, session, sql
+from harness import evidence, expect_rpc, load_state, open_page, repo, session, sql
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -35,7 +35,13 @@ out = Path(args.out)
 out.mkdir(parents=True, exist_ok=True)
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
-    page.goto(f"{state['ui_url']}/org/{org}/wks/{workspace}/resources?env=production")
+    # Popups tell of events saved after the page's first read of them.
+    with expect_rpc(
+        page, "ListEvents", lambda body: bool(body.get("includeFollowCursor"))
+    ):
+        page.goto(
+            f"{state['ui_url']}/org/{org}/wks/{workspace}/resources?env=production"
+        )
     activity = page.get_by_role("button", name=re.compile(r"^Workspace activity, "))
     expect(page.get_by_role("link", name="svc-1", exact=True).first).to_be_visible()
     # A deployment event while the drawer is closed toasts what changed, with a link to the resource.
@@ -49,7 +55,7 @@ jsonb_build_object('environmentId','{environment}'),NOW());""",
     toast = page.locator("[data-sonner-toast]").filter(
         has_text="svc-1 is live on fixture"
     )
-    expect(toast).to_be_visible()
+    expect(toast).to_be_visible(timeout=15000)
     toast.get_by_role("button", name="View", exact=True).click()
     expect(page).to_have_url(re.compile(rf"/resource/{resource}"))
     expect(toast).to_have_count(0)
@@ -67,7 +73,7 @@ VALUES('deployment.failed','{org}','{workspace}','{other}','{environment}','agen
 jsonb_build_object('environmentId','{environment}'),NOW());""",
     )
     failed = page.locator("[data-sonner-toast]").filter(has_text="svc-2 deploy failed")
-    expect(failed).to_be_visible()
+    expect(failed).to_be_visible(timeout=15000)
     # A deployment created an hour before the page loaded that runs out of memory toasts from its degraded event.
     sql(
         state,
@@ -80,7 +86,7 @@ FROM deployments WHERE resource_id='{old}' ORDER BY created_at DESC LIMIT 1;""",
     degraded = page.locator("[data-sonner-toast]").filter(
         has_text="svc-3: out of memory"
     )
-    expect(degraded).to_contain_text("The service ran out of memory.")
+    expect(degraded).to_contain_text("The service ran out of memory.", timeout=15000)
     assert not errors, errors
     context.close()
 

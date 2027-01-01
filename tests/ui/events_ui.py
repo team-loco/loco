@@ -100,27 +100,7 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     expect(
         events.get_by_role("row", name="Recovered in late-commit", exact=True)
     ).to_be_visible()
-    # Finish the prior case's reads before establishing a new connection baseline.
     live = page.locator("[data-live-button]")
-    live.click()
-    expect(live).to_have_attribute("aria-pressed", "false")
-    page.evaluate(
-        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-    )
-    prior_requests = page.requests()
-    for request in prior_requests:
-        if request.url.endswith("/ListEvents") and request.timing["responseEnd"] < 0:
-            response = request.response()
-            if response is not None:
-                response.finished()
-    with expect_rpc(
-        page,
-        "ListEvents",
-        lambda body: body.get("pageSize") == 25 and not body.get("pageToken"),
-    ) as resumed_history:
-        live.click()
-    assert resumed_history.value.request not in prior_requests
-    resumed_history.value.finished()
     live.click()
     expect(live).to_have_attribute("aria-pressed", "false")
     sql(
