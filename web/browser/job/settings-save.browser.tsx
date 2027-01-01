@@ -228,8 +228,14 @@ async function renderJobSettings(
 			Object.keys(configured.value.regions).map((region) => [region, { cpu: "100m", memory: "128Mi" }]),
 		),
 	});
+	let takeOver = () => {};
 	function Page() {
 		const [loaded, setLoaded] = useState(resource);
+		takeOver = () => {
+			const managed = clone(ResourceSchema, resource);
+			managed.partial = "app";
+			setLoaded(managed);
+		};
 		const stored = loaded.environments[0]?.spec?.spec;
 		if (stored?.case !== "job") throw new Error("not a job");
 		return (
@@ -267,7 +273,13 @@ async function renderJobSettings(
 			path: "/org/:orgId/wks/:workspaceId/resource/:resourceId",
 		},
 	);
-	return { api, state };
+	return {
+		api,
+		state,
+		takeOver: () => {
+			takeOver();
+		},
+	};
 }
 
 const toggle = (region: string) =>
@@ -563,8 +575,27 @@ test("a job managed by loco.yaml is read-only apart from its name", async () => 
 	await expect.element(toggle(EAST)).toBeDisabled();
 	await expect.element(tag()).toBeDisabled();
 	await expect.element(page.getByRole("button", { name: "Paste .env" })).toBeDisabled();
+	const startCommand = page.getByRole("region", { name: "Start command", exact: true });
+	await expect.element(startCommand.getByRole("button", { name: "Add" }).first()).toBeDisabled();
 	await expect.element(page.getByRole("textbox", { name: "Retries", exact: true })).toBeDisabled();
 	await expect.element(page.getByRole("textbox", { name: "Description" })).toBeDisabled();
 	await expect.element(page.getByRole("textbox", { name: "Name", exact: true })).toBeEnabled();
 	await expect.element(page.getByText("Deleting here causes drift with loco.yaml.")).toBeVisible();
+});
+
+test("edits left unsaved when loco.yaml takes a job over are not saved", async () => {
+	const { api, takeOver } = await renderJobSettings(jobResource({}));
+	await tag().fill("2");
+	await zone().fill("Europe/Berlin");
+	await expect.element(save()).toBeVisible();
+	takeOver();
+	await expect.element(save()).not.toBeInTheDocument();
+	await expect.element(tag()).toHaveValue("1");
+	await page.getByRole("textbox", { name: "Name", exact: true }).fill("Nightly");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(update?.name).toBe("Nightly");
+	expect(update?.job).toBeUndefined();
+	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });

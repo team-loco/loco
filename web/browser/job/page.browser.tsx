@@ -463,3 +463,12 @@ test("a job save repeats the same request when its variables come back in anothe
 	]);
 	expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
 });
+
+test("a job managed by loco.yaml offers no schedule change in its menu", async () => {
+	const f = jobFixture();
+	f.resource.partial = "app";
+	await renderProgress(f);
+	await page.getByRole("button", { name: "More actions", exact: true }).click();
+	await expect.element(page.getByRole("menuitem", { name: "Logs", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("menuitem", { name: "Change schedule", exact: true })).not.toBeInTheDocument();
+});

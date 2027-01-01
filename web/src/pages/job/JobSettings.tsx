@@ -149,9 +149,16 @@ function differs<K extends keyof JobSettingsForm>(form: JobSettingsForm, base: J
 }
 
 /** What the next run starts from. */
-function sourceHint(fromRepository: boolean, build: BuildSource | undefined, image: string): ReactNode {
-	if (!fromRepository)
-		return "Each run starts a fresh container from this image. Saving a new image deploys a new version.";
+function sourceHint(
+	fromRepository: boolean,
+	build: BuildSource | undefined,
+	image: string,
+	managed: boolean,
+): ReactNode {
+	if (!fromRepository) {
+		const hint = "Each run starts a fresh container from this image.";
+		return managed ? hint : `${hint} Saving a new image deploys a new version.`;
+	}
 	if (build === undefined) return "Each run starts a fresh container from a build of this repository.";
 	if (build.type !== "image") return "Each run starts a fresh container from the latest deployed build.";
 	return withCode`Runs still use the image ${image} until a build of the repository is deployed, such as with Deploy latest under Deployments.`;
@@ -213,7 +220,11 @@ export function JobSettingsView({
 	const source = sourceQuery.data?.source;
 	// The image is the user's to edit only once the API says no repository builds it.
 	const imageEditable = sourceQuery.isSuccess && source === undefined;
-	const form: JobSettingsForm = { ...edited, ...(imageEditable ? {} : { image: base.image }) };
+	const managed = resource.partial !== undefined;
+	// An edit made before loco.yaml took the job over is neither shown nor saved, apart from the name.
+	const form: JobSettingsForm = managed
+		? { ...base, name: edited.name }
+		: { ...edited, ...(imageEditable ? {} : { image: base.image }) };
 	const droppedImageEdit = source !== undefined && edits.image !== undefined && edits.image !== base.image;
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
@@ -419,8 +430,6 @@ export function JobSettingsView({
 		}
 	};
 
-	const managed = resource.partial !== undefined;
-	// loco.yaml sets everything here but the name.
 	const disabled = managed || !canWrite || saving;
 	const { repository, reference } = splitImage(form.image);
 	const setImage = (nextRepository: string, nextReference: string) => {
@@ -453,7 +462,7 @@ export function JobSettingsView({
 							onChange={patch}
 						/>
 					</SettingsBlock>
-					<SettingsBlock id="set-source" title="Source" hint={sourceHint(source !== undefined, build, image)}>
+					<SettingsBlock id="set-source" title="Source" hint={sourceHint(source !== undefined, build, image, managed)}>
 						{activeOrgId !== null && (
 							<SourceSection
 								noun="job"
@@ -528,7 +537,9 @@ export function JobSettingsView({
 					</SettingsBlock>
 					<SettingsBlock id="set-size" title="Size" hint="Requests for each run's container.">
 						{sizesDiffer && (
-							<Notice tone="info">Regions run at different sizes. Choosing a size here sets it in every region.</Notice>
+							<Notice tone="info">
+								Regions run at different sizes.{!managed && " Choosing a size here sets it in every region."}
+							</Notice>
 						)}
 						<div className="flex max-w-[520px] flex-col gap-3.5">
 							<SizeFields value={form} sizes={sizeOptions(defaults.sizeLimits)} disabled={disabled} onChange={patch} />
@@ -558,7 +569,15 @@ export function JobSettingsView({
 					</SettingsBlock>
 					<SettingsBlock id="set-general" title="General">
 						<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">
-							<Field label="Name" hint="Shown in the dashboard." error={nameProblem}>
+							<Field
+								label="Name"
+								hint={
+									<>
+										Shown in the dashboard. <InlineCode>loco.yaml</InlineCode> does not set it.
+									</>
+								}
+								error={nameProblem}
+							>
 								<Input
 									value={form.name}
 									disabled={!canWrite || saving}
