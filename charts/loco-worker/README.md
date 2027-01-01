@@ -177,7 +177,7 @@ Each volume attaches to the node of its service, so a cloud's limit on attached 
 
 ### Volume backups
 
-`volumes.backups` backs up every volume once a day to an S3 bucket and keeps one backup for each of the last 7 days. Use a bucket outside the cluster, so the backups survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no backups. A new volume can start with one of these backups, and the backups of a volume are deleted with it.
+`volumes.backups` backs up every volume that has files once a day to an S3 bucket and keeps one backup for each of the last 7 days. Use a bucket outside the cluster, so the backups survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no backups. A new volume can start with one of these backups, and the backups of a volume are deleted with it.
 
 ```yaml
 volumes:
