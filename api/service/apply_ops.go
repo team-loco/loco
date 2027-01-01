@@ -195,6 +195,9 @@ func (a *applier) defersDeploy(op configplan.Operation) bool {
 
 func (a *applier) importService(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
+	if err := checkTakeover(ctx, qtx, res.ID); err != nil {
+		return err
+	}
 	if err := qtx.SetResourcePartial(ctx, genDb.SetResourcePartialParams{ID: res.ID, Partial: &a.partial}); err != nil {
 		return fmt.Errorf("set resource partial: %w", err)
 	}

@@ -490,6 +490,7 @@ func (s *DeploymentServer) deployService(
 	if err != nil {
 		return uuid.Nil, err
 	}
+	d.resource = lockedResource
 
 	regions := req.GetRegions()
 	if source != nil && len(regions) == 0 {

@@ -128,3 +128,42 @@ func TestLocoYAMLDoesNotTakeOverAServiceWithAVolume(t *testing.T) {
 		t.Errorf("attach to a managed service = %v, want %v", err, errVolumeTakeover)
 	}
 }
+
+func TestADeployDoesNotAttachAVolumeToAServiceTakenOverMeanwhile(t *testing.T) {
+	t.Parallel()
+	for name, job := range map[string]bool{"service": false, "job": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			f.markClustersHealthy(t)
+			image := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage}
+			spec := &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{
+				Service: &deploymentv1.ServiceDeploymentSpec{Build: image, Volume: f.mount()},
+			}}
+			if job {
+				f.useJob(t, testJobSpec())
+				spec.Spec = &deploymentv1.DeploymentSpec_Job{
+					Job: &deploymentv1.JobDeploymentSpec{Build: image, Volume: f.mount()},
+				}
+			} else {
+				seedDeployment(t, f.deployFixture, sameRegionSpec)
+			}
+			takeOver := resolverFunc(func() {
+				if _, err := f.resources.TransferPartial(f.as(t, genDb.ScopeAdmin), &resourcev1.TransferPartialRequest{
+					ResourceId: f.resourceID.String(), Partial: testPartial,
+				}); err != nil {
+					t.Errorf("take the %s over: %v", name, err)
+				}
+			})
+			_, err := deployResolving(t, f.deployFixture, takeOver, &deploymentv1.CreateDeploymentRequest{
+				ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Spec: spec,
+			}, f.volumeScope())
+			if !errors.Is(err, errVolumeTakeover) {
+				t.Errorf("attach to a %s taken over meanwhile = %v, want %v", name, err, errVolumeTakeover)
+			}
+			if user := f.attachedTo(t); user != "" {
+				t.Errorf("the volume is attached to %s", user)
+			}
+		})
+	}
+}

@@ -17,6 +17,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -298,7 +299,8 @@ type regionCause struct {
 }
 
 // regionMessage explains a region's status: its cluster, its unserved domains or its rollout's
-// problem; nil when nothing does. A healthy region shows only a failed placement's problem.
+// problem; nil when nothing does. A healthy region shows a failed placement's problem and a
+// volume's, whose disk stays usable while it cannot grow.
 func regionMessage(c regionCause) (*regionExplanation, error) {
 	if message, ok := clusterCauseMessages[c.cause]; ok {
 		return &regionExplanation{message: message}, nil
@@ -312,7 +314,8 @@ func regionMessage(c regionCause) (*regionExplanation, error) {
 	}
 	servingWell := c.status == resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY &&
 		c.placement != genDb.PlacementStatusFailed
-	if problem == nil || servingWell {
+	diskStuck := loco.ProblemReason(problem.GetReason()) == loco.ProblemVolumeNotReady
+	if problem == nil || (servingWell && !diskStuck) {
 		return nil, nil
 	}
 	return &regionExplanation{

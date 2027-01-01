@@ -65,8 +65,8 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	}
 	// kind's storage class cannot grow a disk, which the volume says while it keeps its data.
 	platform.Eventually(t, statusTimeout, "the volume to say its disk did not grow", func(context.Context) error {
-		if message := regionStatus(t, a.w, volume).GetMessage(); !strings.Contains(message, "keeps its current size") {
-			return fmt.Errorf("volume message %q", message)
+		if detail := regionStatus(t, a.w, volume).GetDetail(); !strings.Contains(detail, "keeps its current size") {
+			return fmt.Errorf("volume detail %q", detail)
 		}
 		return nil
 	})

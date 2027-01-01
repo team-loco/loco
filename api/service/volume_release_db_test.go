@@ -117,29 +117,95 @@ func TestAVersionWaitingForItsBuildKeepsTheVolumeHeld(t *testing.T) {
 	f.wantHeld(t, "after the build failed")
 }
 
-func TestRemovingAServicesPlacementFreesTheVolumeOnceConfirmed(t *testing.T) {
+func TestAVersionThatStartedAndThenFailedLeavesTheVolumeFree(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
 	f.runWithVolume(t)
+	if err := f.saveVolume(t, nil); err != nil {
+		t.Fatalf("detach: %v", err)
+	}
+	f.finishRollouts(t)
+	f.reportStatus(t, stoppedReport())
+	f.wantFree(t, "after the version without the volume started and failed")
+}
+
+// enableRegion saves whether the service runs in the fixture's region.
+func (f *volumeFixture) enableRegion(t *testing.T, enabled bool) {
+	t.Helper()
 	targets, revision := regionTargets(t, f.deployFixture)
-	targets[testRegion].Enabled = false
+	targets[testRegion].Enabled = enabled
 	if _, err := f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
 		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision,
 		Regions: &resourcev1.RegionTargets{Targets: targets},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.saveVolume(t, nil); err != nil {
-		t.Fatalf("detach: %v", err)
-	}
-	f.wantHeld(t, "while the cluster removes the service")
+}
+
+// confirmRemoval has the cluster confirm that it removed the service.
+func (f *volumeFixture) confirmRemoval(t *testing.T) {
+	t.Helper()
 	placement := f.placement(t, f.clusterID)
 	if _, err := f.queries.DeleteAppliedPlacement(t.Context(), genDb.DeleteAppliedPlacementParams{
 		ID: placement.ID, ClusterID: f.clusterID, DesiredRevision: placement.DesiredRevision,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	f.wantFree(t, "after the cluster removed the service")
+}
+
+func TestAConfirmedRemovalFreesTheVolumeForGood(t *testing.T) {
+	t.Parallel()
+	for name, building := range map[string]bool{"public image": false, "build that waits": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			f.runWithVolume(t)
+			f.enableRegion(t, false)
+			if err := f.saveVolume(t, nil); err != nil {
+				t.Fatalf("detach: %v", err)
+			}
+			f.wantHeld(t, "while the cluster removes the service")
+			f.enableRegion(t, true)
+			service := imageService()
+			if !building {
+				f.confirmRemoval(t)
+				if _, err := deployServiceIn(t, f.deployFixture, service, f.envID); err != nil {
+					t.Fatal(err)
+				}
+				f.wantFree(t, "while a version placed after the removal starts")
+				return
+			}
+			builds := buildFixtureFor(t, f.deployFixture)
+			buildID := builds.queued(t)
+			service.Build = &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID}
+			if _, err := deployServiceIn(t, f.deployFixture, service, f.envID); err != nil {
+				t.Fatal(err)
+			}
+			f.confirmRemoval(t)
+			builds.succeed(t, buildID)
+			f.wantFree(t, "while the built version starts")
+		})
+	}
+}
+
+func TestTheServiceWithTheVolumeSavesWhileAnOlderVersionElsewhereHoldsIt(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.runWithVolume(t)
+	if err := f.saveVolume(t, nil); err != nil {
+		t.Fatalf("detach: %v", err)
+	}
+	if err := f.attachRival(t); !errors.Is(err, errVolumeHeld) {
+		t.Fatalf("attach to another service = %v, want %v", err, errVolumeHeld)
+	}
+	var rival uuid.UUID
+	if err := f.pool.QueryRow(t.Context(), "SELECT id FROM resources WHERE slug = 'rival'").Scan(&rival); err != nil {
+		t.Fatal(err)
+	}
+	f.useVolume(t, rival)
+	if err := f.attachRival(t); err != nil {
+		t.Errorf("save the service that has the volume: %v", err)
+	}
 }
 
 func TestAnUnfinishedJobRunKeepsTheVolumeHeld(t *testing.T) {
@@ -162,6 +228,10 @@ FROM placements WHERE resource_id = $1`, f.resourceID)
 	f.finishRollouts(t)
 	f.wantHeld(t, "while a run of the older version continues")
 	f.exec(t, "UPDATE job_runs SET outcome = 'succeeded', finished_at = now()")
+	f.exec(t, `UPDATE placements SET job_held_deployment_ids = ARRAY(SELECT deployment_id FROM job_runs)
+WHERE resource_id = $1`, f.resourceID)
+	f.wantHeld(t, "while the cluster has a Job of the older version")
+	f.exec(t, "UPDATE placements SET job_held_deployment_ids = '{}'")
 	f.wantFree(t, "after the run finished")
 }
 

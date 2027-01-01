@@ -108,35 +108,49 @@ func (q *Queries) GetAttachedVolume(ctx context.Context, arg GetAttachedVolumePa
 	return i, err
 }
 
-const getPlacedReplica = `-- name: GetPlacedReplica :one
-SELECT COALESCE(d.spec->'regions'->p.region->>'cpu', '')::text AS cpu,
-       COALESCE(d.spec->'regions'->p.region->>'memory', '')::text AS memory,
-       COALESCE((SELECT replica->>'node' FROM placement_observations o
-                 CROSS JOIN LATERAL jsonb_array_elements(o.replicas) AS replica
-                 WHERE o.placement_id = p.id AND replica->>'node' <> ''
-                 ORDER BY replica->>'ready' DESC NULLS LAST LIMIT 1), '')::text AS node
-FROM placements p
-JOIN deployment_requests d ON d.id = p.deployment_id
-WHERE p.resource_id = $1 AND p.environment_id = $2 AND p.cluster_id = $3 AND NOT p.desired_deleted
+const getRunningReplica = `-- name: GetRunningReplica :one
+WITH observed AS (
+    SELECT o.replicas FROM placement_observations o
+    WHERE o.resource_id = $2 AND o.environment_id = $3
+      AND o.cluster_id = $1 AND jsonb_array_length(o.replicas) > 0
+), running AS (
+    (SELECT (replica->>'deployment_id')::uuid AS deployment_id, replica->>'node' AS node
+     FROM observed CROSS JOIN LATERAL jsonb_array_elements(observed.replicas) AS replica
+     WHERE replica->>'node' <> '' AND replica->>'deployment_id' <> ''
+       AND replica->>'state' NOT IN ('Stopped', 'Killed')
+     ORDER BY replica->>'ready' DESC NULLS LAST LIMIT 1)
+    UNION ALL
+    (SELECT d.id, '' FROM deployment_requests d
+     JOIN deployment_regions dr ON dr.deployment_id = d.id AND dr.cluster_id = $1
+     WHERE d.resource_id = $2 AND d.environment_id = $3
+       AND dr.started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM observed)
+     ORDER BY d.created_at DESC, d.id DESC LIMIT 1)
+)
+SELECT COALESCE(d.spec->'regions'->c.region->>'cpu', '')::text AS cpu,
+       COALESCE(d.spec->'regions'->c.region->>'memory', '')::text AS memory, running.node::text AS node
+FROM running
+JOIN deployment_requests d ON d.id = running.deployment_id
+JOIN clusters c ON c.id = $1
 `
 
-type GetPlacedReplicaParams struct {
+type GetRunningReplicaParams struct {
+	ClusterID     uuid.UUID `json:"clusterId"`
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
-	ClusterID     uuid.UUID `json:"clusterId"`
 }
 
-type GetPlacedReplicaRow struct {
+type GetRunningReplicaRow struct {
 	Cpu    string `json:"cpu"`
 	Memory string `json:"memory"`
 	Node   string `json:"node"`
 }
 
-// The size of the replicas a service's placement on the cluster asks for, and the node one runs on, or ”
-// while none is reported on a node.
-func (q *Queries) GetPlacedReplica(ctx context.Context, arg GetPlacedReplicaParams) (GetPlacedReplicaRow, error) {
-	row := q.db.QueryRow(ctx, getPlacedReplica, arg.ResourceID, arg.EnvironmentID, arg.ClusterID)
-	var i GetPlacedReplicaRow
+// The size of the replica a service runs on the cluster and its node: of the reported one that holds a
+// node, a ready one first, or while none is reported of the newest version that started there, without a
+// node. No row when the reported replicas hold no node.
+func (q *Queries) GetRunningReplica(ctx context.Context, arg GetRunningReplicaParams) (GetRunningReplicaRow, error) {
+	row := q.db.QueryRow(ctx, getRunningReplica, arg.ClusterID, arg.ResourceID, arg.EnvironmentID)
+	var i GetRunningReplicaRow
 	err := row.Scan(&i.Cpu, &i.Memory, &i.Node)
 	return i, err
 }
@@ -340,7 +354,7 @@ SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name,
         WHERE d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.resource_id::text
           AND d.environment_id = v.environment_id
           AND (p.deployment_id = d.id OR EXISTS (SELECT 1 FROM deployment_region_results r
-              WHERE r.deployment_id = d.id AND r.cluster_id = v.cluster_id AND r.placed_at IS NOT NULL))
+              WHERE r.deployment_id = d.id AND r.cluster_id = v.cluster_id AND r.placed_at >= p.created_at))
         ORDER BY d.created_at DESC, d.id DESC LIMIT 1
     ) last
     WHERE v.resource_id = ANY($1::uuid[])
@@ -354,10 +368,15 @@ SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name,
                      AND r.cluster_id = v.cluster_id AND r.started_at IS NOT NULL))
       )
     UNION
-    SELECT v.id, d.environment_id, d.resource_id, false
-    FROM unnest($1::uuid[]) AS v(id)
-    JOIN deployment_requests d ON d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.id::text
-    JOIN job_runs run ON run.deployment_id = d.id AND run.outcome IN ('pending', 'running')
+    SELECT v.resource_id, v.environment_id, d.resource_id, false
+    FROM placements v
+    JOIN deployment_requests d ON d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.resource_id::text
+        AND d.environment_id = v.environment_id
+    WHERE v.resource_id = ANY($1::uuid[]) AND EXISTS (
+        SELECT 1 FROM job_runs run WHERE run.deployment_id = d.id AND run.outcome IN ('pending', 'running')
+        UNION ALL
+        SELECT 1 FROM placements p WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id
+          AND d.id = ANY(p.job_held_deployment_ids))
 ) held
 JOIN resources r ON r.id = held.resource_id
 ORDER BY held.volume_id, held.environment_id, held.attached DESC, r.id
@@ -375,8 +394,8 @@ type ListVolumeUsersRow struct {
 
 // The services and jobs that hold each volume: attached is true for the one whose settings name it, and
 // false for one whose older version may still run with it. That is the newest version placed with the
-// volume, until a later version has started on the volume's cluster or the cluster confirms the removal,
-// and any version an unfinished job run executes.
+// volume since the cluster last confirmed a removal, until a later version has started there, and any
+// version that an unfinished job run executes or the cluster still has a Job of.
 func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error) {
 	rows, err := q.db.Query(ctx, listVolumeUsers, volumeIds)
 	if err != nil {

@@ -358,10 +358,18 @@ func TestAServiceWithAVolumeGrowsOnlyIntoRoomOnItsNode(t *testing.T) {
 	if err := deployCPU("200m"); err != nil {
 		t.Fatal(err)
 	}
+	first := f.placement(t, f.clusterID).DeploymentID.String()
 	f.reportStatus(t, &agentv1.PlacementStatus{
-		DeploymentId: f.placement(t, f.clusterID).DeploymentID.String(),
-		Available:    true, Healthy: true, Deployed: true, ReadyReplicas: 1, DesiredReplicas: 1,
-		Replicas: []*deploymentv1.Replica{{Name: "replica", Node: "b", State: "Serving", Ready: true}},
+		DeploymentId: first, Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1, DesiredReplicas: 1,
+		Replicas: []*deploymentv1.Replica{
+			{
+				Name:         "replica",
+				Node:         "b",
+				State:        string(locoControllerV1.ReplicaServing),
+				DeploymentId: first,
+				Ready:        true,
+			},
+		},
 	})
 	f.reportRoom(t, 1000, 100)
 	if err := deployCPU("400m"); !errors.Is(err, errNoRoom) {
@@ -369,6 +377,26 @@ func TestAServiceWithAVolumeGrowsOnlyIntoRoomOnItsNode(t *testing.T) {
 	}
 	if err := deployCPU("300m"); err != nil {
 		t.Errorf("grow into the room the old replica leaves: %v", err)
+	}
+	f.reportRoom(t, 1000, 50)
+	if err := deployCPU("300m"); !errors.Is(err, errNoRoom) {
+		t.Errorf("ask again for a size that never ran = %v, want %v", err, errNoRoom)
+	}
+
+	second := f.placement(t, f.clusterID).DeploymentID.String()
+	f.reportStatus(t, &agentv1.PlacementStatus{
+		DeploymentId: second, DesiredReplicas: 1,
+		Replicas: []*deploymentv1.Replica{{
+			Name: "waiting", State: string(locoControllerV1.ReplicaScheduling), DeploymentId: second,
+		}},
+	})
+	f.reportRoom(t, 250)
+	if err := deployCPU("300m"); !errors.Is(err, errNoRoom) {
+		t.Errorf("replace a replica without a node = %v, want %v", err, errNoRoom)
+	}
+	f.reportRoom(t, 300)
+	if err := deployCPU("300m"); err != nil {
+		t.Errorf("replace a replica without a node where the whole size fits: %v", err)
 	}
 }
 

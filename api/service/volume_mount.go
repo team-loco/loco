@@ -175,6 +175,13 @@ func syncVolumeMount(
 	if err != nil {
 		return err
 	}
+	current, err := attachedVolume(ctx, qtx, resourceID, environmentID)
+	if err != nil {
+		return err
+	}
+	if current != nil && current.VolumeID == volumeID {
+		return nil
+	}
 	attached, err := qtx.AttachVolume(ctx, genDb.AttachVolumeParams{
 		ResourceID: resourceID, EnvironmentID: environmentID, VolumeID: volumeID,
 	})

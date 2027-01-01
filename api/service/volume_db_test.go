@@ -14,6 +14,7 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
@@ -240,6 +241,36 @@ func TestGrowingAVolumeStaysOnTheClusterThatHoldsIt(t *testing.T) {
 	}
 	if size := f.environment(t).GetSpec().GetVolume().GetSizeGib(); size != 20 {
 		t.Errorf("size = %d, want 20", size)
+	}
+}
+
+func TestAUsableVolumeSaysWhyItsDiskCannotGrow(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	const detail = "the region's storage could not grow the disk to 20Gi; it keeps its current size"
+	placement, err := f.queries.GetResourceEnvironmentPlacement(
+		t.Context(),
+		genDb.GetResourceEnvironmentPlacementParams{
+			ResourceID: f.volumeID, EnvironmentID: f.envID, ClusterID: f.clusterID,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, &agentv1.PlacementStatus{
+		PlacementId: placement.ID.String(), DeploymentId: placement.DeploymentID.String(),
+		ObservedRevision: placement.DesiredRevision, Available: true, ReadyReplicas: 1, DesiredReplicas: 1,
+		Problem: &agentv1.ProblemReport{Reason: string(locoControllerV1.ProblemVolumeNotReady), Detail: detail},
+	})
+	got, err := f.resources.GetResource(f.as(t, genDb.ScopeRead), &resourcev1.GetResourceRequest{
+		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.volumeID.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	region := got.GetResource().GetEnvironmentStatuses()[0].GetRegions()[0]
+	if region.GetStatus() != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY || region.GetDetail() != detail {
+		t.Errorf("volume is %v with detail %q, want it healthy with %q", region.GetStatus(), region.GetDetail(), detail)
 	}
 }
 

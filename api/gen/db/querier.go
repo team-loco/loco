@@ -267,9 +267,6 @@ type Querier interface {
 	GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error)
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
 	GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
-	// The size of the replicas a service's placement on the cluster asks for, and the node one runs on, or ''
-	// while none is reported on a node.
-	GetPlacedReplica(ctx context.Context, arg GetPlacedReplicaParams) (GetPlacedReplicaRow, error)
 	GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
 	GetPreview(ctx context.Context, environmentID uuid.UUID) (PreviewEnvironment, error)
 	GetRegistryGrant(ctx context.Context, arg GetRegistryGrantParams) (GetRegistryGrantRow, error)
@@ -284,6 +281,10 @@ type Querier interface {
 	// reads each one.
 	GetResourceStoredEnv(ctx context.Context, arg GetResourceStoredEnvParams) ([][]byte, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	// The size of the replica a service runs on the cluster and its node: of the reported one that holds a
+	// node, a ready one first, or while none is reported of the newest version that started there, without a
+	// node. No row when the reported replicas hold no node.
+	GetRunningReplica(ctx context.Context, arg GetRunningReplicaParams) (GetRunningReplicaRow, error)
 	GetServiceMapInternet(ctx context.Context, environmentID uuid.UUID) (ServiceMapInternet, error)
 	GetSessionByRefreshToken(ctx context.Context, refreshTokenHash string) (GetSessionByRefreshTokenRow, error)
 	GetSessionWithScopesByAccessToken(ctx context.Context, accessTokenHash string) (GetSessionWithScopesByAccessTokenRow, error)
@@ -524,8 +525,8 @@ type Querier interface {
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	// The services and jobs that hold each volume: attached is true for the one whose settings name it, and
 	// false for one whose older version may still run with it. That is the newest version placed with the
-	// volume, until a later version has started on the volume's cluster or the cluster confirms the removal,
-	// and any version an unfinished job run executes.
+	// volume since the cluster last confirmed a removal, until a later version has started there, and any
+	// version that an unfinished job run executes or the cluster still has a Job of.
 	ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)

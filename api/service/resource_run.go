@@ -190,18 +190,16 @@ func (s *ResourceServer) rollOutRun(
 		if decodeErr != nil {
 			return fmt.Errorf("decode deployment %s: %w", running.deployment.ID, decodeErr)
 		}
+		// A moved rollout runs in the regions the update stored.
+		if rollout.moved {
+			running.regions = nil
+		}
 		image := cmp.Or(rollout.pinned, deploymentBuild(snapshot))
 		spec := specWithRun(snapshot, run, image, running.regions)
 		if job := spec.GetJob(); job != nil {
 			// A save changes what the job runs, never when: its schedule, timeout, retries and
 			// sizes come from the stored job settings, not from a version a cancel may have left.
 			job.Schedule, job.TimeZone, job.TimeoutSeconds, job.Retries, job.Regions = nil, "", nil, nil, nil
-		}
-		if rollout.moved {
-			running.regions = nil
-			if service := spec.GetService(); service != nil {
-				service.Regions = nil
-			}
 		}
 		input := deploymentInput{spec: spec, platform: workloadplatform.Platform(deploymentPlatform(spec))}
 		// The commit describes the image, so it stays only while the image does.

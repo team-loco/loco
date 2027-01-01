@@ -198,6 +198,7 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if err != nil {
 		return uuid.Nil, err
 	}
+	d.resource = locked
 	regions := req.GetRegions()
 	if source != nil && len(regions) == 0 {
 		regions = slices.Sorted(maps.Keys(request.GetRegions()))
