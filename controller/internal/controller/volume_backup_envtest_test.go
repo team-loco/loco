@@ -744,14 +744,11 @@ var _ = Describe("Volume backups", Ordered, func() {
 		publishCapacity(*f.claim().Spec.StorageClassName, testBackupNode, "1Mi")
 		key := client.ObjectKeyFromObject(f.app)
 		f.admissions = map[types.NamespacedName]copyRequest{
-			key: {key: key, node: testBackupNode, at: f.clock.Now()},
+			key: requestCopy(f.app, testBackupNode, f.clock.Now()),
 		}
 		f.backUp()
 		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupNoSpace))
-		next := newBackupFixture(cached, "next-turn")
-		next.admissions = f.admissions
-		next.clock.SetTime(f.clock.Now())
-		next.reach(locov1alpha1.VolumeCopySnapshot)
+		Expect(f.admissions).NotTo(HaveKey(key))
 	})
 
 	It("says once that a volume waits for a busy server", func() {
