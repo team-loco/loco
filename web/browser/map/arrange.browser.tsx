@@ -414,6 +414,11 @@ test("a widget that shows its whole map points at nothing more, wherever the box
 	await expect.element(page.getByRole("img", { name: /^More of the map/ })).not.toBeInTheDocument();
 	expect(scroller().scrollWidth).toBe(scroller().clientWidth);
 	expect(scroller().scrollHeight).toBe(scroller().clientHeight);
+	const [frame, left, right] = [scroller(), box("web").element(), box("api").element()].map((element) =>
+		element.getBoundingClientRect(),
+	);
+	expect(Math.abs(left!.left - frame!.left - (frame!.right - right!.right))).toBeLessThan(3);
+	expect(Math.abs(left!.top - frame!.top - (frame!.bottom - left!.bottom))).toBeLessThan(3);
 });
 
 test("discarding closes the room a drag opened", async () => {

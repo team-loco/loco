@@ -292,13 +292,7 @@ function MapView({
 				{...pan}
 			>
 				{width > 0 && (
-					<OpenOnProblem
-						graph={graph}
-						layout={{ ...map, ...area }}
-						size={CARD_SIZE}
-						zoom={zoom}
-						className="m-auto shrink-0"
-					>
+					<OpenOnProblem graph={graph} layout={{ ...map, ...area }} size={CARD_SIZE} zoom={zoom}>
 						<MapCanvas
 							graph={graph}
 							ref={canvasRef}

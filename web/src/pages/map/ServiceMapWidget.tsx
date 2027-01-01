@@ -64,16 +64,10 @@ function Frame({
 				ref={trackScroll}
 				aria-label="Map"
 				role="region"
-				className="peer h-full cursor-grab overflow-auto bg-blueprint bg-local select-none active:cursor-grabbing pointer-coarse:overflow-y-hidden"
+				className="peer flex h-full cursor-grab overflow-auto bg-blueprint bg-local select-none active:cursor-grabbing pointer-coarse:overflow-y-hidden"
 				{...pan}
 			>
-				<OpenOnProblem
-					graph={graph}
-					layout={layout}
-					size={PILL_SIZE}
-					zoom={zoom}
-					className="min-h-full w-max min-w-full"
-				>
+				<OpenOnProblem graph={graph} layout={layout} size={PILL_SIZE} zoom={zoom}>
 					<MapCanvas graph={graph} layout={layout} scope={scope} known={known} zoom={zoom} details={details} compact />
 				</OpenOnProblem>
 			</div>

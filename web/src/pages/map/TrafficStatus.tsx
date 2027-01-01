@@ -67,7 +67,9 @@ export function TrafficStatus({
 	return (
 		<>
 			{between && (
-				<p className="m-0 text-[12.5px] text-fg3">Calls seen{period}. Only calls seen in that time have a line.</p>
+				<p className="m-0 text-[12.5px] text-fg3">
+					Calls seen{period}. Resources with no calls between them in that time have no line.
+				</p>
 			)}
 			{left > 0 && (
 				<p className="m-0 text-[12.5px] text-fg3">

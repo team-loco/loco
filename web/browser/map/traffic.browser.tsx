@@ -41,7 +41,9 @@ test("the traffic map draws the calls seen and names the period read", async () 
 	await setup("map", desktop, api, TRAFFIC);
 	await expect.element(line("web calls api")).toBeInTheDocument();
 	await expect
-		.element(page.getByText(/^Calls seen from .* to .*\. Only calls seen in that time have a line\./))
+		.element(
+			page.getByText(/^Calls seen from .* to .*\. Resources with no calls between them in that time have no line\./),
+		)
 		.toBeVisible();
 	expect(lines("traffic")).toBe(1);
 	expect(lines("reference")).toBe(0);

@@ -15,7 +15,7 @@ function firstProblem(graph: Graph, layout: MapLayout) {
 }
 
 /**
- * A scroller's content, which opens the scroller on the first problem, or on its top left. It places the scroller
+ * A flex scroller's content, in the middle when there is room. It opens the scroller on the first problem, or on its top left. It places the scroller
  * once: a later change leaves the reader where they are. One that doesn't scroll upwards opens at its top.
  */
 export function OpenOnProblem({
@@ -23,14 +23,12 @@ export function OpenOnProblem({
 	layout,
 	size,
 	zoom,
-	className,
 	children,
 }: {
 	graph: Graph;
 	layout: MapLayout;
 	size: MapSize;
 	zoom: number;
-	className: string;
 	children: ReactNode;
 }) {
 	const [open] = useState(() => {
@@ -42,7 +40,7 @@ export function OpenOnProblem({
 		};
 	});
 	return (
-		<div ref={open} className={className}>
+		<div ref={open} className="m-auto shrink-0">
 			{children}
 		</div>
 	);
