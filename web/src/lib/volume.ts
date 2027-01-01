@@ -56,7 +56,6 @@ export function reportsNoBackups(response: ListVolumeBackupsResponse): boolean {
 }
 
 /** Whether a volume has backups, or may have because its region hasn't told Loco. */
-
 export function mayHaveBackups(response: ListVolumeBackupsResponse | undefined): boolean {
 	const report = response?.backups;
 	if (report === undefined) return response === undefined || !reportsNoBackups(response);
