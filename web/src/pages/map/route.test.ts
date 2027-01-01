@@ -99,7 +99,7 @@ test.each([
 	expect(touch(one!, other!)).toBe(false);
 });
 
-test.each([-10, 0, 10, 20])("the lines of a mutual pair stay apart around a box between them at height %i", (y) => {
+test.each([-10, 0, 10, 20, 38])("the lines of a mutual pair stay apart around a box between them at height %i", (y) => {
 	const both = [
 		{ from: "a", to: "b" },
 		{ from: "b", to: "a" },

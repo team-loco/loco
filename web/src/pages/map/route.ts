@@ -37,6 +37,8 @@ interface Field {
 	at: ReadonlyMap<string, Point>;
 	width: number;
 	height: number;
+	/** The room a line back takes beside the line being routed, 0 without one. */
+	beside: number;
 }
 
 /** The line without the corners it goes straight through. */
@@ -84,10 +86,22 @@ export function crosses(
 	});
 }
 
+/** 1 where a line climbs, -1 where it drops, and 0 along a level stretch. */
+const climb = (from: Point, to: Point) => (from.x === to.x ? Math.sign(from.y - to.y) : 0);
+
+/** The line back, below one that runs rightwards: right of where that one climbs, and left of where it drops. */
+function backBeside(line: Line): Line {
+	const beside = line.map((at, i) => {
+		const upright = climb(line[i - 1] ?? at, at) || climb(at, line[i + 1] ?? at);
+		return { x: at.x + upright * BACK, y: at.y + BACK };
+	});
+	return beside.toReversed();
+}
+
 /** The best height near `aim` that clears every box between left and right. */
 function freeHeight(aim: number, left: number, right: number, field: Field): number {
 	const boxes = [...field.at.values()].filter(({ x }) => x < right && x + field.width > left);
-	const blocked = (room: number) => boxes.map(({ y }) => [y - room, y + field.height + room] as const);
+	const blocked = (room: number) => boxes.map(({ y }) => [y - room - field.beside, y + field.height + room] as const);
 	const [roomy, tight] = [blocked(ROOM), blocked(TIGHT)];
 	const free = (y: number, spans: typeof tight) => !spans.some(([top, bottom]) => y > top && y < bottom);
 	const away = (y: number) => Math.abs(y - aim);
@@ -100,12 +114,14 @@ function freeHeight(aim: number, left: number, right: number, field: Field): num
 /** The boxes a line between two others runs over or against. */
 function boxesMet({ from, to }: Link, line: Line, field: Field): Point[] {
 	const others = [...field.at].filter(([id]) => id !== from && id !== to).map(([, box]) => box);
-	return others.filter((box) => crosses(line, box, field, TIGHT / 3));
+	const drawn = field.beside > 0 ? [line, backBeside(line)] : [line];
+	return others.filter((box) => drawn.some((each) => crosses(each, box, field, TIGHT / 3)));
 }
 
 /** The line from `start` to `end`, around the boxes in its way. */
 function around(link: Link, start: Point, end: Point, field: Field, lane: number): Line {
 	const [first, last] = [Math.min(start.x, end.x) + TURN, Math.max(start.x, end.x) - TURN];
+	const clear = TIGHT + field.beside;
 	const passed = new Set<Point>();
 	let line = draw(start, [], end, lane);
 	for (;;) {
@@ -114,8 +130,8 @@ function around(link: Link, start: Point, end: Point, field: Field, lane: number
 		for (const box of met) passed.add(box);
 		const stretches: { left: number; right: number }[] = [];
 		for (const { x } of [...passed].toSorted((a, b) => a.x - b.x)) {
-			const left = Math.min(last, Math.max(first, x - TIGHT));
-			const right = Math.max(first, Math.min(last, x + field.width + TIGHT));
+			const left = Math.min(last, Math.max(first, x - clear));
+			const right = Math.max(first, Math.min(last, x + field.width + clear));
 			const previous = stretches.at(-1);
 			if (previous !== undefined && left - previous.right < 2 * TURN) previous.right = right;
 			else stretches.push({ left, right });
@@ -133,29 +149,17 @@ function around(link: Link, start: Point, end: Point, field: Field, lane: number
 	}
 }
 
-/** 1 where a line climbs, -1 where it drops, and 0 along a level stretch. */
-const climb = (from: Point, to: Point) => (from.x === to.x ? Math.sign(from.y - to.y) : 0);
-
-/** The line back, below one that runs rightwards: right of where that one climbs, and left of where it drops. */
-function backBeside(line: Line): Line {
-	const beside = line.map((at, i) => {
-		const upright = climb(line[i - 1] ?? at, at) || climb(at, line[i + 1] ?? at);
-		return { x: at.x + upright * BACK, y: at.y + BACK };
-	});
-	return beside.toReversed();
-}
-
 /**
  * The line that leaves one side of a box for the facing side of another, and how bad it looks. Lines that run back have
- * places of their own on a side, so a box's calls and the calls to it stand apart. When the other box calls back, which
- * makes the two `mutual`, one line runs beside the other.
+ * places of their own on a side, so a box's calls and the calls to it stand apart. When the other box calls back, one
+ * line runs beside the other.
  */
-function plan(link: Link, field: Field, laneOf: (caller: string) => number, mutual: boolean) {
-	const { at, width, height } = field;
+function plan(link: Link, field: Field, laneOf: (caller: string) => number) {
+	const { at, width, height, beside } = field;
 	const [a, b] = [at.get(link.from)!, at.get(link.to)!];
 	const back = b.x < a.x;
-	if (back && mutual) {
-		const there: { line: Line; cost: number } = plan({ from: link.to, to: link.from }, field, laneOf, mutual);
+	if (back && beside > 0) {
+		const there: { line: Line; cost: number } = plan({ from: link.to, to: link.from }, field, laneOf);
 		return { ...there, line: backBeside(there.line) };
 	}
 	const port = back ? BACK : 0;
@@ -184,8 +188,8 @@ const flip = ({ x, y }: Point): Point => ({ x: y, y: x });
  */
 export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[], all = links): Map<string, Line> {
 	const { width, height } = CARD_SIZE;
-	const level: Field = { at, width, height };
-	const upright: Field = {
+	const level = { at, width, height };
+	const upright = {
 		at: new Map([...at].map(([id, point]) => [id, flip(point)])),
 		width: height,
 		height: width,
@@ -197,9 +201,9 @@ export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[
 	return new Map(
 		links.map((link) => {
 			const { from, to } = link;
-			const mutual = keys.has(lineKey(to, from));
-			const [beside, below] = [plan(link, level, laneOf, mutual), plan(link, upright, laneOf, mutual)];
-			const line = beside.cost <= below.cost + DOWN_COST ? beside.line : below.line.map(flip);
+			const beside = keys.has(lineKey(to, from)) ? BACK : 0;
+			const [across, down] = [level, upright].map((field) => plan(link, { ...field, beside }, laneOf));
+			const line = across!.cost <= down!.cost + DOWN_COST ? across!.line : down!.line.map(flip);
 			return [lineKey(from, to), line];
 		}),
 	);
