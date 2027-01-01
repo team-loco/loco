@@ -1011,8 +1011,7 @@ func (r *PlacementReconciler) ensureDeployment(
 	kept := false
 	if stopped := stoppedRevision(app); stopped != nil {
 		var err error
-		proven := app.Status.Rollout.ProvenRevision
-		stoppedSets, previous, err = r.stoppedReplicaSets(ctx, namespace, name, stopped, proven)
+		stoppedSets, previous, err = r.stoppedReplicaSets(ctx, namespace, name, app.Status.Rollout)
 		if err != nil {
 			return nil, err
 		}

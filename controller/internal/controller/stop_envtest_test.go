@@ -434,3 +434,81 @@ var _ = Describe("Placement whose replica used up its restart budget", func() {
 		Expect(replicaSetReplicas(current)).To(Equal(int32(2)))
 	})
 })
+
+var _ = Describe("Falling back to a version that mounts a volume", func() {
+	// failing is a service without a volume at a revision that is about to use up its restarts. The ReplicaSet
+	// of revision 1, which mounted a volume and proved itself, is at 0 replicas.
+	type failing struct {
+		r     *PlacementReconciler
+		app   *locov1alpha1.Placement
+		first *appsv1.ReplicaSet
+	}
+	start := func(name string, mounted bool) *failing {
+		GinkgoHelper()
+		f := &failing{r: volumeReconciler(), app: volumeApp(name)}
+		if !mounted {
+			f.app.Spec.ServiceSpec.Volume = nil
+		}
+		Expect(k8sClient.Create(ctx, f.app)).To(Succeed())
+		reconcileStuckApp(f.r, f.app)
+		f.first = createReplicaSet(f.app, name+"-first", "1", 0)
+		return f
+	}
+	deploy := func(f *failing, revision string, replicas int32) *appsv1.ReplicaSet {
+		GinkgoHelper()
+		f.app.Spec.ServiceSpec.Volume = nil
+		f.app.Spec.DeploymentID = f.app.Name + "-" + revision
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = revision
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		reconcileStuckApp(f.r, f.app)
+		return createReplicaSet(f.app, f.first.Name+"-"+revision, revision, replicas)
+	}
+	fail := func(f *failing, deployed int64) {
+		GinkgoHelper()
+		f.app.Status.Rollout.ProvenRevision, f.app.Status.Rollout.DeployedRevision = 1, deployed
+		Expect(k8sClient.Status().Update(ctx, f.app)).To(Succeed())
+		restartTo(f.r, f.app, createReplica(f.app, f.first.Name+"-replica"), testRestartPolicy.MaxRestarts+1)
+	}
+
+	It("leaves it stopped and the failing version running once that version was deployed", func() {
+		f := start("fallback-released", true)
+		second := deploy(f, "2", 1)
+		fail(f, 2)
+		Expect(f.app.Status.Rollout.Stopped).To(BeNil())
+		Expect(f.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemRestartsExhausted))
+		Expect(replicaSetReplicas(f.first)).To(BeZero(), "the volume may belong to another service")
+		Expect(replicaSetReplicas(second)).To(Equal(int32(1)))
+		Expect(appDeployment(f.app).Spec.Paused).To(BeFalse())
+	})
+
+	It("starts it again when the failing version was never healthy", func() {
+		f := start("fallback-held", true)
+		second := deploy(f, "2", 1)
+		fail(f, 1)
+		Expect(f.app.Status.Rollout.Stopped).NotTo(BeNil())
+		Expect(f.app.Status.Rollout.Stopped.Rollout).To(BeTrue())
+		Expect(replicaSetReplicas(f.first)).To(Equal(int32(1)))
+		Expect(replicaSetReplicas(second)).To(BeZero())
+	})
+
+	It("starts the version deployed after it", func() {
+		f := start("fallback-between", true)
+		second := deploy(f, "2", 0)
+		third := deploy(f, "3", 1)
+		fail(f, 2)
+		Expect(f.app.Status.Rollout.Stopped).NotTo(BeNil())
+		Expect(f.app.Status.Rollout.Stopped.Rollout).To(BeTrue())
+		Expect(replicaSetReplicas(f.first)).To(BeZero(), "the volume may belong to another service")
+		Expect(replicaSetReplicas(second)).To(Equal(int32(1)))
+		Expect(replicaSetReplicas(third)).To(BeZero())
+	})
+
+	It("starts a proven version without a volume again", func() {
+		f := start("fallback-plain", false)
+		second := deploy(f, "2", 1)
+		fail(f, 2)
+		Expect(f.app.Status.Rollout.Stopped).NotTo(BeNil())
+		Expect(replicaSetReplicas(f.first)).To(Equal(int32(1)))
+		Expect(replicaSetReplicas(second)).To(BeZero())
+	})
+})
