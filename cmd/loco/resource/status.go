@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/internal/problemfacts"
 	"github.com/team-loco/loco/cmd/internal/ui"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -146,12 +147,9 @@ func renderEnvironmentStatus(
 	return nil
 }
 
-// regionMessage is the region's message with the cause of its problem on the line below.
+// regionMessage is the message of the region's problem with its cause and numbers, empty without a problem.
 func regionMessage(region *resourcev1.RegionStatus) string {
-	if region.GetDetail() == "" {
-		return region.GetMessage()
-	}
-	return region.GetMessage() + "\n" + region.GetDetail()
+	return problemfacts.Line(region.GetMessage(), region.GetDetail(), problemfacts.Of(region.GetFacts()))
 }
 
 func renderEnvironmentHeading(stdout io.Writer, environment *resourcev1.EnvironmentStatus, now time.Time) error {
@@ -255,16 +253,6 @@ func printTable(stdout io.Writer, headers []string, rows [][]string) error {
 		t.Width(max(1, width-tableMargin.GetHorizontalFrameSize())).FitContent()
 	}
 	_, err := lipgloss.Fprintln(stdout, tableMargin.Render(t.String()))
-	return err
-}
-
-// printLines prints the lines, wrapped to the terminal's width.
-func printLines(stdout io.Writer, lines []string) error {
-	text := strings.Join(lines, "\n")
-	if width := ui.TerminalWidth(stdout); width > 0 {
-		text = lipgloss.Wrap(text, max(1, width-tableMargin.GetHorizontalFrameSize()), "")
-	}
-	_, err := lipgloss.Fprintln(stdout, tableMargin.Render(text))
 	return err
 }
 

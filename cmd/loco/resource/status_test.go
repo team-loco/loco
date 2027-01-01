@@ -173,26 +173,31 @@ func TestReplicaStateLabelCountsRestartsAgainstTheOnFailureBudget(t *testing.T) 
 	}
 }
 
-func TestStatusShowsTheCauseOfAProblem(t *testing.T) {
-	message, cause := "A replica keeps restarting. Check its logs.", "a disk is full"
-	regions := []*resourcev1.RegionStatus{{Region: statusTestRegion, Message: &message, Detail: cause}}
-	resource := &resourcev1.Resource{
-		EnvironmentStatuses: []*resourcev1.EnvironmentStatus{{Regions: regions}},
-	}
-	var service, bucket bytes.Buffer
-	if err := renderStatusView(&service, "web", resource); err != nil {
-		t.Fatal(err)
-	}
-	if err := renderBucketStatus(&bucket, "web", resource); err != nil {
-		t.Fatal(err)
-	}
-	job := jobRegionRows(regions, time.Now())[0]
-	for kind, view := range map[string]string{
-		"service": service.String(), "bucket": bucket.String(), "job": job[len(job)-1],
+func TestStatusShowsTheCauseAndNumbersOfAProblem(t *testing.T) {
+	message := "A replica keeps restarting. Check its logs."
+	for want, region := range map[string]*resourcev1.RegionStatus{
+		"logs. the disk is full": {Detail: "the disk is full"},
+		"logs. (exit code 137, 4 restarts)": {
+			Facts: &deploymentv1.ProblemFacts{ExitCode: new(int32(137)), Restarts: new(int32(4))},
+		},
 	} {
-		_, below, found := strings.Cut(view, message)
-		if !found || !strings.Contains(below, cause) {
-			t.Errorf("the %s's status has no cause below the message:\n%s", kind, view)
+		region.Region, region.Message = statusTestRegion, &message
+		regions := []*resourcev1.RegionStatus{region}
+		resource := &resourcev1.Resource{EnvironmentStatuses: []*resourcev1.EnvironmentStatus{{Regions: regions}}}
+		var service, bucket bytes.Buffer
+		if err := renderStatusView(&service, "web", resource); err != nil {
+			t.Fatal(err)
+		}
+		if err := renderBucketStatus(&bucket, "web", resource); err != nil {
+			t.Fatal(err)
+		}
+		job := jobRegionRows(regions, time.Now())[0]
+		for kind, view := range map[string]string{
+			"service": service.String(), "bucket": bucket.String(), "job": job[len(job)-1],
+		} {
+			if !strings.Contains(view, want) {
+				t.Errorf("the %s's status does not say %q:\n%s", kind, want, view)
+			}
 		}
 	}
 }

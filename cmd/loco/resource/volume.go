@@ -3,7 +3,10 @@ package resource
 import (
 	"context"
 	"io"
+	"strings"
 	"time"
+
+	"charm.land/lipgloss/v2"
 
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -37,14 +40,11 @@ func renderVolumeStatus(
 			lines = append(lines, "Deleted on:  "+rfc3339(deleteAfter))
 		}
 		for _, region := range status.GetRegions() {
-			if message := region.GetMessage(); message != "" {
+			if message := regionMessage(region); message != "" {
 				lines = append(lines, "Message:     "+message)
 			}
-			if detail := region.GetDetail(); detail != "" {
-				lines = append(lines, "Detail:      "+detail)
-			}
 		}
-		if err := printLines(stdout, lines); err != nil {
+		if _, err := lipgloss.Fprintln(stdout, tableMargin.Render(strings.Join(lines, "\n"))); err != nil {
 			return err
 		}
 		if err := cmdutil.WarnVolumeUsage(stderr, usageErr); err != nil {
