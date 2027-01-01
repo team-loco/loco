@@ -1104,6 +1104,104 @@ func (x *CreateMemberResponse) GetUserId() string {
 	return ""
 }
 
+// SetMemberScopesRequest is the request to set a member's workspace scopes.
+type SetMemberScopesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	WorkspaceId   string                 `protobuf:"bytes,1,opt,name=workspace_id,json=workspaceId,proto3" json:"workspace_id,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
+	Scopes        []string               `protobuf:"bytes,3,rep,name=scopes,proto3" json:"scopes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMemberScopesRequest) Reset() {
+	*x = SetMemberScopesRequest{}
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[16]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMemberScopesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMemberScopesRequest) ProtoMessage() {}
+
+func (x *SetMemberScopesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[16]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMemberScopesRequest.ProtoReflect.Descriptor instead.
+func (*SetMemberScopesRequest) Descriptor() ([]byte, []int) {
+	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{16}
+}
+
+func (x *SetMemberScopesRequest) GetWorkspaceId() string {
+	if x != nil {
+		return x.WorkspaceId
+	}
+	return ""
+}
+
+func (x *SetMemberScopesRequest) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+func (x *SetMemberScopesRequest) GetScopes() []string {
+	if x != nil {
+		return x.Scopes
+	}
+	return nil
+}
+
+// SetMemberScopesResponse is the response after setting a member's workspace scopes.
+type SetMemberScopesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetMemberScopesResponse) Reset() {
+	*x = SetMemberScopesResponse{}
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[17]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetMemberScopesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetMemberScopesResponse) ProtoMessage() {}
+
+func (x *SetMemberScopesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[17]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetMemberScopesResponse.ProtoReflect.Descriptor instead.
+func (*SetMemberScopesResponse) Descriptor() ([]byte, []int) {
+	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{17}
+}
+
 // DeleteMemberRequest is the request to remove a member from a workspace.
 type DeleteMemberRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1115,7 +1213,7 @@ type DeleteMemberRequest struct {
 
 func (x *DeleteMemberRequest) Reset() {
 	*x = DeleteMemberRequest{}
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[16]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1127,7 +1225,7 @@ func (x *DeleteMemberRequest) String() string {
 func (*DeleteMemberRequest) ProtoMessage() {}
 
 func (x *DeleteMemberRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[16]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1140,7 +1238,7 @@ func (x *DeleteMemberRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemberRequest.ProtoReflect.Descriptor instead.
 func (*DeleteMemberRequest) Descriptor() ([]byte, []int) {
-	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{16}
+	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *DeleteMemberRequest) GetWorkspaceId() string {
@@ -1166,7 +1264,7 @@ type DeleteMemberResponse struct {
 
 func (x *DeleteMemberResponse) Reset() {
 	*x = DeleteMemberResponse{}
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[17]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1178,7 +1276,7 @@ func (x *DeleteMemberResponse) String() string {
 func (*DeleteMemberResponse) ProtoMessage() {}
 
 func (x *DeleteMemberResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[17]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1191,7 +1289,7 @@ func (x *DeleteMemberResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteMemberResponse.ProtoReflect.Descriptor instead.
 func (*DeleteMemberResponse) Descriptor() ([]byte, []int) {
-	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{17}
+	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{19}
 }
 
 // ListWorkspaceMembersRequest is the request to list members of a workspace.
@@ -1206,7 +1304,7 @@ type ListWorkspaceMembersRequest struct {
 
 func (x *ListWorkspaceMembersRequest) Reset() {
 	*x = ListWorkspaceMembersRequest{}
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[18]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1218,7 +1316,7 @@ func (x *ListWorkspaceMembersRequest) String() string {
 func (*ListWorkspaceMembersRequest) ProtoMessage() {}
 
 func (x *ListWorkspaceMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[18]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1231,7 +1329,7 @@ func (x *ListWorkspaceMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspaceMembersRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkspaceMembersRequest) Descriptor() ([]byte, []int) {
-	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{18}
+	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ListWorkspaceMembersRequest) GetWorkspaceId() string {
@@ -1266,7 +1364,7 @@ type ListWorkspaceMembersResponse struct {
 
 func (x *ListWorkspaceMembersResponse) Reset() {
 	*x = ListWorkspaceMembersResponse{}
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[19]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1278,7 +1376,7 @@ func (x *ListWorkspaceMembersResponse) String() string {
 func (*ListWorkspaceMembersResponse) ProtoMessage() {}
 
 func (x *ListWorkspaceMembersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[19]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1291,7 +1389,7 @@ func (x *ListWorkspaceMembersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspaceMembersResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkspaceMembersResponse) Descriptor() ([]byte, []int) {
-	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{19}
+	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ListWorkspaceMembersResponse) GetMembers() []*WorkspaceMemberWithUser {
@@ -1320,7 +1418,7 @@ type RetentionDays struct {
 
 func (x *RetentionDays) Reset() {
 	*x = RetentionDays{}
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[20]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1332,7 +1430,7 @@ func (x *RetentionDays) String() string {
 func (*RetentionDays) ProtoMessage() {}
 
 func (x *RetentionDays) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[20]
+	mi := &file_loco_workspace_v1_workspace_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1345,7 +1443,7 @@ func (x *RetentionDays) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RetentionDays.ProtoReflect.Descriptor instead.
 func (*RetentionDays) Descriptor() ([]byte, []int) {
-	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{20}
+	return file_loco_workspace_v1_workspace_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *RetentionDays) GetLogDays() int32 {
@@ -1475,7 +1573,13 @@ const file_loco_workspace_v1_workspace_proto_rawDesc = "" +
 	"\x12scope.valid_values\x12-each scope must be one of: read, write, admin\x1a\"this in ['read', 'write', 'admin']R\x06scopes\"R\n" +
 	"\x14CreateMemberResponse\x12!\n" +
 	"\fworkspace_id\x18\x01 \x01(\tR\vworkspaceId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"e\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"\xf9\x01\n" +
+	"\x16SetMemberScopesRequest\x12+\n" +
+	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12!\n" +
+	"\auser_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\x12\x8e\x01\n" +
+	"\x06scopes\x18\x03 \x03(\tBv\xbaHs\x92\x01p\b\x01\x18\x01\"j\xba\x01g\n" +
+	"\x12scope.valid_values\x12-each scope must be one of: read, write, admin\x1a\"this in ['read', 'write', 'admin']R\x06scopes\"\x19\n" +
+	"\x17SetMemberScopesResponse\"e\n" +
 	"\x13DeleteMemberRequest\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12!\n" +
 	"\auser_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x06userId\"\x16\n" +
@@ -1497,7 +1601,7 @@ const file_loco_workspace_v1_workspace_proto_rawDesc = "" +
 	"metricDays\x88\x01\x01B\v\n" +
 	"\t_log_daysB\r\n" +
 	"\v_trace_daysB\x0e\n" +
-	"\f_metric_days2\xcf\a\n" +
+	"\f_metric_days2\xb9\b\n" +
 	"\x10WorkspaceService\x12h\n" +
 	"\x0fCreateWorkspace\x12).loco.workspace.v1.CreateWorkspaceRequest\x1a*.loco.workspace.v1.CreateWorkspaceResponse\x12_\n" +
 	"\fGetWorkspace\x12&.loco.workspace.v1.GetWorkspaceRequest\x1a'.loco.workspace.v1.GetWorkspaceResponse\x12h\n" +
@@ -1505,7 +1609,8 @@ const file_loco_workspace_v1_workspace_proto_rawDesc = "" +
 	"\x0fDeleteWorkspace\x12).loco.workspace.v1.DeleteWorkspaceRequest\x1a*.loco.workspace.v1.DeleteWorkspaceResponse\x12q\n" +
 	"\x12ListUserWorkspaces\x12,.loco.workspace.v1.ListUserWorkspacesRequest\x1a-.loco.workspace.v1.ListUserWorkspacesResponse\x12n\n" +
 	"\x11ListOrgWorkspaces\x12+.loco.workspace.v1.ListOrgWorkspacesRequest\x1a,.loco.workspace.v1.ListOrgWorkspacesResponse\x12_\n" +
-	"\fCreateMember\x12&.loco.workspace.v1.CreateMemberRequest\x1a'.loco.workspace.v1.CreateMemberResponse\x12_\n" +
+	"\fCreateMember\x12&.loco.workspace.v1.CreateMemberRequest\x1a'.loco.workspace.v1.CreateMemberResponse\x12h\n" +
+	"\x0fSetMemberScopes\x12).loco.workspace.v1.SetMemberScopesRequest\x1a*.loco.workspace.v1.SetMemberScopesResponse\x12_\n" +
 	"\fDeleteMember\x12&.loco.workspace.v1.DeleteMemberRequest\x1a'.loco.workspace.v1.DeleteMemberResponse\x12w\n" +
 	"\x14ListWorkspaceMembers\x12..loco.workspace.v1.ListWorkspaceMembersRequest\x1a/.loco.workspace.v1.ListWorkspaceMembersResponseB@Z>github.com/team-loco/loco/gen/go/loco/workspace/v1;workspacev1b\x06proto3"
 
@@ -1521,7 +1626,7 @@ func file_loco_workspace_v1_workspace_proto_rawDescGZIP() []byte {
 	return file_loco_workspace_v1_workspace_proto_rawDescData
 }
 
-var file_loco_workspace_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 21)
+var file_loco_workspace_v1_workspace_proto_msgTypes = make([]protoimpl.MessageInfo, 23)
 var file_loco_workspace_v1_workspace_proto_goTypes = []any{
 	(*Workspace)(nil),                    // 0: loco.workspace.v1.Workspace
 	(*WorkspaceMemberWithUser)(nil),      // 1: loco.workspace.v1.WorkspaceMemberWithUser
@@ -1539,19 +1644,21 @@ var file_loco_workspace_v1_workspace_proto_goTypes = []any{
 	(*DeleteWorkspaceResponse)(nil),      // 13: loco.workspace.v1.DeleteWorkspaceResponse
 	(*CreateMemberRequest)(nil),          // 14: loco.workspace.v1.CreateMemberRequest
 	(*CreateMemberResponse)(nil),         // 15: loco.workspace.v1.CreateMemberResponse
-	(*DeleteMemberRequest)(nil),          // 16: loco.workspace.v1.DeleteMemberRequest
-	(*DeleteMemberResponse)(nil),         // 17: loco.workspace.v1.DeleteMemberResponse
-	(*ListWorkspaceMembersRequest)(nil),  // 18: loco.workspace.v1.ListWorkspaceMembersRequest
-	(*ListWorkspaceMembersResponse)(nil), // 19: loco.workspace.v1.ListWorkspaceMembersResponse
-	(*RetentionDays)(nil),                // 20: loco.workspace.v1.RetentionDays
-	(*timestamppb.Timestamp)(nil),        // 21: google.protobuf.Timestamp
+	(*SetMemberScopesRequest)(nil),       // 16: loco.workspace.v1.SetMemberScopesRequest
+	(*SetMemberScopesResponse)(nil),      // 17: loco.workspace.v1.SetMemberScopesResponse
+	(*DeleteMemberRequest)(nil),          // 18: loco.workspace.v1.DeleteMemberRequest
+	(*DeleteMemberResponse)(nil),         // 19: loco.workspace.v1.DeleteMemberResponse
+	(*ListWorkspaceMembersRequest)(nil),  // 20: loco.workspace.v1.ListWorkspaceMembersRequest
+	(*ListWorkspaceMembersResponse)(nil), // 21: loco.workspace.v1.ListWorkspaceMembersResponse
+	(*RetentionDays)(nil),                // 22: loco.workspace.v1.RetentionDays
+	(*timestamppb.Timestamp)(nil),        // 23: google.protobuf.Timestamp
 }
 var file_loco_workspace_v1_workspace_proto_depIdxs = []int32{
-	21, // 0: loco.workspace.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
-	21, // 1: loco.workspace.v1.Workspace.updated_at:type_name -> google.protobuf.Timestamp
-	20, // 2: loco.workspace.v1.Workspace.retention:type_name -> loco.workspace.v1.RetentionDays
-	20, // 3: loco.workspace.v1.Workspace.effective_retention:type_name -> loco.workspace.v1.RetentionDays
-	21, // 4: loco.workspace.v1.WorkspaceMemberWithUser.created_at:type_name -> google.protobuf.Timestamp
+	23, // 0: loco.workspace.v1.Workspace.created_at:type_name -> google.protobuf.Timestamp
+	23, // 1: loco.workspace.v1.Workspace.updated_at:type_name -> google.protobuf.Timestamp
+	22, // 2: loco.workspace.v1.Workspace.retention:type_name -> loco.workspace.v1.RetentionDays
+	22, // 3: loco.workspace.v1.Workspace.effective_retention:type_name -> loco.workspace.v1.RetentionDays
+	23, // 4: loco.workspace.v1.WorkspaceMemberWithUser.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 5: loco.workspace.v1.GetWorkspaceResponse.workspace:type_name -> loco.workspace.v1.Workspace
 	0,  // 6: loco.workspace.v1.ListUserWorkspacesResponse.workspaces:type_name -> loco.workspace.v1.Workspace
 	0,  // 7: loco.workspace.v1.ListOrgWorkspacesResponse.workspaces:type_name -> loco.workspace.v1.Workspace
@@ -1563,19 +1670,21 @@ var file_loco_workspace_v1_workspace_proto_depIdxs = []int32{
 	6,  // 13: loco.workspace.v1.WorkspaceService.ListUserWorkspaces:input_type -> loco.workspace.v1.ListUserWorkspacesRequest
 	8,  // 14: loco.workspace.v1.WorkspaceService.ListOrgWorkspaces:input_type -> loco.workspace.v1.ListOrgWorkspacesRequest
 	14, // 15: loco.workspace.v1.WorkspaceService.CreateMember:input_type -> loco.workspace.v1.CreateMemberRequest
-	16, // 16: loco.workspace.v1.WorkspaceService.DeleteMember:input_type -> loco.workspace.v1.DeleteMemberRequest
-	18, // 17: loco.workspace.v1.WorkspaceService.ListWorkspaceMembers:input_type -> loco.workspace.v1.ListWorkspaceMembersRequest
-	3,  // 18: loco.workspace.v1.WorkspaceService.CreateWorkspace:output_type -> loco.workspace.v1.CreateWorkspaceResponse
-	5,  // 19: loco.workspace.v1.WorkspaceService.GetWorkspace:output_type -> loco.workspace.v1.GetWorkspaceResponse
-	11, // 20: loco.workspace.v1.WorkspaceService.UpdateWorkspace:output_type -> loco.workspace.v1.UpdateWorkspaceResponse
-	13, // 21: loco.workspace.v1.WorkspaceService.DeleteWorkspace:output_type -> loco.workspace.v1.DeleteWorkspaceResponse
-	7,  // 22: loco.workspace.v1.WorkspaceService.ListUserWorkspaces:output_type -> loco.workspace.v1.ListUserWorkspacesResponse
-	9,  // 23: loco.workspace.v1.WorkspaceService.ListOrgWorkspaces:output_type -> loco.workspace.v1.ListOrgWorkspacesResponse
-	15, // 24: loco.workspace.v1.WorkspaceService.CreateMember:output_type -> loco.workspace.v1.CreateMemberResponse
-	17, // 25: loco.workspace.v1.WorkspaceService.DeleteMember:output_type -> loco.workspace.v1.DeleteMemberResponse
-	19, // 26: loco.workspace.v1.WorkspaceService.ListWorkspaceMembers:output_type -> loco.workspace.v1.ListWorkspaceMembersResponse
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
+	16, // 16: loco.workspace.v1.WorkspaceService.SetMemberScopes:input_type -> loco.workspace.v1.SetMemberScopesRequest
+	18, // 17: loco.workspace.v1.WorkspaceService.DeleteMember:input_type -> loco.workspace.v1.DeleteMemberRequest
+	20, // 18: loco.workspace.v1.WorkspaceService.ListWorkspaceMembers:input_type -> loco.workspace.v1.ListWorkspaceMembersRequest
+	3,  // 19: loco.workspace.v1.WorkspaceService.CreateWorkspace:output_type -> loco.workspace.v1.CreateWorkspaceResponse
+	5,  // 20: loco.workspace.v1.WorkspaceService.GetWorkspace:output_type -> loco.workspace.v1.GetWorkspaceResponse
+	11, // 21: loco.workspace.v1.WorkspaceService.UpdateWorkspace:output_type -> loco.workspace.v1.UpdateWorkspaceResponse
+	13, // 22: loco.workspace.v1.WorkspaceService.DeleteWorkspace:output_type -> loco.workspace.v1.DeleteWorkspaceResponse
+	7,  // 23: loco.workspace.v1.WorkspaceService.ListUserWorkspaces:output_type -> loco.workspace.v1.ListUserWorkspacesResponse
+	9,  // 24: loco.workspace.v1.WorkspaceService.ListOrgWorkspaces:output_type -> loco.workspace.v1.ListOrgWorkspacesResponse
+	15, // 25: loco.workspace.v1.WorkspaceService.CreateMember:output_type -> loco.workspace.v1.CreateMemberResponse
+	17, // 26: loco.workspace.v1.WorkspaceService.SetMemberScopes:output_type -> loco.workspace.v1.SetMemberScopesResponse
+	19, // 27: loco.workspace.v1.WorkspaceService.DeleteMember:output_type -> loco.workspace.v1.DeleteMemberResponse
+	21, // 28: loco.workspace.v1.WorkspaceService.ListWorkspaceMembers:output_type -> loco.workspace.v1.ListWorkspaceMembersResponse
+	19, // [19:29] is the sub-list for method output_type
+	9,  // [9:19] is the sub-list for method input_type
 	9,  // [9:9] is the sub-list for extension type_name
 	9,  // [9:9] is the sub-list for extension extendee
 	0,  // [0:9] is the sub-list for field type_name
@@ -1589,14 +1698,14 @@ func file_loco_workspace_v1_workspace_proto_init() {
 	file_loco_workspace_v1_workspace_proto_msgTypes[0].OneofWrappers = []any{}
 	file_loco_workspace_v1_workspace_proto_msgTypes[2].OneofWrappers = []any{}
 	file_loco_workspace_v1_workspace_proto_msgTypes[10].OneofWrappers = []any{}
-	file_loco_workspace_v1_workspace_proto_msgTypes[20].OneofWrappers = []any{}
+	file_loco_workspace_v1_workspace_proto_msgTypes[22].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_workspace_v1_workspace_proto_rawDesc), len(file_loco_workspace_v1_workspace_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   21,
+			NumMessages:   23,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -3,7 +3,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { InvitationSchema, OrgMemberSchema, OrgPersonSchema, UserSchema } from "@gen/loco/org/v1/org_pb";
 
-import { inviteFailure, levelBlocked, levelPlan, parseEmails, roleOf, teamRows, untilLabel } from "./model";
+import { inviteFailure, levelBlocked, parseEmails, roleOf, teamRows, untilLabel } from "./model";
 import type { ScopeName } from "@/lib/access";
 
 const HOUR_MS = 3_600_000;
@@ -34,26 +34,6 @@ describe("roleOf", () => {
 	});
 });
 
-describe("levelPlan", () => {
-	test("raising a level grants only the missing scopes", () => {
-		expect(levelPlan(["read"], 3)).toEqual({ revokeAll: false, grant: ["write", "admin"] });
-	});
-
-	test("lowering a level revokes everything and grants the lower set", () => {
-		expect(levelPlan(["read", "write", "admin"], 1)).toEqual({ revokeAll: true, grant: ["read"] });
-		expect(levelPlan(["read"], 0)).toEqual({ revokeAll: true, grant: [] });
-	});
-
-	test("picking the current level does nothing", () => {
-		expect(levelPlan(["read", "write", "admin"], 3)).toBeNull();
-	});
-
-	test("a lone scope is not a level, so picking one adds what it lacks", () => {
-		expect(levelPlan(["admin"], 3)).toEqual({ revokeAll: false, grant: ["read", "write"] });
-		expect(levelPlan(["write"], 2)).toEqual({ revokeAll: false, grant: ["read"] });
-	});
-});
-
 describe("levelBlocked", () => {
 	test("lowering needs admin on the workspace", () => {
 		expect(levelBlocked(["read", "write"], 1, holding("read", "write"))).not.toBeNull();
@@ -64,6 +44,10 @@ describe("levelBlocked", () => {
 		expect(levelBlocked([], 1, holding("read"))).not.toBeNull();
 		expect(levelBlocked([], 3, holding("read", "write"))).toBe("You don't hold admin on this workspace");
 		expect(levelBlocked([], 2, holding("read", "write"))).toBeNull();
+	});
+
+	test("a scope the member keeps is not granted again", () => {
+		expect(levelBlocked(["read", "admin"], 3, holding("read", "write"))).toBeNull();
 	});
 });
 

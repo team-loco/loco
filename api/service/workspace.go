@@ -31,6 +31,7 @@ var (
 		connect.CodeFailedPrecondition,
 		"workspace has resources, delete them first",
 	)
+	errWorkspaceMemberNotFound = rpcerr.NewCoded(connect.CodeNotFound, "workspace member not found")
 )
 
 // WorkspaceServer implements the WorkspaceService gRPC server
@@ -606,6 +607,91 @@ func (s *WorkspaceServer) CreateMember(
 		WorkspaceId: req.GetWorkspaceId(),
 		UserId:      req.GetUserId(),
 	}, nil
+}
+
+// SetMemberScopes sets the scopes a workspace member holds on the workspace itself.
+func (s *WorkspaceServer) SetMemberScopes(
+	ctx context.Context,
+	req *workspacev1.SetMemberScopesRequest,
+) (*workspacev1.SetMemberScopesResponse, error) {
+	wsID, err := parseID("workspace_id", req.GetWorkspaceId())
+	if err != nil {
+		return nil, err
+	}
+	userID, err := parseID("user_id", req.GetUserId())
+	if err != nil {
+		return nil, err
+	}
+	if err = authorize(ctx, s.authz, actions.AddWorkspaceMember, wsID); err != nil {
+		return nil, err
+	}
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		lockedCtx, lockErr := lockUserMutation(ctx, qtx, userID)
+		if lockErr != nil {
+			return lockErr
+		}
+		return setMemberScopes(lockedCtx, qtx, wsID, userID, req.GetScopes())
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &workspacev1.SetMemberScopesResponse{}, nil
+}
+
+// setMemberScopes runs under the member's user lock, which every change to their scopes takes.
+func setMemberScopes(ctx context.Context, qtx *genDb.Queries, wsID, userID uuid.UUID, scopes []genDb.Scope) error {
+	p, err := principalFrom(ctx)
+	if err != nil {
+		return err
+	}
+	held, err := qtx.GetUserScopesOnEntity(ctx, genDb.GetUserScopesOnEntityParams{
+		UserID: userID, EntityType: genDb.EntityTypeWorkspace, EntityID: wsID,
+	})
+	if err != nil {
+		return fmt.Errorf("get workspace member scopes: %w", err)
+	}
+	previous := make([]genDb.Scope, len(held))
+	var remove []genDb.EntityScope
+	for i, grant := range held {
+		previous[i] = grant.Scope
+		if !slices.Contains(scopes, grant.Scope) {
+			remove = append(remove, genDb.EntityScope(grant))
+		}
+	}
+	var add []genDb.EntityScope
+	for _, scope := range scopes {
+		if !slices.Contains(previous, scope) {
+			add = append(add, genDb.EntityScope{EntityType: genDb.EntityTypeWorkspace, EntityID: wsID, Scope: scope})
+		}
+	}
+	required := append([]genDb.EntityScope{actions.New(actions.AddWorkspaceMember, wsID)}, add...)
+	if len(remove) > 0 {
+		required = append(required, actions.New(actions.RemoveWorkspaceMember, wsID))
+	}
+	if err = check(ctx, authz.New(qtx), p, required...); err != nil {
+		return err
+	}
+	if len(held) == 0 {
+		return errWorkspaceMemberNotFound
+	}
+	if len(add) == 0 && len(remove) == 0 {
+		return nil
+	}
+	target, err := audit.UserTarget(ctx, qtx, userID)
+	if err != nil {
+		return err
+	}
+	// Recorded first, so a member lowering itself is marked by the roles it held when it acted.
+	if err = audit.Record(ctx, qtx, audit.Action{
+		Name:        audit.MemberAccessChanged,
+		WorkspaceID: new(wsID),
+		Target:      target,
+		Changes:     map[string]audit.Change{events.FieldScopes: {Before: previous, After: scopes}},
+		Data:        map[string]any{events.FieldScopes: scopes},
+	}); err != nil {
+		return err
+	}
+	return authz.ApplyRoles(ctx, qtx, userID, add, remove)
 }
 
 // DeleteMember removes a member from a workspace by revoking all their workspace scopes

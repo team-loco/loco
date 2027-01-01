@@ -84,7 +84,7 @@ Audit actions:
 | System roles | `system_role.claimed`, `system_role.granted`, `system_role.revoked`, `system_elevation.started`, `system_elevation.ended` |
 | Organizations | `org.created`, `org.updated`, `org.deleted`, `org.suspended`, `org.resumed`, `org.limits_changed`, `org.operator_accessed`, `org_member.added`, `org_member.role_changed`, `org_member.removed` |
 | Invitations | `invitation.created`, `invitation.resent`, `invitation.claimed`, `invitation.revoked` |
-| Workspaces | `workspace.created`, `workspace.updated`, `workspace.deleted`, `member.added`, `member.removed` |
+| Workspaces | `workspace.created`, `workspace.updated`, `workspace.deleted`, `member.added`, `member.access_changed`, `member.removed` |
 | Environments | `environment.created`, `environment.updated`, `environment.deleted` |
 | Resources | `resource.created`, `resource.updated`, `resource.delete_requested`, `resource.scaled`, `resource.restarted`, `resource.transferred`, `resource.run_triggered`, `resource.paused`, `resource.resumed`, `resource.keys_rotated`, `resource.keys_revealed` |
 | Job runs | `job_run.cancel_requested` |

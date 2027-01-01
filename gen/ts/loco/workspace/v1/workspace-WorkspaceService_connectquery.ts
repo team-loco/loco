@@ -55,6 +55,14 @@ export const listOrgWorkspaces = WorkspaceService.method.listOrgWorkspaces;
 export const createMember = WorkspaceService.method.createMember;
 
 /**
+ * SetMemberScopes sets the scopes a member holds on the workspace itself and leaves their grants on single
+ * resources. It requires workspace:write, every scope it adds, and workspace:admin to take a scope away.
+ *
+ * @generated from rpc loco.workspace.v1.WorkspaceService.SetMemberScopes
+ */
+export const setMemberScopes = WorkspaceService.method.setMemberScopes;
+
+/**
  * DeleteMember removes a user from a workspace.
  *
  * @generated from rpc loco.workspace.v1.WorkspaceService.DeleteMember

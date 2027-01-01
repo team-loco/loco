@@ -26,6 +26,9 @@ service WorkspaceService {
 
   // CreateMember adds a user to a workspace with a specified role.
   rpc CreateMember(CreateMemberRequest) returns (CreateMemberResponse);
+  // SetMemberScopes sets the scopes a member holds on the workspace itself and leaves their grants on single
+  // resources. It requires workspace:write, every scope it adds, and workspace:admin to take a scope away.
+  rpc SetMemberScopes(SetMemberScopesRequest) returns (SetMemberScopesResponse);
   // DeleteMember removes a user from a workspace.
   rpc DeleteMember(DeleteMemberRequest) returns (DeleteMemberResponse);
   // ListWorkspaceMembers lists all members of a workspace with pagination.
@@ -206,6 +209,28 @@ message CreateMemberResponse {
   string workspace_id = 1;
   string user_id = 2;
 }
+
+// SetMemberScopesRequest is the request to set a member's workspace scopes.
+message SetMemberScopesRequest {
+  string workspace_id = 1 [(buf.validate.field).string.uuid = true];
+  string user_id = 2 [(buf.validate.field).string.uuid = true];
+  repeated string scopes = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    unique: true
+    items: {
+      cel: [
+        {
+          id: "scope.valid_values"
+          message: "each scope must be one of: read, write, admin"
+          expression: "this in ['read', 'write', 'admin']"
+        }
+      ]
+    }
+  }];
+}
+
+// SetMemberScopesResponse is the response after setting a member's workspace scopes.
+message SetMemberScopesResponse {}
 
 // DeleteMemberRequest is the request to remove a member from a workspace.
 message DeleteMemberRequest {

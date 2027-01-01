@@ -3,6 +3,7 @@ import {
 	createMember,
 	deleteMember,
 	listOrgWorkspaces,
+	setMemberScopes,
 } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { keepPreviousData } from "@tanstack/react-query";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
@@ -13,7 +14,7 @@ import { SearchInput } from "@/components/design/SearchInput";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
-import { accessLabel, LEVEL_LABEL, presetOf, type ScopeName } from "@/lib/access";
+import { accessLabel, LEVEL_LABEL, presetOf, scopesFor, type ScopeName } from "@/lib/access";
 import { toastConnectError } from "@/lib/error-handler";
 import { useShownPage, useTokenPage } from "@/hooks/useTokenPage";
 import { formatTotal, pagedRows, tokenPageLabel, tokenPager, type Paging } from "@/lib/paging";
@@ -21,7 +22,7 @@ import { userLabel } from "@/lib/user";
 import { cn } from "@/lib/utils";
 
 import { MemberAvatar } from "./MemberAvatar";
-import { LEVELS, levelBlocked, levelPlan, type Level, type Member } from "./model";
+import { LEVELS, levelBlocked, type Level, type Member } from "./model";
 
 const PAGE_SIZES = [25] as const;
 const PRESSED: Record<Level, string> = {
@@ -93,6 +94,7 @@ function AccessRows({
 	onChanged: () => Promise<void>;
 }) {
 	const create = useMutation(createMember);
+	const set = useMutation(setMemberScopes);
 	const remove = useMutation(deleteMember);
 	const [busy, setBusy] = useState<string | null>(null);
 	const [{ aq: q, af }, setAccessParams] = useQueryStates(ACCESS_PARAMS, { history: "replace" });
@@ -140,12 +142,13 @@ function AccessRows({
 	};
 
 	const apply = async (workspaceId: string, current: ScopeName[], level: Level) => {
-		const plan = levelPlan(current, level);
-		if (plan === null) return;
+		if (presetOf(current) === level) return;
+		const scopes = scopesFor(level);
 		setBusy(workspaceId);
 		try {
-			if (plan.revokeAll) await remove.mutateAsync({ workspaceId, userId });
-			if (plan.grant.length > 0) await create.mutateAsync({ workspaceId, userId, scopes: plan.grant });
+			if (level === 0) await remove.mutateAsync({ workspaceId, userId });
+			else if (current.length === 0) await create.mutateAsync({ workspaceId, userId, scopes });
+			else await set.mutateAsync({ workspaceId, userId, scopes });
 		} catch (err) {
 			toastConnectError(err, "Failed to change workspace access");
 		} finally {

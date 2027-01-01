@@ -57,32 +57,19 @@ export function roleOf(orgScopes: readonly string[]): Role {
 	return orgScopes.includes("admin") ? "Admin" : "Member";
 }
 
-export interface LevelPlan {
-	revokeAll: boolean;
-	grant: ScopeName[];
-}
-
-export function levelPlan(current: readonly ScopeName[], level: Level): LevelPlan | null {
-	if (presetOf(current) === level) return null;
-	const next = scopesFor(level);
-	const added = next.filter((s) => !current.includes(s));
-	const removed = current.filter((s) => !next.includes(s));
-	if (removed.length === 0) return { revokeAll: false, grant: added };
-	return { revokeAll: true, grant: next };
-}
-
 export function levelBlocked(
 	current: readonly ScopeName[],
 	level: Level,
 	holds: (scope: ScopeName) => boolean,
 ): string | null {
-	const plan = levelPlan(current, level);
-	if (plan === null) return null;
-	if (plan.revokeAll && !holds("admin")) return "Lowering access needs admin on this workspace";
-	if (plan.grant.length > 0 && !holds("write")) return "Granting access needs write on this workspace";
-	const missing = plan.grant.find((s) => !holds(s));
-	if (missing !== undefined) return `You don't hold ${missing} on this workspace`;
-	return null;
+	const next = scopesFor(level);
+	if (current.some((s) => !next.includes(s)) && !holds("admin")) {
+		return "Lowering access needs admin on this workspace";
+	}
+	if (level === 0 || presetOf(current) === level) return null;
+	if (!holds("write")) return "Granting access needs write on this workspace";
+	const missing = next.find((s) => !current.includes(s) && !holds(s));
+	return missing === undefined ? null : `You don't hold ${missing} on this workspace`;
 }
 
 export interface EmailChip {

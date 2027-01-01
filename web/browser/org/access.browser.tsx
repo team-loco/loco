@@ -250,3 +250,50 @@ test("Team shows a member's exact scopes when they are not one of the levels", a
 	await expect.element(row.getByText("write only", { exact: true })).toBeVisible();
 	await expect.element(row.getByText("Write", { exact: true })).not.toBeInTheDocument();
 });
+
+test("changing a member's workspace access sets their scopes in one request and None removes them", async () => {
+	const member = (scopes: string[]) =>
+		create(OrgPersonSchema, {
+			person: {
+				case: "member",
+				value: {
+					user: { id: "member", name: "Max Member" },
+					scopes: ["member"],
+					joinedAt: timestampFromDate(new Date("2026-01-01T12:00:00Z")),
+				},
+			},
+			workspaces: scopes.length === 0 ? [] : [{ workspaceId: "ws-shared", workspaceName: "shared", scopes }],
+		});
+	let scopes = ["read", "write", "admin"];
+	const api = orgApi()
+		.on(OrgService, { listOrgPeople: () => ({ people: [member(scopes)], memberCount: 1, totalCount: 1 }) })
+		.on(WorkspaceService, {
+			setMemberScopes: (request) => {
+				scopes = request.scopes;
+				return {};
+			},
+			createMember: (request) => {
+				scopes = request.scopes;
+				return {};
+			},
+			deleteMember: () => {
+				scopes = [];
+				return {};
+			},
+		});
+	await team(api, "?access=member&af=all");
+	const access = page.getByRole("group", { name: "Access to shared", exact: true });
+	const level = (name: string) => access.getByRole("button", { name, exact: true });
+	await level("Read").click();
+	await expect.element(level("Read")).toHaveAttribute("aria-pressed", "true");
+	expect(api.requests(WorkspaceService, "deleteMember")).toHaveLength(0);
+	expect(api.requests(WorkspaceService, "setMemberScopes")).toMatchObject([
+		{ workspaceId: "ws-shared", userId: "member", scopes: ["read"] },
+	]);
+	await level("None").click();
+	await expect.element(level("None")).toHaveAttribute("aria-pressed", "true");
+	expect(api.requests(WorkspaceService, "deleteMember")).toHaveLength(1);
+	await level("Write").click();
+	await expect.element(level("Write")).toHaveAttribute("aria-pressed", "true");
+	expect(api.requests(WorkspaceService, "createMember")).toMatchObject([{ scopes: ["read", "write"] }]);
+});
