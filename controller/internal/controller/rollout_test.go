@@ -527,3 +527,58 @@ func TestReplacementPlacementIgnoresPredecessorPods(t *testing.T) {
 func testDeploymentUID(app *locov1alpha1.Placement) types.UID {
 	return types.UID("deployment-" + string(app.UID))
 }
+
+func TestRolloutIsUnavailableWhileItsReplicasAreNotReady(t *testing.T) {
+	now := replicaTestNow
+	app := workspaceApp("stale-deployment", "stale-deployment")
+	app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+	app.Status.ObservedPlacementRevision = 2
+	pod := func(name string, conditions ...corev1.PodCondition) *corev1.Pod {
+		return &corev1.Pod{
+			Name:      name,
+			UID:       types.UID(name),
+			Namespace: testEnvironmentNamespace(app),
+			Labels:    map[string]string{labelApp: testAppName(app)},
+			Status:    corev1.PodStatus{Conditions: conditions},
+		}
+	}
+	serving := pod("serving",
+		corev1.PodCondition{Type: corev1.PodScheduled, Status: corev1.ConditionTrue},
+		corev1.PodCondition{Type: corev1.PodReady, Status: corev1.ConditionTrue})
+	waiting := pod("waiting", corev1.PodCondition{
+		Type: corev1.PodScheduled, Status: corev1.ConditionFalse, Reason: corev1.PodReasonUnschedulable,
+	})
+	set := ownedAtRevision(app, serving, "2")
+	waiting.OwnerReferences = serving.OwnerReferences
+	c := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(serving, set).Build()
+	r := &PlacementReconciler{Client: c, APIReader: c, HealthyAfter: testHealthyAfter}
+	// The Deployment's status still counts the deleted pod.
+	dep := appsv1ac.Deployment(testAppName(app), serving.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
+		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1).
+			WithReplicas(1).WithUpdatedReplicas(1).WithReadyReplicas(1).WithAvailableReplicas(1))
+	observe := func() *locov1alpha1.RolloutStatus {
+		t.Helper()
+		if _, err := r.observeReplicas(t.Context(), app, dep, now); err != nil {
+			t.Fatal(err)
+		}
+		return app.Status.Rollout
+	}
+	if rollout := observe(); !rollout.Available || !rollout.Healthy {
+		t.Fatalf("serving rollout = %+v, want available and healthy", rollout)
+	}
+	if err := c.Delete(t.Context(), serving); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Create(t.Context(), waiting); err != nil {
+		t.Fatal(err)
+	}
+	rollout := observe()
+	if rollout.Problem == nil || rollout.Problem.Reason != locov1alpha1.ProblemUnschedulable {
+		t.Fatalf("problem = %+v, want unschedulable", rollout.Problem)
+	}
+	if rollout.Available || rollout.Healthy {
+		t.Errorf("rollout without a ready replica: available %t, healthy %t, want neither",
+			rollout.Available, rollout.Healthy)
+	}
+}

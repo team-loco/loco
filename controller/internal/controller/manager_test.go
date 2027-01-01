@@ -115,6 +115,7 @@ var _ = Describe("Placement manager HTTPRoutes", func() {
 			AvailableReplicas:  replicas,
 		}
 		Expect(k8sClient.Status().Update(ctx, dep)).To(Succeed())
+		serveReplica(app, "route-watch-replica")
 
 		managerCtx, stop := context.WithCancel(ctx)
 		done := make(chan error, 1)

@@ -290,6 +290,7 @@ func TestObserveReplicasStopsTheRevisionPastTheBudget(t *testing.T) {
 	exited := metav1.NewTime(now.Add(-time.Second))
 	pod := restartedPod(1, corev1.ContainerStateTerminated{ExitCode: 1, FinishedAt: exited})
 	pod.UID, pod.Name, pod.Namespace = "budget-uid", "budget-replica", testEnvironmentNamespace(app)
+	pod.Status.Conditions = []corev1.PodCondition{{Type: corev1.PodReady, Status: corev1.ConditionTrue}}
 	pod.Labels = map[string]string{labelApp: testAppName(app)}
 	set := ownedAtRevision(app, pod, "2")
 	client := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(pod, set).Build()
