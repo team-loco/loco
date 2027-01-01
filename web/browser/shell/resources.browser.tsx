@@ -155,8 +155,9 @@ test("a failed environment list is asked for once, and again on the next page", 
 	expect(api.requests(EnvironmentService, "listEnvironments")).toHaveLength(1);
 	down = false;
 	await router.navigate(`${base}/secrets`);
-	await expect.poll(() => api.requests(EnvironmentService, "listEnvironments")).toHaveLength(2);
-	await expect.element(page.getByRole("heading", { level: 1, name: "Secrets" })).toBeVisible();
+	// The address changes once the page's code has downloaded, which can outlast the default wait.
+	await expect.element(page.getByRole("heading", { level: 1, name: "Secrets" }), { timeout: 10_000 }).toBeVisible();
+	expect(api.requests(EnvironmentService, "listEnvironments")).toHaveLength(2);
 	expect(router.state.location.pathname).toBe(`${base}/secrets`);
 });
 
