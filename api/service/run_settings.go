@@ -144,9 +144,9 @@ func checkRunRevision(config genDb.ResourceEnvironment, loaded int64) error {
 	return nil
 }
 
-// recordRunSettings stores run as what the resource runs in the environment. Run settings equal to
-// the stored ones write nothing. A change moves run_revision, never the revision the region and job
-// settings forms check.
+// recordRunSettings stores run as what the resource runs in the environment, and attaches its volume
+// or detaches the one it leaves out. Run settings equal to the stored ones write nothing. A change
+// moves run_revision, never the revision the region and job settings forms check.
 func recordRunSettings(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -157,12 +157,16 @@ func recordRunSettings(
 	if err != nil {
 		return fmt.Errorf("marshal run settings: %w", err)
 	}
-	if _, err = qtx.SetResourceEnvironmentRun(ctx, genDb.SetResourceEnvironmentRunParams{
+	changed, err := qtx.SetResourceEnvironmentRun(ctx, genDb.SetResourceEnvironmentRunParams{
 		Run: data, ResourceID: resourceID, EnvironmentID: environmentID,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("save run settings: %w", err)
 	}
-	return nil
+	if changed == 0 {
+		return nil
+	}
+	return syncVolumeMount(ctx, qtx, resourceID, environmentID, run.GetVolume())
 }
 
 // storedRun is the run settings stored for the resource in the environment.
@@ -246,14 +250,17 @@ func specWithRun(
 }
 
 // stateRun is the run settings loco.yaml declares for a service or job: its image, which the plan
-// pinned by digest, or for a service built from source the stored build of it, if any.
-func stateRun(state configplan.State, stored *deploymentv1.BuildSource) *resourcev1.RunSettings {
-	run := &resourcev1.RunSettings{Env: state.Env, Command: state.Command, Args: state.Args}
+// pinned by digest, or for a service built from source the stored build of it, if any. It keeps the
+// stored volume, which loco.yaml does not manage.
+func stateRun(state configplan.State, stored *resourcev1.RunSettings) *resourcev1.RunSettings {
+	run := &resourcev1.RunSettings{
+		Env: state.Env, Command: state.Command, Args: state.Args, Volume: stored.GetVolume(),
+	}
 	switch {
 	case state.Image != "":
 		run.Build = &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: state.Image}
-	case stored.GetType() == buildSourceTypeDockerfile:
-		run.Build = stored
+	case stored.GetBuild().GetType() == buildSourceTypeDockerfile:
+		run.Build = stored.GetBuild()
 	}
 	return run
 }

@@ -37,3 +37,6 @@ builds:
     pullPolicy: Never
   buildkitImage:
     pullPolicy: Never
+volumes:
+  # kind's storage class, which makes disks and cannot grow them.
+  storageClassName: standard

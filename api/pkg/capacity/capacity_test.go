@@ -108,3 +108,32 @@ func TestWithoutDropsOnlyTheHoldsTheServiceCancels(t *testing.T) {
 		t.Fatalf("Fits with both holds = %d, want 0", got)
 	}
 }
+
+func TestFitsInPlaceLooksOnlyAtTheReplicasNode(t *testing.T) {
+	const tight = "tight"
+	room := Room{
+		Nodes: []Node{
+			{Name: tight, Platform: amd64, CPU: 300, Memory: 300},
+			{Name: "large", Platform: amd64, CPU: 900, Memory: 900, Pods: 5},
+			{Name: "other", Platform: "linux/arm64", CPU: 9000, Memory: 9000, Pods: 5},
+		},
+		Holds: []Hold{{Platform: amd64, Replica: Replica{CPU: 400, Memory: 400}, Count: 1}},
+	}
+	for name, test := range map[string]struct {
+		node string
+		more Replica
+		want bool
+	}{
+		"on a node with no pod slot left": {tight, Replica{CPU: 300}, true},
+		"past the node's CPU":             {tight, Replica{CPU: 301}, false},
+		"past the node's memory":          {tight, Replica{Memory: 301}, false},
+		"into held room":                  {"large", Replica{CPU: 501}, false},
+		"any node of the platform":        {"", Replica{CPU: 500, Memory: 500}, true},
+		"only on another platform":        {"", Replica{CPU: 1000}, false},
+		"on a node that left":             {"gone", Replica{CPU: 1}, false},
+	} {
+		if got := room.FitsInPlace(amd64, test.node, test.more); got != test.want {
+			t.Errorf("%s = %t, want %t", name, got, test.want)
+		}
+	}
+}

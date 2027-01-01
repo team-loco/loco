@@ -198,6 +198,7 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if err != nil {
 		return uuid.Nil, err
 	}
+	d.resource = locked
 	regions := req.GetRegions()
 	if source != nil && len(regions) == 0 {
 		regions = slices.Sorted(maps.Keys(request.GetRegions()))
@@ -219,7 +220,12 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if len(regions) == 0 {
 		regions = regiontarget.Enabled(resourceSpec.GetJob().GetRegions())
 	}
-	targets, err := placementTargets(clusters, regions, string(input.platform))
+	if err = settleVolume(ctx, s.authz, config, input.spec, d); err != nil {
+		return uuid.Nil, err
+	}
+	targets, err := deploymentTargets(
+		ctx, qtx, clusters, env.ID, request.GetVolume(), regions, string(input.platform), s.silentAfter,
+	)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -262,6 +268,9 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 		run:      run,
 	})
 	if err != nil {
+		return uuid.Nil, err
+	}
+	if err = checkVolumeSettings(ctx, qtx, locked.ID, env.ID, s.defaults); err != nil {
 		return uuid.Nil, err
 	}
 	if err = bumpEnvironmentRevision(ctx, qtx, env.ID); err != nil {

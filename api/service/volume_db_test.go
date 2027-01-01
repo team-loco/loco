@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
@@ -35,8 +37,13 @@ type volumeFixture struct {
 
 func newVolumeFixture(t *testing.T) *volumeFixture {
 	t.Helper()
-	b := newBucketFixture(t)
-	f := &volumeFixture{bucketFixture: b}
+	return volumeFixtureFor(t, newDeployFixture(t))
+}
+
+// volumeFixtureFor adds the bucket and the volume to the deploy fixture.
+func volumeFixtureFor(t *testing.T, d *deployFixture) *volumeFixture {
+	t.Helper()
+	f := &volumeFixture{bucketFixture: bucketFixtureFor(t, d)}
 	f.exec(t, "UPDATE clusters SET volumes = true")
 	id, err := f.createVolume(t, testVolumeSlug, testVolumeSize, f.envID)
 	if err != nil {
@@ -117,9 +124,8 @@ func (f *volumeFixture) deleteVolume(t *testing.T, confirm string, skip bool) (*
 // attach makes the fixture's service the volume's user.
 func (f *volumeFixture) attach(t *testing.T) {
 	t.Helper()
-	if err := f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
-		ResourceID: f.resourceID, EnvironmentID: f.envID, VolumeID: f.volumeID,
-	}); err != nil {
+	seedDeployment(t, f.deployFixture, sameRegionSpec)
+	if err := f.saveVolume(t, f.mount()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -236,6 +242,109 @@ func TestGrowingAVolumeStaysOnTheClusterThatHoldsIt(t *testing.T) {
 	}
 	if size := f.environment(t).GetSpec().GetVolume().GetSizeGib(); size != 20 {
 		t.Errorf("size = %d, want 20", size)
+	}
+}
+
+func TestAVolumeSaysWhatIsWrongWithItsDisk(t *testing.T) {
+	t.Parallel()
+	const (
+		degraded    = resourcev1.ResourceStatus_RESOURCE_STATUS_DEGRADED
+		unavailable = resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE
+		nodeGone    = "the node that holds the disk is gone, so the disk cannot grow to 20Gi"
+		keeps       = "; it keeps its current size and its data, and Loco keeps trying"
+	)
+	for name, test := range map[string]struct {
+		grows  bool
+		detail string
+		want   resourcev1.ResourceStatus
+	}{
+		"grow refused":      {true, "the region's storage could not grow the disk to 20Gi" + keeps, degraded},
+		"no room to grow":   {true, "the node that holds the disk has no room to grow it to 20Gi" + keeps, degraded},
+		"node gone":         {true, nodeGone + keeps, degraded},
+		"disk not created":  {false, "the region's storage could not create the disk; Loco keeps trying", unavailable},
+		"no room to create": {false, "no node in this region has room for a 10Gi disk", unavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			f.markClustersHealthy(t)
+			if test.grows {
+				f.reportDisk(
+					t,
+					&agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1},
+				)
+				if err := f.grow(t, 20, f.environment(t).GetRevision()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			report := &agentv1.PlacementStatus{
+				Problem: &agentv1.ProblemReport{
+					Reason: string(locoControllerV1.ProblemVolumeNotReady), Detail: test.detail,
+				},
+			}
+			if test.grows {
+				report.Available, report.ReadyReplicas = true, 1
+			}
+			f.reportDisk(t, report)
+			f.wantVolumeStatus(t, test.want, test.detail)
+			f.reportDisk(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1})
+			f.wantVolumeStatus(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY, "")
+		})
+	}
+}
+
+// reportDisk records what the cluster says about the volume's disk.
+func (f *volumeFixture) reportDisk(t *testing.T, report *agentv1.PlacementStatus) {
+	t.Helper()
+	placement, err := f.queries.GetResourceEnvironmentPlacement(
+		t.Context(),
+		genDb.GetResourceEnvironmentPlacementParams{
+			ResourceID: f.volumeID, EnvironmentID: f.envID, ClusterID: f.clusterID,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report.PlacementId, report.DeploymentId = placement.ID.String(), placement.DeploymentID.String()
+	report.ObservedRevision, report.DesiredReplicas = placement.DesiredRevision, 1
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)
+}
+
+// wantVolumeStatus checks the status of the volume and what its region says, on its page and in the list.
+func (f *volumeFixture) wantVolumeStatus(t *testing.T, want resourcev1.ResourceStatus, detail string) {
+	t.Helper()
+	got, err := f.resources.GetResource(f.as(t, genDb.ScopeRead), &resourcev1.GetResourceRequest{
+		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.volumeID.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, err := f.resources.ListWorkspaceResources(
+		f.as(t, genDb.ScopeRead),
+		&resourcev1.ListWorkspaceResourcesRequest{
+			WorkspaceId: f.workspaceID(t).String(), EnvironmentId: f.envID.String(),
+			Status: want,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inList := slices.IndexFunc(listed.GetResources(), func(r *resourcev1.Resource) bool {
+		return r.GetId() == f.volumeID.String()
+	})
+	if inList < 0 {
+		t.Fatalf("the list filtered by %v leaves the volume out", want)
+	}
+	for place, resource := range map[string]*resourcev1.Resource{
+		"on its page": got.GetResource(), "in the list": listed.GetResources()[inList],
+	} {
+		status := resource.GetEnvironmentStatuses()[0]
+		region := status.GetRegions()[0]
+		if status.GetStatus() != want || region.GetStatus() != want || region.GetDetail() != detail ||
+			(region.GetMessage() != "") != (detail != "") {
+			t.Errorf("%s: volume is %v, its region %v: %q %q, want %v and %q",
+				place, status.GetStatus(), region.GetStatus(), region.GetMessage(), region.GetDetail(), want, detail)
+		}
 	}
 }
 
@@ -437,7 +546,7 @@ func TestPreviewVolumesGoAtOnce(t *testing.T) {
 	f.exec(t, `INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version)
 SELECT resource_id, $2, workspace_id, spec, spec_version FROM resource_environments WHERE resource_id = $1`,
 		f.resourceID, preview)
-	if err = f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
+	if _, err = f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
 		ResourceID: f.resourceID, EnvironmentID: preview, VolumeID: id,
 	}); err != nil {
 		t.Fatal(err)
@@ -512,22 +621,6 @@ func TestApplyLeavesVolumesTheFileDoesNotName(t *testing.T) {
 	if state := f.environment(t).GetVolume(); state.GetDeleteAfter() != nil {
 		t.Errorf("apply deleted the volume: %v", state)
 	}
-}
-
-func TestVolumeMountsAreRefused(t *testing.T) {
-	t.Parallel()
-	f := newVolumeFixture(t)
-	mount := &deploymentv1.VolumeMount{VolumeId: f.volumeID.String(), Path: "/data"}
-	service := imageService()
-	service.Volume = mount
-	_, err := deployServiceIn(t, f.deployFixture, service, f.envID)
-	wantCode(t, err, connect.CodeUnimplemented)
-	run := imageRun(nil)
-	run.Volume = mount
-	_, err = f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
-		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Run: run,
-	})
-	wantCode(t, err, connect.CodeUnimplemented)
 }
 
 func TestVolumeSizeIsSavedAlone(t *testing.T) {

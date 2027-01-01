@@ -195,6 +195,9 @@ func (a *applier) defersDeploy(op configplan.Operation) bool {
 
 func (a *applier) importService(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
+	if err := checkTakeover(ctx, qtx, res.ID); err != nil {
+		return err
+	}
 	if err := qtx.SetResourcePartial(ctx, genDb.SetResourcePartialParams{ID: res.ID, Partial: &a.partial}); err != nil {
 		return fmt.Errorf("set resource partial: %w", err)
 	}
@@ -366,13 +369,19 @@ func (a *applier) deploy(
 	if err != nil {
 		return err
 	}
-	targets, err := placementTargets(clusters, regions, string(a.defaults.TargetPlatform))
-	if err != nil {
-		return err
-	}
 	config, configErr := resourceEnvironment(ctx, qtx, res.ID, a.env.ID)
 	if configErr != nil {
 		return configErr
+	}
+	stored, err := decodeRun(config.Run)
+	if err != nil {
+		return err
+	}
+	targets, err := deploymentTargets(
+		ctx, qtx, clusters, a.env.ID, stored.GetVolume(), regions, string(a.defaults.TargetPlatform), a.silentAfter,
+	)
+	if err != nil {
+		return err
 	}
 	requested := uuid.Must(uuid.NewV7())
 	version := newDeployment{
@@ -395,6 +404,11 @@ func (a *applier) deploy(
 	}
 	if err != nil {
 		return err
+	}
+	if version.job != nil {
+		version.job.Volume = stored.GetVolume()
+	} else {
+		version.service.Volume = stored.GetVolume()
 	}
 	// An apply stores what it deploys; a region edit's rollout does not.
 	if !a.scaling {
@@ -541,7 +555,20 @@ func (a *applier) deployBuilds(ctx context.Context, qtx *genDb.Queries, operatio
 			return deployErr
 		}
 	}
-	return a.storeUndeployedRuns(ctx, qtx, operations)
+	if err := a.storeUndeployedRuns(ctx, qtx, operations); err != nil {
+		return err
+	}
+	for _, op := range operations {
+		if !declaresRun(op) {
+			continue
+		}
+		if err := checkVolumeSettings(
+			ctx, qtx, a.live.resources[op.Service].ID, a.env.ID, a.defaults,
+		); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func deploymentSpecJSON(spec proto.Message) ([]byte, error) {

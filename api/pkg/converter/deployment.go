@@ -197,6 +197,7 @@ func MergeDeploymentSpec(
 		Env:           requestServiceSpec.GetEnv(),
 		Regions:       targets,
 		HealthCheck:   healthCheck,
+		Volume:        requestServiceSpec.GetVolume(),
 	}
 
 	return &deploymentv1.DeploymentSpec{

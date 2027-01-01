@@ -14,16 +14,112 @@ LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
 WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
 FOR NO KEY UPDATE OF re;
 
--- name: AttachVolume :exec
--- Fails on uniq_volume_mounts_volume while another resource has the volume.
+-- name: AttachVolume :execrows
+-- Attaches nothing when the volume does not exist in the environment or is being deleted, and fails on
+-- uniq_volume_mounts_volume while another resource has it. The lock on its settings orders this with
+-- a delete.
 INSERT INTO volume_mounts (resource_id, environment_id, volume_id)
-VALUES ($1, $2, $3)
+SELECT sqlc.arg(resource_id)::uuid, re.environment_id, re.resource_id
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id)
+  AND r.type = 'volume' AND re.volume_delete_after IS NULL
+FOR NO KEY UPDATE OF re
 ON CONFLICT (resource_id, environment_id) DO UPDATE SET volume_id = EXCLUDED.volume_id;
 
+-- name: DetachVolume :exec
+DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: GetAttachedVolume :one
+-- The volume attached to a service or job in an environment, where its disk is, and the stored
+-- settings of the service or job.
+SELECT m.volume_id, v.slug, p.region, p.cluster_id, u.type AS user_type, re.spec AS user_spec
+FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+JOIN placements p ON p.resource_id = m.volume_id AND p.environment_id = m.environment_id AND NOT p.desired_deleted
+JOIN resources u ON u.id = m.resource_id
+JOIN resource_environments re ON re.resource_id = m.resource_id AND re.environment_id = m.environment_id
+WHERE m.resource_id = $1 AND m.environment_id = $2;
+
+-- name: ListAttachedVolumes :many
+-- The volumes attached to a service or job, by environment.
+SELECT v.slug, e.slug AS environment_slug FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+JOIN environments e ON e.id = m.environment_id
+WHERE m.resource_id = $1
+ORDER BY e.slug;
+
+-- name: GetRunningReplica :one
+-- The size of the replica a service runs on the cluster and its node: of the reported one that holds a
+-- node, a ready one first, or while none is reported of the newest version that started there, without a
+-- node. No row when the reported replicas hold no node.
+WITH observed AS (
+    SELECT o.replicas FROM placement_observations o
+    WHERE o.resource_id = sqlc.arg(resource_id) AND o.environment_id = sqlc.arg(environment_id)
+      AND o.cluster_id = sqlc.arg(cluster_id) AND jsonb_array_length(o.replicas) > 0
+), running AS (
+    (SELECT (replica->>'deployment_id')::uuid AS deployment_id, replica->>'node' AS node
+     FROM observed CROSS JOIN LATERAL jsonb_array_elements(observed.replicas) AS replica
+     WHERE replica->>'node' <> '' AND replica->>'deployment_id' <> ''
+       AND replica->>'state' NOT IN ('Stopped', 'Killed')
+     ORDER BY replica->>'ready' DESC NULLS LAST LIMIT 1)
+    UNION ALL
+    (SELECT d.id, '' FROM deployment_requests d
+     JOIN deployment_regions dr ON dr.deployment_id = d.id AND dr.cluster_id = sqlc.arg(cluster_id)
+     WHERE d.resource_id = sqlc.arg(resource_id) AND d.environment_id = sqlc.arg(environment_id)
+       AND dr.started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM observed)
+     ORDER BY d.created_at DESC, d.id DESC LIMIT 1)
+)
+SELECT COALESCE(d.spec->'regions'->c.region->>'cpu', '')::text AS cpu,
+       COALESCE(d.spec->'regions'->c.region->>'memory', '')::text AS memory, running.node::text AS node
+FROM running
+JOIN deployment_requests d ON d.id = running.deployment_id
+JOIN clusters c ON c.id = sqlc.arg(cluster_id);
+
 -- name: ListVolumeUsers :many
-SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
-JOIN resources r ON r.id = m.resource_id
-WHERE m.volume_id = ANY(sqlc.arg(volume_ids)::uuid[]);
+-- The services and jobs that hold each volume: attached is true for the one whose settings name it, and
+-- false for one whose older version may still run with it. That is the newest version placed with the
+-- volume since the cluster last confirmed a removal, until a later version has started there, and any
+-- version that an unfinished job run executes or the cluster still has a Job of.
+SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name, r.type FROM (
+    SELECT m.volume_id, m.environment_id, m.resource_id, true AS attached FROM volume_mounts m
+    WHERE m.volume_id = ANY(sqlc.arg(volume_ids)::uuid[])
+    UNION
+    SELECT v.resource_id, v.environment_id, last.resource_id, false
+    FROM placements v
+    CROSS JOIN LATERAL (
+        SELECT d.id, d.resource_id, d.created_at FROM deployment_requests d
+        JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
+            AND p.cluster_id = v.cluster_id AND p.deployment_id IS NOT NULL
+        WHERE d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.resource_id::text
+          AND d.environment_id = v.environment_id
+          AND (p.deployment_id = d.id OR EXISTS (SELECT 1 FROM deployment_region_results r
+              WHERE r.deployment_id = d.id AND r.cluster_id = v.cluster_id AND r.placed_at >= p.created_at))
+        ORDER BY d.created_at DESC, d.id DESC LIMIT 1
+    ) last
+    WHERE v.resource_id = ANY(sqlc.arg(volume_ids)::uuid[])
+      AND NOT EXISTS (
+          SELECT 1 FROM deployment_requests later
+          WHERE later.resource_id = last.resource_id AND later.environment_id = v.environment_id
+            AND (later.created_at, later.id) > (last.created_at, last.id)
+            AND (EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = later.id
+                     AND p.cluster_id = v.cluster_id AND p.started_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM deployment_region_results r WHERE r.deployment_id = later.id
+                     AND r.cluster_id = v.cluster_id AND r.started_at IS NOT NULL))
+      )
+    UNION
+    SELECT v.resource_id, v.environment_id, d.resource_id, false
+    FROM placements v
+    JOIN deployment_requests d ON d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.resource_id::text
+        AND d.environment_id = v.environment_id
+    WHERE v.resource_id = ANY(sqlc.arg(volume_ids)::uuid[]) AND EXISTS (
+        SELECT 1 FROM job_runs run WHERE run.deployment_id = d.id AND run.outcome IN ('pending', 'running')
+        UNION ALL
+        SELECT 1 FROM placements p WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id
+          AND d.id = ANY(p.job_held_deployment_ids))
+) held
+JOIN resources r ON r.id = held.resource_id
+ORDER BY held.volume_id, held.environment_id, held.attached DESC, r.id;
 
 -- name: ListReadableVolumes :many
 -- The volumes among filter_resource_ids in the environment that the caller can read.

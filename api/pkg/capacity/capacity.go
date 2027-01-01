@@ -47,6 +47,26 @@ type Room struct {
 // first takes room on the node with the most CPU free that still fits it, as the scheduler
 // spreads replicas over the least allocated nodes; a held replica that fits nowhere takes none.
 func (r Room) Fits(platform string, size Replica) int64 {
+	var fits int64
+	for _, node := range r.free() {
+		if node.Platform == platform {
+			fits += min(node.CPU/size.CPU, node.Memory/size.Memory, node.Pods)
+		}
+	}
+	return fits
+}
+
+// FitsInPlace reports whether the named node, or any node of the platform when name is empty, has
+// room for more CPU and memory on top of what a replica it runs takes.
+func (r Room) FitsInPlace(platform, name string, more Replica) bool {
+	return slices.ContainsFunc(r.free(), func(node Node) bool {
+		return node.Platform == platform && (name == "" || node.Name == name) &&
+			node.CPU >= more.CPU && node.Memory >= more.Memory
+	})
+}
+
+// free is the nodes with the room that the holds leave.
+func (r Room) free() []Node {
 	nodes := slices.Clone(r.Nodes)
 	for _, hold := range r.Holds {
 		for range hold.Count {
@@ -57,13 +77,7 @@ func (r Room) Fits(platform string, size Replica) int64 {
 			}
 		}
 	}
-	var fits int64
-	for _, node := range nodes {
-		if node.Platform == platform {
-			fits += min(node.CPU/size.CPU, node.Memory/size.Memory, node.Pods)
-		}
-	}
-	return fits
+	return nodes
 }
 
 // Hold returns the room with count more replicas of size held on the platform.

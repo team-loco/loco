@@ -55,6 +55,16 @@ func saveRunAs(
 	extra ...genDb.EntityScope,
 ) error {
 	t.Helper()
+	return updateAs(t, f, &resourcev1.UpdateResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: environmentID.String(), Run: run, RunRevision: revision,
+	}, extra...)
+}
+
+// updateAs updates the fixture's resource with write access to it and the extra scopes.
+func updateAs(
+	t *testing.T, f *deployFixture, req *resourcev1.UpdateResourceRequest, extra ...genDb.EntityScope,
+) error {
+	t.Helper()
 	deployments := NewDeploymentServer(f.pool, f.queries,
 		&fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd}, testRegistryHost,
 		testServiceDefaults(), testClusterSilentAfter, testMaxPlacementBytes, limits.Defaults(), nil)
@@ -65,9 +75,7 @@ func saveRunAs(
 		Scopes: append(extra,
 			genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeWrite}),
 	})
-	_, err := server.UpdateResource(ctx, &resourcev1.UpdateResourceRequest{
-		ResourceId: f.resourceID.String(), EnvironmentId: environmentID.String(), Run: run, RunRevision: revision,
-	})
+	_, err := server.UpdateResource(ctx, req)
 	return err
 }
 

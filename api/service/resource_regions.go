@@ -42,7 +42,8 @@ const regionFieldCPU = "cpu"
 // updateRegions saves a service's region targets in one environment, checked the same way whether
 // or not the service has deployed there. Where the environment has a healthy placement, the edit
 // also rolls out: added and changed regions start from the newest healthy deployment. Elsewhere the
-// next deployment reads the saved targets. Either way, placements in removed regions stop.
+// next deployment reads the saved targets. Either way, placements in removed regions stop. An update
+// that also saves run settings leaves the rollout to them.
 func (s *ResourceServer) updateRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -81,17 +82,7 @@ func (s *ResourceServer) updateRegions(
 	if err != nil {
 		return nil, err
 	}
-	// The newest healthy deployment comes first: added regions start from it.
-	slices.SortStableFunc(live, func(a, b liveDeployment) int {
-		switch {
-		case healthyPlacement(a) == healthyPlacement(b):
-			return 0
-		case healthyPlacement(a):
-			return -1
-		default:
-			return 1
-		}
-	})
+	sortHealthyFirst(live)
 	domains, err := qtx.ListResourceDomains(ctx, res.ID)
 	if err != nil {
 		return nil, fmt.Errorf("list resource domains: %w", err)
@@ -132,7 +123,7 @@ func (s *ResourceServer) updateRegions(
 	if stopErr := a.stopRemovedRegions(ctx, qtx, res, desired.Regions); stopErr != nil {
 		return nil, stopErr
 	}
-	if slices.ContainsFunc(live, healthyPlacement) {
+	if req.GetRun() == nil && slices.ContainsFunc(live, healthyPlacement) {
 		if rolloutErr := s.rollOutRegions(ctx, qtx, a, res, config, envDomains, desired.Regions); rolloutErr != nil {
 			return nil, rolloutErr
 		}
@@ -161,6 +152,20 @@ func (s *ResourceServer) environmentPlatform(
 		return "", fmt.Errorf("decode deployment %s: %w", latest[index].ID, err)
 	}
 	return workloadplatform.Platform(deploymentPlatform(newest)), nil
+}
+
+// sortHealthyFirst puts the newest healthy deployment first: added regions start from it.
+func sortHealthyFirst(live []liveDeployment) {
+	slices.SortStableFunc(live, func(a, b liveDeployment) int {
+		switch {
+		case healthyPlacement(a) == healthyPlacement(b):
+			return 0
+		case healthyPlacement(a):
+			return -1
+		default:
+			return 1
+		}
+	})
 }
 
 // healthyPlacement reports whether a placement still serves or rolls out.

@@ -21,8 +21,10 @@ type Querier interface {
 	AdvanceManualJobRun(ctx context.Context, arg AdvanceManualJobRunParams) (JobRunOutcome, error)
 	AdvancePlacementPastRevision(ctx context.Context, arg AdvancePlacementPastRevisionParams) (int64, error)
 	AllocateActivitySeq(ctx context.Context, arg AllocateActivitySeqParams) (int64, error)
-	// Fails on uniq_volume_mounts_volume while another resource has the volume.
-	AttachVolume(ctx context.Context, arg AttachVolumeParams) error
+	// Attaches nothing when the volume does not exist in the environment or is being deleted, and fails on
+	// uniq_volume_mounts_volume while another resource has it. The lock on its settings orders this with
+	// a delete.
+	AttachVolume(ctx context.Context, arg AttachVolumeParams) (int64, error)
 	BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, error)
 	// Whether the organization of the build's resource is connected to the installation.
 	BuildReadsThroughInstallation(ctx context.Context, arg BuildReadsThroughInstallationParams) (bool, error)
@@ -178,6 +180,7 @@ type Querier interface {
 	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)
 	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
+	DetachVolume(ctx context.Context, arg DetachVolumeParams) error
 	EndSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
@@ -207,6 +210,9 @@ type Querier interface {
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
 	GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error)
 	GetActiveSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
+	// The volume attached to a service or job in an environment, where its disk is, and the stored
+	// settings of the service or job.
+	GetAttachedVolume(ctx context.Context, arg GetAttachedVolumeParams) (GetAttachedVolumeRow, error)
 	// The current name of an action's target, or '' when it has none or no longer exists.
 	GetAuditTargetName(ctx context.Context, arg GetAuditTargetNameParams) (string, error)
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
@@ -275,6 +281,10 @@ type Querier interface {
 	// reads each one.
 	GetResourceStoredEnv(ctx context.Context, arg GetResourceStoredEnvParams) ([][]byte, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	// The size of the replica a service runs on the cluster and its node: of the reported one that holds a
+	// node, a ready one first, or while none is reported of the newest version that started there, without a
+	// node. No row when the reported replicas hold no node.
+	GetRunningReplica(ctx context.Context, arg GetRunningReplicaParams) (GetRunningReplicaRow, error)
 	GetServiceMapInternet(ctx context.Context, environmentID uuid.UUID) (ServiceMapInternet, error)
 	GetSessionByRefreshToken(ctx context.Context, refreshTokenHash string) (GetSessionByRefreshTokenRow, error)
 	GetSessionWithScopesByAccessToken(ctx context.Context, accessTokenHash string) (GetSessionWithScopesByAccessTokenRow, error)
@@ -334,6 +344,8 @@ type Querier interface {
 	ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error)
 	ListAllocationWorkspaceNames(ctx context.Context, ids []uuid.UUID) ([]ListAllocationWorkspaceNamesRow, error)
 	ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error)
+	// The volumes attached to a service or job, by environment.
+	ListAttachedVolumes(ctx context.Context, resourceID uuid.UUID) ([]ListAttachedVolumesRow, error)
 	ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error)
 	// The records audit_matching selects, newest first. The organization's name comes from the organization,
 	// or from the name a record about a deleted organization holds.
@@ -511,6 +523,10 @@ type Querier interface {
 	ListUnclaimedSystemRoleEmails(ctx context.Context) ([]ListUnclaimedSystemRoleEmailsRow, error)
 	ListUndeletedBuildSources(ctx context.Context, maxBuilds int32) ([]ListUndeletedBuildSourcesRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
+	// The services and jobs that hold each volume: attached is true for the one whose settings name it, and
+	// false for one whose older version may still run with it. That is the newest version placed with the
+	// volume since the cluster last confirmed a removal, until a later version has started there, and any
+	// version that an unfinished job run executes or the cluster still has a Job of.
 	ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)

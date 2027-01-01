@@ -125,7 +125,7 @@ func (a *applier) storeUndeployedRuns(
 		if err != nil {
 			return err
 		}
-		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, stateRun(op.Desired, stored.GetBuild())); err != nil {
+		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, stateRun(op.Desired, stored)); err != nil {
 			return err
 		}
 	}

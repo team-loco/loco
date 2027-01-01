@@ -12,22 +12,32 @@ import (
 	"github.com/google/uuid"
 )
 
-const attachVolume = `-- name: AttachVolume :exec
+const attachVolume = `-- name: AttachVolume :execrows
 INSERT INTO volume_mounts (resource_id, environment_id, volume_id)
-VALUES ($1, $2, $3)
+SELECT $1::uuid, re.environment_id, re.resource_id
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.resource_id = $2 AND re.environment_id = $3
+  AND r.type = 'volume' AND re.volume_delete_after IS NULL
+FOR NO KEY UPDATE OF re
 ON CONFLICT (resource_id, environment_id) DO UPDATE SET volume_id = EXCLUDED.volume_id
 `
 
 type AttachVolumeParams struct {
 	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
 	VolumeID      uuid.UUID `json:"volumeId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
-// Fails on uniq_volume_mounts_volume while another resource has the volume.
-func (q *Queries) AttachVolume(ctx context.Context, arg AttachVolumeParams) error {
-	_, err := q.db.Exec(ctx, attachVolume, arg.ResourceID, arg.EnvironmentID, arg.VolumeID)
-	return err
+// Attaches nothing when the volume does not exist in the environment or is being deleted, and fails on
+// uniq_volume_mounts_volume while another resource has it. The lock on its settings orders this with
+// a delete.
+func (q *Queries) AttachVolume(ctx context.Context, arg AttachVolumeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, attachVolume, arg.ResourceID, arg.VolumeID, arg.EnvironmentID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteResourceEnvironmentDeployments = `-- name: DeleteResourceEnvironmentDeployments :exec
@@ -42,6 +52,141 @@ type DeleteResourceEnvironmentDeploymentsParams struct {
 func (q *Queries) DeleteResourceEnvironmentDeployments(ctx context.Context, arg DeleteResourceEnvironmentDeploymentsParams) error {
 	_, err := q.db.Exec(ctx, deleteResourceEnvironmentDeployments, arg.ResourceID, arg.EnvironmentID)
 	return err
+}
+
+const detachVolume = `-- name: DetachVolume :exec
+DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2
+`
+
+type DetachVolumeParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+func (q *Queries) DetachVolume(ctx context.Context, arg DetachVolumeParams) error {
+	_, err := q.db.Exec(ctx, detachVolume, arg.ResourceID, arg.EnvironmentID)
+	return err
+}
+
+const getAttachedVolume = `-- name: GetAttachedVolume :one
+SELECT m.volume_id, v.slug, p.region, p.cluster_id, u.type AS user_type, re.spec AS user_spec
+FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+JOIN placements p ON p.resource_id = m.volume_id AND p.environment_id = m.environment_id AND NOT p.desired_deleted
+JOIN resources u ON u.id = m.resource_id
+JOIN resource_environments re ON re.resource_id = m.resource_id AND re.environment_id = m.environment_id
+WHERE m.resource_id = $1 AND m.environment_id = $2
+`
+
+type GetAttachedVolumeParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+type GetAttachedVolumeRow struct {
+	VolumeID  uuid.UUID    `json:"volumeId"`
+	Slug      string       `json:"slug"`
+	Region    string       `json:"region"`
+	ClusterID uuid.UUID    `json:"clusterId"`
+	UserType  ResourceType `json:"userType"`
+	UserSpec  []byte       `json:"userSpec"`
+}
+
+// The volume attached to a service or job in an environment, where its disk is, and the stored
+// settings of the service or job.
+func (q *Queries) GetAttachedVolume(ctx context.Context, arg GetAttachedVolumeParams) (GetAttachedVolumeRow, error) {
+	row := q.db.QueryRow(ctx, getAttachedVolume, arg.ResourceID, arg.EnvironmentID)
+	var i GetAttachedVolumeRow
+	err := row.Scan(
+		&i.VolumeID,
+		&i.Slug,
+		&i.Region,
+		&i.ClusterID,
+		&i.UserType,
+		&i.UserSpec,
+	)
+	return i, err
+}
+
+const getRunningReplica = `-- name: GetRunningReplica :one
+WITH observed AS (
+    SELECT o.replicas FROM placement_observations o
+    WHERE o.resource_id = $2 AND o.environment_id = $3
+      AND o.cluster_id = $1 AND jsonb_array_length(o.replicas) > 0
+), running AS (
+    (SELECT (replica->>'deployment_id')::uuid AS deployment_id, replica->>'node' AS node
+     FROM observed CROSS JOIN LATERAL jsonb_array_elements(observed.replicas) AS replica
+     WHERE replica->>'node' <> '' AND replica->>'deployment_id' <> ''
+       AND replica->>'state' NOT IN ('Stopped', 'Killed')
+     ORDER BY replica->>'ready' DESC NULLS LAST LIMIT 1)
+    UNION ALL
+    (SELECT d.id, '' FROM deployment_requests d
+     JOIN deployment_regions dr ON dr.deployment_id = d.id AND dr.cluster_id = $1
+     WHERE d.resource_id = $2 AND d.environment_id = $3
+       AND dr.started_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM observed)
+     ORDER BY d.created_at DESC, d.id DESC LIMIT 1)
+)
+SELECT COALESCE(d.spec->'regions'->c.region->>'cpu', '')::text AS cpu,
+       COALESCE(d.spec->'regions'->c.region->>'memory', '')::text AS memory, running.node::text AS node
+FROM running
+JOIN deployment_requests d ON d.id = running.deployment_id
+JOIN clusters c ON c.id = $1
+`
+
+type GetRunningReplicaParams struct {
+	ClusterID     uuid.UUID `json:"clusterId"`
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+type GetRunningReplicaRow struct {
+	Cpu    string `json:"cpu"`
+	Memory string `json:"memory"`
+	Node   string `json:"node"`
+}
+
+// The size of the replica a service runs on the cluster and its node: of the reported one that holds a
+// node, a ready one first, or while none is reported of the newest version that started there, without a
+// node. No row when the reported replicas hold no node.
+func (q *Queries) GetRunningReplica(ctx context.Context, arg GetRunningReplicaParams) (GetRunningReplicaRow, error) {
+	row := q.db.QueryRow(ctx, getRunningReplica, arg.ClusterID, arg.ResourceID, arg.EnvironmentID)
+	var i GetRunningReplicaRow
+	err := row.Scan(&i.Cpu, &i.Memory, &i.Node)
+	return i, err
+}
+
+const listAttachedVolumes = `-- name: ListAttachedVolumes :many
+SELECT v.slug, e.slug AS environment_slug FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+JOIN environments e ON e.id = m.environment_id
+WHERE m.resource_id = $1
+ORDER BY e.slug
+`
+
+type ListAttachedVolumesRow struct {
+	Slug            string `json:"slug"`
+	EnvironmentSlug string `json:"environmentSlug"`
+}
+
+// The volumes attached to a service or job, by environment.
+func (q *Queries) ListAttachedVolumes(ctx context.Context, resourceID uuid.UUID) ([]ListAttachedVolumesRow, error) {
+	rows, err := q.db.Query(ctx, listAttachedVolumes, resourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAttachedVolumesRow
+	for rows.Next() {
+		var i ListAttachedVolumesRow
+		if err := rows.Scan(&i.Slug, &i.EnvironmentSlug); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDueVolumes = `-- name: ListDueVolumes :many
@@ -196,20 +341,61 @@ func (q *Queries) ListReadableVolumes(ctx context.Context, arg ListReadableVolum
 }
 
 const listVolumeUsers = `-- name: ListVolumeUsers :many
-SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
-JOIN resources r ON r.id = m.resource_id
-WHERE m.volume_id = ANY($1::uuid[])
+SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name, r.type FROM (
+    SELECT m.volume_id, m.environment_id, m.resource_id, true AS attached FROM volume_mounts m
+    WHERE m.volume_id = ANY($1::uuid[])
+    UNION
+    SELECT v.resource_id, v.environment_id, last.resource_id, false
+    FROM placements v
+    CROSS JOIN LATERAL (
+        SELECT d.id, d.resource_id, d.created_at FROM deployment_requests d
+        JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
+            AND p.cluster_id = v.cluster_id AND p.deployment_id IS NOT NULL
+        WHERE d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.resource_id::text
+          AND d.environment_id = v.environment_id
+          AND (p.deployment_id = d.id OR EXISTS (SELECT 1 FROM deployment_region_results r
+              WHERE r.deployment_id = d.id AND r.cluster_id = v.cluster_id AND r.placed_at >= p.created_at))
+        ORDER BY d.created_at DESC, d.id DESC LIMIT 1
+    ) last
+    WHERE v.resource_id = ANY($1::uuid[])
+      AND NOT EXISTS (
+          SELECT 1 FROM deployment_requests later
+          WHERE later.resource_id = last.resource_id AND later.environment_id = v.environment_id
+            AND (later.created_at, later.id) > (last.created_at, last.id)
+            AND (EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = later.id
+                     AND p.cluster_id = v.cluster_id AND p.started_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM deployment_region_results r WHERE r.deployment_id = later.id
+                     AND r.cluster_id = v.cluster_id AND r.started_at IS NOT NULL))
+      )
+    UNION
+    SELECT v.resource_id, v.environment_id, d.resource_id, false
+    FROM placements v
+    JOIN deployment_requests d ON d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.resource_id::text
+        AND d.environment_id = v.environment_id
+    WHERE v.resource_id = ANY($1::uuid[]) AND EXISTS (
+        SELECT 1 FROM job_runs run WHERE run.deployment_id = d.id AND run.outcome IN ('pending', 'running')
+        UNION ALL
+        SELECT 1 FROM placements p WHERE p.resource_id = d.resource_id AND p.environment_id = d.environment_id
+          AND d.id = ANY(p.job_held_deployment_ids))
+) held
+JOIN resources r ON r.id = held.resource_id
+ORDER BY held.volume_id, held.environment_id, held.attached DESC, r.id
 `
 
 type ListVolumeUsersRow struct {
 	VolumeID      uuid.UUID    `json:"volumeId"`
 	EnvironmentID uuid.UUID    `json:"environmentId"`
+	Attached      bool         `json:"attached"`
 	ID            uuid.UUID    `json:"id"`
 	Slug          string       `json:"slug"`
 	Name          string       `json:"name"`
 	Type          ResourceType `json:"type"`
 }
 
+// The services and jobs that hold each volume: attached is true for the one whose settings name it, and
+// false for one whose older version may still run with it. That is the newest version placed with the
+// volume since the cluster last confirmed a removal, until a later version has started there, and any
+// version that an unfinished job run executes or the cluster still has a Job of.
 func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error) {
 	rows, err := q.db.Query(ctx, listVolumeUsers, volumeIds)
 	if err != nil {
@@ -222,6 +408,7 @@ func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([
 		if err := rows.Scan(
 			&i.VolumeID,
 			&i.EnvironmentID,
+			&i.Attached,
 			&i.ID,
 			&i.Slug,
 			&i.Name,

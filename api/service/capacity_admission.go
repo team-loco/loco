@@ -43,9 +43,12 @@ type regionDemand struct {
 	memory     string
 	replicas   int32
 	autoscaled bool
-	resource   uuid.UUID
-	cluster    uuid.UUID
-	running    []genDb.ListRunningPlacementsRow
+	// replaced is the replica that stops before the new one starts, nil for a rollout that surges or has
+	// none to stop.
+	replaced *runningReplica
+	resource uuid.UUID
+	cluster  uuid.UUID
+	running  []genDb.ListRunningPlacementsRow
 }
 
 // admit checks room for the rollout from the requested or ready count, or the desired count when autoscaled.
@@ -68,6 +71,9 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	}
 	room = room.Without(d.service)
 	added := capacity.Added(replicas, running, current, locoControllerV1.RolloutSurgePercent)
+	if running && d.replaced != nil {
+		return d.admitInPlace(room, size)
+	}
 	if added == 0 {
 		return admission{size: size}, nil
 	}
@@ -83,6 +89,53 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 			d.region, fits, added, d.cpu, d.memory)
 	}
 	return admission{replicas: added, size: size}, nil
+}
+
+// runningReplica is the size of the replica a service runs and its node, empty while none is reported.
+type runningReplica struct {
+	size capacity.Replica
+	node string
+}
+
+// admitInPlace checks that the node of the replaced replica has room for what the new one takes beyond
+// it, and admits that much.
+func (d regionDemand) admitInPlace(room capacity.Room, size capacity.Replica) (admission, error) {
+	more := capacity.Replica{
+		CPU: max(size.CPU-d.replaced.size.CPU, 0), Memory: max(size.Memory-d.replaced.size.Memory, 0),
+	}
+	if more == (capacity.Replica{}) {
+		return admission{size: size}, nil
+	}
+	if !room.Reported || !room.FitsInPlace(d.platform, d.replaced.node, more) {
+		return admission{}, errNoRoom.Detail(
+			"%s has no room right now to grow the replica with the volume to %s CPU and %s memory",
+			d.region, d.cpu, d.memory)
+	}
+	return admission{replicas: 1, size: more}, nil
+}
+
+// replacedReplica is the replica a deployment of a service with a volume stops before it starts its own,
+// nil for any other deployment and where no replica has a node.
+func replacedReplica(
+	ctx context.Context, qtx *genDb.Queries, d newDeployment, clusterID uuid.UUID,
+) (*runningReplica, error) {
+	if d.service.GetVolume() == nil {
+		return nil, nil
+	}
+	replica, err := qtx.GetRunningReplica(ctx, genDb.GetRunningReplicaParams{
+		ResourceID: d.params.ResourceID, EnvironmentID: d.params.EnvironmentID, ClusterID: clusterID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get running replica: %w", err)
+	}
+	size, err := replicaSize(replica.Cpu, replica.Memory)
+	if err != nil {
+		return nil, err
+	}
+	return &runningReplica{size: size, node: replica.Node}, nil
 }
 
 // serviceKey names a resource environment as ListClusterCapacityHolds does.
@@ -174,6 +227,9 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 			memory: region.GetMemory(), replicas: region.GetMinReplicas(),
 			autoscaled: region.GetScalers().GetEnabled(), resource: d.params.ResourceID, cluster: target.clusterID,
 			running: running,
+		}
+		if demand.replaced, err = replacedReplica(ctx, qtx, d, target.clusterID); err != nil {
+			return nil, err
 		}
 		admitted[target.clusterID], err = demand.admit(room)
 		if err != nil {
