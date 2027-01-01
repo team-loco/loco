@@ -120,7 +120,7 @@ func TestDisablingAServiceInOneEnvironmentKeepsTheOther(t *testing.T) {
 
 func (f *deployFixture) deleteEnvironment(t *testing.T, id uuid.UUID) error {
 	t.Helper()
-	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil, nil)
 	_, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
 		EnvironmentId: id.String(),
 	})
