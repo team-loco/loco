@@ -62,7 +62,6 @@ var (
 		connect.CodeInvalidArgument,
 		"a volume belongs to the environment it was created in; create a volume in the other environment",
 	)
-	errVolumeMount   = rpcerr.NewCoded(connect.CodeUnimplemented, "a service or job cannot mount a volume yet")
 	errVolumePartial = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition, "a volume belongs to no partial: loco.yaml does not manage volumes",
 	)

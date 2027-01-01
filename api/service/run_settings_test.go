@@ -72,7 +72,8 @@ func TestStateRunKeepsOnlyASourceBuild(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
-			if got := stateRun(test.state, test.stored).GetBuild(); !proto.Equal(got, test.want) {
+			stored := &resourcev1.RunSettings{Build: test.stored}
+			if got := stateRun(test.state, stored).GetBuild(); !proto.Equal(got, test.want) {
 				t.Fatalf("build = %v, want %v", got, test.want)
 			}
 		})

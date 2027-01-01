@@ -21,8 +21,10 @@ type Querier interface {
 	AdvanceManualJobRun(ctx context.Context, arg AdvanceManualJobRunParams) (JobRunOutcome, error)
 	AdvancePlacementPastRevision(ctx context.Context, arg AdvancePlacementPastRevisionParams) (int64, error)
 	AllocateActivitySeq(ctx context.Context, arg AllocateActivitySeqParams) (int64, error)
-	// Fails on uniq_volume_mounts_volume while another resource has the volume.
-	AttachVolume(ctx context.Context, arg AttachVolumeParams) error
+	// Attaches nothing when the volume does not exist in the environment or is being deleted, and fails on
+	// uniq_volume_mounts_volume while another resource has it. The lock on its settings orders this with
+	// a delete.
+	AttachVolume(ctx context.Context, arg AttachVolumeParams) (int64, error)
 	BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, error)
 	// Whether the organization of the build's resource is connected to the installation.
 	BuildReadsThroughInstallation(ctx context.Context, arg BuildReadsThroughInstallationParams) (bool, error)
@@ -178,6 +180,7 @@ type Querier interface {
 	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)
 	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
+	DetachVolume(ctx context.Context, arg DetachVolumeParams) error
 	EndSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
@@ -207,6 +210,9 @@ type Querier interface {
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
 	GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error)
 	GetActiveSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
+	// The volume attached to a service or job in an environment, where its disk is, and the stored
+	// settings of the service or job.
+	GetAttachedVolume(ctx context.Context, arg GetAttachedVolumeParams) (GetAttachedVolumeRow, error)
 	// The current name of an action's target, or '' when it has none or no longer exists.
 	GetAuditTargetName(ctx context.Context, arg GetAuditTargetNameParams) (string, error)
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)

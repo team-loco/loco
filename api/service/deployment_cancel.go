@@ -467,6 +467,11 @@ func revertPlacement(
 		return fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, previous.ID, err)
 	}
 	target := placementTarget{region: placement.Region, clusterID: placement.ClusterID}
+	if volumeErr := checkVolumeVersion(
+		ctx, qtx, canceled.ResourceID, canceled.EnvironmentID, spec, []placementTarget{target},
+	); volumeErr != nil {
+		return volumeErr
+	}
 	if placeErr := placeDeployment(ctx, qtx, render, previous, target, spec); placeErr != nil {
 		return fmt.Errorf("%w: %w", errDesiredSpec, placeErr)
 	}

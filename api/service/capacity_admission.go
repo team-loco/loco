@@ -43,9 +43,11 @@ type regionDemand struct {
 	memory     string
 	replicas   int32
 	autoscaled bool
-	resource   uuid.UUID
-	cluster    uuid.UUID
-	running    []genDb.ListRunningPlacementsRow
+	// surge is how many percent of the replicas a rollout starts before it stops the old ones.
+	surge    int32
+	resource uuid.UUID
+	cluster  uuid.UUID
+	running  []genDb.ListRunningPlacementsRow
 }
 
 // admit checks room for the rollout from the requested or ready count, or the desired count when autoscaled.
@@ -67,7 +69,7 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 		replicas = max(replicas, current)
 	}
 	room = room.Without(d.service)
-	added := capacity.Added(replicas, running, current, locoControllerV1.RolloutSurgePercent)
+	added := capacity.Added(replicas, running, current, d.surge)
 	if added == 0 {
 		return admission{size: size}, nil
 	}
@@ -173,7 +175,11 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 			region:  target.region, platform: d.platform(), cpu: region.GetCpu(),
 			memory: region.GetMemory(), replicas: region.GetMinReplicas(),
 			autoscaled: region.GetScalers().GetEnabled(), resource: d.params.ResourceID, cluster: target.clusterID,
-			running: running,
+			running: running, surge: locoControllerV1.RolloutSurgePercent,
+		}
+		// A service with a volume stops its replica before the new one starts.
+		if deploymentVolume(d.spec()) != nil {
+			demand.surge = 0
 		}
 		admitted[target.clusterID], err = demand.admit(room)
 		if err != nil {
@@ -226,6 +232,7 @@ func roomErrors(
 				region:  region, platform: string(platform), cpu: target.CPU, memory: target.Memory,
 				replicas: target.MinReplicas, autoscaled: target.Autoscaling != nil,
 				resource: live.resources[op.Service].ID, cluster: cluster.ID, running: running,
+				surge: locoControllerV1.RolloutSurgePercent,
 			}
 			admitted, admitErr := demand.admit(room)
 			if admitErr != nil {

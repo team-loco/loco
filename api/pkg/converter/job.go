@@ -86,6 +86,7 @@ func MergeJobDeploymentSpec(
 		TimeZone:       cmp.Or(request.GetTimeZone(), config.GetTimeZone(), JobTimeZoneUTC),
 		TimeoutSeconds: &timeout,
 		Retries:        &retries,
+		Volume:         request.GetVolume(),
 	}
 	return merged, nil
 }

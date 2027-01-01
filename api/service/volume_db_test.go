@@ -117,9 +117,8 @@ func (f *volumeFixture) deleteVolume(t *testing.T, confirm string, skip bool) (*
 // attach makes the fixture's service the volume's user.
 func (f *volumeFixture) attach(t *testing.T) {
 	t.Helper()
-	if err := f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
-		ResourceID: f.resourceID, EnvironmentID: f.envID, VolumeID: f.volumeID,
-	}); err != nil {
+	seedDeployment(t, f.deployFixture, sameRegionSpec)
+	if err := f.saveVolume(t, f.mount()); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -437,7 +436,7 @@ func TestPreviewVolumesGoAtOnce(t *testing.T) {
 	f.exec(t, `INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version)
 SELECT resource_id, $2, workspace_id, spec, spec_version FROM resource_environments WHERE resource_id = $1`,
 		f.resourceID, preview)
-	if err = f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
+	if _, err = f.queries.AttachVolume(t.Context(), genDb.AttachVolumeParams{
 		ResourceID: f.resourceID, EnvironmentID: preview, VolumeID: id,
 	}); err != nil {
 		t.Fatal(err)
@@ -512,22 +511,6 @@ func TestApplyLeavesVolumesTheFileDoesNotName(t *testing.T) {
 	if state := f.environment(t).GetVolume(); state.GetDeleteAfter() != nil {
 		t.Errorf("apply deleted the volume: %v", state)
 	}
-}
-
-func TestVolumeMountsAreRefused(t *testing.T) {
-	t.Parallel()
-	f := newVolumeFixture(t)
-	mount := &deploymentv1.VolumeMount{VolumeId: f.volumeID.String(), Path: "/data"}
-	service := imageService()
-	service.Volume = mount
-	_, err := deployServiceIn(t, f.deployFixture, service, f.envID)
-	wantCode(t, err, connect.CodeUnimplemented)
-	run := imageRun(nil)
-	run.Volume = mount
-	_, err = f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
-		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Run: run,
-	})
-	wantCode(t, err, connect.CodeUnimplemented)
 }
 
 func TestVolumeSizeIsSavedAlone(t *testing.T) {

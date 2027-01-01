@@ -373,9 +373,6 @@ func (s *DeploymentServer) deployOnce(
 	if err = rejectStorage(resource, errBucketDeploy, errVolumeDeploy); err != nil {
 		return nil, err
 	}
-	if req.GetSpec().GetService().GetVolume() != nil || req.GetSpec().GetJob().GetVolume() != nil {
-		return nil, errVolumeMount
-	}
 	d := deploymentRequest{
 		req: req, resource: resource, env: env, trigger: trigger, source: source, idem: idem,
 		savesPort: savesPort(req, source),
@@ -415,6 +412,7 @@ func (s *DeploymentServer) deployOnce(
 // what triggered it, the deployment a redeploy or rollback copies, the input loadInput pinned, and
 // the request's idempotency key. savesPort stores the port in the environment's configuration; a
 // deploy of the stored settings, and a rollout that copies a running deployment, leave the stored one.
+// setsRun marks the rollout of saved run settings, whose missing volume detaches the attached one.
 type deploymentRequest struct {
 	req       *deploymentv1.CreateDeploymentRequest
 	resource  genDb.Resource
@@ -424,6 +422,7 @@ type deploymentRequest struct {
 	input     deploymentInput
 	idem      idempotency
 	savesPort bool
+	setsRun   bool
 }
 
 // savesPort is whether a deployment stores its port: an edit of a running deployment does only when
@@ -517,7 +516,12 @@ func (s *DeploymentServer) deployService(
 	if len(regions) == 0 {
 		regions = regiontarget.Enabled(resourceSpec.GetService().GetRegions())
 	}
-	targets, err := placementTargets(clusters, regions, string(platform))
+	if err = settleVolume(ctx, s.authz, config, requestSpec, d); err != nil {
+		return uuid.Nil, err
+	}
+	targets, err := deploymentTargets(
+		ctx, qtx, clusters, d.env.ID, deploymentVolume(requestSpec), regions, string(platform), s.silentAfter,
+	)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -583,6 +587,9 @@ func (s *DeploymentServer) deployService(
 		if err = savePort(ctx, qtx, config, resourceSpec.GetService(), mergedServiceSpec); err != nil {
 			return uuid.Nil, err
 		}
+	}
+	if err = checkVolumeSettings(ctx, qtx, lockedResource.ID, d.env.ID, s.defaults); err != nil {
+		return uuid.Nil, err
 	}
 	if err = bumpEnvironmentRevision(ctx, qtx, d.env.ID); err != nil {
 		return uuid.Nil, err

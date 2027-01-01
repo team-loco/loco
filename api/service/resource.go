@@ -532,13 +532,6 @@ func (s *ResourceServer) UpdateResource(
 		}
 		changes := resourceChanges(resource, updateParams)
 		actionID := uuid.Must(uuid.NewV7())
-		if req.GetJob() != nil {
-			jobChanges, updateErr := s.updateJobSettings(ctx, qtx, resource, environmentID, req, actionID)
-			if updateErr != nil {
-				return updateErr
-			}
-			maps.Copy(changes, jobChanges)
-		}
 		if changesBucket(req) || req.VolumeSizeGib != nil {
 			storageChanges, updateErr := s.updateStorage(ctx, qtx, resource, environmentID, req)
 			if updateErr != nil {
@@ -546,19 +539,14 @@ func (s *ResourceServer) UpdateResource(
 			}
 			maps.Copy(changes, storageChanges)
 		}
-		if req.GetRegions() != nil {
-			regionChanges, updateErr := s.updateRegions(ctx, qtx, resource, req)
+		if req.GetJob() != nil || req.GetRegions() != nil || req.GetRun() != nil {
+			deployChanges, updateErr := s.updateDeploySettings(
+				ctx, qtx, resource, environmentID, req, pinned, actionID,
+			)
 			if updateErr != nil {
 				return updateErr
 			}
-			maps.Copy(changes, regionChanges)
-		}
-		if req.GetRun() != nil {
-			runChanges, updateErr := s.updateRun(ctx, qtx, resource, req, pinned)
-			if updateErr != nil {
-				return updateErr
-			}
-			maps.Copy(changes, runChanges)
+			maps.Copy(changes, deployChanges)
 		}
 		if policy := req.GetFailurePolicy(); policy != nil {
 			policyChanges, updateErr := updateFailurePolicy(ctx, qtx, resource, environmentID, policy)
@@ -594,6 +582,45 @@ func (s *ResourceServer) UpdateResource(
 	}
 
 	return &resourcev1.UpdateResourceResponse{ResourceId: req.GetResourceId()}, nil
+}
+
+// updateDeploySettings saves the job settings, regions or run settings a request sets and refuses a
+// result the attached volume does not allow. pinned is the image pinRunBuild pinned.
+func (s *ResourceServer) updateDeploySettings(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resource genDb.Resource,
+	environmentID uuid.UUID,
+	req *resourcev1.UpdateResourceRequest,
+	pinned *deploymentv1.BuildSource,
+	actionID uuid.UUID,
+) (map[string]audit.Change, error) {
+	changes := map[string]audit.Change{}
+	if req.GetJob() != nil {
+		jobChanges, err := s.updateJobSettings(ctx, qtx, resource, environmentID, req, actionID)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(changes, jobChanges)
+	}
+	if req.GetRegions() != nil {
+		regionChanges, err := s.updateRegions(ctx, qtx, resource, req)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(changes, regionChanges)
+	}
+	if req.GetRun() != nil {
+		runChanges, err := s.updateRun(ctx, qtx, resource, req, pinned)
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(changes, runChanges)
+	}
+	if err := checkVolumeSettings(ctx, qtx, resource.ID, environmentID, s.defaults); err != nil {
+		return nil, err
+	}
+	return changes, nil
 }
 
 // updateStorage changes a bucket's rules or a volume's size, whichever the request sets.
@@ -1184,7 +1211,13 @@ func (s *ResourceServer) redeployRegions(
 		for _, region := range plan.source {
 			regions = append(regions, region.Region)
 		}
-		targets, targetErr := placementTargets(clusters, regions, plan.platform())
+		mount := plan.service.GetVolume()
+		if plan.job != nil {
+			mount = plan.job.GetVolume()
+		}
+		targets, targetErr := deploymentTargets(
+			ctx, qtx, clusters, environmentID, mount, regions, plan.platform(), s.clusterSilentAfter,
+		)
 		if targetErr != nil {
 			return targetErr
 		}

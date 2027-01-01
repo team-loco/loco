@@ -88,6 +88,18 @@ func createDeployment(
 			return uuid.UUID{}, err
 		}
 	}
+	if d.run != nil {
+		if err := recordRunSettings(ctx, qtx, params.ResourceID, params.EnvironmentID, d.run); err != nil {
+			return uuid.UUID{}, err
+		}
+	}
+	if d.storage == nil {
+		if err := checkVolumeVersion(
+			ctx, qtx, params.ResourceID, params.EnvironmentID, d.spec(), d.targets,
+		); err != nil {
+			return uuid.UUID{}, err
+		}
+	}
 	admitted, admitErr := admitDeployment(ctx, qtx, d)
 	if admitErr != nil {
 		return uuid.UUID{}, admitErr
@@ -123,11 +135,6 @@ func createDeployment(
 	deploymentID, err := qtx.CreateDeployment(ctx, params)
 	if err != nil {
 		return uuid.UUID{}, fmt.Errorf("failed to create deployment: %w", err)
-	}
-	if d.run != nil {
-		if err = recordRunSettings(ctx, qtx, params.ResourceID, params.EnvironmentID, d.run); err != nil {
-			return uuid.UUID{}, err
-		}
 	}
 
 	spec := withPlainEnv(d.spec(), d.resolved.Plain)
@@ -534,6 +541,7 @@ func (r placementRenderer) placementSpec(
 		appSpec.ServiceSpec = &locoControllerV1.ServiceSpec{
 			Deployment: converter.ProtoToServiceDeploymentSpec(deploymentSpec),
 			Resources:  converter.ProtoToResourcesSpec(target),
+			Volume:     placementVolume(deploymentService.GetVolume()),
 		}
 		if deploymentService.Port != nil {
 			appSpec.ServiceSpec.Routing = converter.ProtoToRoutingSpec(
@@ -556,6 +564,7 @@ func (r placementRenderer) placementSpec(
 			return nil, &invalidSpecError{err: err}
 		}
 		desired := r.jobRuns[region]
+		jobSpec.Volume = placementVolume(deploymentSpec.GetJob().GetVolume())
 		jobSpec.Suspend = r.jobPaused
 		jobSpec.ManualRuns = desired.manualRuns
 		jobSpec.CancelRunIDs = desired.cancelRunIDs

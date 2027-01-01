@@ -28,9 +28,6 @@ func (s *ResourceServer) pinRunBuild(
 	resourceID uuid.UUID,
 	req *resourcev1.UpdateResourceRequest,
 ) (*deploymentv1.BuildSource, error) {
-	if req.GetRun().GetVolume() != nil {
-		return nil, errVolumeMount
-	}
 	environmentID, err := parseID("environment_id", req.GetEnvironmentId())
 	if err != nil {
 		return nil, err
@@ -112,6 +109,13 @@ func (s *ResourceServer) updateRun(
 	if err = s.checkRun(ctx, qtx, res, environmentID, spec, run); err != nil {
 		return nil, err
 	}
+	if err = authorizeAttach(ctx, s.authz, before.GetVolume(), run.GetVolume()); err != nil {
+		return nil, err
+	}
+	detached, err := attachedVolume(ctx, qtx, res.ID, environmentID)
+	if err != nil {
+		return nil, err
+	}
 	if err = s.rollOutRun(ctx, qtx, res, environmentID, run, pinned); err != nil {
 		return nil, err
 	}
@@ -119,7 +123,13 @@ func (s *ResourceServer) updateRun(
 	if err = recordRunSettings(ctx, qtx, res.ID, environmentID, run); err != nil {
 		return nil, err
 	}
-	return runChanges(before, run), nil
+	attached, err := attachedVolume(ctx, qtx, res.ID, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	changes := runChanges(before, run)
+	addVolumeChanges(changes, before.GetVolume(), run.GetVolume(), detached, attached)
+	return changes, nil
 }
 
 // checkRun refuses run settings a deploy would refuse: variable names, references that do not
@@ -190,6 +200,7 @@ func (s *ResourceServer) rollOutRun(
 			env:      env,
 			trigger:  genDb.DeploymentTriggerDeploy,
 			input:    input,
+			setsRun:  true,
 		}
 		if _, err = s.deployments.deploy(ctx, qtx, d); err != nil {
 			return err

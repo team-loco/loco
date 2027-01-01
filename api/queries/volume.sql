@@ -14,11 +14,32 @@ LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
 WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
 FOR NO KEY UPDATE OF re;
 
--- name: AttachVolume :exec
--- Fails on uniq_volume_mounts_volume while another resource has the volume.
+-- name: AttachVolume :execrows
+-- Attaches nothing when the volume does not exist in the environment or is being deleted, and fails on
+-- uniq_volume_mounts_volume while another resource has it. The lock on its settings orders this with
+-- a delete.
 INSERT INTO volume_mounts (resource_id, environment_id, volume_id)
-VALUES ($1, $2, $3)
+SELECT sqlc.arg(resource_id)::uuid, re.environment_id, re.resource_id
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id)
+  AND r.type = 'volume' AND re.volume_delete_after IS NULL
+FOR NO KEY UPDATE OF re
 ON CONFLICT (resource_id, environment_id) DO UPDATE SET volume_id = EXCLUDED.volume_id;
+
+-- name: DetachVolume :exec
+DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: GetAttachedVolume :one
+-- The volume attached to a service or job in an environment, where its disk is, and the stored
+-- settings of the service or job.
+SELECT m.volume_id, v.slug, p.region, p.cluster_id, u.type AS user_type, re.spec AS user_spec
+FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+JOIN placements p ON p.resource_id = m.volume_id AND p.environment_id = m.environment_id AND NOT p.desired_deleted
+JOIN resources u ON u.id = m.resource_id
+JOIN resource_environments re ON re.resource_id = m.resource_id AND re.environment_id = m.environment_id
+WHERE m.resource_id = $1 AND m.environment_id = $2;
 
 -- name: ListVolumeUsers :many
 SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
