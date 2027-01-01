@@ -1683,7 +1683,6 @@ type ResourceRegionInput struct {
 	JobState           string          `json:"jobState"`
 	JobNextRunAt       *time.Time      `json:"jobNextRunAt"`
 	UnservedDomains    []string        `json:"unservedDomains"`
-	Deleting           interface{}     `json:"deleting"`
 }
 
 type Secret struct {

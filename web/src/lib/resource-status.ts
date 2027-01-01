@@ -45,10 +45,14 @@ export interface FailureNotice {
 	detail: string;
 }
 
-/** What a failing region says while a resource is degraded or unavailable; null when it is not failing or says nothing. */
+const FAILING = new Set([ResourceStatus.DEGRADED, ResourceStatus.UNAVAILABLE, ResourceStatus.DELETING]);
+
+/**
+ * What a failing region says while a resource is degraded, unavailable or being deleted; null when it is not failing
+ * or says nothing.
+ */
 export function failureNotice(environment: EnvironmentStatus | undefined): FailureNotice | null {
-	if (environment?.status !== ResourceStatus.DEGRADED && environment?.status !== ResourceStatus.UNAVAILABLE)
-		return null;
+	if (environment === undefined || !FAILING.has(environment.status)) return null;
 	const region = environment.regions.find((r) => (r.message ?? "") !== "" && r.status !== ResourceStatus.HEALTHY);
 	if (region?.message === undefined) return null;
 	return { message: region.message, detail: region.detail };

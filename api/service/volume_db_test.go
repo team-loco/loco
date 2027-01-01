@@ -13,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -295,32 +296,151 @@ func TestAVolumeSaysWhatIsWrongWithItsDisk(t *testing.T) {
 
 func TestADeletedVolumeReadsAsBeingDeletedUntilItIsRestored(t *testing.T) {
 	t.Parallel()
-	const healthy = resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY
+	const reports = "cluster reports"
+	for name, statement := range map[string]string{
+		reports:                  "UPDATE cluster_heartbeats SET last_heartbeat = now()",
+		"cluster silent":         "UPDATE cluster_heartbeats SET last_heartbeat = now() - interval '3 days'",
+		"cluster never reported": "DELETE FROM cluster_heartbeats",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			f.markClustersHealthy(t)
+			f.reportDisk(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1})
+			f.exec(t, statement)
+			f.ageStatus(t)
+			if _, err := f.deleteVolume(t, testVolumeSlug, false); err != nil {
+				t.Fatal(err)
+			}
+			f.wantStatusSinceNow(t, resourcev1.ResourceStatus_RESOURCE_STATUS_DELETING)
+			if name != reports {
+				return
+			}
+			f.ageStatus(t)
+			if err := f.restoreVolume(t); err != nil {
+				t.Fatal(err)
+			}
+			f.wantStatusSinceNow(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY)
+			f.wantVolumeStatus(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY, "")
+		})
+	}
+}
+
+func TestADeletedVolumeRaisesNoProblemButSaysWhatIsWrong(t *testing.T) {
+	t.Parallel()
+	const detail = "no node in this region has room for a 10Gi disk"
 	f := newVolumeFixture(t)
 	f.markClustersHealthy(t)
-	f.reportDisk(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1})
-	f.wantVolumeStatus(t, healthy, "")
-	f.exec(t, "UPDATE placements SET region_transition_at = now() - interval '1 day'")
-
+	failing := &agentv1.PlacementStatus{
+		Problem: &agentv1.ProblemReport{Reason: string(locoControllerV1.ProblemVolumeNotReady), Detail: detail},
+	}
 	if _, err := f.deleteVolume(t, testVolumeSlug, false); err != nil {
 		t.Fatal(err)
 	}
-	f.wantVolumeStatus(t, resourcev1.ResourceStatus_RESOURCE_STATUS_DELETING, "")
-	var since time.Time
-	if err := f.pool.QueryRow(t.Context(),
-		"SELECT region_transition_at FROM placements WHERE resource_id = $1", f.volumeID).Scan(&since); err != nil {
-		t.Fatal(err)
-	}
-	if time.Since(since) > time.Hour {
-		t.Errorf("the volume is being deleted since %v, want the time of the delete", since)
-	}
+	f.reportDisk(t, failing)
+	f.wantVolumeStatus(t, resourcev1.ResourceStatus_RESOURCE_STATUS_DELETING, detail)
+	f.wantProblems(t, "while the volume is being deleted", 0)
 
-	if _, err := f.resources.RestoreVolume(f.as(t, genDb.ScopeWrite), &resourcev1.RestoreVolumeRequest{
-		ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(),
-	}); err != nil {
+	if err := f.restoreVolume(t); err != nil {
 		t.Fatal(err)
 	}
-	f.wantVolumeStatus(t, healthy, "")
+	f.reportDisk(t, failing)
+	f.wantVolumeStatus(t, resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE, detail)
+	f.wantProblems(t, "after the restore", 1)
+}
+
+func TestADeletedVolumeRaisesNoFailure(t *testing.T) {
+	t.Parallel()
+	for name, deleting := range map[string]bool{"kept": false, "being deleted": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			f.markClustersHealthy(t)
+			if deleting {
+				if _, err := f.deleteVolume(t, testVolumeSlug, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.reportDisk(t, &agentv1.PlacementStatus{Stopped: &agentv1.StoppedRevision{
+				Reason: agentv1.StopReason_STOP_REASON_DEPLOY_TIMEOUT,
+			}})
+			want := 1
+			if deleting {
+				want = 0
+			}
+			if got := f.events(t, events.DeploymentFailed); got != want {
+				t.Errorf("%d failures raised, want %d", got, want)
+			}
+			if got := len(f.problems(t)); got != want {
+				t.Errorf("%d problems listed, want %d", got, want)
+			}
+		})
+	}
+}
+
+func (f *volumeFixture) restoreVolume(t *testing.T) error {
+	t.Helper()
+	_, err := f.resources.RestoreVolume(f.as(t, genDb.ScopeWrite), &resourcev1.RestoreVolumeRequest{
+		ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(),
+	})
+	return err
+}
+
+// ageStatus makes the volume's status and its last report a day old.
+func (f *volumeFixture) ageStatus(t *testing.T) {
+	t.Helper()
+	f.exec(t, "UPDATE placements SET region_transition_at = now() - interval '1 day', "+
+		"status_updated_at = now() - interval '1 day'")
+}
+
+// wantStatusSinceNow checks that the volume entered the status within the last hour.
+func (f *volumeFixture) wantStatusSinceNow(t *testing.T, want resourcev1.ResourceStatus) {
+	t.Helper()
+	got, err := f.resources.GetResource(f.as(t, genDb.ScopeRead), &resourcev1.GetResourceRequest{
+		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.volumeID.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := got.GetResource().GetEnvironmentStatuses()[0]
+	since := status.GetStatusSince()
+	if status.GetStatus() != want || since == nil || time.Since(since.AsTime()) > time.Hour {
+		t.Errorf("volume is %v since %v, want %v since a moment ago", status.GetStatus(), since, want)
+	}
+}
+
+func (f *volumeFixture) problems(t *testing.T) []*resourcev1.ResourceProblem {
+	t.Helper()
+	listed, err := f.resources.ListEnvironmentProblems(
+		f.as(t, genDb.ScopeRead), &resourcev1.ListEnvironmentProblemsRequest{
+			WorkspaceId: f.workspaceID(t).String(), EnvironmentId: f.envID.String(),
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return listed.GetProblems()
+}
+
+// wantProblems checks how many problems the environment lists and how many events report one.
+func (f *volumeFixture) wantProblems(t *testing.T, when string, want int) {
+	t.Helper()
+	if got := len(f.problems(t)); got != want {
+		t.Errorf("%s: %d problems listed, want %d", when, got, want)
+	}
+	if got := f.events(t, events.ResourceDegraded); got != want {
+		t.Errorf("%s: %d problems raised, want %d", when, got, want)
+	}
+}
+
+// events counts the events of kind.
+func (f *volumeFixture) events(t *testing.T, kind string) int {
+	t.Helper()
+	var n int
+	if err := f.pool.QueryRow(t.Context(), "SELECT count(*) FROM events WHERE type = $1", kind).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
 }
 
 // reportDisk records what the cluster says about the volume's disk.

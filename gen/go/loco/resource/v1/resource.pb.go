@@ -1368,7 +1368,7 @@ type RegionStatus struct {
 	// Set for a job.
 	Job *JobRegionStatus `protobuf:"bytes,15,opt,name=job,proto3" json:"job,omitempty"`
 	// Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
-	// unknown, or its placement failed; WARNING when its cluster reports a warning.
+	// unknown, or its placement failed. A volume that is being deleted has none.
 	ProblemSeverity ProblemSeverity `protobuf:"varint,19,opt,name=problem_severity,json=problemSeverity,proto3,enum=loco.resource.v1.ProblemSeverity" json:"problem_severity,omitempty"`
 	// The cause and numbers of the rollout problem that message explains.
 	Detail        string           `protobuf:"bytes,18,opt,name=detail,proto3" json:"detail,omitempty"`

@@ -291,8 +291,12 @@ DELETE FROM placement_windows
 WHERE removed_at <= sqlc.arg(cutoff)::timestamptz;
 
 -- name: ChangePlacementProblemReason :execrows
-UPDATE placements SET problem_reason = sqlc.arg(reason)
-WHERE id = sqlc.arg(id) AND problem_reason <> sqlc.arg(reason);
+-- Changes nothing while the placement's volume is being deleted.
+UPDATE placements p SET problem_reason = sqlc.arg(reason)
+WHERE p.id = sqlc.arg(id) AND p.problem_reason <> sqlc.arg(reason) AND NOT EXISTS (
+    SELECT 1 FROM resource_environments re
+    WHERE re.resource_id = p.resource_id AND re.environment_id = p.environment_id AND re.volume_delete_after IS NOT NULL
+);
 
 -- name: LockClusterSyncGeneration :one
 SELECT sync_generation FROM clusters

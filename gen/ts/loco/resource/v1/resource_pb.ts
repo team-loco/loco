@@ -1145,7 +1145,7 @@ export type RegionStatus = Message<"loco.resource.v1.RegionStatus"> & {
 
   /**
    * Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
-   * unknown, or its placement failed; WARNING when its cluster reports a warning.
+   * unknown, or its placement failed. A volume that is being deleted has none.
    *
    * @generated from field: loco.resource.v1.ProblemSeverity problem_severity = 19;
    */
@@ -1266,7 +1266,7 @@ export type RegionStatusJson = {
 
   /**
    * Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
-   * unknown, or its placement failed; WARNING when its cluster reports a warning.
+   * unknown, or its placement failed. A volume that is being deleted has none.
    *
    * @generated from field: loco.resource.v1.ProblemSeverity problem_severity = 19;
    */

@@ -27060,7 +27060,7 @@
           },
           "problemSeverity": {
             "title": "problem_severity",
-            "description": "Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or\n unknown, or its placement failed; WARNING when its cluster reports a warning.",
+            "description": "Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or\n unknown, or its placement failed. A volume that is being deleted has none.",
             "$ref": "#/components/schemas/loco.resource.v1.ProblemSeverity"
           },
           "detail": {
