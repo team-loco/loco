@@ -35,7 +35,8 @@ func TestALostDatabaseIsRestored(t *testing.T) {
 		if t.Failed() {
 			p.LogKubectl(t, "get volumesnapshotcontents,volumesnapshots -A -o yaml",
 				"-n e2e-volumes logs deployment/driver -c hostpath --tail=40",
-				"-n "+copyNamespace+" get jobs,pods,pvc -o wide", "get pv -o wide",
+				"-n "+copyNamespace+" get jobs,pods,pvc -o wide",
+				"-n "+copyNamespace+" get events --sort-by=.metadata.creationTimestamp", "get pv -o wide",
 				"-n "+p.Namespace+" logs deployment/loco-controller --tail=100",
 				"-n "+w.Namespace+" get placements,pods,pvc -o wide")
 		}
