@@ -150,8 +150,9 @@ func (r *PlacementReconciler) stoppedReplicaSets(
 	if serving != nil {
 		return current, serving, nil
 	}
-	released := rollout.DeployedRevision > rollout.ProvenRevision
-	if released && provenSet != nil && mountsVolume(provenSet) {
+	volumeReleased := provenSet != nil && mountsVolume(provenSet) &&
+		rollout.DeployedRevision > rollout.ProvenRevision
+	if volumeReleased {
 		return current, deployedSet, nil
 	}
 	return current, provenSet, nil
