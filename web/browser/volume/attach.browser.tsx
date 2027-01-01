@@ -4,11 +4,13 @@ import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import {
+	EnvironmentStatusSchema,
 	RegionAvailability,
 	RegionTargetSchema,
 	ResourceSchema,
 	ResourceService,
 	ResourceSpecSchema,
+	ResourceStatus,
 	ResourceType,
 	RunSettingsSchema,
 	VolumeStateSchema,
@@ -391,4 +393,27 @@ test("a service's volume section says its volume is being restored until it is",
 	environment.volume = create(VolumeStateSchema, {});
 	await vi.advanceTimersByTimeAsync(REFRESH_MS);
 	await expect.element(notice).not.toBeInTheDocument();
+});
+
+test("a service's volume section says when restoring its volume failed", async () => {
+	const fixture = attachedFixture();
+	fixture.volume.environments[0]!.volume = create(VolumeStateSchema, { restoring: true });
+	fixture.volume.environmentStatuses = [
+		create(EnvironmentStatusSchema, {
+			environmentId: fixture.volume.environments[0]!.environmentId,
+			status: ResourceStatus.UNAVAILABLE,
+			regions: [
+				{
+					region: VOLUME_REGION,
+					status: ResourceStatus.UNAVAILABLE,
+					message: "Loco could not set up the disk.",
+					detail: "the restore was refused",
+				},
+			],
+		}),
+	];
+	await renderSettings(fixture, "compute");
+	await expect.element(page.getByText(/^Restoring the volume's files failed/)).toBeVisible();
+	await expect.element(page.getByText("the restore was refused", { exact: true })).toBeVisible();
+	await expect.element(page.getByText(/files are being restored/)).not.toBeInTheDocument();
 });

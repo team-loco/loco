@@ -8,6 +8,7 @@ import {
 	RegionAvailability,
 	ResourceSchema,
 	ResourceService,
+	ResourceStatus,
 	ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
@@ -26,13 +27,30 @@ const copies = [
 	{ id: NEW, createdAt: timestampFromMs(Date.UTC(2026, 11, 31, 2)), sizeBytes: BigInt(2 * GIB) },
 ];
 
-function volume(id: string, name: string, state: { deleting?: boolean; restoring?: boolean } = {}) {
+function volume(id: string, name: string, state: { deleting?: boolean; restoring?: boolean; failure?: string } = {}) {
 	return create(ResourceSchema, {
 		id,
 		workspaceId: "ws-1",
 		slug: name,
 		name,
 		type: ResourceType.VOLUME,
+		environmentStatuses:
+			state.failure === undefined
+				? []
+				: [
+						{
+							environmentId: "env-1",
+							status: ResourceStatus.UNAVAILABLE,
+							regions: [
+								{
+									region: "us-va-1",
+									status: ResourceStatus.UNAVAILABLE,
+									message: "Loco could not set up the disk.",
+									detail: state.failure,
+								},
+							],
+						},
+					],
 		environments: [
 			{
 				environmentId: "env-1",
@@ -107,10 +125,11 @@ for (const [when, response, note] of [
 	});
 }
 
-test("backups of a region that makes no new ones stay listed and restorable", async () => {
+test("backups of a region without backup storage stay listed and say why they can't be restored", async () => {
 	await renderResource(fixture({ enabled: false, backups: { backups: copies } }), { route: ROUTE });
 	await expect.element(page.getByText("This region makes no new backups.", { exact: true })).toBeVisible();
-	await expect.element(restoreButtons().first()).toBeEnabled();
+	await expect.element(restoreButtons().first()).toBeDisabled();
+	await expect.element(restoreButtons().first()).toHaveAttribute("title", "This region can’t restore backups");
 });
 
 test("a failed backup shows why and when, and keeps the list", async () => {
@@ -252,6 +271,9 @@ test("a refused restore says why in the dialog", async () => {
 	await dialog().getByRole("textbox", { name: "Name" }).fill("pgdata-2");
 	await createButton().click();
 	await expect.element(dialog().getByRole("alert")).toMatchTextContent("no room for a volume");
+	const reads = result.api.requests(ResourceService, "listVolumeBackups").length;
+	await dialog().getByRole("button", { name: "Cancel", exact: true }).click();
+	await expect.poll(() => result.api.requests(ResourceService, "listVolumeBackups")).toHaveLength(reads + 1);
 });
 
 for (const [who, scopes, reason] of [
@@ -275,6 +297,15 @@ for (const [who, scopes, reason] of [
 test("a volume being restored says its files are on the way", async () => {
 	await renderResource(fixture(undefined, { restoring: true }), { route: ROUTE });
 	await expect.element(page.getByText("Restoring files", { exact: true })).toBeVisible();
+});
+
+test("a failed restore shows why in place of the restoring notice", async () => {
+	const result = fixture(undefined, { restoring: true });
+	const source = volume("res-1", "pgdata", { restoring: true, failure: "the restore was refused" });
+	result.api.on(ResourceService, { getResource: () => ({ resource: source }) });
+	await renderResource(result, { route: ROUTE });
+	await expect.element(page.getByText("the restore was refused", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("Restoring files", { exact: true })).not.toBeInTheDocument();
 });
 
 test("the restoring notice goes away once the volume is restored", async () => {

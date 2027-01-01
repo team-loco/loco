@@ -73,6 +73,7 @@ export function VolumePage({
 	const status = environmentStatus(resource, environmentId);
 	const backups = useVolumeBackups(resource.id, envId, deleting);
 	const notice = failureNotice(status);
+	const filling = state?.restoring === true && !deleting;
 	const deletable = spec !== undefined && user === undefined;
 	// The volume as the chosen environment has it.
 	const shown = environmentId !== undefined && spec !== undefined ? { environmentId, spec } : undefined;
@@ -189,7 +190,7 @@ export function VolumePage({
 			)}
 			{showOverview && (
 				<>
-					{state?.restoring === true && !deleting && (
+					{filling && notice === null && (
 						<Notice title="Restoring files">
 							Loco is restoring the backup's files to this volume. A service or job you attach starts once they are
 							there.

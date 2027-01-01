@@ -14,6 +14,7 @@ import { Notice } from "@/components/design/Notice";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { resourceConfiguration } from "@/lib/resource-regions";
+import { environmentStatus, failureNotice } from "@/lib/resource-status";
 import { resourcePath } from "@/lib/routes";
 import { configuredVolume, DEPLOY_OUTAGE, mountedVolume, volumeState } from "@/lib/volume";
 import { REFRESH_MS } from "@/pages/resource/model";
@@ -56,6 +57,8 @@ export function VolumeAttachment({
 	const volumeError = useHeldRead(volumeQuery);
 	const attached = mount === undefined ? undefined : volumeQuery.data?.resource;
 	const region = attached === undefined ? "" : (configuredVolume(attached, env.id)?.region ?? "");
+	const restoring = attached !== undefined && volumeState(attached, env.id)?.restoring === true;
+	const failed = attached === undefined ? null : failureNotice(environmentStatus(attached, env.id));
 	const [editing, setEditing] = useState(false);
 	const [detaching, setDetaching] = useState(false);
 	const managed = resource.partial !== undefined;
@@ -96,8 +99,13 @@ export function VolumeAttachment({
 					{volumeError !== null && (
 						<PartialError title="Couldn’t load the volume" error={volumeError} onRetry={volumeQuery.refetch} />
 					)}
-					{attached !== undefined && volumeState(attached, env.id)?.restoring === true && (
+					{restoring && failed === null && (
 						<Notice>{`The volume's files are being restored. The ${noun} starts once they are there.`}</Notice>
+					)}
+					{restoring && failed !== null && (
+						<Notice tone="bad" detail={failed.detail === "" ? undefined : failed.detail}>
+							{`Restoring the volume's files failed. The ${noun} can't start until they are there.`}
+						</Notice>
 					)}
 					<p className="m-0 text-[13px] text-fg3">
 						{resource.type === ResourceType.JOB

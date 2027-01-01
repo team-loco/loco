@@ -130,7 +130,8 @@ export function VolumeBackupsSection({
 	const blockedReason = () => {
 		if (activeOrgId === null || !holds(activeOrgId, resource.workspaceId, Scope.WRITE, resource.id)) return NEEDS_WRITE;
 		if (!holds(activeOrgId, resource.workspaceId, Scope.WRITE)) return "Requires Write on the workspace";
-		return volumeRegionNote(region);
+		const restoreOff = response?.enabled === false ? "This region can’t restore backups" : undefined;
+		return volumeRegionNote(region) ?? restoreOff;
 	};
 	const table = useDataTable("volume-backups", {
 		columns: columns(pref, blockedReason(), setRestoring),
@@ -187,6 +188,8 @@ export function VolumeBackupsSection({
 					madeAt={madeAt(restoring, pref)}
 					onClose={() => {
 						setRestoring(null);
+						// A refused restore can mean the list is out of date.
+						void query.refetch();
 					}}
 				/>
 			)}
