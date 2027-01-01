@@ -52,6 +52,8 @@ def log_preference(browser):
     detail = page.get_by_role("dialog")
     detail.get_by_role("button", name="JSON", exact=True).click()
     toggle = detail.get_by_role("button", name="Parsed JSON", exact=True)
+    # The toggle arrives with the JSON view; before it, the last code block is the message.
+    expect(toggle).to_be_visible()
     original = detail.locator("[data-slot=code-block] pre").last.inner_text()
     with expect_rpc(
         page,
