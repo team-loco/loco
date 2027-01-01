@@ -119,7 +119,7 @@ func (f *copyFixture) secrets(t *testing.T, environmentID uuid.UUID) map[string]
 }
 
 func (f *copyFixture) environments() *EnvironmentServer {
-	return NewEnvironmentServer(f.pool, f.queries, f.provider, limits.Defaults(), nil)
+	return NewEnvironmentServer(f.pool, f.queries, f.provider, limits.Defaults(), nil, nil)
 }
 
 func (f *copyFixture) add(t *testing.T, ctx context.Context) error {
@@ -317,7 +317,7 @@ func TestCreateEnvironmentFromASourceCopiesEveryServiceAndJob(t *testing.T) {
 		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
 		Env:   secretEnvOf([]string{databaseURLName}),
 	})
-	server := NewEnvironmentServer(f.pool, f.queries, provider, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, provider, limits.Defaults(), nil, nil)
 	created, err := server.CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: f.workspaceID(t).String(), Name: copyEnvironment, SourceEnvironmentId: new(f.envID.String()),
 	})
@@ -367,7 +367,7 @@ func TestCreateEnvironmentFromASourceRollsBackEverythingOnAFailure(t *testing.T)
 	})
 	counts := limits.Defaults()
 	limits.SecretsPerEnvironment.Set(counts, 1)
-	server := NewEnvironmentServer(f.pool, f.queries, provider, counts, nil)
+	server := NewEnvironmentServer(f.pool, f.queries, provider, counts, nil, nil)
 	_, err := server.CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: f.workspaceID(t).String(), Name: copyEnvironment, SourceEnvironmentId: new(f.envID.String()),
 	})
@@ -421,7 +421,7 @@ UPDATE resource_environments SET spec = jsonb_set(spec, '{paused}', 'true'), job
 WHERE resource_id = $1 AND environment_id = $2`, f.resourceID, f.envID, f.requestedBy); err != nil {
 		t.Fatal(err)
 	}
-	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil, nil)
 	created, err := server.CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: f.workspaceID(t).String(), Name: copyEnvironment, SourceEnvironmentId: new(f.envID.String()),
 	})

@@ -50,7 +50,8 @@ var (
 )
 
 // AddResource copies a service's or job's settings from another environment of its workspace
-// into one where it has none, with the secrets its stored variables there read. It deploys nothing.
+// into one where it has none, with the secrets its stored variables there read and a volume of its own. It
+// deploys nothing.
 func (s *EnvironmentServer) AddResource(
 	ctx context.Context,
 	req *environmentv1.AddResourceRequest,
@@ -98,6 +99,9 @@ func (s *EnvironmentServer) AddResource(
 	}
 	defer c.secrets.zero()
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if lockErr := lockWorkspaceEnvironments(ctx, qtx, resource.WorkspaceID); lockErr != nil {
+			return lockErr
+		}
 		revision, lockErr := lockEnvironment(ctx, qtx, c.target.ID)
 		if lockErr != nil {
 			return lockErr
@@ -112,6 +116,9 @@ func (s *EnvironmentServer) AddResource(
 			}
 			return fmt.Errorf("copy of resource %s copied nothing", resource.ID)
 		}
+		if volumeErr := s.addVolume(ctx, qtx, resource.ID, c); volumeErr != nil {
+			return volumeErr
+		}
 		return audit.Record(ctx, qtx, audit.Action{
 			ID:            c.auditID,
 			Name:          audit.ResourceUpdated,
@@ -125,6 +132,65 @@ func (s *EnvironmentServer) AddResource(
 		return nil, err
 	}
 	return &environmentv1.AddResourceResponse{}, nil
+}
+
+// addVolume gives the copied service or job the volume it has in the source, as the target has it or new and
+// empty. The caller holds the locks of the workspace's environments.
+func (s *EnvironmentServer) addVolume(
+	ctx context.Context, qtx *genDb.Queries, resourceID uuid.UUID, c settingsCopy,
+) error {
+	source, err := storedRun(ctx, qtx, resourceID, c.source.ID)
+	if err != nil || source.GetVolume() == nil {
+		return err
+	}
+	volumeID, err := parseID("volume_id", source.GetVolume().GetVolumeId())
+	if err != nil {
+		return err
+	}
+	if err = lockResource(ctx, qtx, volumeID); err != nil {
+		return err
+	}
+	volume, err := lockVolume(ctx, qtx, volumeID, c.target.ID, s.placer.clusterSilentAfter)
+	switch {
+	case errors.Is(err, errVolumeMissing):
+		err = s.createEmptyVolume(ctx, qtx, volumeID, c)
+	case err == nil && volume.VolumeDeleteAfter != nil:
+		err = errVolumeDeleting.Detail("%s", volume.Slug)
+	}
+	if err != nil {
+		return err
+	}
+	run, err := storedRun(ctx, qtx, resourceID, c.target.ID)
+	if err != nil {
+		return err
+	}
+	run.Volume = source.GetVolume()
+	if err = recordRunSettings(ctx, qtx, resourceID, c.target.ID, run); err != nil {
+		return err
+	}
+	return checkVolumeSettings(ctx, qtx, resourceID, c.target.ID, s.placer.defaults)
+}
+
+// createEmptyVolume creates the volume in the target with the region and size it has in the source.
+func (s *EnvironmentServer) createEmptyVolume(
+	ctx context.Context, qtx *genDb.Queries, volumeID uuid.UUID, c settingsCopy,
+) error {
+	source, err := lockVolume(ctx, qtx, volumeID, c.source.ID, s.placer.clusterSilentAfter)
+	if err != nil {
+		return err
+	}
+	resource, err := qtx.GetResourceByID(ctx, volumeID)
+	if err != nil {
+		return fmt.Errorf("get volume resource: %w", err)
+	}
+	if _, err = qtx.UpsertResourceEnvironment(ctx, genDb.UpsertResourceEnvironmentParams{
+		ResourceID: volumeID, EnvironmentID: c.target.ID, WorkspaceID: resource.WorkspaceID,
+		Spec: source.Spec, SpecVersion: specVersion,
+	}); err != nil {
+		return fmt.Errorf("create volume settings: %w", err)
+	}
+	_, err = s.placer.createVolume(ctx, qtx, resource, c.target.ID, source.spec)
+	return err
 }
 
 // workspaceEnvironment is the environment id of the workspace, or NotFound.

@@ -62,7 +62,7 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 				}
 			case "delete-environment":
 				deleteResource()
-				server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
+				server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil, nil)
 				if _, err := server.DeleteEnvironment(
 					ctx,
 					&environmentv1.DeleteEnvironmentRequest{EnvironmentId: f.envID.String()},
@@ -227,6 +227,7 @@ func TestPruningIncludesFailedDeletionAfterParentDeletion(t *testing.T) {
 					f.queries,
 					testKeys("k1"),
 					limits.Defaults(),
+					nil,
 					nil,
 				).DeleteEnvironment(
 					ctx, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: f.envID.String()},

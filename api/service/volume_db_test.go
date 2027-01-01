@@ -684,7 +684,7 @@ func TestVolumesKeepWhatHoldsThemFromBeingDeleted(t *testing.T) {
 		t.Fatal(err)
 	}
 	held := testVolumeSlug + " in " + statusProduction
-	_, err := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil).DeleteEnvironment(
+	_, err := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil, nil).DeleteEnvironment(
 		owner, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: f.envID.String()},
 	)
 	wantDetail(t, err, connect.CodeFailedPrecondition, held)
@@ -725,7 +725,7 @@ SELECT resource_id, $2, workspace_id, spec, spec_version FROM resource_environme
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil).DeleteEnvironment(
+	if _, err = NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil, nil).DeleteEnvironment(
 		f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{EnvironmentId: preview.String()},
 	); err != nil {
 		t.Fatalf("delete a preview whose service uses a volume: %v", err)

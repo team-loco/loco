@@ -113,7 +113,7 @@ func newMembershipAPIWith(t *testing.T, invitations InvitationConfig) *membershi
 	resourcev1connect.RegisterResourceServiceHandler(server, resources)
 	environmentv1connect.RegisterEnvironmentServiceHandler(
 		server,
-		NewEnvironmentServer(pool, queries, testKeys("k1"), limits.Defaults(), nil),
+		NewEnvironmentServer(pool, queries, testKeys("k1"), limits.Defaults(), nil, nil),
 	)
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server)

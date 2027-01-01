@@ -48,7 +48,7 @@ var (
 	errDatabaseNameTaken = rpcerr.NewCoded(
 		connect.CodeAlreadyExists,
 		"the workspace already has a resource with this name, and its environments share their names; "+
-			"choose another name for the database",
+			"choose another name for the database, or add the existing one to this environment",
 	)
 	errDatabaseSecret = rpcerr.NewCoded(
 		connect.CodeAlreadyExists,

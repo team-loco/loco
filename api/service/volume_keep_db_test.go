@@ -55,35 +55,25 @@ func TestAFinishedBuildRunsWithTheVolume(t *testing.T) {
 	f.wantPlacedVolume(t)
 }
 
-func TestCopiesOfAServiceLeaveItsVolumeOut(t *testing.T) {
+func TestACopiedEnvironmentLeavesVolumesOut(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
 	f.attach(t)
-	staging := f.addStagingEnvironment(t)
-	server := NewEnvironmentServer(f.pool, f.queries, f.provider, limits.Defaults(), nil)
-	if _, err := server.AddResource(f.tenant.owner(t), &environmentv1.AddResourceRequest{
-		EnvironmentId: staging.String(), ResourceId: f.resourceID.String(), SourceEnvironmentId: f.envID.String(),
-	}); err != nil {
-		t.Fatalf("add the service to staging: %v", err)
-	}
+	server := NewEnvironmentServer(f.pool, f.queries, f.provider, limits.Defaults(), nil, nil)
 	created, err := server.CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
 		WorkspaceId: f.workspaceID(t).String(), Name: copyEnvironment, SourceEnvironmentId: new(f.envID.String()),
 	})
 	if err != nil {
 		t.Fatalf("copy the environment: %v", err)
 	}
-	for _, environmentID := range []uuid.UUID{staging, uuid.MustParse(created.GetEnvironmentId())} {
-		run, runErr := storedRun(t.Context(), f.queries, f.resourceID, environmentID)
-		if runErr != nil {
-			t.Fatal(runErr)
-		}
-		if run.GetBuild() == nil || run.GetVolume() != nil {
-			t.Errorf("copied run settings = %v, want the image without the volume", run)
-		}
-		volume, volumeErr := attachedVolume(t.Context(), f.queries, f.resourceID, environmentID)
-		if volumeErr != nil || volume != nil {
-			t.Errorf("volume in the copy = %v, %v, want none", volume, volumeErr)
-		}
+	environmentID := uuid.MustParse(created.GetEnvironmentId())
+	run := storedRunOf(t, f.deployFixture, f.resourceID, environmentID)
+	if run.GetBuild() == nil || run.GetVolume() != nil {
+		t.Errorf("copied run settings = %v, want the image without the volume", run)
+	}
+	volume, err := attachedVolume(t.Context(), f.queries, f.resourceID, environmentID)
+	if err != nil || volume != nil {
+		t.Errorf("volume in the copy = %v, %v, want none", volume, err)
 	}
 }
 
