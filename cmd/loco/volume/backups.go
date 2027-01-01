@@ -23,9 +23,9 @@ import (
 // shownBackupID is how many characters of a backup's ID the list prints.
 const shownBackupID = 12
 
-// neverBackedUp is about a volume in a region with backup storage; an unused volume has no disk to back up.
+// neverBackedUp is about a volume in a region with backup storage; a volume without files has no disk to back up.
 const neverBackedUp = "No backups yet. " +
-	"Loco makes the first one within a day after a service or job first uses the volume."
+	"Loco makes the first one within a day after the volume gets its first files."
 
 var errBackupName = errors.New("must be a volume and one of its backups, such as pgdata/3f9a1c2b7d40")
 
@@ -34,7 +34,7 @@ func newBackupsCmd() *cobra.Command {
 		Use:   "backups <volume>",
 		Short: "List the backups of a volume",
 		Long: `List the backups of a volume, newest first. In a region with backup storage, Loco backs up a volume once
-a day after a service or job first uses it, and keeps one backup for each of the last 7 days.
+a day after it gets its first files, and keeps one backup for each of the last 7 days.
 
 loco volume create <volume> --from-backup makes a new volume from one of them.
 

@@ -70,7 +70,7 @@ Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
 -- none.json --
 {"enabled": true, "regionReportedAt": "2027-01-01T10:00:00Z", "backups": {}}
 -- none.txt --
-No backups yet. Loco makes the first one within a day after a service or job first uses the volume.
+No backups yet. Loco makes the first one within a day after the volume gets its first files.
 Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
 -- off.json --
 {"regionReportedAt": "2027-01-01T10:00:00Z"}

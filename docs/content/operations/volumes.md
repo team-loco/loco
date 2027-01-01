@@ -139,7 +139,7 @@ An environment, workspace or organization that holds a volume cannot be deleted,
 
 ## Backups
 
-In a region whose operator has [set up backup storage](../reference/installation.md#volumes), Loco backs up a volume once a day after a service or job first uses it, and keeps one backup for each of the last 7 days. The service keeps running. A backup holds the files as they were at one moment, so a database starts from it the way it starts after a power cut. Up to a day of changes is newer than the last backup; use the database's own tools when that is too much to lose. A region without backup storage makes no backups.
+In a region whose operator has [set up backup storage](../reference/installation.md#volumes), Loco backs up a volume once a day after it gets its first files, from a service, a job or a restored backup, and keeps one backup for each of the last 7 days. The service keeps running. A backup holds the files as they were at one moment, so a database starts from it the way it starts after a power cut. Up to a day of changes is newer than the last backup; use the database's own tools when that is too much to lose. A region without backup storage makes no backups.
 
 A restore never changes the old volume. It makes a new volume with the files of the chosen backup, in the same environment and region and at least as large as the old one. The new volume is ready once every file is there, and a service attached to it starts then. Look at the files, then attach the new volume to your service in place of the old one.
 
