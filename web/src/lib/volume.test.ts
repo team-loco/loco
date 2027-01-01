@@ -1,9 +1,22 @@
 import { describe, expect, test } from "bun:test";
 
 import { create } from "@bufbuild/protobuf";
-import { RegionAvailability, RegionInfoSchema, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ListVolumeBackupsResponseSchema,
+	RegionAvailability,
+	RegionInfoSchema,
+	ResourceSpecSchema,
+} from "@gen/loco/resource/v1/resource_pb";
 
-import { fitsVolume, mountPathError, mountUserError, sizeError, suggestedVolumeRegion } from "./volume";
+import {
+	fitsVolume,
+	mayHaveBackups,
+	mountPathError,
+	mountUserError,
+	restoreSizeError,
+	sizeError,
+	suggestedVolumeRegion,
+} from "./volume";
 
 describe("sizeError", () => {
 	test("takes a whole number of GiB", () => {
@@ -84,4 +97,20 @@ describe("fitsVolume", () => {
 		const job = create(ResourceSpecSchema, { spec: { case: "job", value: { regions: {} } } });
 		expect(fitsVolume(job, "west", DEFAULTS)).toBeTrue();
 	});
+});
+
+test("a restored volume is at least as large as the one its backup is of", () => {
+	expect(restoreSizeError("10", 10)).toBeNull();
+	expect(restoreSizeError("20", 10)).toBeNull();
+	expect(restoreSizeError("9", 10)).toBe("Enter at least 10 GiB, the size of the volume the backup is of.");
+	expect(restoreSizeError("ten", 10)).toBe("Enter a whole number of GiB.");
+});
+
+test("a volume may have backups until its region says it has none", () => {
+	const report = (backups?: { runningSince?: { seconds: bigint } }) =>
+		create(ListVolumeBackupsResponseSchema, backups === undefined ? {} : { backups });
+	expect(mayHaveBackups(undefined)).toBe(true);
+	expect(mayHaveBackups(report())).toBe(true);
+	expect(mayHaveBackups(report({}))).toBe(false);
+	expect(mayHaveBackups(report({ runningSince: { seconds: 1n } }))).toBe(true);
 });

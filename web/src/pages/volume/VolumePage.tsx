@@ -17,15 +17,17 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
+import { useVolumeBackups } from "@/hooks/useVolumeBackups";
 import { environmentStatus, failureNotice } from "@/lib/resource-status";
 import { resourcePath, resourcesPath, withEnv } from "@/lib/routes";
 import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { configuredVolume, sizeLabel, volumeState } from "@/lib/volume";
+import { configuredVolume, mayHaveBackups, sizeLabel, volumeState } from "@/lib/volume";
 import { dayLabel } from "@/pages/bucket/bucket-page";
 import { StorageHeader } from "@/pages/resource/StorageHeader";
 
 import { DeleteVolumeDialog } from "./DeleteVolumeDialog";
+import { VolumeBackupsSection } from "./VolumeBackups";
 import { useVolumeDeletion } from "./useVolumeDeletion";
 import { VolumeSettingsView } from "./VolumeSettings";
 import { VolumeUsageSection } from "./VolumeUsage";
@@ -69,6 +71,7 @@ export function VolumePage({
 	const deleteAfterMs = maybeTsMs(state?.deleteAfter);
 	const deleting = deleteAfterMs !== undefined;
 	const status = environmentStatus(resource, environmentId);
+	const backups = useVolumeBackups(resource.id, envId, deleting);
 	const notice = failureNotice(status);
 	const deletable = spec !== undefined && user === undefined;
 	// The volume as the chosen environment has it.
@@ -166,7 +169,7 @@ export function VolumePage({
 						</>
 					}
 				>
-					{`Loco removes its files on ${formatDateTime(deleteAfterMs, false, false, pref)}. Restore it to keep them.`}
+					{`Loco removes its files${mayHaveBackups(backups.data) ? " and backups" : ""} on ${formatDateTime(deleteAfterMs, false, false, pref)}. Restore it to keep them.`}
 				</Notice>
 			)}
 			{showSettings && (
@@ -186,6 +189,11 @@ export function VolumePage({
 			)}
 			{showOverview && (
 				<>
+					{state?.restoring === true && !deleting && (
+						<Notice title="Restoring files">
+							Loco is putting the backup's files on this volume. A service or job you attach starts once they are there.
+						</Notice>
+					)}
 					{notice !== null && (
 						<Notice tone="bad" detail={notice.detail === "" ? undefined : notice.detail}>
 							{notice.message}
@@ -218,6 +226,9 @@ export function VolumePage({
 						</p>
 					)}
 					<VolumeUsageSection resourceId={resource.id} environmentId={shown.environmentId} />
+					{environment !== undefined && (
+						<VolumeBackupsSection resource={resource} env={environment} spec={shown.spec} />
+					)}
 				</>
 			)}
 			{environment !== undefined && (
@@ -225,6 +236,7 @@ export function VolumePage({
 					open={confirming}
 					onOpenChange={setConfirming}
 					resource={resource}
+					environmentId={environment.id}
 					environmentName={environment.name}
 					deletion={deletion.deletion}
 					pending={deletion.deletePending}

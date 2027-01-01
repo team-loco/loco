@@ -2,7 +2,9 @@ import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { InlineCode } from "@/components/design/InlineCode";
+import { useVolumeBackups } from "@/hooks/useVolumeBackups";
 import { useVolumeRetention } from "@/hooks/useVolumeRetention";
+import { mayHaveBackups } from "@/lib/volume";
 
 /** Which delete the dialog confirms: one that can be restored, or one that can't. */
 export type VolumeDeletion = "retained" | "now";
@@ -12,6 +14,7 @@ export function DeleteVolumeDialog({
 	open,
 	onOpenChange,
 	resource,
+	environmentId,
 	environmentName,
 	deletion,
 	pending,
@@ -20,6 +23,7 @@ export function DeleteVolumeDialog({
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	resource: Resource;
+	environmentId: string;
 	environmentName: string;
 	deletion: VolumeDeletion;
 	pending: boolean;
@@ -27,6 +31,11 @@ export function DeleteVolumeDialog({
 }) {
 	const retention = useVolumeRetention();
 	const kept = retention ?? "a limited time";
+	const hasBackups = mayHaveBackups(useVolumeBackups(resource.id, environmentId, open).data);
+	const now = hasBackups
+		? `Deletes the volume, its files and its backups in ${environmentName} right away. This can't be undone.`
+		: `Deletes the volume and its files in ${environmentName} right away. This can't be undone.`;
+	const retained = `Deletes the volume and its files in ${environmentName}. Loco keeps them for ${kept}, and you can restore the volume until then.`;
 	return (
 		<ConfirmDeleteDialog
 			open={open}
@@ -37,11 +46,7 @@ export function DeleteVolumeDialog({
 					{deletion === "now" ? " now" : ""}?
 				</>
 			}
-			text={
-				deletion === "now"
-					? `Deletes the volume and its files in ${environmentName} right away. This can't be undone.`
-					: `Deletes the volume and its files in ${environmentName}. Loco keeps them for ${kept}, and you can restore the volume until then.`
-			}
+			text={deletion === "now" ? now : hasBackups ? `${retained} Then its backups are deleted too.` : retained}
 			target={resource.name}
 			confirmLabel={deletion === "now" ? "Delete now" : "Delete volume"}
 			pending={pending}

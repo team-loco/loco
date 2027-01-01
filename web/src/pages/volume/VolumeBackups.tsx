@@ -1,0 +1,181 @@
+import { useQuery } from "@connectrpc/connect-query";
+import { listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import {
+	RegionAvailability,
+	type ListVolumeBackupsResponse,
+	type RegionInfo,
+	type Resource,
+} from "@gen/loco/resource/v1/resource_pb";
+import { Scope } from "@gen/loco/token/v1/token_pb";
+import type { VolumeBackup, VolumeSpec } from "@gen/loco/deployment/v1/volume_pb";
+import type { Environment } from "@gen/loco/environment/v1/environment_pb";
+import { useState } from "react";
+
+import { Button } from "@/components/design/Button";
+import { type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
+import { PartialError } from "@/components/design/ErrorState";
+import { Notice } from "@/components/design/Notice";
+import { Section } from "@/components/design/Page";
+import { Skeleton } from "@/components/design/Skeleton";
+import { useOrgWorkspace } from "@/context/ContextProvider";
+import { useHeldReads } from "@/hooks/useHeldError";
+import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
+import { useVolumeBackups } from "@/hooks/useVolumeBackups";
+import { formatBinary } from "@/lib/bucket";
+import { formatDateTime, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { useTimePreferences } from "@/lib/useTimePreferences";
+
+import { RestoreBackupDialog } from "./RestoreBackupDialog";
+
+function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
+	return formatDateTime(maybeTsMs(backup.createdAt) ?? 0, false, false, pref);
+}
+
+/** What the list can't show on its own: why it is empty, or that it won't grow. */
+function listNote(response: ListVolumeBackupsResponse): string | null {
+	const { enabled, backups: report } = response;
+	if (report === undefined) {
+		const unknown = "It isn't known yet whether this volume has backups: its region hasn't reported.";
+		return enabled ? unknown : `${unknown} The region makes no new ones.`;
+	}
+	const empty = report.backups.length === 0;
+	if (!enabled) return empty ? "This region makes no backups." : "This region makes no new backups.";
+	if (report.runningSince !== undefined) return "A backup is being made.";
+	return empty && report.failure === undefined ? "No backups yet. Loco makes the first one within a day." : null;
+}
+
+function columns(
+	pref: TimePreferences,
+	blocked: string | undefined,
+	onRestore: (backup: VolumeBackup) => void,
+): DataColumn<VolumeBackup>[] {
+	return [
+		{
+			id: "made",
+			header: "Made",
+			size: 220,
+			minSize: 140,
+			enableHiding: false,
+			enableSorting: false,
+			meta: { grow: true },
+			cell: ({ row: { original: backup } }) => madeAt(backup, pref),
+		},
+		{
+			id: "size",
+			header: "Size",
+			size: 120,
+			minSize: 90,
+			enableHiding: false,
+			enableSorting: false,
+			cell: ({ row: { original: backup } }) => formatBinary(Number(backup.sizeBytes)),
+		},
+		{
+			id: "actions",
+			enableHiding: false,
+			meta: { pinEnd: true },
+			cell: ({ row: { original: backup } }) => (
+				<Button
+					variant="outline"
+					size="sm"
+					aria-label={`Restore the backup from ${madeAt(backup, pref)}`}
+					disabled={blocked !== undefined}
+					title={blocked}
+					onClick={() => {
+						onRestore(backup);
+					}}
+				>
+					Restore
+				</Button>
+			),
+		},
+	];
+}
+
+/** The volume's daily backups, newest first, each of which a new volume can be restored from. */
+export function VolumeBackupsSection({
+	resource,
+	env,
+	spec,
+}: {
+	resource: Resource;
+	env: Environment;
+	spec: VolumeSpec;
+}) {
+	const pref = useTimePreferences();
+	const { activeOrgId } = useOrgWorkspace();
+	const { holds } = useMyScopes();
+	const [restoring, setRestoring] = useState<VolumeBackup | null>(null);
+	const query = useVolumeBackups(resource.id, env.id);
+	const regionsQuery = useQuery(listRegions, { environmentId: env.id });
+	const error = useHeldReads([query, regionsQuery]);
+	const response = query.data;
+	const region: RegionInfo | undefined = regionsQuery.data?.regions.find((r) => r.region === spec.region);
+	const report = response?.backups;
+	const rows = report?.backups.toReversed() ?? [];
+	const note = response === undefined ? null : listNote(response);
+	const heardMs = maybeTsMs(response?.regionReportedAt);
+	const offline = region?.availability === RegionAvailability.OFFLINE;
+	const failure = report?.failure;
+
+	const blockedReason = () => {
+		if (activeOrgId === null || !holds(activeOrgId, resource.workspaceId, Scope.WRITE, resource.id)) return NEEDS_WRITE;
+		return holds(activeOrgId, resource.workspaceId, Scope.WRITE) ? undefined : "Requires Write on the workspace";
+	};
+	const table = useDataTable("volume-backups", {
+		columns: columns(pref, blockedReason(), setRestoring),
+		data: rows,
+		getRowId: (backup) => backup.id,
+	});
+
+	return (
+		<Section title="Backups">
+			{error !== null && (
+				<div className="px-5 pt-4 pb-1">
+					<PartialError
+						title="Couldn’t load backups"
+						error={error}
+						onRetry={async () => {
+							await Promise.all([query.refetch(), regionsQuery.refetch()]);
+						}}
+					/>
+				</div>
+			)}
+			{response === undefined && error === null && (
+				<div className="px-5 py-4">
+					<Skeleton role="status" aria-label="Loading backups" className="h-12 w-full" />
+				</div>
+			)}
+			{failure !== undefined && (
+				<div className="px-5 pt-4 pb-1">
+					<Notice
+						tone="warn"
+						title="The last backup failed"
+						detail={failure.reason === "" ? undefined : failure.reason}
+					>
+						{`It failed on ${formatDateTime(maybeTsMs(failure.failedAt) ?? 0, false, false, pref)}.`}
+					</Notice>
+				</div>
+			)}
+			{offline && heardMs !== undefined && (
+				<p className="m-0 px-5 pt-4 text-[13.5px] text-fg2">
+					{`The region is offline. Loco last heard from it on ${formatDateTime(heardMs, false, false, pref)}, so newer backups may be missing here.`}
+				</p>
+			)}
+			{note !== null && <p className="m-0 px-5 py-4 text-[13.5px] text-fg3">{note}</p>}
+			{rows.length > 0 && <DataTable table={table} label="Backups" />}
+			{restoring !== null && (
+				<RestoreBackupDialog
+					source={resource}
+					env={env}
+					spec={spec}
+					region={region}
+					backupId={restoring.id}
+					madeAt={madeAt(restoring, pref)}
+					onClose={() => {
+						setRestoring(null);
+					}}
+				/>
+			)}
+		</Section>
+	);
+}

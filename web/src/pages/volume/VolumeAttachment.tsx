@@ -15,10 +15,12 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { resourcePath } from "@/lib/routes";
-import { configuredVolume, DEPLOY_OUTAGE, mountedVolume } from "@/lib/volume";
+import { configuredVolume, DEPLOY_OUTAGE, mountedVolume, volumeState } from "@/lib/volume";
 
 import { AttachVolumeForm } from "./AttachVolumeForm";
 import { useAttachVolume } from "./useAttachVolume";
+
+const RESTORE_REFRESH_MS = 10_000;
 
 /**
  * The volume a service or job reads and writes in one environment. It saves on its own, apart from the
@@ -50,7 +52,13 @@ export function VolumeAttachment({
 	const volumeQuery = useQuery(
 		getResource,
 		{ key: { case: "resourceId", value: mount?.volumeId ?? "" } },
-		{ enabled: mount !== undefined },
+		{
+			enabled: mount !== undefined,
+			refetchInterval: (query) => {
+				const volume = query.state.data?.resource;
+				return volume !== undefined && volumeState(volume, env.id)?.restoring === true ? RESTORE_REFRESH_MS : false;
+			},
+		},
 	);
 	const volumeError = useHeldRead(volumeQuery);
 	const attached = mount === undefined ? undefined : volumeQuery.data?.resource;
@@ -94,6 +102,9 @@ export function VolumeAttachment({
 					/>
 					{volumeError !== null && (
 						<PartialError title="Couldn’t load the volume" error={volumeError} onRetry={volumeQuery.refetch} />
+					)}
+					{attached !== undefined && volumeState(attached, env.id)?.restoring === true && (
+						<Notice>{`The volume's files are being restored. The ${noun} starts once they are there.`}</Notice>
 					)}
 					<p className="m-0 text-[13px] text-fg3">
 						{resource.type === ResourceType.JOB

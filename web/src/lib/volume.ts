@@ -1,6 +1,7 @@
 import type { VolumeMount, VolumeSpec } from "@gen/loco/deployment/v1/volume_pb";
 import {
 	RegionAvailability,
+	type ListVolumeBackupsResponse,
 	type RegionInfo,
 	type RegionTarget,
 	type Resource,
@@ -39,6 +40,19 @@ export function sizeError(text: string, min = 1): string | null {
 	if (!WHOLE.test(text) || size > MAX_GIB) return "Enter a whole number of GiB.";
 	if (size < min) return min === 1 ? "Enter at least 1 GiB." : `A volume only grows. Enter at least ${sizeLabel(min)}.`;
 	return null;
+}
+
+/** What is wrong with the size typed for a volume restored from a backup of a volume of `min` GiB. */
+export function restoreSizeError(text: string, min: number): string | null {
+	const problem = sizeError(text);
+	if (problem !== null) return problem;
+	return Number(text) < min ? `Enter at least ${sizeLabel(min)}, the size of the volume the backup is of.` : null;
+}
+
+/** Whether a volume has backups, or may have because its region hasn't told Loco. */
+export function mayHaveBackups(response: ListVolumeBackupsResponse | undefined): boolean {
+	const report = response?.backups;
+	return report === undefined || report.backups.length > 0 || report.runningSince !== undefined;
 }
 
 const MOUNT_PATH = /^(\/[^/:]+)+$/;
