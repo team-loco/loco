@@ -1,9 +1,9 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useHeldReads } from "@/hooks/useHeldError";
 import { withCode } from "@/components/design/InlineCode";
 import { formatShortId } from "@/lib/utils";
 import { createQueryOptions, skipToken, useQuery, useTransport } from "@connectrpc/connect-query";
-import { useQueries, type QueryClient } from "@tanstack/react-query";
+import { useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { Transport } from "@connectrpc/connect";
 import { getDeployment, listDeployments } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import {
@@ -282,6 +282,7 @@ function streamKeepsCurrent(streamOpen: boolean, cached: unknown) {
 
 export function useResourceData(resourceId: string) {
 	const transport = useTransport();
+	const queryClient = useQueryClient();
 	const { active, requested, isLoading: environmentsLoading } = useEnvironments();
 	const resourceQuery = useQuery(
 		getResource,
@@ -297,7 +298,12 @@ export function useResourceData(resourceId: string) {
 		refetchInterval: REFRESH_MS,
 		staleTime: REFRESH_MS,
 	});
-	const currentIds = resource === undefined ? [] : regionDeploymentIds(resource, environmentId);
+	// What the page shows, held while the deployments a newer resource names load.
+	const [held, setHeld] = useState<{ resourceId: string; environmentId: string | undefined; resource: Resource }>();
+	const shown = held?.resourceId === resourceId && held.environmentId === environmentId ? held.resource : undefined;
+	const currentIds = [
+		...new Set([shown, resource].flatMap((r) => (r === undefined ? [] : regionDeploymentIds(r, environmentId)))),
+	];
 	const watched = useWatchedDeployments();
 	const currentQueries = useQueries({
 		queries: currentIds.map((deploymentId) => ({
@@ -309,21 +315,35 @@ export function useResourceData(resourceId: string) {
 	const error = useHeldReads([resourceQuery, deploymentsQuery, ...currentQueries]);
 	const anyLoading =
 		environmentsLoading || [resourceQuery, deploymentsQuery, ...currentQueries].some((query) => query.isLoading);
+	const loaded = anyLoading ? undefined : resource;
+	if (loaded !== undefined && loaded !== shown) setHeld({ resourceId, environmentId, resource: loaded });
+	const nothingToShow = error === null && shown === undefined;
+	// Ends once the page can show the deployments the refreshed resource names; a failed read shows through its query.
 	const refresh = async () => {
-		await Promise.all([
+		const [latest] = await Promise.all([
 			resourceQuery.refetch(),
 			deploymentsQuery.refetch(),
 			...currentQueries.map(async (query) => await query.refetch()),
 		]);
+		const ids = latest.data?.resource === undefined ? [] : regionDeploymentIds(latest.data.resource, environmentId);
+		await Promise.allSettled(
+			ids.map(
+				async (deploymentId) =>
+					await queryClient.query({
+						...createQueryOptions(getDeployment, { deploymentId }, { transport }),
+						staleTime: "static",
+					}),
+			),
+		);
 	};
 	return {
-		resource,
+		resource: shown ?? resource,
 		environmentId,
 		deployments: deploymentsQuery.data?.deployments ?? [],
 		currentDeployments: currentQueries.flatMap((query) =>
 			query.data?.deployment === undefined ? [] : [query.data.deployment],
 		),
-		isLoading: error === null && anyLoading,
+		isLoading: anyLoading && nothingToShow,
 		error,
 		refresh,
 	};

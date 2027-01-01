@@ -8,6 +8,7 @@ import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { BuildSource, JobDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import {
+	getResource,
 	getResourceEnv,
 	listRegions,
 	updateResource,
@@ -27,6 +28,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { StartCommandFields } from "@/components/design/StartCommandFields";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
+import { useFieldEdits } from "@/hooks/useFieldEdits";
 import { resolveDraftImage, useImageCheck } from "@/hooks/useImageCheck";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useRailpackStart } from "@/hooks/useRailpackStart";
@@ -34,11 +36,13 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { jobSettingsErrors, mergeVars, regionSizes, type JobCreateForm, type JobSize } from "@/lib/job-form";
 import { joinImage, splitImage } from "@/lib/image";
 import { getErrorMessage } from "@/lib/error-handler";
+import { isRevisionConflict } from "@/lib/github-source";
 import { envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
+import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
 import { withCode } from "@/components/design/InlineCode";
@@ -67,6 +71,22 @@ const NAV = [
 
 const SETTINGS_KEYS = ["schedule", "timeZone", "regions", "cpu", "memory", "retries", "timeoutSeconds"] as const;
 const CONTAINER_KEYS = ["image", "command", "args"] as const;
+
+/** The section that shows each field; the save merges variables one by one. */
+const SECTIONS: Record<Exclude<keyof JobSettingsForm, "vars">, string> = {
+	schedule: "Schedule",
+	timeZone: "Schedule",
+	image: "Source",
+	command: "Start command",
+	args: "Start command",
+	cpu: "Size",
+	memory: "Size",
+	regions: "Regions",
+	retries: "Retries and time limit",
+	timeoutSeconds: "Retries and time limit",
+	name: "General",
+	description: "General",
+};
 
 function varRows(env: Record<string, string>): EnvRow[] {
 	return Object.entries(env)
@@ -172,7 +192,7 @@ export function JobSettingsView({
 	const update = useMutation(updateResource);
 	const deploy = useMutation(createDeployment);
 	const base = baseline(resource, config, version, image);
-	const [edits, setEdits] = useState<Partial<JobSettingsForm>>({});
+	const { form: edited, edits, from, patch, drop, clear, changed, yieldConflicts } = useFieldEdits(base, SECTIONS);
 	const [generation, setGeneration] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -180,7 +200,7 @@ export function JobSettingsView({
 	const source = sourceQuery.data?.source;
 	// The image is the user's to edit only once the API says no repository builds it.
 	const imageEditable = sourceQuery.isSuccess && source === undefined;
-	const form: JobSettingsForm = { ...base, ...edits, ...(imageEditable ? {} : { image: base.image }) };
+	const form: JobSettingsForm = { ...edited, ...(imageEditable ? {} : { image: base.image }) };
 	const droppedImageEdit = source !== undefined && edits.image !== undefined && edits.image !== base.image;
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
@@ -190,7 +210,7 @@ export function JobSettingsView({
 	const descriptionEdited = form.description !== base.description;
 	const settingsChanges = differs(form, base, SETTINGS_KEYS);
 	const containerChanges = differs(form, base, CONTAINER_KEYS);
-	const varsChanged = !sameVars(form.vars, base.vars);
+	const varsChanged = !sameVars(form.vars, from.vars);
 	const names = [
 		...(nameEdited ? ["name"] : []),
 		...(descriptionEdited ? ["description"] : []),
@@ -244,12 +264,31 @@ export function JobSettingsView({
 		);
 	}
 
+	const configuration = resourceConfiguration(resource, environmentId);
+	const runRevision = async () => {
+		const latest = await callUnaryMethod(transport, getResource, { key: { case: "resourceId", value: resource.id } });
+		return latest.resource === undefined
+			? undefined
+			: resourceConfiguration(latest.resource, environmentId)?.runRevision;
+	};
+
 	const save = async () => {
+		if (yieldConflicts()) {
+			setError(null);
+			setGeneration((g) => g + 1);
+			return;
+		}
 		setSaving(true);
 		setError(null);
 		const containerChanged = containerChanges.length > 0 || varsChanged;
 		let updated = false;
 		try {
+			// A deployment carries no revision the API checks, so the page looks for a newer one before it saves anything.
+			if (containerChanged && (await runRevision()) !== configuration?.runRevision) {
+				await onSaved();
+				setError(`${resource.name} changed while you were saving. Check its settings and save again.`);
+				return;
+			}
 			const settingsChanged = settingsChanges.length > 0;
 			const sizes = regionSizes(form, existing, settingsChanges.includes("cpu") || settingsChanges.includes("memory"));
 			if (nameEdited || descriptionEdited || settingsChanged) {
@@ -260,7 +299,7 @@ export function JobSettingsView({
 					...(settingsChanged
 						? {
 								environmentId,
-								revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
+								revision: configuration?.revision ?? 0n,
 								job: {
 									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
 									schedule: form.schedule.trim(),
@@ -276,6 +315,7 @@ export function JobSettingsView({
 				});
 				updated = true;
 				await onSaved();
+				drop(["name", "description", ...SETTINGS_KEYS]);
 			}
 			if (containerChanged) {
 				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
@@ -296,7 +336,7 @@ export function JobSettingsView({
 							case: "job",
 							value: {
 								build: nextBuild,
-								env: mergeVars(fresh.env, base.vars, form.vars),
+								env: mergeVars(fresh.env, from.vars, form.vars),
 								command: form.command,
 								args: form.args,
 							},
@@ -306,8 +346,9 @@ export function JobSettingsView({
 				await onSaved();
 			}
 			toast.success("Saved");
-			setEdits({});
+			clear();
 		} catch (err) {
+			if (isRevisionConflict(err)) await onSaved();
 			const message = getErrorMessage(err, "Couldn't save the settings");
 			setError(
 				updated && containerChanged ? `The settings saved, but the new version did not deploy. ${message}` : message,
@@ -320,10 +361,7 @@ export function JobSettingsView({
 	const disabled = !canWrite || saving;
 	const { repository, reference } = splitImage(form.image);
 	const setImage = (nextRepository: string, nextReference: string) => {
-		setEdits((c) => ({ ...c, image: joinImage(nextRepository, nextReference) }));
-	};
-	const patch = (change: Partial<JobSettingsForm>) => {
-		setEdits((c) => ({ ...c, ...change }));
+		patch({ image: joinImage(nextRepository, nextReference) });
 	};
 	return (
 		<div className="flex flex-col gap-5">
@@ -492,10 +530,15 @@ export function JobSettingsView({
 						/>
 					</SettingsBlock>
 					{error !== null && (
-						<div className="pt-4">
+						<div className="py-4">
 							<Notice tone="bad" title="Couldn't save the settings">
 								{error}
 							</Notice>
+						</div>
+					)}
+					{changed.length > 0 && (
+						<div className="py-4">
+							<ChangedNotice name={resource.name} sections={changed} />
 						</div>
 					)}
 					{names.length > 0 && canWrite && (
@@ -505,7 +548,7 @@ export function JobSettingsView({
 							saving={saving}
 							disabledReason={blocked}
 							onDiscard={() => {
-								setEdits({});
+								clear();
 								setGeneration((g) => g + 1);
 								setError(null);
 							}}

@@ -1,14 +1,23 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import {
+	DeploymentSchema,
 	DeploymentService,
 	DeploymentSpecSchema,
 	DeploymentStatus,
 	PlacementStatus,
 	RegionDeploymentTargetSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { GitHubService } from "@gen/loco/github/v1/github_pb";
-import { ResourceEnvironmentSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+import {
+	RegionAvailability,
+	RegionTargetSchema,
+	ResourceEnvironmentSchema,
+	ResourceService,
+	ResourceType,
+} from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 
@@ -123,4 +132,168 @@ test("a job with different sizes shows each region's size", async () => {
 	await expect.element(p.getByText(`Size in ${REGION}`, { exact: true })).toBeVisible();
 	await expect.element(p.getByText("Size in us-va-1", { exact: true })).toBeVisible();
 	await expect.element(p.getByText("0.5 vCPU, 512 Mi", { exact: true })).toBeVisible();
+});
+
+/**
+ * An open job settings tab, and a deployment with more variables whose read waits for a cue. Someone else makes
+ * it, or with `savedDeploys` the page's own save does.
+ */
+async function openSettings({ savedDeploys = false } = {}) {
+	const f = jobFixture(DeploymentStatus.RUNNING);
+	const { api, resource, current, previous } = f;
+	const settings = resource.environments[0]!.spec?.spec;
+	if (settings?.case !== "job") throw new Error("Expected job");
+	settings.value.timeoutSeconds = 3600;
+	const next = clone(DeploymentSchema, current);
+	next.id = "deployment-next";
+	if (next.spec?.spec.case !== "job" || current.spec?.spec.case !== "job") throw new Error("Expected job");
+	current.spec.spec.value.env = { MODE: "fast" };
+	next.spec.spec.value.env = { MODE: "fast", TEAM: "data" };
+	next.spec.spec.value.command = ["./next"];
+	let env = current.spec.spec.value.env;
+	const nextRead = api.hold<{}>();
+	api
+		.on(ConfigService, {
+			getConfig: () => ({ jobDefaults: { maxRetries: 5, maxTimeoutSeconds: 86400 }, sizeLimits: {} }),
+		})
+		.on(ResourceService, {
+			listRegions: () => ({
+				regions: [REGION, "us-va-1", "us-tx-1"].map((region) => ({
+					region,
+					availability: RegionAvailability.AVAILABLE,
+				})),
+			}),
+			getResourceEnv: () => ({ env }),
+			updateResource: (request) => {
+				if (request.job !== undefined && request.revision !== resource.environments[0]!.revision)
+					throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+				return {};
+			},
+		})
+		.on(DeploymentService, {
+			getDeployment: async ({ deploymentId }) => {
+				if (deploymentId !== next.id) return { deployment: deploymentId === current.id ? current : previous };
+				await nextRead.response;
+				return { deployment: next };
+			},
+			createDeployment: () => {
+				if (!savedDeploys) return { deploymentId: "deployment-mine" };
+				resource.environmentStatuses[0]!.regions[0]!.deploymentId = next.id;
+				return { deploymentId: next.id };
+			},
+		});
+	const { queryClient } = await renderProgress(f, "?env=production&tab=settings");
+	return {
+		api,
+		resource,
+		refetch: async () => {
+			await queryClient.refetchQueries();
+		},
+		someoneDeploys: () => {
+			resource.environmentStatuses[0]!.regions[0]!.deploymentId = next.id;
+			resource.environments[0]!.runRevision += 1n;
+			env = { MODE: "fast", TEAM: "data" };
+		},
+		someoneAddsRegion: () => {
+			settings.value.regions["us-va-1"] = create(RegionTargetSchema, { enabled: true, cpu: "100m", memory: "128Mi" });
+			resource.environments[0]!.revision += 1n;
+		},
+		answerNextDeployment: async () => {
+			nextRead.release({});
+			await expect.poll(() => queryClient.isFetching()).toBe(0);
+		},
+	};
+}
+
+const save = () => page.getByRole("button", { name: "Save", exact: true });
+
+test("a deployment someone else makes during an edit keeps the edit and their variables", async () => {
+	const f = await openSettings();
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	f.someoneDeploys();
+	void f.refetch();
+	await expect
+		.poll(() => f.api.requests(DeploymentService, "getDeployment").map((request) => request.deploymentId))
+		.toContain("deployment-next");
+	await expect.element(page.getByText("Loading resource")).not.toBeInTheDocument();
+	await expect.element(page.getByRole("textbox", { name: "Value of MODE", exact: true })).toHaveValue("slow");
+	await f.answerNextDeployment();
+	await expect.element(page.getByRole("textbox", { name: "Value of MODE", exact: true })).toHaveValue("slow");
+	await save().click();
+	await expect.poll(() => f.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const spec = f.api.requests(DeploymentService, "createDeployment")[0]!.spec?.spec;
+	expect(spec?.case === "job" ? spec.value.env : undefined).toEqual({ MODE: "slow", TEAM: "data" });
+});
+
+test("a region someone else adds during an edit stays, and the edit is asked for again", async () => {
+	const f = await openSettings();
+	const regions = page.getByRole("region", { name: "Regions", exact: true });
+	await regions.getByRole("button", { name: /us-tx-1/ }).click();
+	await page.getByRole("textbox", { name: "Description", exact: true }).fill("Nightly report");
+	f.someoneAddsRegion();
+	await f.refetch();
+	await save().click();
+	await expect.element(page.getByText("progress-ui changed since you opened it", { exact: true })).toBeVisible();
+	await expect.element(regions.getByRole("button", { name: /us-va-1/ })).toHaveAttribute("aria-pressed", "true");
+	await expect.element(regions.getByRole("button", { name: /us-tx-1/ })).toHaveAttribute("aria-pressed", "false");
+	await expect.element(page.getByRole("textbox", { name: "Description", exact: true })).toHaveValue("Nightly report");
+	expect(f.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+});
+
+test("an edit taken back follows what someone else saves", async () => {
+	const f = await openSettings();
+	const description = page.getByRole("textbox", { name: "Description", exact: true });
+	await description.fill("Nightly report");
+	await description.fill("");
+	f.resource.description = "Weekly report";
+	await f.refetch();
+	await expect.element(description).toHaveValue("Weekly report");
+	await expect.element(save()).not.toBeInTheDocument();
+});
+
+test("a saved job shows what it deployed without going back to the old values", async () => {
+	const f = await openSettings({ savedDeploys: true });
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	await save().click();
+	await expect
+		.poll(() => f.api.requests(DeploymentService, "getDeployment").map((request) => request.deploymentId))
+		.toContain("deployment-next");
+	await expect.element(page.getByText("Saved", { exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("textbox", { name: "Value of MODE", exact: true })).toHaveValue("slow");
+	await f.answerNextDeployment();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: "Value of TEAM", exact: true })).toHaveValue("data");
+});
+
+test("a region someone else adds as the edit is saved stays, and the edit is asked for again", async () => {
+	const f = await openSettings();
+	const regions = page.getByRole("region", { name: "Regions", exact: true });
+	await regions.getByRole("button", { name: /us-tx-1/ }).click();
+	f.someoneAddsRegion();
+	await save().click();
+	await expect.element(page.getByText(/resource changed since it was loaded/i).first()).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("progress-ui changed since you opened it", { exact: true })).toBeVisible();
+	await regions.getByRole("button", { name: /us-tx-1/ }).click();
+	await save().click();
+	await expect.poll(() => f.api.requests(ResourceService, "updateResource")).toHaveLength(2);
+	const { job } = f.api.requests(ResourceService, "updateResource")[1]!;
+	expect(Object.keys(job?.regions ?? {}).toSorted()).toEqual([REGION, "us-tx-1", "us-va-1"]);
+});
+
+test("a command someone else deploys as the edit is saved stays", async () => {
+	const f = await openSettings();
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	f.someoneDeploys();
+	await f.answerNextDeployment();
+	await save().click();
+	await expect.element(page.getByText(/changed while you were saving/).first()).toBeVisible();
+	expect(f.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+	await save().click();
+	await expect.poll(() => f.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	const spec = f.api.requests(DeploymentService, "createDeployment")[0]!.spec?.spec;
+	expect(spec?.case === "job" ? [spec.value.command, spec.value.env] : undefined).toEqual([
+		["./next"],
+		{ MODE: "slow", TEAM: "data" },
+	]);
 });
