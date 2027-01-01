@@ -206,7 +206,7 @@ tests:
           path: spec.template.spec.containers[0].env[?(@.name == "LOCO_BUILD_CONFIG")].value
           pattern: '"railpackImage":\{"pullPolicy":"IfNotPresent","repository":"ghcr.io/railwayapp/railpack-frontend","tag":"v[0-9.]+@sha256:[a-f0-9]{64}"\}'
 
-  - it: admits build pods to the control plane's gateway on the same cluster, and not to the worker's gateway
+  - it: admits build pods to the control plane's gateway on the same cluster
     set:
       agent.controlPlaneAddress: edge.loco-control-plane.svc:443
     template: templates/builds/control-plane-egress.yaml
@@ -224,7 +224,6 @@ tests:
                     podSelector:
                       matchExpressions:
                         - {key: gateway.envoyproxy.io/owning-gateway-name, operator: Exists}
-                        - {key: gateway.envoyproxy.io/owning-gateway-name, operator: NotIn, values: [eg]}
                 ports:
                   - {protocol: TCP, port: 10443}
 
@@ -237,6 +236,17 @@ tests:
           path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
           value: loco-control-plane
       - equal: {path: "spec.egress[0].ports[0].port", value: 8443}
+
+  - it: keeps build pods from the worker's gateway when the control plane's gateway shares its namespace
+    set:
+      agent.controlPlaneAddress: loco-control-plane.loco-system.svc:443
+    template: templates/builds/control-plane-egress.yaml
+    asserts:
+      - equal:
+          path: spec.egress[0].to[0].podSelector.matchExpressions
+          value:
+            - {key: gateway.envoyproxy.io/owning-gateway-name, operator: Exists}
+            - {key: gateway.envoyproxy.io/owning-gateway-name, operator: NotIn, values: [eg]}
 
   - it: takes a control plane address without a namespace as a Service of the release's namespace
     set:
