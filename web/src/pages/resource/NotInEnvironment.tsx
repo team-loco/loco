@@ -117,8 +117,12 @@ export function NotInEnvironment({
 						Add <InlineCode>{resource.name}</InlineCode> with its image, variables, command, regions, sizing, health
 						check, GitHub source and the secrets it reads, copied from{" "}
 						{sources.length === 1 ? <InlineCode>{sources[0]?.name ?? ""}</InlineCode> : "the environment you choose"}.{" "}
-						{sourceHasVolume &&
-							`${targetName} gets its own empty volume of the same size, or the one it still has, with its files. `}
+						{sourceHasVolume && (
+							<>
+								<InlineCode>{targetName}</InlineCode> gets its own empty volume of the same size, or the one it still
+								has, with its files.{" "}
+							</>
+						)}
 						Nothing deploys and no domain is copied.
 					</>
 				)}

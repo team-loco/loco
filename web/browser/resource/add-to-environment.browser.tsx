@@ -69,7 +69,7 @@ test("a service not in the environment adds itself from the one environment that
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
 
-const ownVolume = "Production gets its own empty volume of the same size, or the one it still has";
+const ownVolume = "gets its own empty volume of the same size, or the one it still has";
 
 test("a service with a volume in the source says what volume the environment gets", async () => {
 	const fixture = notInProduction([STAGING.id]);
@@ -77,7 +77,9 @@ test("a service with a volume in the source says what volume the environment get
 		volume: { volumeId: "res-vol", path: "/data" },
 	});
 	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
-	await expect.element(page.getByText(ownVolume, { exact: false })).toBeVisible();
+	const sentence = page.getByText(ownVolume, { exact: false });
+	await expect.element(sentence).toMatchTextContent(`Production ${ownVolume}`);
+	await expect.element(sentence.getByText("Production", { exact: true })).toBeVisible();
 });
 
 test("a service without a volume says nothing about one", async () => {
