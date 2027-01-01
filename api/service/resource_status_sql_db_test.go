@@ -245,6 +245,7 @@ func TestEnvironmentStatusSQL(t *testing.T) {
 	healthy := resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY.String()
 	deploying := resourcev1.ResourceStatus_RESOURCE_STATUS_DEPLOYING.String()
 	degraded := resourcev1.ResourceStatus_RESOURCE_STATUS_DEGRADED.String()
+	deleting := resourcev1.ResourceStatus_RESOURCE_STATUS_DELETING.String()
 	unavailable := resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE.String()
 	unknown := resourcev1.ResourceStatus_RESOURCE_STATUS_UNKNOWN.String()
 	unset := resourcev1.ResourceStatus_RESOURCE_STATUS_UNSPECIFIED.String()
@@ -266,6 +267,7 @@ func TestEnvironmentStatusSQL(t *testing.T) {
 		{name: "one region silent", regions: []string{healthy, unknown}, want: &unknown},
 		{name: "silent and down", regions: []string{unknown, unavailable}, want: &degraded},
 		{name: "rolling out and down", regions: []string{deploying, unavailable}, want: &degraded},
+		{name: "volume being deleted", regions: []string{deleting}, want: &deleting},
 		{name: "no regions", regions: []string{}},
 		{name: "unset region", regions: []string{unset}},
 		{name: "unset region beside a failing one", regions: []string{unset, unavailable}},

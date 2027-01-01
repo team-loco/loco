@@ -114,6 +114,8 @@ const (
 	ResourceStatus_RESOURCE_STATUS_UNAVAILABLE ResourceStatus = 4
 	ResourceStatus_RESOURCE_STATUS_UNKNOWN     ResourceStatus = 5
 	ResourceStatus_RESOURCE_STATUS_PAUSED      ResourceStatus = 6
+	// A deleted volume that can still be restored.
+	ResourceStatus_RESOURCE_STATUS_DELETING ResourceStatus = 7
 )
 
 // Enum value maps for ResourceStatus.
@@ -126,6 +128,7 @@ var (
 		4: "RESOURCE_STATUS_UNAVAILABLE",
 		5: "RESOURCE_STATUS_UNKNOWN",
 		6: "RESOURCE_STATUS_PAUSED",
+		7: "RESOURCE_STATUS_DELETING",
 	}
 	ResourceStatus_value = map[string]int32{
 		"RESOURCE_STATUS_UNSPECIFIED": 0,
@@ -135,6 +138,7 @@ var (
 		"RESOURCE_STATUS_UNAVAILABLE": 4,
 		"RESOURCE_STATUS_UNKNOWN":     5,
 		"RESOURCE_STATUS_PAUSED":      6,
+		"RESOURCE_STATUS_DELETING":    7,
 	}
 )
 
@@ -7791,7 +7795,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x13RESOURCE_TYPE_QUEUE\x10\x05\x12\x18\n" +
 	"\x14RESOURCE_TYPE_BUCKET\x10\x06\x12\x15\n" +
 	"\x11RESOURCE_TYPE_JOB\x10\a\x12\x18\n" +
-	"\x14RESOURCE_TYPE_VOLUME\x10\b*\xe5\x01\n" +
+	"\x14RESOURCE_TYPE_VOLUME\x10\b*\x83\x02\n" +
 	"\x0eResourceStatus\x12\x1f\n" +
 	"\x1bRESOURCE_STATUS_UNSPECIFIED\x10\x00\x12\x1b\n" +
 	"\x17RESOURCE_STATUS_HEALTHY\x10\x01\x12\x1d\n" +
@@ -7799,7 +7803,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x18RESOURCE_STATUS_DEGRADED\x10\x03\x12\x1f\n" +
 	"\x1bRESOURCE_STATUS_UNAVAILABLE\x10\x04\x12\x1b\n" +
 	"\x17RESOURCE_STATUS_UNKNOWN\x10\x05\x12\x1a\n" +
-	"\x16RESOURCE_STATUS_PAUSED\x10\x06*o\n" +
+	"\x16RESOURCE_STATUS_PAUSED\x10\x06\x12\x1c\n" +
+	"\x18RESOURCE_STATUS_DELETING\x10\a*o\n" +
 	"\x0fProblemSeverity\x12 \n" +
 	"\x1cPROBLEM_SEVERITY_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16PROBLEM_SEVERITY_ERROR\x10\x01\"\x04\b\x02\x10\x02*\x18PROBLEM_SEVERITY_WARNING*\xed\x01\n" +

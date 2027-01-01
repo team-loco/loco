@@ -33,7 +33,7 @@ that status and its regions in one environment. --env or LOCO_ENV names the envi
 with a single environment uses it.
 
 --type is service, job or bucket. --status is one of healthy,
-deploying, degraded, unavailable, unknown, paused.
+deploying, degraded, unavailable, unknown, paused, deleting.
 
 Examples:
   loco resource list

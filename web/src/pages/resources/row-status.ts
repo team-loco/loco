@@ -1,13 +1,10 @@
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
-import { ResourceType, type RegionStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceStatus, ResourceType, type RegionStatus, type Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { ROLLOUT_STYLE, resourceStatusStyle, type StatusStyle } from "@/components/design/StatusBadge";
 import { configuredJob, isManualJob } from "@/lib/job";
 import { environmentStatus, rolloutState } from "@/lib/resource-status";
-import { volumeState } from "@/lib/volume";
 import { JOB_STATE_STYLE, jobBadge, jobSnapshot, jobState } from "@/pages/job/state";
-
-export const BEING_DELETED: StatusStyle = { label: "Being deleted", glyph: "warn" };
 
 /** Whether a status says something is wrong. */
 export function isTrouble({ glyph }: StatusStyle): boolean {
@@ -16,8 +13,6 @@ export function isTrouble({ glyph }: StatusStyle): boolean {
 
 /** A status with the environment's regions that give it; a job's run state belongs to no region. */
 function statusAndCause(resource: Resource, environmentId: string, lastRun: JobRun | undefined) {
-	if (volumeState(resource, environmentId)?.deleteAfter !== undefined)
-		return { style: BEING_DELETED, behind: [], regions: [] };
 	const environment = environmentStatus(resource, environmentId);
 	if (environment === undefined) return undefined;
 	const { regions } = environment;
@@ -29,7 +24,7 @@ function statusAndCause(resource: Resource, environmentId: string, lastRun: JobR
 		const state = jobState(job?.paused === true && !isManualJob(schedule), actives, lastRun ?? last, schedule);
 		if (jobBadge(environment.status, state, schedule) !== "health") return from(JOB_STATE_STYLE[state], []);
 	}
-	const rollout = rolloutState(regions);
+	const rollout = environment.status === ResourceStatus.DELETING ? undefined : rolloutState(regions);
 	if (rollout === undefined)
 		return from(
 			resourceStatusStyle(environment.status),

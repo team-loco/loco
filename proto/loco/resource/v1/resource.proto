@@ -46,6 +46,8 @@ enum ResourceStatus {
   RESOURCE_STATUS_UNAVAILABLE = 4;
   RESOURCE_STATUS_UNKNOWN = 5;
   RESOURCE_STATUS_PAUSED = 6;
+  // A deleted volume that can still be restored.
+  RESOURCE_STATUS_DELETING = 7;
 }
 
 // ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. ERROR: it

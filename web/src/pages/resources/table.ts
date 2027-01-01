@@ -50,6 +50,7 @@ const API_STATUS_FILTERS: Record<FilterStatus, { value: string; label: string; s
 	[ResourceStatus.UNAVAILABLE]: { value: "unavailable", label: "Unavailable", status: ResourceStatus.UNAVAILABLE },
 	[ResourceStatus.UNKNOWN]: { value: "unknown", label: "Unknown", status: ResourceStatus.UNKNOWN },
 	[ResourceStatus.PAUSED]: { value: "paused", label: "Paused", status: ResourceStatus.PAUSED },
+	[ResourceStatus.DELETING]: { value: "deleting", label: "Being deleted", status: ResourceStatus.DELETING },
 };
 
 export const STATUS_FILTERS: {

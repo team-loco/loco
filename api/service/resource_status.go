@@ -52,7 +52,8 @@ const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
     OFFSET 0
   ) c
   CROSS JOIN LATERAL (
-    SELECT region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) AS status
+    SELECT CASE WHEN i.deleting THEN 'RESOURCE_STATUS_DELETING'
+      ELSE region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) END AS status
     OFFSET 0
   ) s
   CROSS JOIN LATERAL (
@@ -98,6 +99,7 @@ type regionStatusRow struct {
 	JobState             string                `db:"job_state"`
 	JobNextRunAt         *time.Time            `db:"job_next_run_at"`
 	UnservedDomains      []string              `db:"unserved_domains"`
+	Deleting             bool                  `db:"deleting"`
 	StatusCause          string                `db:"status_cause"`
 	Status               string                `db:"status"`
 	StatusSince          *time.Time            `db:"status_since"`

@@ -274,6 +274,8 @@ func statusLabel(status resourcev1.ResourceStatus) string {
 		return "Unknown"
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_PAUSED:
 		return "Paused"
+	case resourcev1.ResourceStatus_RESOURCE_STATUS_DELETING:
+		return "Being deleted"
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_UNSPECIFIED:
 		return "Not deployed"
 	default:
@@ -295,6 +297,8 @@ func statusColor(status resourcev1.ResourceStatus) ui.Color {
 		return ui.Fg3
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_PAUSED:
 		return ui.Fg3
+	case resourcev1.ResourceStatus_RESOURCE_STATUS_DELETING:
+		return ui.Warn
 	case resourcev1.ResourceStatus_RESOURCE_STATUS_UNSPECIFIED:
 		return ui.Fg3
 	default:

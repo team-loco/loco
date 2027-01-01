@@ -293,6 +293,36 @@ func TestAVolumeSaysWhatIsWrongWithItsDisk(t *testing.T) {
 	}
 }
 
+func TestADeletedVolumeReadsAsBeingDeletedUntilItIsRestored(t *testing.T) {
+	t.Parallel()
+	const healthy = resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY
+	f := newVolumeFixture(t)
+	f.markClustersHealthy(t)
+	f.reportDisk(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1})
+	f.wantVolumeStatus(t, healthy, "")
+	f.exec(t, "UPDATE placements SET region_transition_at = now() - interval '1 day'")
+
+	if _, err := f.deleteVolume(t, testVolumeSlug, false); err != nil {
+		t.Fatal(err)
+	}
+	f.wantVolumeStatus(t, resourcev1.ResourceStatus_RESOURCE_STATUS_DELETING, "")
+	var since time.Time
+	if err := f.pool.QueryRow(t.Context(),
+		"SELECT region_transition_at FROM placements WHERE resource_id = $1", f.volumeID).Scan(&since); err != nil {
+		t.Fatal(err)
+	}
+	if time.Since(since) > time.Hour {
+		t.Errorf("the volume is being deleted since %v, want the time of the delete", since)
+	}
+
+	if _, err := f.resources.RestoreVolume(f.as(t, genDb.ScopeWrite), &resourcev1.RestoreVolumeRequest{
+		ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	f.wantVolumeStatus(t, healthy, "")
+}
+
 // reportDisk records what the cluster says about the volume's disk.
 func (f *volumeFixture) reportDisk(t *testing.T, report *agentv1.PlacementStatus) {
 	t.Helper()
@@ -323,7 +353,7 @@ func (f *volumeFixture) wantVolumeStatus(t *testing.T, want resourcev1.ResourceS
 		f.as(t, genDb.ScopeRead),
 		&resourcev1.ListWorkspaceResourcesRequest{
 			WorkspaceId: f.workspaceID(t).String(), EnvironmentId: f.envID.String(),
-			Status: want,
+			Status: want, IncludeFacets: true,
 		},
 	)
 	if err != nil {
@@ -334,6 +364,12 @@ func (f *volumeFixture) wantVolumeStatus(t *testing.T, want resourcev1.ResourceS
 	})
 	if inList < 0 {
 		t.Fatalf("the list filtered by %v leaves the volume out", want)
+	}
+	counted := slices.ContainsFunc(listed.GetFacets().GetStatuses(), func(c *resourcev1.ResourceStatusCount) bool {
+		return c.GetStatus() == want
+	})
+	if !counted {
+		t.Errorf("the counts %v leave out %v", listed.GetFacets().GetStatuses(), want)
 	}
 	for place, resource := range map[string]*resourcev1.Resource{
 		"on its page": got.GetResource(), "in the list": listed.GetResources()[inList],

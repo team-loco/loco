@@ -74,6 +74,12 @@ test.each([
 		"Degraded",
 		[],
 	],
+	[
+		"a volume deleted while it grows reads Being deleted",
+		serviceIn(ResourceStatus.DELETING, [region("us", ResourceStatus.DELETING, PlacementStatus.DEPLOYING)]),
+		"Being deleted",
+		[],
+	],
 ])("%s", (_, resource, label, regions) => {
 	expect(rowStatus(resource, "env")?.label).toBe(label);
 	expect(troubledRegions(resource, "env")).toEqual(regions);

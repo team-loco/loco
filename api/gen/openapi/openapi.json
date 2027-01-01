@@ -27601,7 +27601,8 @@
           "RESOURCE_STATUS_DEGRADED",
           "RESOURCE_STATUS_UNAVAILABLE",
           "RESOURCE_STATUS_UNKNOWN",
-          "RESOURCE_STATUS_PAUSED"
+          "RESOURCE_STATUS_PAUSED",
+          "RESOURCE_STATUS_DELETING"
         ],
         "description": "ResourceStatus is whether a resource is serving, derived from the replicas its clusters report ready.\n HEALTHY: ready replicas of any version cover every desired replica. DEGRADED: some replicas or\n regions are not ready. UNAVAILABLE: no replica is ready. DEPLOYING: a first rollout has no ready\n replica yet.\n UNKNOWN: the cluster running it stopped reporting, so its last report cannot be trusted.\n A job's status reads its runs instead of replicas: HEALTHY when its newest finished run in\n the region succeeded or none has finished yet, DEGRADED when that run failed or timed out,\n PAUSED while paused, DEPLOYING until the cluster accepted its first version, UNKNOWN as above."
       },
