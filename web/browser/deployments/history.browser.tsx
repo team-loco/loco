@@ -7,6 +7,7 @@ import { base, setup } from "../dashboard/dashboard-fixture";
 import { create } from "@bufbuild/protobuf";
 import {
 	DeploymentService,
+	DeploymentPlacementSchema,
 	ListDeploymentsResponseSchema,
 	type ListDeploymentsResponse,
 } from "@gen/loco/deployment/v1/deployment_pb";
@@ -478,4 +479,29 @@ test("an image shows short and its copy button copies the full reference", async
 	await expect.poll(() => copy.mock.calls.length).toBe(1);
 	expect(copy.mock.calls[0]?.[0]).toMatch(/^example\.invalid\/browser-pilot:release-\d{3}@sha256:\d+a+$/);
 	await expect.element(section().getByText("example.invalid/browser-pilot", { exact: false })).not.toBeInTheDocument();
+});
+
+test("rolling back one region leaves the deployment's other regions alone", async () => {
+	const fixture = historyFixture();
+	for (const deployment of fixture.deployments.slice(0, 3))
+		deployment.placements.push(
+			create(DeploymentPlacementSchema, {
+				region: "us-va-1",
+				live: deployment.placements[0]!.live,
+			}),
+		);
+	fixture.api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "deploy-new" }) });
+	await renderHistory(fixture);
+	await section().getByRole("button", { name: "Actions for 00000001", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Roll back to this in us-va-1", exact: true }).click();
+	const question = page.getByRole("dialog", { name: "Roll back history-pilot", exact: true });
+	await expect.element(question).toMatchTextContent("Creates a new deployment in us-va-1 from the spec");
+	await question.getByRole("button", { name: "Roll back to", exact: true }).click();
+	await page.getByRole("menuitemradio", { name: /release-003/ }).click();
+	await question.getByRole("button", { name: "Roll back", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	expect(fixture.api.requests(DeploymentService, "createDeployment")[0]).toMatchObject({
+		regions: ["us-va-1"],
+		sourceDeploymentId: fixture.deployments[2]!.id,
+	});
 });

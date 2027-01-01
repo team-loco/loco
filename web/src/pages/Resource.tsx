@@ -294,7 +294,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const focus = focusRegion(regions);
 	const rollbackTarget = focus?.lastGood;
 	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], currents, regions);
-	const rollbackOptions = (target: Deployment) => rollbackChoices(target, regions, specDeployments);
+	const rollbackOptions = (names: string[]) => rollbackChoices(names, regions, specDeployments);
 
 	const redeployFrom = async (sources: DeploymentSource[], trigger: DeploymentTrigger) => {
 		const failures = await createDeployments(deploy.mutateAsync, resourceId, sources, trigger);
@@ -322,12 +322,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		toastRedeploying(resource.name, redeploySources);
 	};
 
-	const handleRollback = async (target: Deployment) => {
+	const handleRollback = async (target: Deployment, names: string[]) => {
 		if (!canWrite) return;
-		const failures = await redeployFrom(
-			[{ deployment: target, regions: deploymentRegions(target) }],
-			DeploymentTrigger.ROLLBACK,
-		);
+		const failures = await redeployFrom([{ deployment: target, regions: names }], DeploymentTrigger.ROLLBACK);
 		setModal(null);
 		if (failures.length > 0) {
 			setNotice({
@@ -343,7 +340,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		}
 		toast.info(
 			<>
-				Rolling back <InlineCode>{resource.name}</InlineCode> in <InlineCodeList names={deploymentRegions(target)} />
+				Rolling back <InlineCode>{resource.name}</InlineCode> in <InlineCodeList names={names} />
 			</>,
 			{
 				description: withCode`New deployment created from ${formatShortId(target.id)} (${depTag(target)}). Replicas are being replaced.`,
@@ -364,9 +361,13 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		}
 	};
 
-	const openRollback = (target: Deployment, current: Deployment | undefined) => {
+	const openRollback = (
+		target: Deployment,
+		current: Deployment | undefined,
+		names: string[] = deploymentRegions(target),
+	) => {
 		if (!canWrite) return;
-		setModal({ kind: "rollback", target, current });
+		setModal({ kind: "rollback", target, current, regions: names });
 	};
 	const openSpec = (dep: Deployment | undefined, shown: Deployment[] = []) => {
 		if (dep !== undefined) setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
@@ -645,12 +646,13 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						resourceName={resource.name}
 						target={modal.target}
 						current={modal.current}
-						options={rollbackOptions(modal.target)}
+						regions={modal.regions}
+						options={rollbackOptions(modal.regions)}
 						onTarget={(target) => {
 							setModal({ ...modal, target });
 						}}
 						pending={deploy.isPending}
-						onConfirm={() => void handleRollback(modal.target)}
+						onConfirm={() => void handleRollback(modal.target, modal.regions)}
 					/>
 				)}
 				{modal?.kind === "redeploy" && (

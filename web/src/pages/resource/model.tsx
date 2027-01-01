@@ -24,7 +24,7 @@ import {
 
 import { useWatchedDeployments } from "@/hooks/useDeploymentWatch";
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { deploymentEndMs, deploymentImage, deploymentRegions, isInFlight, placementIn } from "@/lib/deployment-utils";
+import { deploymentEndMs, deploymentImage, isInFlight, placementIn } from "@/lib/deployment-utils";
 import { imageTag } from "@/lib/image";
 import { environmentStatus } from "@/lib/resource-status";
 import { maybeTsMs, tsMs } from "@/lib/time";
@@ -49,7 +49,7 @@ export interface RegionView {
 
 export type ModalState =
 	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
-	| { kind: "rollback"; target: Deployment; current: Deployment | undefined }
+	| { kind: "rollback"; target: Deployment; current: Deployment | undefined; regions: string[] }
 	| { kind: "redeploy" }
 	| { kind: "delete" };
 
@@ -364,15 +364,14 @@ export function specChoices(
 	];
 }
 
-/** The deployments that run in the same regions as `target` and can be rolled back to. */
+/** The deployments that ran in all of `names` and can be rolled back to there. */
 export function rollbackChoices(
-	target: Deployment,
+	names: readonly string[],
 	regions: readonly RegionView[],
 	choices: readonly Deployment[],
 ): Deployment[] {
-	const names = deploymentRegions(target);
-	const targetRegions = regions.filter((r) => names.includes(r.name));
+	const targets = regions.filter((r) => names.includes(r.name));
 	return choices.filter(
-		(d) => deploymentRegions(d).join() === names.join() && targetRegions.every((r) => canRollBackTo(d, r)),
+		(d) => names.every((name) => placementIn(d, name) !== undefined) && targets.every((r) => canRollBackTo(d, r)),
 	);
 }

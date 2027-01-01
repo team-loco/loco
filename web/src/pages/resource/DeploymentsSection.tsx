@@ -73,7 +73,7 @@ function RolloutActions({
 }: {
 	rollout: RolloutRow;
 	canWrite: boolean;
-	onRollback: (target: Deployment, current: Deployment | undefined) => void;
+	onRollback: (target: Deployment, current: Deployment | undefined, regions: string[]) => void;
 	onCompareSpec: (dep: Deployment, current: Deployment) => void;
 }) {
 	const dep = rollout.rows[0].dep;
@@ -87,7 +87,7 @@ function RolloutActions({
 				<DropdownMenuItem
 					key={r.region.name}
 					onClick={() => {
-						onRollback(r.dep, r.region.current);
+						onRollback(r.dep, r.region.current, [r.region.name]);
 					}}
 				>
 					<Undo2Icon className="text-fg3" />
@@ -118,7 +118,7 @@ function rolloutColumns({
 }: {
 	nowMs: number;
 	canWrite: boolean;
-	onRollback: (target: Deployment, current: Deployment | undefined) => void;
+	onRollback: (target: Deployment, current: Deployment | undefined, regions: string[]) => void;
 	onViewSpec: (dep: Deployment) => void;
 	onCompareSpec: (dep: Deployment, current: Deployment) => void;
 	onOpenBuild: (buildId: string) => void;
@@ -318,7 +318,7 @@ export function DeploymentsSection({
 	regions: RegionView[];
 	buildLogsHref: (buildId: string, build?: Build) => string | undefined;
 	canWrite: boolean;
-	onRollback: (target: Deployment, current: Deployment | undefined) => void;
+	onRollback: (target: Deployment, current: Deployment | undefined, regions: string[]) => void;
 	/** Opens dep's spec, offering the other deployments on the page to compare with. */
 	onViewSpec: (dep: Deployment, shown: Deployment[]) => void;
 	/** Opens dep's spec compared with the spec of `current`. */
