@@ -12,7 +12,6 @@ interface Scope {
 	resourceId: string;
 	environmentId: string;
 	regions: RegionView[];
-	className?: string;
 }
 
 /** Builds the saved branch and deploys it, for a service or job connected to a repository. */
@@ -25,11 +24,11 @@ export function DeployLatest({ canWrite, ...scope }: Scope & { canWrite: boolean
 	return <DeployLatestButton key={sourceKey} {...scope} />;
 }
 
-function DeployLatestButton({ workspaceId, resourceId, environmentId, regions, className = "ml-auto" }: Scope) {
+function DeployLatestButton({ workspaceId, resourceId, environmentId, regions }: Scope) {
 	const latest = useDeployLatest(workspaceId, resourceId, environmentId, regions);
 	return (
 		<DeployButton
-			className={className}
+			className="ml-auto"
 			label={latest.retrying ? "Retry deployment" : "Deploy latest"}
 			pending={latest.pending}
 			failureTitle="Deploy latest didn't finish"

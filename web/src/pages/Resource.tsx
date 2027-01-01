@@ -559,7 +559,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 								stored={configuration?.run?.build}
 								deployments={deployments}
 								buildLogsHref={buildLogsHref}
-								regions={regions}
 								canWrite={canWrite}
 							/>
 						</Section>

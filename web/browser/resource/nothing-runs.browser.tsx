@@ -15,9 +15,11 @@ const IMAGE = `registry.example.com/echo:1@${DIGEST}`;
 const BUILD_STARTED = Date.UTC(2026, 0, 2, 3, 4);
 
 const BUILD_FAILED = "The build failed. Check the build logs for details.";
+const DETAIL = "download the source from GitHub: 404 Not Found";
 
 interface Past {
 	status: DeploymentStatus;
+	live?: boolean;
 	buildFailed?: boolean;
 }
 
@@ -38,20 +40,27 @@ function idleFixture({
 	const source =
 		stored === "build" ? { type: "dockerfile", image: IMAGE, buildId: "build-1" } : { type: "image", image: IMAGE };
 	if (stored !== undefined) configuration.run = create(RunSettingsSchema, { build: source });
-	fixture.state.deployments = past.map(({ status, buildFailed }, index) =>
+	fixture.state.deployments = past.map(({ status, buildFailed, live = false }, index) =>
 		create(DeploymentSchema, {
 			id: `dep-${index.toString()}`,
 			resourceId: "res-1",
 			environmentId: "env-1",
 			status,
 			createdAt: timestampFromMs(Date.now() - (index + 1) * 3_600_000),
-			spec: { spec: { case: "service", value: { build: source } } },
-			// A failed build and a canceled or removed deployment leave no live placement.
+			spec: {
+				spec: {
+					case: "service",
+					value: { build: source, observability: { injectOtel: true, traceSampling: 100 } },
+				},
+			},
+			// A failed build and a canceled or removed deployment leave no live placement; a build in progress keeps one.
 			placements: [
 				{
 					region: WEST,
-					live: false,
-					...(buildFailed === true ? { problem: { reason: "build_failed", message: BUILD_FAILED } } : {}),
+					live,
+					...(buildFailed === true
+						? { problem: { reason: "build_failed", message: BUILD_FAILED, detail: DETAIL } }
+						: {}),
 				},
 			],
 		}),
@@ -104,7 +113,11 @@ test("a first deployment whose build failed offers Deploy latest for a repositor
 	});
 	await renderResource(fixture, { route: OVERVIEW });
 
-	await expect.poll(card).toBe(`The first deployment failed${BUILD_FAILED}View build logsDeploy latest`);
+	await expect
+		.poll(card)
+		.toBe(
+			`The first deployment failed${BUILD_FAILED}${DETAIL}Use Deploy latest below, or run loco deploy.View build logs`,
+		);
 	await expect.element(badge()).toBeVisible();
 	const link = page.getByRole("link", { name: /^View build logs/ });
 	await expect
@@ -113,7 +126,7 @@ test("a first deployment whose build failed offers Deploy latest for a repositor
 			`/org/org-1/wks/ws-1/observability?view=logs&from=${BUILD_STARTED - 300_000}&to=${BUILD_STARTED + 360_000}&q=build:build-1`,
 		);
 	await expect.element(button("Deploy")).not.toBeInTheDocument();
-	await expect.element(button("Deploy latest").last()).toBeVisible();
+	await expect.element(button("Deploy latest")).toBeVisible();
 });
 
 test("a failed build of uploaded source offers no button", async () => {
@@ -128,7 +141,7 @@ test("a failed build of uploaded source offers no button", async () => {
 
 	await expect
 		.poll(card)
-		.toBe(`The first deployment failed${BUILD_FAILED}Run loco deploy to try again.View build logs`);
+		.toBe(`The first deployment failed${BUILD_FAILED}${DETAIL}Run loco deploy to try again.View build logs`);
 	await expect.element(button("Deploy")).not.toBeInTheDocument();
 	await expect.element(button("Deploy latest")).not.toBeInTheDocument();
 });
@@ -143,7 +156,9 @@ test("a later failed build says the last deployment failed", async () => {
 		{ route: OVERVIEW },
 	);
 
-	await expect.poll(card).toBe(`The last deployment failed${BUILD_FAILED}Run loco deploy to try again.View build logs`);
+	await expect
+		.poll(card)
+		.toBe(`The last deployment failed${BUILD_FAILED}${DETAIL}Run loco deploy to try again.View build logs`);
 });
 
 test("a service whose deployments were removed is not running, and deploys the stored image", async () => {
@@ -188,4 +203,25 @@ test("a read-only viewer gets no deploy button", async () => {
 
 	await expect.poll(card).toBe("Not deployed yetDeploying it needs write access.");
 	await expect.element(button("Deploy")).not.toBeInTheDocument();
+});
+
+test("a first deployment that is building shows no card", async () => {
+	await renderResource(idleFixture({ past: [{ status: DeploymentStatus.BUILDING, live: true }], stored: "build" }), {
+		route: OVERVIEW,
+	});
+
+	await expect.element(page.getByText("first starts", { exact: false })).toBeVisible();
+	expect(document.querySelector('[data-slot="empty-state"]')?.textContent ?? "").not.toContain("Not ");
+});
+
+test("a stored build that history pruning deleted offers no deploy of it", async () => {
+	const fixture = idleFixture({ past: [{ status: DeploymentStatus.CANCELED }], stored: "build" });
+	fixture.api.on(BuildService, {
+		getBuild: () => {
+			throw new ConnectError("build not found", Code.NotFound);
+		},
+	});
+	await renderResource(fixture, { route: OVERVIEW });
+
+	await expect.poll(card).toBe("Not runningRun loco deploy to deploy it.");
 });
