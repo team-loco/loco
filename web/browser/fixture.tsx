@@ -23,7 +23,7 @@ import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 import { beforeEach, onTestFinished, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 
 import "@/index.css";
@@ -217,10 +217,12 @@ export class FakeApi {
 
 beforeEach(() => {
 	// Finish callbacks run in reverse order: reset browser state after every consumer has cleaned up.
-	onTestFinished(() => {
+	onTestFinished(async () => {
 		localStorage.clear();
 		sessionStorage.clear();
 		history.replaceState(null, "", location.pathname);
+		// The next test would render under the pointer and open whatever tooltip is there.
+		await userEvent.pointer({ coords: { x: 0, y: 0 } });
 	});
 });
 
