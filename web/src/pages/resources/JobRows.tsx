@@ -170,7 +170,7 @@ function columns(
 			id: "regions",
 			header: "Region",
 			size: 110,
-			minSize: 78,
+			minSize: 77,
 			accessorFn: (row) => regionNames(row)[0] ?? "",
 			meta: { fit: true },
 			cell: ({ row }) => <Regions row={row.original} />,
