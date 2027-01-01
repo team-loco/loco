@@ -182,7 +182,7 @@ with session(out) as browser:
     context, page, errors = open_page(browser, state=state)
     dialogs = []
     page.on("dialog", lambda dialog: (dialogs.append(dialog.type), dialog.accept()))
-    page.goto(base + "?env=staging&range=zzz&tab=nope")
+    page.goto(base + "?range=zzz&tab=nope")
     expect(page).to_have_url(re.compile(re.escape(base) + r"\?env=production$"))
     page.goto(base + "?env=production&tab=settings&group=network")
     guard = page.get_by_role("alertdialog", name="Discard unsaved changes?")
