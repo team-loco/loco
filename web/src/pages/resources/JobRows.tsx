@@ -184,7 +184,7 @@ function columns(
 					<span className="text-right">in 24h</span>
 				</span>
 			),
-			size: 170,
+			size: 162,
 			enableSorting: false,
 			meta: { grow: true, label: "Timeline" },
 			cell: ({ row }) =>
