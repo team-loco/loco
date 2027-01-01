@@ -445,3 +445,35 @@ func TestCheckVolumeRoomTakesAnUnknownRoomAsEnough(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+func TestSuspensionStopsTheServiceAndKeepsItsVolume(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatal(err)
+	}
+	f.mustSuspend(t)
+
+	revisions, err := f.queries.ListClusterPlacementRevisions(t.Context(), f.clusterID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]uuid.UUID, 0, len(revisions))
+	for _, revision := range revisions {
+		ids = append(ids, revision.ID)
+	}
+	listed, err := listSyncPlacements(t.Context(), f.queries, f.clusterID, ids)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deleted := map[uuid.UUID]bool{}
+	for _, placement := range listed {
+		deleted[placement.ResourceID] = placement.DesiredDeleted
+	}
+	if stopped, sent := deleted[f.resourceID]; !sent || !stopped {
+		t.Errorf("service placement sent = %t, deleted = %t, want it deleted", sent, stopped)
+	}
+	if gone, sent := deleted[f.volumeID]; !sent || gone {
+		t.Errorf("volume placement sent = %t, deleted = %t, want it kept", sent, gone)
+	}
+}

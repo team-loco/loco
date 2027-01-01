@@ -47,6 +47,8 @@ message GetConfigResponse {
   // bucket_cors_defaults is what a bucket's CORS rule takes for each field it leaves unset; it has
   // no origins, which every rule names.
   deployment.v1.BucketCorsRule bucket_cors_defaults = 19;
+  // volume_retention is how long a deleted volume can be restored before its disk is deleted.
+  google.protobuf.Duration volume_retention = 20;
 }
 
 // DefaultJobConfig holds the values a job runs with when it sets none, and the shortest

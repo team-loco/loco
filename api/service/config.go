@@ -123,6 +123,7 @@ func (s *ConfigServer) GetConfig(
 		SystemRetentionDays:        s.settings.SystemRetentionDays,
 		HistoryRetention:           s.settings.HistoryRetention,
 		BucketLinkLifetime:         durationpb.New(s.settings.BucketLinkTTL),
+		VolumeRetention:            durationpb.New(volumeRetention),
 		SizeLimits: &configv1.SizeLimits{
 			MinCpuMillis:   locoControllerV1.MinCPUMillis,
 			MaxCpuMillis:   locoControllerV1.MaxCPUMillis,

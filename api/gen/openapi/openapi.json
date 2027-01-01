@@ -18103,6 +18103,11 @@
             "title": "bucket_cors_defaults",
             "description": "bucket_cors_defaults is what a bucket's CORS rule takes for each field it leaves unset; it has\n no origins, which every rule names.",
             "$ref": "#/components/schemas/loco.deployment.v1.BucketCorsRule"
+          },
+          "volumeRetention": {
+            "title": "volume_retention",
+            "description": "volume_retention is how long a deleted volume can be restored before its disk is deleted.",
+            "$ref": "#/components/schemas/google.protobuf.Duration"
           }
         },
         "title": "GetConfigResponse",

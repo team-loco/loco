@@ -144,8 +144,10 @@ type GetConfigResponse struct {
 	// bucket_cors_defaults is what a bucket's CORS rule takes for each field it leaves unset; it has
 	// no origins, which every rule names.
 	BucketCorsDefaults *v1.BucketCorsRule `protobuf:"bytes,19,opt,name=bucket_cors_defaults,json=bucketCorsDefaults,proto3" json:"bucket_cors_defaults,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// volume_retention is how long a deleted volume can be restored before its disk is deleted.
+	VolumeRetention *durationpb.Duration `protobuf:"bytes,20,opt,name=volume_retention,json=volumeRetention,proto3" json:"volume_retention,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GetConfigResponse) Reset() {
@@ -286,6 +288,13 @@ func (x *GetConfigResponse) GetBucketLinkLifetime() *durationpb.Duration {
 func (x *GetConfigResponse) GetBucketCorsDefaults() *v1.BucketCorsRule {
 	if x != nil {
 		return x.BucketCorsDefaults
+	}
+	return nil
+}
+
+func (x *GetConfigResponse) GetVolumeRetention() *durationpb.Duration {
+	if x != nil {
+		return x.VolumeRetention
 	}
 	return nil
 }
@@ -925,7 +934,7 @@ var File_loco_config_v1_config_proto protoreflect.FileDescriptor
 const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\n" +
 	"\x1bloco/config/v1/config.proto\x12\x0eloco.config.v1\x1a\x1egoogle/protobuf/duration.proto\x1a\x1floco/deployment/v1/bucket.proto\x1a#loco/deployment/v1/deployment.proto\"\x12\n" +
-	"\x10GetConfigRequest\"\xe5\a\n" +
+	"\x10GetConfigRequest\"\xab\b\n" +
 	"\x11GetConfigResponse\x12O\n" +
 	"\x10service_defaults\x18\x01 \x01(\v2$.loco.config.v1.DefaultServiceConfigR\x0fserviceDefaults\x12&\n" +
 	"\x0fmin_cli_version\x18\x02 \x01(\tR\rminCliVersion\x12\x1d\n" +
@@ -945,7 +954,8 @@ const file_loco_config_v1_config_proto_rawDesc = "" +
 	"\fjob_defaults\x18\x0f \x01(\v2 .loco.config.v1.DefaultJobConfigR\vjobDefaults\x122\n" +
 	"\x15system_retention_days\x18\x10 \x01(\x05R\x13systemRetentionDays\x12K\n" +
 	"\x14bucket_link_lifetime\x18\x12 \x01(\v2\x19.google.protobuf.DurationR\x12bucketLinkLifetime\x12T\n" +
-	"\x14bucket_cors_defaults\x18\x13 \x01(\v2\".loco.deployment.v1.BucketCorsRuleR\x12bucketCorsDefaultsJ\x04\b\x11\x10\x12R\x15bucket_max_size_bytes\"\xd1\x02\n" +
+	"\x14bucket_cors_defaults\x18\x13 \x01(\v2\".loco.deployment.v1.BucketCorsRuleR\x12bucketCorsDefaults\x12D\n" +
+	"\x10volume_retention\x18\x14 \x01(\v2\x19.google.protobuf.DurationR\x0fvolumeRetentionJ\x04\b\x11\x10\x12R\x15bucket_max_size_bytes\"\xd1\x02\n" +
 	"\x10DefaultJobConfig\x12\x10\n" +
 	"\x03cpu\x18\x01 \x01(\tR\x03cpu\x12\x16\n" +
 	"\x06memory\x18\x02 \x01(\tR\x06memory\x12'\n" +
@@ -1051,18 +1061,19 @@ var file_loco_config_v1_config_proto_depIdxs = []int32{
 	3,  // 6: loco.config.v1.GetConfigResponse.job_defaults:type_name -> loco.config.v1.DefaultJobConfig
 	9,  // 7: loco.config.v1.GetConfigResponse.bucket_link_lifetime:type_name -> google.protobuf.Duration
 	10, // 8: loco.config.v1.GetConfigResponse.bucket_cors_defaults:type_name -> loco.deployment.v1.BucketCorsRule
-	11, // 9: loco.config.v1.DefaultJobConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	9,  // 10: loco.config.v1.HistoryRetention.events:type_name -> google.protobuf.Duration
-	12, // 11: loco.config.v1.DefaultServiceConfig.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
-	11, // 12: loco.config.v1.DefaultServiceConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	13, // 13: loco.config.v1.DefaultServiceConfig.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	1,  // 14: loco.config.v1.ConfigService.GetConfig:input_type -> loco.config.v1.GetConfigRequest
-	2,  // 15: loco.config.v1.ConfigService.GetConfig:output_type -> loco.config.v1.GetConfigResponse
-	15, // [15:16] is the sub-list for method output_type
-	14, // [14:15] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	9,  // 9: loco.config.v1.GetConfigResponse.volume_retention:type_name -> google.protobuf.Duration
+	11, // 10: loco.config.v1.DefaultJobConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	9,  // 11: loco.config.v1.HistoryRetention.events:type_name -> google.protobuf.Duration
+	12, // 12: loco.config.v1.DefaultServiceConfig.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
+	11, // 13: loco.config.v1.DefaultServiceConfig.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	13, // 14: loco.config.v1.DefaultServiceConfig.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	1,  // 15: loco.config.v1.ConfigService.GetConfig:input_type -> loco.config.v1.GetConfigRequest
+	2,  // 16: loco.config.v1.ConfigService.GetConfig:output_type -> loco.config.v1.GetConfigResponse
+	16, // [16:17] is the sub-list for method output_type
+	15, // [15:16] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_loco_config_v1_config_proto_init() }
