@@ -31,6 +31,7 @@ const (
 	WorkspaceUpdated      = "workspace.updated"
 	WorkspaceDeleted      = "workspace.deleted"
 	MemberAdded           = "member.added"
+	MemberAccessChanged   = "member.access_changed"
 	MemberRemoved         = "member.removed"
 	EnvironmentCreated    = "environment.created"
 	EnvironmentUpdated    = "environment.updated"
@@ -131,6 +132,7 @@ var Actions = []string{
 	WorkspaceUpdated,
 	WorkspaceDeleted,
 	MemberAdded,
+	MemberAccessChanged,
 	MemberRemoved,
 	EnvironmentCreated,
 	EnvironmentUpdated,

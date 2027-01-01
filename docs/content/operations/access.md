@@ -37,6 +37,8 @@ A member sees the workspaces they hold `read` on, plus every workspace of an org
 
 `WorkspaceService.CreateMember` accepts one or more unique scopes per request. Valid scopes are `read`, `write` and `admin`.
 
+`WorkspaceService.SetMemberScopes` sets the scopes an existing workspace member holds on the workspace, in one change, and leaves their grants on single resources as they are. It requires `write` on the workspace and every scope it adds; taking a scope away requires `admin`. It fails with `NotFound` for a user who holds no scope on the workspace. A change records a `member.access_changed` audit record with the scopes before and after. `WorkspaceService.DeleteMember` removes the member's workspace scopes and their grants on every resource in the workspace.
+
 ## Deploy from CI with an API token
 
 Use a scoped API token to run `loco infra plan`, `loco infra apply` and `loco deploy` from a clean CI runner. Create a token on the dashboard's Tokens page and select **Read** on the target workspace for planning or **Write** for applying and deploying. The dashboard's **Write** level grants both scopes. If you create the token with `loco token create` or the API, specify both `read` and `write` for deployments so the CLI can resolve the workspace and plan before it applies.

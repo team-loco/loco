@@ -45,6 +45,9 @@ const (
 	// WorkspaceServiceCreateMemberProcedure is the procedure name of the WorkspaceService's
 	// CreateMember RPC.
 	WorkspaceServiceCreateMemberProcedure = "/loco.workspace.v1.WorkspaceService/CreateMember"
+	// WorkspaceServiceSetMemberScopesProcedure is the procedure name of the WorkspaceService's
+	// SetMemberScopes RPC.
+	WorkspaceServiceSetMemberScopesProcedure = "/loco.workspace.v1.WorkspaceService/SetMemberScopes"
 	// WorkspaceServiceDeleteMemberProcedure is the procedure name of the WorkspaceService's
 	// DeleteMember RPC.
 	WorkspaceServiceDeleteMemberProcedure = "/loco.workspace.v1.WorkspaceService/DeleteMember"
@@ -103,6 +106,13 @@ var (
 			Procedure:  WorkspaceServiceCreateMemberProcedure,
 		}
 	})
+	workspaceServiceSetMemberScopesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_workspace_v1_workspace_proto.Services().ByName("WorkspaceService").Methods().ByName("SetMemberScopes"),
+			Procedure:  WorkspaceServiceSetMemberScopesProcedure,
+		}
+	})
 	workspaceServiceDeleteMemberSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -136,6 +146,9 @@ type WorkspaceServiceClient interface {
 	ListOrgWorkspaces(context.Context, *v1.ListOrgWorkspacesRequest) (*v1.ListOrgWorkspacesResponse, error)
 	// CreateMember adds a user to a workspace with a specified role.
 	CreateMember(context.Context, *v1.CreateMemberRequest) (*v1.CreateMemberResponse, error)
+	// SetMemberScopes sets the scopes a member holds on the workspace itself and leaves their grants on single
+	// resources. It requires workspace:write, every scope it adds, and workspace:admin to take a scope away.
+	SetMemberScopes(context.Context, *v1.SetMemberScopesRequest) (*v1.SetMemberScopesResponse, error)
 	// DeleteMember removes a user from a workspace.
 	DeleteMember(context.Context, *v1.DeleteMemberRequest) (*v1.DeleteMemberResponse, error)
 	// ListWorkspaceMembers lists all members of a workspace with pagination.
@@ -165,6 +178,9 @@ type WorkspaceServiceHandler interface {
 	ListOrgWorkspaces(context.Context, *v1.ListOrgWorkspacesRequest) (*v1.ListOrgWorkspacesResponse, error)
 	// CreateMember adds a user to a workspace with a specified role.
 	CreateMember(context.Context, *v1.CreateMemberRequest) (*v1.CreateMemberResponse, error)
+	// SetMemberScopes sets the scopes a member holds on the workspace itself and leaves their grants on single
+	// resources. It requires workspace:write, every scope it adds, and workspace:admin to take a scope away.
+	SetMemberScopes(context.Context, *v1.SetMemberScopesRequest) (*v1.SetMemberScopesResponse, error)
 	// DeleteMember removes a user from a workspace.
 	DeleteMember(context.Context, *v1.DeleteMemberRequest) (*v1.DeleteMemberResponse, error)
 	// ListWorkspaceMembers lists all members of a workspace with pagination.
@@ -183,6 +199,7 @@ func RegisterWorkspaceServiceHandler(server *connect.Server, svc WorkspaceServic
 		connect.Method{Spec: workspaceServiceListUserWorkspacesSpec(), Handler: adapter.listUserWorkspaces},
 		connect.Method{Spec: workspaceServiceListOrgWorkspacesSpec(), Handler: adapter.listOrgWorkspaces},
 		connect.Method{Spec: workspaceServiceCreateMemberSpec(), Handler: adapter.createMember},
+		connect.Method{Spec: workspaceServiceSetMemberScopesSpec(), Handler: adapter.setMemberScopes},
 		connect.Method{Spec: workspaceServiceDeleteMemberSpec(), Handler: adapter.deleteMember},
 		connect.Method{Spec: workspaceServiceListWorkspaceMembersSpec(), Handler: adapter.listWorkspaceMembers},
 	)
@@ -217,6 +234,10 @@ func (UnimplementedWorkspaceServiceHandler) ListOrgWorkspaces(context.Context, *
 
 func (UnimplementedWorkspaceServiceHandler) CreateMember(context.Context, *v1.CreateMemberRequest) (*v1.CreateMemberResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.workspace.v1.WorkspaceService.CreateMember is not implemented")
+}
+
+func (UnimplementedWorkspaceServiceHandler) SetMemberScopes(context.Context, *v1.SetMemberScopesRequest) (*v1.SetMemberScopesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.workspace.v1.WorkspaceService.SetMemberScopes is not implemented")
 }
 
 func (UnimplementedWorkspaceServiceHandler) DeleteMember(context.Context, *v1.DeleteMemberRequest) (*v1.DeleteMemberResponse, error) {
@@ -282,6 +303,14 @@ func (c *workspaceServiceClient) ListOrgWorkspaces(ctx context.Context, req *v1.
 func (c *workspaceServiceClient) CreateMember(ctx context.Context, req *v1.CreateMemberRequest) (*v1.CreateMemberResponse, error) {
 	var res v1.CreateMemberResponse
 	if err := c.client.CallUnary(ctx, workspaceServiceCreateMemberSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *workspaceServiceClient) SetMemberScopes(ctx context.Context, req *v1.SetMemberScopesRequest) (*v1.SetMemberScopesResponse, error) {
+	var res v1.SetMemberScopesResponse
+	if err := c.client.CallUnary(ctx, workspaceServiceSetMemberScopesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -383,6 +412,18 @@ func (h workspaceServiceHandler) createMember(ctx context.Context, _ connect.Spe
 		return err
 	}
 	res, err := h.svc.CreateMember(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h workspaceServiceHandler) setMemberScopes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.SetMemberScopesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.SetMemberScopes(ctx, &req)
 	if err != nil {
 		return err
 	}

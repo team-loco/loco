@@ -162,6 +162,7 @@ var declared = map[string][]string{
 	workspacev1connect.WorkspaceServiceUpdateWorkspaceProcedure: {WorkspaceUpdated},
 	workspacev1connect.WorkspaceServiceDeleteWorkspaceProcedure: {WorkspaceDeleted, ResourceDeleted},
 	workspacev1connect.WorkspaceServiceCreateMemberProcedure:    {MemberAdded},
+	workspacev1connect.WorkspaceServiceSetMemberScopesProcedure: {MemberAccessChanged},
 	workspacev1connect.WorkspaceServiceDeleteMemberProcedure:    {MemberRemoved},
 }
 

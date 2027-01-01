@@ -211,6 +211,36 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     sibling_read = sibling_access.get_by_role("button", name="Read", exact=True)
     sibling_read.click()
     expect(sibling_read).to_have_attribute("aria-pressed", "true")
+    resource = evidence.seed_resources(
+        state,
+        [
+            {
+                "workspace": "acme/sibling",
+                "name": "api",
+                "service": {
+                    "routing": {"port": 8080},
+                    "regions": {
+                        "us-ca-1": {"enabled": True, "cpu": "100m", "memory": "128Mi"}
+                    },
+                },
+            }
+        ],
+    )["acme/sibling/api"]
+    grants = (
+        "SELECT count(*) FROM user_scopes WHERE entity_type = 'resource' "
+        f"AND entity_id = '{resource}' AND user_id = '{state['users']['member']['id']}'"
+    )
+    sql(
+        state,
+        "INSERT INTO user_scopes (user_id, entity_type, entity_id, scope) "
+        f"VALUES ('{state['users']['member']['id']}', 'resource', '{resource}', 'write')",
+    )
+    sibling_write = sibling_access.get_by_role("button", name="Write", exact=True)
+    sibling_write.click()
+    expect(sibling_write).to_have_attribute("aria-pressed", "true")
+    sibling_read.click()
+    expect(sibling_read).to_have_attribute("aria-pressed", "true")
+    assert sql(state, grants).strip() == "1"
     page.keyboard.press("Escape")
     expect(page).not_to_have_url(re.compile(r"[?&](access|aq|af)="))
     # Filtering by a workspace puts that workspace first in each row.
@@ -228,6 +258,7 @@ with session(repo / "tests/ui/out/org_roles") as browser:
     expect(sibling_read).to_have_attribute("aria-pressed", "true")
     sibling_access.get_by_role("button", name="None", exact=True).click()
     expect(sibling_access).to_have_count(0)
+    assert sql(state, grants).strip() == "0"
     page.keyboard.press("Escape")
     expect(page).not_to_have_url(re.compile(r"[?&]access="))
     member_role.click()

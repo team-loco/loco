@@ -9,6 +9,7 @@ interface AuditType {
 
 const AUDIT_TYPES: Record<string, AuditType> = {
 	"member.added": { label: "Added someone to a workspace", category: "access" },
+	"member.access_changed": { label: "Changed someone’s workspace access", category: "access" },
 	"member.removed": { label: "Removed someone from a workspace", category: "access" },
 	"invitation.created": { label: "Invited someone", category: "access" },
 	"invitation.resent": { label: "Resent an invitation", category: "access" },
@@ -345,7 +346,8 @@ function memberName(subjectId: string, users: ReadonlyMap<string, AuditUser>): s
 export function auditDetail(event: DetailFields, users: ReadonlyMap<string, AuditUser>): string | undefined {
 	const { data } = event;
 	switch (event.type) {
-		case "member.added": {
+		case "member.added":
+		case "member.access_changed": {
 			const scopes = strings(data, "scopes");
 			const member = memberName(event.subjectId, users);
 			return scopes.length === 0 ? member : `${member} as ${scopes.join(", ")}`;
