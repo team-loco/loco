@@ -51,6 +51,7 @@ SET capacity_holds = COALESCE((
         'replicas', sqlc.arg(admitted_replicas)::int,
         'cpu', sqlc.arg(admitted_cpu_millicores)::bigint,
         'memory', sqlc.arg(admitted_memory_bytes)::bigint,
+        'node', sqlc.arg(admitted_node)::text,
         'placedAt', CASE WHEN p.pending_deployment_id = sqlc.arg(deployment_id) THEN NULL ELSE p.placed_at END))
 WHERE p.cluster_id = sqlc.arg(cluster_id) AND (p.deployment_id = sqlc.arg(deployment_id) OR p.pending_deployment_id = sqlc.arg(deployment_id));
 

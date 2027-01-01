@@ -26,10 +26,12 @@ import (
 
 var errNoRoom = rpcerr.NewCoded(connect.CodeFailedPrecondition, "not enough free room")
 
-// admission is the replicas one region admits to its cluster's free room, and the size of each.
+// admission is the replicas one region admits to its cluster's free room, and the size of each. node is
+// where a replica that replaces another takes the room.
 type admission struct {
 	replicas int64
 	size     capacity.Replica
+	node     string
 }
 
 // regionDemand is what one region of a deployment of a resource environment asks of its cluster:
@@ -111,7 +113,7 @@ func (d regionDemand) admitInPlace(room capacity.Room, size capacity.Replica) (a
 			"%s has no room right now to grow the replica with the volume to %s CPU and %s memory",
 			d.region, d.cpu, d.memory)
 	}
-	return admission{replicas: 1, size: more}, nil
+	return admission{replicas: 1, size: more, node: d.replaced.node}, nil
 }
 
 // replacedReplica is the replica a deployment of a service with a volume stops before it starts its own,
@@ -180,6 +182,7 @@ func clusterRoom(ctx context.Context, q genDb.Querier, clusterID uuid.UUID) (cap
 	for _, hold := range holds {
 		room.Holds = append(room.Holds, capacity.Hold{
 			Platform:   hold.Platform,
+			Node:       hold.Node,
 			Replica:    capacity.Replica{CPU: hold.AdmittedCpuMillicores, Memory: hold.AdmittedMemoryBytes},
 			Count:      int64(hold.AdmittedReplicas),
 			CanceledBy: hold.CanceledBy,
@@ -288,7 +291,9 @@ func roomErrors(
 				errs = append(errs, configplan.Error{Service: op.Service, Path: "regions." + region, Err: admitErr})
 				continue
 			}
-			rooms[cluster.ID] = room.Without(demand.service).Hold(string(platform), admitted.size, admitted.replicas)
+			rooms[cluster.ID] = room.Without(demand.service).Hold(capacity.Hold{
+				Platform: string(platform), Node: admitted.node, Replica: admitted.size, Count: admitted.replicas,
+			})
 		}
 	}
 	return errs, nil

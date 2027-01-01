@@ -182,6 +182,7 @@ func createDeployment(
 			AdmittedReplicas:      int32(admitted[target.clusterID].replicas),
 			AdmittedCpuMillicores: admitted[target.clusterID].size.CPU,
 			AdmittedMemoryBytes:   admitted[target.clusterID].size.Memory,
+			AdmittedNode:          admitted[target.clusterID].node,
 		}); err != nil {
 			return uuid.Nil, fmt.Errorf("admit placement: %w", err)
 		}

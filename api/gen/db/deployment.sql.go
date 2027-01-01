@@ -25,8 +25,9 @@ SET capacity_holds = COALESCE((
         'replicas', $2::int,
         'cpu', $3::bigint,
         'memory', $4::bigint,
+        'node', $5::text,
         'placedAt', CASE WHEN p.pending_deployment_id = $1 THEN NULL ELSE p.placed_at END))
-WHERE p.cluster_id = $5 AND (p.deployment_id = $1 OR p.pending_deployment_id = $1)
+WHERE p.cluster_id = $6 AND (p.deployment_id = $1 OR p.pending_deployment_id = $1)
 `
 
 type AdmitPlacementParams struct {
@@ -34,6 +35,7 @@ type AdmitPlacementParams struct {
 	AdmittedReplicas      int32     `json:"admittedReplicas"`
 	AdmittedCpuMillicores int64     `json:"admittedCpuMillicores"`
 	AdmittedMemoryBytes   int64     `json:"admittedMemoryBytes"`
+	AdmittedNode          string    `json:"admittedNode"`
 	ClusterID             uuid.UUID `json:"clusterId"`
 }
 
@@ -43,6 +45,7 @@ func (q *Queries) AdmitPlacement(ctx context.Context, arg AdmitPlacementParams) 
 		arg.AdmittedReplicas,
 		arg.AdmittedCpuMillicores,
 		arg.AdmittedMemoryBytes,
+		arg.AdmittedNode,
 		arg.ClusterID,
 	)
 	return err

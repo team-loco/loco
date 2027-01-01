@@ -261,7 +261,8 @@ WITH holds AS (
     WHERE p.cluster_id = sqlc.arg(cluster_id)
 )
 SELECT (h.hold->>'replicas')::int AS admitted_replicas, (h.hold->>'cpu')::bigint AS admitted_cpu_millicores,
-       (h.hold->>'memory')::bigint AS admitted_memory_bytes, COALESCE(d.spec->>'platform','')::text AS platform,
+       (h.hold->>'memory')::bigint AS admitted_memory_bytes, COALESCE(h.hold->>'node','')::text AS node,
+       COALESCE(d.spec->>'platform','')::text AS platform,
        (CASE WHEN r.started_at IS NULL AND r.status <> 'failed' THEN d.resource_id::text || '/' || d.environment_id::text ELSE '' END)::text AS canceled_by
 FROM holds h JOIN deployment_requests d ON d.id = (h.hold->>'deploymentId')::uuid
 JOIN deployment_regions r ON r.deployment_id = d.id AND r.region = h.region

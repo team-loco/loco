@@ -11,6 +11,7 @@ import (
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/capacity"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -378,6 +379,13 @@ func TestAServiceWithAVolumeGrowsOnlyIntoRoomOnItsNode(t *testing.T) {
 	}
 	if err := deployCPU("300m"); err != nil {
 		t.Errorf("grow into the room the old replica leaves: %v", err)
+	}
+	room, err := clusterRoom(t.Context(), f.queries, f.clusterID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if one := (capacity.Replica{CPU: 1}); room.FitsInPlace(string(testServiceDefaults().TargetPlatform), "b", one) {
+		t.Errorf("room after the grow = %+v, want none left on the volume's node", room)
 	}
 	f.reportRoom(t, 1000, 50)
 	if err := deployCPU("300m"); !errors.Is(err, errNoRoom) {
