@@ -37,7 +37,15 @@ type databaseEngine struct {
 	cleanStart, recovery string
 }
 
-func TestPostgreSQLKeepsWhatAnotherServiceWrites(t *testing.T) {
+// TestDatabasesKeepWhatAnotherServiceWrites runs before the parallel tests of the suite: the databases reserve
+// more than a quarter of the node.
+func TestDatabasesKeepWhatAnotherServiceWrites(t *testing.T) {
+	t.Run("PostgreSQL", testPostgreSQL)
+	t.Run("Redis", testRedis)
+	t.Run("MongoDB", testMongoDB)
+}
+
+func testPostgreSQL(t *testing.T) {
 	t.Parallel()
 	d := newDatabaseApp(t, databaseEngine{
 		engine: databasev1.DatabaseEngine_DATABASE_ENGINE_POSTGRESQL, variable: "DATABASE_URL",
@@ -60,7 +68,7 @@ func TestPostgreSQLKeepsWhatAnotherServiceWrites(t *testing.T) {
 	deleteService(t, replacement.serviceID)
 }
 
-func TestRedisKeepsWhatAnotherServiceWrites(t *testing.T) {
+func testRedis(t *testing.T) {
 	t.Parallel()
 	d := newDatabaseApp(t, databaseEngine{
 		engine: databasev1.DatabaseEngine_DATABASE_ENGINE_REDIS, variable: "REDIS_URL", folder: "/data",
@@ -91,7 +99,7 @@ func TestRedisKeepsWhatAnotherServiceWrites(t *testing.T) {
 	d.deleteServices(t)
 }
 
-func TestMongoDBKeepsWhatAnotherServiceWrites(t *testing.T) {
+func testMongoDB(t *testing.T) {
 	t.Parallel()
 	d := newDatabaseApp(t, databaseEngine{
 		engine: databasev1.DatabaseEngine_DATABASE_ENGINE_MONGODB, variable: "MONGO_URL", folder: "/data/db",
@@ -209,7 +217,7 @@ func startService(
 ) string {
 	t.Helper()
 	spec := &resourcev1.ServiceSpec{Regions: map[string]*resourcev1.RegionTarget{p.Region: {
-		Enabled: true, Cpu: "50m", Memory: "512Mi", MinReplicas: 1, MaxReplicas: 1,
+		Enabled: true, Memory: "512Mi", MinReplicas: 1, MaxReplicas: 1,
 	}}}
 	if run.Port != nil {
 		spec.Routing = &resourcev1.RoutingConfig{Port: run.Port}
