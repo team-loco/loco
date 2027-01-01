@@ -1,7 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useTransport } from "@connectrpc/connect-query";
 
-import { resourcesBySlugOptions } from "@/hooks/workspace-resources";
+import { resourceBySlugOptions } from "@/hooks/workspace-resources";
 import type { Draft } from "@/lib/drafts";
 import { slug } from "@/lib/slug";
 
@@ -33,10 +33,16 @@ export function useTakenKeys(
 	const transport = useTransport();
 	const draftSlugs = new Set(drafts.map((d) => d.slug));
 	const slugs = [...new Set(candidates.map(slug).filter((s) => s !== "" && !draftSlugs.has(s)))];
-	const lookup = useQuery(resourcesBySlugOptions(transport, workspaceId, slugs, TAKEN_DEBOUNCE_MS));
-	const resources = (lookup.data ?? []).filter((r) => r.id !== except);
-	const failed = lookup.isError;
-	const checked = slugs.length === 0 || !lookup.isPending;
+	const [first = "", ...rest] = slugs;
+	const head = useQuery(resourceBySlugOptions(transport, workspaceId, first, TAKEN_DEBOUNCE_MS));
+	const others = useQueries({
+		queries: (head.data ? rest : []).map((s) => resourceBySlugOptions(transport, workspaceId, s)),
+	});
+	const lookups = first === "" ? [] : [head, ...others];
+	const failed = lookups.some((l) => l.isError);
+	const checked = lookups.every((l) => !l.isPending);
+	const found = checked ? lookups.flatMap((l) => l.data ?? []) : [];
+	const resources = found.filter((r) => r.id !== except);
 	return {
 		ready: !failed && checked,
 		problem: failed ? "Couldn't check whether this name is taken" : null,

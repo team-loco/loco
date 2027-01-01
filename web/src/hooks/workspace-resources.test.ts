@@ -9,7 +9,7 @@ import {
 	type ListWorkspaceResourcesRequest,
 } from "@gen/loco/resource/v1/resource_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { resourcesBySlugOptions, workspaceResourcesOptions } from "./workspace-resources";
+import { resourceBySlugOptions, workspaceResourcesOptions } from "./workspace-resources";
 
 const clientOptions = { defaultOptions: { queries: { retry: false } } };
 
@@ -59,35 +59,8 @@ describe("complete workspace resources", () => {
 		});
 		const client = new QueryClient(clientOptions);
 		try {
-			expect((await client.query(resourcesBySlugOptions(transport, "workspace", ["taken"]))).map((r) => r.id)).toEqual([
-				"res-taken",
-			]);
-			expect(await client.query(resourcesBySlugOptions(transport, "workspace", ["free"]))).toEqual([]);
-		} finally {
-			client.clear();
-		}
-	});
-
-	test("asks about the other candidate slugs only when the first is taken", async () => {
-		const asked: string[] = [];
-		const transport = createRouterTransport((router) => {
-			router.service(ResourceService, {
-				getResource(request) {
-					const slug = request.key.case === "slugKey" ? request.key.value.slug : "";
-					asked.push(slug);
-					if (slug !== "web") throw new ConnectError("no such resource", Code.NotFound);
-					return { resource: { id: "res-web", slug, workspaceId: "workspace" } };
-				},
-			});
-		});
-		const client = new QueryClient(clientOptions);
-		try {
-			await client.query(resourcesBySlugOptions(transport, "workspace", ["api", "api-2", "api-3"]));
-			expect(asked).toEqual(["api"]);
-			asked.length = 0;
-			const held = await client.query(resourcesBySlugOptions(transport, "workspace", ["web", "web-2", "web-3"]));
-			expect(asked).toEqual(["web", "web-2", "web-3"]);
-			expect(held.map((r) => r.id)).toEqual(["res-web"]);
+			expect((await client.query(resourceBySlugOptions(transport, "workspace", "taken")))?.id).toBe("res-taken");
+			expect(await client.query(resourceBySlugOptions(transport, "workspace", "free"))).toBeNull();
 		} finally {
 			client.clear();
 		}

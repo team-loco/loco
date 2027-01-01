@@ -102,34 +102,25 @@ export function workspaceResourcesOptions(transport: Transport, workspaceId: str
 	});
 }
 
-/** The workspace's resources holding each of `slugs`: the first is asked alone, the rest only when it is taken. */
-export function resourcesBySlugOptions(
-	transport: Transport,
-	workspaceId: string,
-	slugs: readonly string[],
-	debounceMs = 0,
-) {
+/** The workspace's resource holding `slug`, or null while the slug is free. */
+export function resourceBySlugOptions(transport: Transport, workspaceId: string, slug: string, debounceMs = 0) {
 	const client = createClient(ResourceService, transport);
-	const holder = async (slug: string, signal: AbortSignal) => {
-		try {
-			const response = await client.getResource({ key: { case: "slugKey", value: { workspaceId, slug } } }, { signal });
-			return response.resource ?? null;
-		} catch (error) {
-			if (error instanceof ConnectError && error.code === Code.NotFound) return null;
-			throw error;
-		}
-	};
 	return queryOptions({
-		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slugs] as const,
+		queryKey: [...workspaceResourcesKey(transport, workspaceId), "by-slug", slug] as const,
 		queryFn: async ({ signal }) => {
 			await pause(debounceMs, signal);
-			const [first, ...rest] = slugs;
-			const head = first === undefined ? null : await holder(first, signal);
-			if (head === null) return [];
-			const others = await Promise.all(rest.map(async (slug) => await holder(slug, signal)));
-			return [head, ...others.filter((r) => r !== null)];
+			try {
+				const response = await client.getResource(
+					{ key: { case: "slugKey", value: { workspaceId, slug } } },
+					{ signal },
+				);
+				return response.resource ?? null;
+			} catch (error) {
+				if (error instanceof ConnectError && error.code === Code.NotFound) return null;
+				throw error;
+			}
 		},
-		enabled: workspaceId !== "" && slugs.length > 0,
+		enabled: workspaceId !== "" && slug !== "",
 		staleTime: SHARED_STALE_MS,
 	});
 }
