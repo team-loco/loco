@@ -212,8 +212,9 @@ func (s *SecretServer) setSecretsOnce(
 	}
 	defer secretkeys.Zero(dek)
 
-	response := &secretv1.SetSecretsResponse{Versions: make([]*secretv1.SecretVersion, 0, len(names))}
+	var response *secretv1.SetSecretsResponse
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		response = &secretv1.SetSecretsResponse{Versions: make([]*secretv1.SecretVersion, 0, len(names))}
 		locked, revision, lockErr := s.lockTarget(ctx, qtx, target)
 		if lockErr != nil {
 			return lockErr
