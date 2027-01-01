@@ -44,7 +44,7 @@ function SaveBar({
 				)}
 			</span>
 			{children}
-			<Button variant="outline" size="sm" className="bg-background" disabled={saving} onClick={onDiscard}>
+			<Button variant="destructive-outline" size="sm" disabled={saving} onClick={onDiscard}>
 				Discard
 			</Button>
 			{disabledReason === null ? (
