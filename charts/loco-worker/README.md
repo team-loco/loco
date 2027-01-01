@@ -156,7 +156,7 @@ The OpenTelemetry collectors export over OTLP/HTTP to `global.exporter.endpoint`
 
 | Chart value | Workload | Collects |
 | --- | --- | --- |
-| `workloadCollector` | `workload-collector` StatefulSet | OTLP from applications and Envoy |
+| `workloadCollector` | `workload-collector` StatefulSet | Traces from applications; traces, metrics and access logs from Envoy |
 | `nodeCollector` | `node-collector-agent` DaemonSet | Container logs, except from `kube-system`, `flux-system` and `cert-manager`, and kubelet metrics |
 | `clusterCollector` | `cluster-collector` StatefulSet | Kubernetes cluster metrics and events |
 

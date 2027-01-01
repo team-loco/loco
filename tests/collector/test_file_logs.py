@@ -2,6 +2,7 @@ import copy
 import json
 import sys
 
+import pytest
 from helpers import fake_kubernetes, read_output, run_collector
 
 POD_LOGS = "/var/log/pods"
@@ -200,6 +201,50 @@ def test_multiline_entries_join_only_lines_of_their_stream(worker_relays, tmp_pa
         ("stdout", "GET /health 200", ""),
         ("stdout", "GET /ready 200", ""),
     ]
+
+
+TRACE_ID = "0af7651916cd43dd8448eb211c80319c"
+SPAN_ID = "b7ad6b7169203331"
+LINKED = json.dumps({"level": "info", "trace_id": TRACE_ID, "span_id": SPAN_ID})
+# Each app line, with the trace and span ID its record gets.
+TRACE_LINES = {
+    LINKED: (TRACE_ID, SPAN_ID),
+    json.dumps({"trace_id": TRACE_ID}): (TRACE_ID, ""),
+    json.dumps({"trace_id": TRACE_ID.upper(), "span_id": SPAN_ID.upper()}): (
+        TRACE_ID,
+        SPAN_ID,
+    ),
+    json.dumps({"trace_id": "0" * 32, "span_id": "0" * 16}): ("", ""),
+    json.dumps({"trace_id": "not-hex", "span_id": SPAN_ID}): ("", SPAN_ID),
+    json.dumps({"trace_id": 7, "span_id": None}): ("", ""),
+    json.dumps({"context": {"trace_id": TRACE_ID}}): ("", ""),
+    f"level=info trace_id={TRACE_ID} span_id={SPAN_ID}": ("", ""),
+}
+RUNTIME_LINES = {
+    "containerd": lambda line: f"{TIMESTAMP} stdout F {line}\n",
+    "containerd-split": lambda line: (
+        f"{TIMESTAMP} stdout P {line[:20]}\n{TIMESTAMP} stdout F {line[20:]}\n"
+    ),
+    "cri-o": lambda line: f"2026-10-19T12:00:00.000000000+00:00 stdout F {line}\n",
+    "docker": lambda line: (
+        json.dumps({"log": line + "\n", "stream": "stdout", "time": TIMESTAMP}) + "\n"
+    ),
+}
+
+
+@pytest.mark.parametrize("runtime", list(RUNTIME_LINES))
+def test_json_lines_carry_their_trace_and_span(worker_relays, tmp_path, runtime):
+    write_pod_log(tmp_path, "loco-ws-a", [])
+    [path] = tmp_path.glob("pods/*/*/0.log")
+    path.write_text("".join(map(RUNTIME_LINES[runtime], TRACE_LINES)))
+    with run_collector(
+        tmp_path, file_log_pipeline(worker_relays), "node-collector-agent"
+    ) as collector:
+        records = collected_records(collector, len(TRACE_LINES))
+    assert {
+        body(record).rstrip("\n"): (record.get("traceId", ""), record.get("spanId", ""))
+        for record in records
+    } == TRACE_LINES
 
 
 HTTP_ECHO_LINES = [

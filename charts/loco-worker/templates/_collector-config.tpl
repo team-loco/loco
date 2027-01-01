@@ -9,21 +9,25 @@
 {{- $_ := unset $config.processors "batch" -}}
 {{- if eq .name "workloadCollector" -}}
 {{- $_ := set $config.processors "transform/platform_services" (include "loco-worker.platformServicesTransform" .root | fromYaml) -}}
-{{/* Only the gateway's metrics pass: k8s_attributes/connection sets this attribute from the label of the pod the connection comes from. */}}
+{{/* Only the gateway's metrics and logs pass: k8s_attributes/connection sets this attribute from the label of the pod the connection comes from. */}}
+{{- $notGateway := "resource.attributes[\"gateway.envoyproxy.io/owning-gateway-name\"] == nil" -}}
 {{- $kept := list -}}
 {{- range .root.Values.envoyProxy.metrics -}}
 {{- $kept = append $kept (regexQuoteMeta .) -}}
 {{- end -}}
-{{- $condition := printf "resource.attributes[\"gateway.envoyproxy.io/owning-gateway-name\"] == nil or not IsMatch(metric.name, %s)" (printf "^(%s)$" (join "|" $kept) | toJson) -}}
-{{- $_ := set $config.processors "filter/gateway_metrics" (dict "error_mode" "propagate" "metric_conditions" (list $condition)) -}}
+{{- $unread := printf "not IsMatch(metric.name, %s)" (printf "^(%s)$" (join "|" $kept) | toJson) -}}
+{{- $_ := set $config.processors "filter/gateway" (dict "error_mode" "propagate" "metric_conditions" (list $notGateway $unread) "log_conditions" (list $notGateway)) -}}
+{{- range $signal := list "metrics" "logs" -}}
+{{- $pipeline := index $config.service.pipelines $signal -}}
 {{- $processors := list -}}
-{{- range $config.service.pipelines.metrics.processors -}}
+{{- range $pipeline.processors -}}
 {{- $processors = append $processors . -}}
 {{- if eq . "k8s_attributes/connection" -}}
-{{- $processors = append $processors "filter/gateway_metrics" -}}
+{{- $processors = append $processors "filter/gateway" -}}
 {{- end -}}
 {{- end -}}
-{{- $_ := set $config.service.pipelines.metrics "processors" $processors -}}
+{{- $_ := set $pipeline "processors" $processors -}}
+{{- end -}}
 {{- end -}}
 {{- if eq .name "nodeCollector" -}}
 {{- $metadata := index $config.processors "k8s_attributes/pod_uid" -}}
@@ -129,7 +133,7 @@
 {{- end -}}
 {{- $_ := set $config.service.pipelines.logs "processors" $processors -}}
 {{- if $settings.logs.enabled -}}
-{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" $podIdentity "filter/platform" "filter/control_plane_logs" "transform/log_severity" "transform/replica" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
+{{- $_ := set $config.service.pipelines "logs/platform" (dict "receivers" (list "file_log") "processors" (list "memory_limiter" $podIdentity "filter/platform" "filter/control_plane_logs" "transform/log_fields" "transform/replica" "transform/platform_log" "filter/platform_feedback" "resource/platform")) -}}
 {{- end -}}
 {{- $excluded := index $config.receivers "file_log" "exclude" | default list -}}
 {{- range $collectorName := list "nodeCollector" "workloadCollector" "clusterCollector" -}}

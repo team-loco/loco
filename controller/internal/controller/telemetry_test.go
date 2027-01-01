@@ -97,6 +97,7 @@ func TestDesiredDeploymentPointsOpenTelemetryAtTheCollector(t *testing.T) {
 	requireEnv(t, dep, envOTelResourceAttributes,
 		"deployment.environment.name=production,loco.deployment.id="+testDeploymentID)
 	requireEnv(t, dep, envMetricsExporter, exporterNone)
+	requireEnv(t, dep, envLogsExporter, exporterNone)
 	requireEnv(t, dep, envTracesSampler, tracesSamplerParentRatio)
 	requireEnv(t, dep, envTracesSamplerArg, "0.25")
 }
@@ -161,7 +162,7 @@ func TestResourceAttributesSkipEmptyValues(t *testing.T) {
 
 var injectedOpenTelemetryVars = []string{
 	envOTLPEndpoint, envOTLPProtocol, envOTelServiceName, envOTelResourceAttributes,
-	envMetricsExporter, envTracesSampler, envTracesSamplerArg,
+	envMetricsExporter, envLogsExporter, envTracesSampler, envTracesSamplerArg,
 }
 
 func TestUserOpenTelemetryVariableReplacesOnlyItsDefault(t *testing.T) {
@@ -183,24 +184,29 @@ func TestUserOpenTelemetryVariableReplacesOnlyItsDefault(t *testing.T) {
 // replacedDefaults lists the injected variables an application drops by setting name.
 func replacedDefaults(name string) []string {
 	if name == envOTLPEndpoint {
-		return []string{name, envMetricsExporter}
+		return []string{name, envMetricsExporter, envLogsExporter}
 	}
 	return []string{name}
 }
 
-func TestAnAppsOwnOTLPEndpointLeavesTheMetricsExporterUnset(t *testing.T) {
-	for _, name := range []string{envOTLPEndpoint, envOTLPMetricsEndpoint} {
-		t.Run(name, func(t *testing.T) {
+func TestAnAppsOwnOTLPEndpointLeavesTheSignalsExporterUnset(t *testing.T) {
+	for _, test := range []struct{ endpoint, exporter string }{
+		{envOTLPEndpoint, envMetricsExporter},
+		{envOTLPMetricsEndpoint, envMetricsExporter},
+		{envOTLPEndpoint, envLogsExporter},
+		{envOTLPLogsEndpoint, envLogsExporter},
+	} {
+		t.Run(test.endpoint+" "+test.exporter, func(t *testing.T) {
 			app := telemetryTestPlacement()
-			app.Spec.ServiceSpec.Deployment.Env[name] = userEnvValue
-			requireNoEnv(t, buildDeployment(t, app), envMetricsExporter)
+			app.Spec.ServiceSpec.Deployment.Env[test.endpoint] = userEnvValue
+			requireNoEnv(t, buildDeployment(t, app), test.exporter)
 
-			app.Spec.ServiceSpec.Deployment.Env[envMetricsExporter] = userEnvValue
-			requireSingleEnv(t, buildDeployment(t, app), envMetricsExporter, userEnvValue)
+			app.Spec.ServiceSpec.Deployment.Env[test.exporter] = userEnvValue
+			requireSingleEnv(t, buildDeployment(t, app), test.exporter, userEnvValue)
 
 			app = telemetryTestPlacement()
-			r, _, _ := telemetrySecretFixture(t, app, name)
-			requireNoEnv(t, mountTelemetryDeployment(t, r, app), envMetricsExporter)
+			r, _, _ := telemetrySecretFixture(t, app, test.endpoint)
+			requireNoEnv(t, mountTelemetryDeployment(t, r, app), test.exporter)
 		})
 	}
 }
@@ -229,6 +235,7 @@ func injectedValue(app *locov1alpha1.Placement, name string) string {
 		envOTelServiceName:        app.Spec.Slug,
 		envOTelResourceAttributes: "deployment.environment.name=production,loco.deployment.id=" + testDeploymentID,
 		envMetricsExporter:        exporterNone,
+		envLogsExporter:           exporterNone,
 		envTracesSampler:          tracesSamplerParentRatio,
 		envTracesSamplerArg:       "0.25",
 	}[name]

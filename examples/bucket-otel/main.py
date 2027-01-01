@@ -1,5 +1,7 @@
+import json
 import logging
 import os
+import sys
 import uuid
 from pathlib import PurePosixPath
 from typing import Annotated
@@ -8,13 +10,29 @@ import boto3
 from botocore.exceptions import ClientError, ConnectionError, HTTPClientError
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
+from opentelemetry import trace
 
 # `opentelemetry-instrument` (see the Dockerfile) sets up the SDK from the OTEL_*
-# variables Loco injects and instruments FastAPI, botocore and logging. The logging
-# instrumentation exports every record through the root logger's OTLP handler, so
-# the app adds no stdout handler: Loco would collect each line a second time.
+# variables Loco injects and instruments FastAPI, botocore and logging. Loco collects
+# logs from stdout and links a JSON line to its trace by trace_id and span_id.
+
+
+class JSONFormatter(logging.Formatter):
+    def format(self, record):
+        entry = {"level": record.levelname, "message": record.getMessage()}
+        span = trace.get_current_span().get_span_context()
+        if span.is_valid:
+            entry["trace_id"] = trace.format_trace_id(span.trace_id)
+            entry["span_id"] = trace.format_span_id(span.span_id)
+        return json.dumps(entry)
+
+
 log = logging.getLogger("bucket-otel")
 log.setLevel(logging.INFO)
+stdout = logging.StreamHandler(sys.stdout)
+stdout.setFormatter(JSONFormatter())
+log.addHandler(stdout)
+log.propagate = False
 
 BucketName = os.environ["S3_BUCKET"]
 s3 = boto3.client(

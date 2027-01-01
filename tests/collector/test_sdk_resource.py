@@ -2,8 +2,6 @@ import pytest
 from helpers import post_otlp, read_output, run_collector
 from test_route_tenancy import SIGNALS, attributes, flatten
 
-APP_SIGNALS = ("traces", "logs")
-
 # What OpenTelemetry SDK resource detectors and an app set on its resource.
 SENT = {
     "service.name": "checkout",
@@ -37,23 +35,14 @@ SENT = {
 
 
 @pytest.mark.parametrize("collector", ["workload-collector", "node-collector-agent"])
-@pytest.mark.parametrize("signal", APP_SIGNALS)
-def test_otlp_entry_points_drop_sdk_detector_attributes(
-    worker_relays, tmp_path, collector, signal
+def test_trace_entry_points_drop_sdk_detector_attributes(
+    worker_relays, tmp_path, collector
 ):
-    """Every OTLP pipeline exports the app's own resource keys and the region, nothing a detector added."""
-    relay = worker_relays[collector]
-    pipeline = relay["service"]["pipelines"][
-        "logs/otlp"
-        if collector == "node-collector-agent" and signal == "logs"
-        else signal
-    ]
-    if "otlp" not in pipeline["receivers"]:
-        pytest.skip(f"{collector} {signal} has no OTLP receiver")
-    config = otlp_pipeline(relay, pipeline, signal)
-    _, payload, records = SIGNALS[signal]
+    """Every trace pipeline exports the app's own resource keys and the region, nothing a detector added."""
+    config = trace_pipeline(worker_relays[collector])
+    _, payload, records = SIGNALS["traces"]
     with run_collector(tmp_path, config, collector) as running:
-        post_otlp(running, signal, payload({"attributes": attributes(SENT)}, []))
+        post_otlp(running, "traces", payload({"attributes": attributes(SENT)}, []))
         exported = read_output(running, records, 1)
     kept = {
         "service.name": "checkout",
@@ -65,12 +54,12 @@ def test_otlp_entry_points_drop_sdk_detector_attributes(
     assert flatten(exported[0][0]["attributes"]) == kept
 
 
-def otlp_pipeline(relay, pipeline, signal):
-    """The pipeline's processors on an OTLP receiver and a file exporter, without pod lookups,
+def trace_pipeline(relay):
+    """The trace pipeline's processors on an OTLP receiver and a file exporter, without pod lookups,
     which need a Kubernetes API."""
     processors = [
         name
-        for name in pipeline["processors"]
+        for name in relay["service"]["pipelines"]["traces"]["processors"]
         if not name.startswith(("memory_limiter", "k8s_attributes", "groupbyattrs"))
     ]
     return {
@@ -79,7 +68,7 @@ def otlp_pipeline(relay, pipeline, signal):
         "exporters": {"file": {"path": "/data/output.json", "flush_interval": "100ms"}},
         "service": {
             "pipelines": {
-                signal: {
+                "traces": {
                     "receivers": ["otlp"],
                     "processors": processors,
                     "exporters": ["file"],

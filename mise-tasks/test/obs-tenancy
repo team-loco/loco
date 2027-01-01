@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Run each collector's rendered OTLP pipelines and OTLP/HTTP exporter in the collector image against the observability proxy and ClickHouse, with pod and namespace labels standing in for the Kubernetes API, and check that tenancy columns come only from pod labels or, for the Envoy gateway, from the namespace of each request route, that metrics are kept only from the gateway, and that every row carries the chart's region"
+#MISE description="Run each collector's rendered OTLP pipelines and OTLP/HTTP exporter in the collector image against the observability proxy and ClickHouse, with pod and namespace labels standing in for the Kubernetes API, and check that tenancy columns come only from pod labels or, for the Envoy gateway, from the namespace of each request route, that metrics and logs are kept only from the gateway, and that every row carries the chart's region"
 #MISE depends=["helm:deps"]
 set -euo pipefail
 
@@ -151,8 +151,8 @@ for collector in $collectors; do
 	otlp=$(otlp_endpoint "$collector")
 	signals=$(yq '.service.pipelines | keys | .[] | split("/") | .[0]' "$workdir/$collector.yaml" | sort -u)
 	for signal in $signals; do
-		# The gateway checks below cover metrics: the collector drops every other sender's.
-		[ "$signal" != metrics ] || continue
+		# The gateway checks below cover metrics and logs: the collector drops every other sender's.
+		[ "$signal" = traces ] || continue
 		forged="tenancy-$collector-forged"
 		labelled="tenancy-$collector-labelled"
 		build="tenancy-$collector-build"
@@ -176,11 +176,9 @@ for collector in $collectors; do
 			fail "$collector did not take $signal tenancy from the pod labels"
 		fi
 		# Spans keep no build id.
-		build_id="ResourceAttributes['loco.build.id'] = '$pod_build'"
-		[ "$signal" != traces ] || build_id="NOT mapContains(ResourceAttributes, 'loco.build.id')"
-		build_tenancy="OrganizationId = '$pod_organization' AND WorkspaceId = '$pod_workspace' AND ResourceId = '$pod_resource' AND $build_id"
+		build_tenancy="OrganizationId = '$pod_organization' AND WorkspaceId = '$pod_workspace' AND ResourceId = '$pod_resource' AND NOT mapContains(ResourceAttributes, 'loco.build.id')"
 		if ! wait_for "$collector $signal rows from build pod labels" has_rows "$(rows "$otel_table" "$build" "$build_tenancy")"; then
-			fail "$collector did not take $signal build id from the build pod labels"
+			fail "$collector did not take $signal tenancy from the build pod labels"
 		fi
 	done
 done
@@ -213,9 +211,9 @@ for signal in logs traces metrics; do
 	if ! wait_for "Envoy $signal rows with route tenancy" has_rows "$(rows "$otel_table" "$envoy" "$route_tenancy")"; then
 		fail "$envoy_collector did not take Envoy $signal tenancy from the matched route"
 	fi
-	if [ "$signal" = metrics ]; then
+	if [ "$signal" != traces ]; then
 		impostor_rows=$(query "$(rows "$otel_table" "$impostor" 1)")
-		[ "$impostor_rows" -eq 0 ] || fail "$envoy_collector stored $impostor_rows metric row(s) from a client that is not Envoy"
+		[ "$impostor_rows" -eq 0 ] || fail "$envoy_collector stored $impostor_rows $signal row(s) from a client that is not Envoy"
 		continue
 	fi
 	if ! wait_for "$envoy_collector $signal rows" has_rows "$(rows "$otel_table" "$impostor" 1)"; then
@@ -252,4 +250,4 @@ if [ "$failures" -gt 0 ]; then
 	echo "$failures check(s) failed"
 	exit 1
 fi
-echo "every OTLP pipeline dropped client-supplied tenancy and took it from the pod labels, only Envoy's telemetry took ownership from the route namespace labels, only Envoy's metrics were stored, the ingest proxy stamped every row but a workspace's logs and spans with the sending cluster, and every row carries the chart's region"
+echo "every OTLP pipeline dropped client-supplied tenancy and took it from the pod labels, only Envoy's telemetry took ownership from the route namespace labels, only Envoy's metrics and logs were stored, the ingest proxy stamped every row but a workspace's logs and spans with the sending cluster, and every row carries the chart's region"

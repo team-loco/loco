@@ -21,6 +21,8 @@ const (
 	envOTelResourceAttributes = "OTEL_RESOURCE_ATTRIBUTES"
 	envMetricsExporter        = "OTEL_METRICS_EXPORTER"
 	envOTLPMetricsEndpoint    = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
+	envLogsExporter           = "OTEL_LOGS_EXPORTER"
+	envOTLPLogsEndpoint       = "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT"
 	envTracesSampler          = "OTEL_TRACES_SAMPLER"
 	envTracesSamplerArg       = "OTEL_TRACES_SAMPLER_ARG"
 	exporterNone              = "none"
@@ -91,6 +93,9 @@ func openTelemetryEnvVars(
 	}
 	if !hasOwnOTLPEndpoint(setByApp, envOTLPMetricsEndpoint) {
 		defaults = append(defaults, corev1.EnvVar{Name: envMetricsExporter, Value: exporterNone})
+	}
+	if !hasOwnOTLPEndpoint(setByApp, envOTLPLogsEndpoint) {
+		defaults = append(defaults, corev1.EnvVar{Name: envLogsExporter, Value: exporterNone})
 	}
 	// A variable the application sets as plain env or a secret replaces the default of the same name.
 	return slices.DeleteFunc(defaults, func(v corev1.EnvVar) bool { return setByApp(v.Name) })

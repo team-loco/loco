@@ -1,13 +1,13 @@
 # bucket-otel
 
-A small FastAPI service that stores files in a Loco bucket and sends traces and logs to Loco with OpenTelemetry. Use it to check buckets and telemetry end to end.
+A small FastAPI service that stores files in a Loco bucket and sends traces to Loco with OpenTelemetry. Use it to check buckets and telemetry end to end.
 
 ## What it shows
 
 - A bucket named `files` with one expiry rule: objects under `tmp/` are deleted after 1 day.
 - S3 access with `boto3` at its default settings. `S3_ENDPOINT` is the region's S3 address, and each request names the bucket (`S3_BUCKET`). The client signs for `S3_REGION` with the keys Loco puts in the service's environment (`S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`).
 - Traces: every request is a span, and every S3 call is a child span (`S3.PutObject`, `S3.GetObject`, ...).
-- Logs: Python `logging` records, exported over OTLP and linked to the active trace. The app's own records go only there, not to stdout, so each appears once in Loco; uvicorn's startup and access lines still go to stdout.
+- Logs: Python `logging` records, printed to stdout as JSON lines. Each carries the `trace_id` and `span_id` of the active span, so Loco links it to its trace. Uvicorn's startup and access lines are plain text and carry no trace.
 - No endpoint is configured in code. The SDK and exporters read the `OTEL_*` variables Loco injects (see [Runtime environment](../../docs/content/operations/applications.md#runtime-environment)).
 
 ## Endpoints

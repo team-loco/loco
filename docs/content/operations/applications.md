@@ -147,10 +147,10 @@ When automatic environment configuration is enabled, Loco supplies these variabl
 | `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_PROTOCOL` | the region's OpenTelemetry collector over OTLP/HTTP (`http/protobuf`) |
 | `OTEL_SERVICE_NAME` | the resource's slug, such as `checkout`; changing the slug restarts every replica |
 | `OTEL_RESOURCE_ATTRIBUTES` | `deployment.environment.name` and `loco.deployment.id` |
-| `OTEL_METRICS_EXPORTER` | `none`, unless the application sets its own OTLP endpoint; Loco does not take [metrics from an application](#metrics-an-application-sends) |
+| `OTEL_METRICS_EXPORTER`, `OTEL_LOGS_EXPORTER` | `none`, unless the application sets its own OTLP endpoint; Loco does not take [metrics or logs an application sends](#metrics-and-logs-an-application-sends) |
 | `OTEL_TRACES_SAMPLER`, `OTEL_TRACES_SAMPLER_ARG` | `parentbased_traceidratio` at the resource's [trace sampling](#trace-sampling) rate, such as `0.1` for 10 percent |
 
-A variable with the same name replaces that one default; Loco still injects the others. An endpoint the application sets for its metrics also leaves `OTEL_METRICS_EXPORTER` unset. Other OpenTelemetry variables, such as signal-specific exporter settings like `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` and `OTEL_LOG_LEVEL`, leave all the defaults in place.
+A variable with the same name replaces that one default; Loco still injects the others. An endpoint the application sets for its metrics or logs also leaves that signal's exporter variable unset. Other OpenTelemetry variables, such as signal-specific exporter settings like `OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE` and `OTEL_LOG_LEVEL`, leave all the defaults in place.
 
 Setting `injectOtel` to `false` removes the injected set on rollout and preserves user-supplied variables. It does not disable an SDK configured by the application or its image, or stop Loco from collecting telemetry sent to it. Loco does not inspect configuration inside the application or its image.
 
@@ -162,20 +162,23 @@ Each deployment records the variables it runs with, with their references to sec
 
 The **Variables** row of the **Environment** group in a resource's settings lists the variables the active deployment runs with, as written. For a service deployed from the dashboard, it adds, edits and removes them, and saving redeploys every region of the environment with the new environment map. A variable reads a secret of the environment through `${{ secrets.NAME }}`. When regions of the environment run different variables, the section says so, and saving applies the list it shows to every region. For a service deployed from `loco.yaml`, the variables come from the file's `env` map and are read-only.
 
-### Metrics an application sends
+### Metrics and logs an application sends
 
-Loco measures CPU, memory, network and gateway traffic itself and does not store metrics an application's SDK sends. With `injectOtel` on, `OTEL_METRICS_EXPORTER=none` turns the metrics exporter off in SDKs that read the variable. The region's collector accepts metrics from any other SDK without an error and drops them.
+Of the telemetry an application's SDK sends, Loco takes only traces. It measures CPU, memory, network and gateway traffic itself and reads logs from what containers print to stdout and stderr. An application that sends its logs with an SDK and prints none shows none in Loco. See [Collected log levels](#collected-log-levels) for the lines Loco reads and [Link a log line to its trace](#link-a-log-line-to-its-trace).
 
-To send metrics to a backend of your own, set its endpoint under `env`, as a plain value or a secret:
+With `injectOtel` on, `OTEL_METRICS_EXPORTER=none` and `OTEL_LOGS_EXPORTER=none` turn those exporters off in SDKs that read the variables. The region's collector accepts metrics and logs from any other SDK without an error and drops them.
+
+To send metrics or logs to a backend of your own, set the endpoint under `env`, as a plain value or a secret:
 
 ```yaml
 services:
   web:
     env:
       OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: https://otel.example.com/v1/metrics
+      OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: https://otel.example.com/v1/logs
 ```
 
-With `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` or `OTEL_EXPORTER_OTLP_ENDPOINT` set, Loco leaves `OTEL_METRICS_EXPORTER` unset and the SDK uses its own default. `OTEL_EXPORTER_OTLP_ENDPOINT` moves traces and logs to that backend too. An `OTEL_METRICS_EXPORTER` the application sets always applies.
+With a signal's endpoint set, Loco leaves that signal's exporter variable unset and the SDK uses its own default. `OTEL_EXPORTER_OTLP_ENDPOINT` does this for both signals and moves traces to that backend too. An `OTEL_METRICS_EXPORTER` or `OTEL_LOGS_EXPORTER` the application sets always applies.
 
 ### Trace sampling
 
@@ -204,7 +207,17 @@ Container stdout and stderr records keep their original message. When a record h
 
 The collector drops empty lines and joins a multi-line entry into one record: lines that start with whitespace, Java `Caused by:` lines and the lines of a Go panic or goroutine trace continue the line before them. A Go panic therefore arrives as one `FATAL` record that holds its whole stack trace.
 
-A stderr line that names no level is `ERROR`; one that names a level, such as `INFO`, keeps it. Other lines with malformed JSON, an unknown level or no recognized level remain unclassified and appear as INFO in the dashboard. A word such as “warning” inside an ordinary message does not set its severity. Structured OTLP logs retain the severity supplied by the application SDK. When a replica exports logs over OTLP, the logs view shows those records and hides the replica's stdout lines, which repeat them; its stderr lines, where crashes are printed, stay visible. A job run keeps its stdout lines too, since its SDK can exit before it exports the last ones.
+A stderr line that names no level is `ERROR`; one that names a level, such as `INFO`, keeps it. Other lines with malformed JSON, an unknown level or no recognized level remain unclassified and appear as INFO in the dashboard. A word such as “warning” inside an ordinary message does not set its severity.
+
+### Link a log line to its trace
+
+Print each log entry as one line of JSON with the active span's IDs in top-level `trace_id` and `span_id` strings, 32 and 16 hexadecimal characters:
+
+```json
+{"level":"info","message":"order placed","trace_id":"0af7651916cd43dd8448eb211c80319c","span_id":"b7ad6b7169203331"}
+```
+
+The dashboard then links the line to its trace, and `trace:` in a [log query](../reference/log-queries.md) finds it. The stored message is the whole line. Other field names, IDs nested in another object and IDs in a plain text line set no link; such a line is still stored and can be searched by its text.
 
 ## Public, private and worker applications
 
