@@ -141,7 +141,7 @@ function columns(
 			id: "status",
 			header: "Status",
 			size: 120,
-			minSize: 96,
+			minSize: 88,
 			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.get(environmentId)?.status),
 			meta: { fit: true, label: "Status" },
 			cell: ({ row }) => (
@@ -170,7 +170,7 @@ function columns(
 			id: "regions",
 			header: "Region",
 			size: 110,
-			minSize: 80,
+			minSize: 78,
 			accessorFn: (row) => regionNames(row)[0] ?? "",
 			meta: { fit: true },
 			cell: ({ row }) => <Regions row={row.original} />,
