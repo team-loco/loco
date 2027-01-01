@@ -168,7 +168,10 @@ test("a job with different sizes shows each region's size", async () => {
  * An open job settings tab, and a deployment with more variables whose read waits for a cue. Someone else makes
  * it, or with `savedDeploys` the page's own save does.
  */
-async function openSettings({ savedDeploys = false } = {}) {
+async function openSettings({
+	savedDeploys = false,
+	variables = { MODE: "fast" },
+}: { savedDeploys?: boolean; variables?: Record<string, string> } = {}) {
 	const f = jobFixture(DeploymentStatus.RUNNING);
 	const { api, resource, current, previous } = f;
 	const settings = resource.environments[0]!.spec?.spec;
@@ -177,7 +180,7 @@ async function openSettings({ savedDeploys = false } = {}) {
 	const next = clone(DeploymentSchema, current);
 	next.id = "deployment-next";
 	if (next.spec?.spec.case !== "job" || current.spec?.spec.case !== "job") throw new Error("Expected job");
-	current.spec.spec.value.env = { MODE: "fast" };
+	current.spec.spec.value.env = variables;
 	next.spec.spec.value.env = { MODE: "fast", TEAM: "data" };
 	next.spec.spec.value.command = ["./next"];
 	let env = current.spec.spec.value.env;
@@ -433,4 +436,30 @@ test("a variable the page reads back after a lost reply is saved", async () => {
 	await f.refetch();
 	await expect.element(save()).not.toBeInTheDocument();
 	await expect.element(page.getByRole("textbox", { name: "Value of MODE", exact: true })).toHaveValue("slow");
+});
+
+test("a job save repeats the same request when its variables come back in another order", async () => {
+	const f = await openSettings({ variables: { MODE: "fast", TEAM: "data" } });
+	await f.answerNextDeployment();
+	f.server.deploy = (sent) => {
+		f.run({ ...sent, env: Object.fromEntries(Object.entries(sent.env).toReversed()) });
+	};
+	f.api.loseReplies(DeploymentService, "createDeployment");
+	const variables = page.getByRole("region", { name: "Variables", exact: true });
+	await variables.getByRole("button", { name: "Add", exact: true }).click();
+	await page.getByRole("textbox", { name: "Variable name", exact: true }).last().fill("BUCKET");
+	await page.getByRole("textbox", { name: "Value of BUCKET", exact: true }).fill("reports");
+	await save().click();
+	await expect.element(page.getByRole("alert").first()).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	const [first, second] = f.api.requests(DeploymentService, "createDeployment");
+	const names = [first, second].map((sent) =>
+		sent?.spec?.spec.case === "job" ? Object.keys(sent.spec.spec.value.env) : [],
+	);
+	expect(names).toEqual([
+		["MODE", "TEAM", "BUCKET"],
+		["BUCKET", "TEAM", "MODE"],
+	]);
+	expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
 });
