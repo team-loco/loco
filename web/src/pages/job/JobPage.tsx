@@ -82,7 +82,14 @@ const CLOCK_TICK_MS = 30_000;
 
 type Modal =
 	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
-	| { kind: "rollback"; target: Deployment; current: Deployment | undefined; regions: string[] }
+	| {
+			kind: "rollback";
+			target: Deployment;
+			current: Deployment | undefined;
+			regions: string[];
+			/** Sent by every confirm of this rollback, so a retry after a lost reply rolls back once. */
+			idempotencyKey: string;
+	  }
 	| { kind: "delete" };
 
 /** The page of a job: its schedule, runs and deployments in one environment. */
@@ -157,15 +164,15 @@ export function JobPage({
 	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], [], regions);
 	const rollbackOptions = (names: string[]) => rollbackChoices(names, regions, specDeployments);
 
-	const handleRollback = async (target: Deployment, names: string[]) => {
+	const handleRollback = async (target: Deployment, names: string[], idempotencyKey: string) => {
 		if (!canWrite) return;
 		const failures = await createDeployments(
 			deploy.mutateAsync,
 			resource.id,
-			[{ deployment: target, regions: names }],
+			[{ deployment: target, regions: names, idempotencyKey }],
 			DeploymentTrigger.ROLLBACK,
 		);
-		setModal(null);
+		if (failures.length === 0) setModal(null);
 		await refresh();
 		if (failures.length > 0) toast.error(failures.join("\n"));
 		else toast.info(withCode`Rolling back ${resource.name}`);
@@ -230,7 +237,7 @@ export function JobPage({
 		current: Deployment | undefined,
 		names: string[] = deploymentRegions(target),
 	) => {
-		if (canWrite) setModal({ kind: "rollback", target, current, regions: names });
+		if (canWrite) setModal({ kind: "rollback", target, current, regions: names, idempotencyKey: crypto.randomUUID() });
 	};
 	const compareSpecs = (from: Deployment, to: Deployment) => {
 		setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
@@ -557,10 +564,10 @@ export function JobPage({
 						regions={modal.regions}
 						options={rollbackOptions(modal.regions)}
 						onTarget={(target) => {
-							setModal({ ...modal, target });
+							setModal({ ...modal, target, idempotencyKey: crypto.randomUUID() });
 						}}
 						pending={deploy.isPending}
-						onConfirm={() => void handleRollback(modal.target, modal.regions)}
+						onConfirm={() => void handleRollback(modal.target, modal.regions, modal.idempotencyKey)}
 					/>
 				)}
 			</Dialog>

@@ -505,3 +505,29 @@ test("rolling back one region leaves the deployment's other regions alone", asyn
 		sourceDeploymentId: fixture.deployments[2]!.id,
 	});
 });
+
+test("a rollback confirmed again after a lost reply resends its request, and another target picks another key", async () => {
+	const fixture = historyFixture();
+	fixture.api
+		.on(DeploymentService, { createDeployment: () => ({ deploymentId: "deploy-new" }) })
+		.loseReplies(DeploymentService, "createDeployment", 2);
+	await renderHistory(fixture);
+	await section().getByRole("button", { name: "Actions for 00000001", exact: true }).click();
+	await page.getByRole("menuitem", { name: /^Roll back to this/ }).click();
+	const question = page.getByRole("dialog", { name: "Roll back history-pilot", exact: true });
+	const confirm = question.getByRole("button", { name: "Roll back", exact: true });
+	const sent = () => fixture.api.requests(DeploymentService, "createDeployment");
+	await confirm.click();
+	await expect.poll(sent).toHaveLength(1);
+	await confirm.click();
+	await expect.poll(sent).toHaveLength(2);
+	await question.getByRole("button", { name: "Roll back to", exact: true }).click();
+	await page.getByRole("menuitemradio", { name: /release-003/ }).click();
+	await confirm.click();
+	await expect.element(question).not.toBeInTheDocument();
+	const [lost, retried, other] = sent();
+	expect(lost?.idempotencyKey).not.toBe("");
+	expect(retried).toEqual(lost);
+	expect(other?.sourceDeploymentId).toBe(fixture.deployments[2]!.id);
+	expect(other?.idempotencyKey).not.toBe(lost?.idempotencyKey);
+});

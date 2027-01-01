@@ -192,3 +192,22 @@ test("a writer sees why deleting a resource from its row needs admin access", as
 	await expect.element(remove).toBeDisabled();
 	await expect.element(remove).toHaveAttribute("title", "Needs admin access to this resource");
 });
+
+test("a restart confirmed again after a lost reply resends its request", async () => {
+	const fixture = historyFixture();
+	fixture.api
+		.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-new" }) })
+		.loseReplies(DeploymentService, "createDeployment");
+	await setup("resources", desktop, fixture.api);
+	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
+	await page.getByRole("menuitem", { name: /^Restart/ }).click();
+	const dialog = page.getByRole("dialog", { name: "Restart history-pilot", exact: true });
+	const confirm = dialog.getByRole("button", { name: "Restart", exact: true });
+	await confirm.click();
+	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await confirm.click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	const [lost, retried] = fixture.api.requests(DeploymentService, "createDeployment");
+	expect(lost?.idempotencyKey).not.toBe("");
+	expect(retried).toEqual(lost);
+});

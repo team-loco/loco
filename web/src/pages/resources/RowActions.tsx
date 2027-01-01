@@ -39,7 +39,13 @@ import { activitySearch, draftSearch, observabilityPath, resourcePath } from "@/
 import { toast } from "@/lib/toast";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { buildRegions, depTag, focusRegion } from "@/pages/resource/model";
-import { createDeployments, currentSources, toastRedeploying, type DeploymentSource } from "@/pages/resource/redeploy";
+import {
+	createDeployments,
+	currentSources,
+	toastRedeploying,
+	withKeys,
+	type KeyedSource,
+} from "@/pages/resource/redeploy";
 import { DiscardDraftDialog } from "@/pages/resources/DiscardDraftDialog";
 
 import { useCells } from "./cells";
@@ -105,7 +111,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 	const queryClient = useQueryClient();
 	const deploy = useMutation(createDeployment);
 	const [rollback, setRollback] = useState<Rollback | null>(null);
-	const [restarting, setRestarting] = useState<DeploymentSource[] | null>(null);
+	const [restarting, setRestarting] = useState<KeyedSource[] | null>(null);
 	const { resource, address } = row;
 	const canWrite = useMyScopes().holds(orgId, workspaceId, Scope.WRITE, resource.id);
 	const env = linkEnvironment(row, environments, active);
@@ -144,9 +150,9 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 		}
 	};
 
-	const restart = async (sources: DeploymentSource[]) => {
+	const restart = async (sources: KeyedSource[]) => {
 		const failures = await createDeployments(deploy.mutateAsync, resource.id, sources, DeploymentTrigger.REDEPLOY);
-		setRestarting(null);
+		if (failures.length === 0) setRestarting(null);
 		await refresh();
 		if (failures.length > 0)
 			toastConnectError(new Error(failures.join("\n")), withCode`Failed to restart ${resource.name}`);
@@ -180,7 +186,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 					disabled={!restartable}
 					title={canWrite ? undefined : NEEDS_WRITE}
 					onClick={() => {
-						setRestarting(currentSources(buildRegions(resource, [], envId, environment, row.deployments)));
+						setRestarting(withKeys(currentSources(buildRegions(resource, [], envId, environment, row.deployments))));
 					}}
 				>
 					<RotateCwIcon className="text-fg3" />

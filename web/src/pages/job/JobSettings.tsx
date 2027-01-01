@@ -5,7 +5,6 @@ import type { ReactNode } from "react";
 import { useState } from "react";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
 import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery";
-import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { BuildSource, JobDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import {
 	getResource,
@@ -16,6 +15,7 @@ import {
 import type { JobSpec, Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { useHeldRead } from "@/hooks/useHeldError";
+import { useKeyedDeployment } from "@/hooks/useKeyedDeployment";
 import { ErrorState, PartialError } from "@/components/design/ErrorState";
 import { DangerZone } from "@/components/design/DangerZone";
 import { EmptyState } from "@/components/design/EmptyState";
@@ -39,6 +39,7 @@ import { getErrorMessage } from "@/lib/error-handler";
 import { isRevisionConflict } from "@/lib/github-source";
 import { envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
+import { environmentStatus } from "@/lib/resource-status";
 import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
@@ -190,7 +191,7 @@ export function JobSettingsView({
 	// Listing regions needs workspace read; without it the form still edits the regions the job has.
 	const regionsQuery = useQuery(listRegions, { environmentId });
 	const update = useMutation(updateResource);
-	const deploy = useMutation(createDeployment);
+	const deploy = useKeyedDeployment();
 	const base = baseline(resource, config, version, image);
 	const { form: edited, edits, from, patch, drop, clear, changed, yieldConflicts } = useFieldEdits(base, SECTIONS);
 	const [generation, setGeneration] = useState(0);
@@ -265,11 +266,27 @@ export function JobSettingsView({
 	}
 
 	const configuration = resourceConfiguration(resource, environmentId);
-	const runRevision = async () => {
-		const latest = await callUnaryMethod(transport, getResource, { key: { case: "resourceId", value: resource.id } });
-		return latest.resource === undefined
-			? undefined
-			: resourceConfiguration(latest.resource, environmentId)?.runRevision;
+	// The one deployment live in every region of the form, or "" where they differ or a region runs none.
+	const liveDeployment = (read: Resource | undefined) => {
+		const live = read === undefined ? [] : (environmentStatus(read, environmentId)?.regions ?? []);
+		const ids = new Set(form.regions.map((name) => live.find((r) => r.region === name)?.deploymentId ?? ""));
+		const [id = ""] = ids;
+		return ids.size === 1 ? id : "";
+	};
+	/** Refuses the save when what the job runs changed since the page loaded it; returns the deployment to edit. */
+	const readUnchanged = async (loaded?: string) => {
+		const { resource: latest } = await callUnaryMethod(transport, getResource, {
+			key: { case: "resourceId", value: resource.id },
+		});
+		const revision = latest === undefined ? undefined : resourceConfiguration(latest, environmentId)?.runRevision;
+		const live = liveDeployment(latest);
+		if (revision !== configuration?.runRevision || (loaded !== undefined && live !== loaded)) {
+			throw new ConnectError(
+				`${resource.name} changed while you were saving. Check its settings and save again.`,
+				Code.FailedPrecondition,
+			);
+		}
+		return live;
 	};
 
 	const save = async () => {
@@ -283,12 +300,8 @@ export function JobSettingsView({
 		const containerChanged = containerChanges.length > 0 || varsChanged;
 		let updated = false;
 		try {
-			// A deployment carries no revision the API checks, so the page looks for a newer one before it saves anything.
-			if (containerChanged && (await runRevision()) !== configuration?.runRevision) {
-				await onSaved();
-				setError(`${resource.name} changed while you were saving. Check its settings and save again.`);
-				return;
-			}
+			// Checked before anything saves, so a refused deployment leaves no half-saved form.
+			let editing = containerChanged ? await readUnchanged(liveDeployment(resource)) : "";
 			const settingsChanged = settingsChanges.length > 0;
 			const sizes = regionSizes(form, existing, settingsChanges.includes("cpu") || settingsChanges.includes("memory"));
 			if (nameEdited || descriptionEdited || settingsChanged) {
@@ -318,6 +331,8 @@ export function JobSettingsView({
 				drop(["name", "description", ...SETTINGS_KEYS]);
 			}
 			if (containerChanged) {
+				// Saved settings roll out as a new version of the job, which the deployment then edits.
+				if (updated) editing = await readUnchanged();
 				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
 				const nextBuild =
 					imageEdited || build === undefined
@@ -326,23 +341,34 @@ export function JobSettingsView({
 								image: (await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image)).image,
 							}
 						: build;
-				await deploy.mutateAsync({
-					resourceId: resource.id,
-					environmentId,
-					regions: form.regions,
-					idempotencyKey: crypto.randomUUID(),
-					spec: {
+				const paths = [
+					...(imageEdited ? ["build"] : []),
+					...(varsChanged ? ["env"] : []),
+					...containerChanges.filter((key) => key !== "image"),
+				];
+				try {
+					await deploy({
+						resourceId: resource.id,
+						environmentId,
+						regions: form.regions,
+						...(editing === "" ? {} : { baseDeploymentId: editing, saveMask: { paths } }),
 						spec: {
-							case: "job",
-							value: {
-								build: nextBuild,
-								env: mergeVars(fresh.env, from.vars, form.vars),
-								command: form.command,
-								args: form.args,
+							spec: {
+								case: "job",
+								value: {
+									build: nextBuild,
+									env: mergeVars(fresh.env, from.vars, form.vars),
+									command: form.command,
+									args: form.args,
+								},
 							},
 						},
-					},
-				});
+					});
+				} catch (err) {
+					// A refusal for another reason, such as an unknown secret, passes this and shows as it is.
+					if (isRevisionConflict(err)) await readUnchanged(editing);
+					throw err;
+				}
 				await onSaved();
 			}
 			toast.success("Saved");

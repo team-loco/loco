@@ -181,6 +181,8 @@ async function openSettings({ savedDeploys = false } = {}) {
 	next.spec.spec.value.command = ["./next"];
 	let env = current.spec.spec.value.env;
 	const nextRead = api.hold<{}>();
+	/** What happens on the server while a save's request is answered. */
+	const during = { readEnv: () => {}, update: () => {} };
 	api
 		.on(ConfigService, {
 			getConfig: () => ({ jobDefaults: { maxRetries: 5, maxTimeoutSeconds: 86400 }, sizeLimits: {} }),
@@ -192,10 +194,14 @@ async function openSettings({ savedDeploys = false } = {}) {
 					availability: RegionAvailability.AVAILABLE,
 				})),
 			}),
-			getResourceEnv: () => ({ env }),
+			getResourceEnv: () => {
+				during.readEnv();
+				return { env };
+			},
 			updateResource: (request) => {
 				if (request.job !== undefined && request.revision !== resource.environments[0]!.revision)
 					throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+				during.update();
 				return {};
 			},
 		})
@@ -205,7 +211,10 @@ async function openSettings({ savedDeploys = false } = {}) {
 				await nextRead.response;
 				return { deployment: next };
 			},
-			createDeployment: () => {
+			createDeployment: ({ baseDeploymentId }) => {
+				const live = resource.environmentStatuses[0]!.regions[0]!.deploymentId;
+				if (baseDeploymentId !== "" && baseDeploymentId !== live)
+					throw new ConnectError("the base deployment is not live in every requested region", Code.FailedPrecondition);
 				if (!savedDeploys) return { deploymentId: "deployment-mine" };
 				resource.environmentStatuses[0]!.regions[0]!.deploymentId = next.id;
 				return { deploymentId: next.id };
@@ -214,6 +223,7 @@ async function openSettings({ savedDeploys = false } = {}) {
 	const { queryClient } = await renderProgress(f, "?env=production&tab=settings");
 	return {
 		api,
+		during,
 		resource,
 		refetch: async () => {
 			await queryClient.refetchQueries();
@@ -325,4 +335,73 @@ test("a command someone else deploys as the edit is saved stays", async () => {
 		["./next"],
 		{ MODE: "slow", TEAM: "data" },
 	]);
+});
+
+test("a command someone else deploys after the save checked for one stays", async () => {
+	const f = await openSettings();
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	await f.answerNextDeployment();
+	f.during.readEnv = () => {
+		f.someoneDeploys();
+		f.during.readEnv = () => {};
+	};
+	await save().click();
+	await expect.element(page.getByText(/changed while you were saving/).first()).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	const request = f.api.requests(DeploymentService, "createDeployment").at(-1)!;
+	expect(request).toMatchObject({ baseDeploymentId: "deployment-next", saveMask: { paths: ["env"] } });
+	const spec = request.spec?.spec;
+	expect(spec?.case === "job" ? [spec.value.command, spec.value.env] : undefined).toEqual([
+		["./next"],
+		{ MODE: "slow", TEAM: "data" },
+	]);
+});
+
+test("a schedule and a variable saved together edit the version the schedule rolled out", async () => {
+	const f = await openSettings();
+	await f.answerNextDeployment();
+	f.during.update = () => {
+		f.resource.environmentStatuses[0]!.regions[0]!.deploymentId = "deployment-next";
+		f.resource.environments[0]!.revision += 1n;
+	};
+	await page.getByRole("textbox", { name: "Retries", exact: true }).fill("2");
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	await save().click();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	expect(f.api.requests(DeploymentService, "createDeployment")).toMatchObject([
+		{ baseDeploymentId: "deployment-next", saveMask: { paths: ["env"] } },
+	]);
+});
+
+test("saving a job again after a lost reply repeats the same deployment request", async () => {
+	const f = await openSettings();
+	f.api.loseReplies(DeploymentService, "createDeployment");
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	await save().click();
+	await expect.element(page.getByRole("alert").first()).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	const [first, second] = f.api.requests(DeploymentService, "createDeployment");
+	expect(first?.idempotencyKey).not.toBe("");
+	expect(second).toEqual(first);
+});
+
+test("a job rollback confirmed again after a lost reply resends its request", async () => {
+	const f = jobFixture(DeploymentStatus.FAILED);
+	f.previous.spec = clone(DeploymentSchema, f.current).spec!;
+	f.api
+		.on(DeploymentService, { createDeployment: () => ({ deploymentId: "deployment-mine" }) })
+		.loseReplies(DeploymentService, "createDeployment");
+	await renderProgress(f);
+	await page.getByRole("button", { name: "Roll back", exact: true }).first().click();
+	const dialog = page.getByRole("dialog");
+	const confirm = dialog.getByRole("button", { name: "Roll back", exact: true });
+	await confirm.click();
+	await expect.poll(() => f.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await confirm.click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	const [first, second] = f.api.requests(DeploymentService, "createDeployment");
+	expect(first?.idempotencyKey).not.toBe("");
+	expect(second).toEqual(first);
 });

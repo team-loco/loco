@@ -407,3 +407,31 @@ test("a service from a repository has its source in settings", async () => {
 	await expect.element(page.getByRole("switch", { name: "Auto-deploy", exact: true })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Deploy latest", exact: true })).not.toBeInTheDocument();
 });
+
+test("a restart confirmed again after a lost reply resends its request, and a new restart picks another key", async () => {
+	const fixture = resourceFixture();
+	fixture.api
+		.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-new" }) })
+		.loseReplies(DeploymentService, "createDeployment");
+	await renderResource(fixture);
+	const dialog = page.getByRole("dialog", { name: "Restart Public Shop", exact: true });
+	const confirm = dialog.getByRole("button", { name: "Restart", exact: true });
+	const open = async () => {
+		await more().click();
+		await page.getByRole("menuitem", { name: "Restart", exact: true }).click();
+	};
+	await open();
+	await confirm.click();
+	const failed = page.getByText("Redeploying Public Shop failed", { exact: true });
+	await expect.element(failed).toBeInTheDocument();
+	await confirm.click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	await expect.element(failed).not.toBeInTheDocument();
+	await open();
+	await confirm.click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	const [lost, retried, next] = fixture.api.requests(DeploymentService, "createDeployment");
+	expect(lost?.idempotencyKey).not.toBe("");
+	expect(retried).toEqual(lost);
+	expect(next?.idempotencyKey).not.toBe(lost?.idempotencyKey);
+});
