@@ -5,8 +5,8 @@ import type { EnvRow, NewResourceForm } from "@/lib/new-resource";
 import type { RuleDraft } from "@/lib/bucket-expiry";
 import { imageName } from "@/lib/image";
 import { slug } from "@/lib/slug";
-import { suggestedRegion, suggestedVolumeRegion } from "@/lib/volume";
-import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
+import { suggestedVolumeRegion } from "@/lib/volume";
+import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 export type DraftEdits = Partial<Omit<NewResourceForm, "image" | "name" | "slug">>;
 
@@ -194,7 +194,9 @@ export function storageRegion(
 ): string {
 	const wanted = draft.edits.region ?? defaultRegion;
 	if (regions === undefined) return wanted;
-	return draft.type === "volume" ? suggestedVolumeRegion(regions, wanted) : suggestedRegion(regions, wanted);
+	if (draft.type === "volume") return suggestedVolumeRegion(regions, wanted);
+	const online = regions.some((info) => info.region === wanted && info.availability !== RegionAvailability.OFFLINE);
+	return online ? wanted : "";
 }
 
 /** The regions a new resource starts in: the platform's default region, if it has one. */
