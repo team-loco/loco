@@ -151,3 +151,34 @@ test("a failed environment list is asked for once, and again on the next page", 
 	await expect.element(page.getByRole("heading", { level: 1, name: "Secrets" })).toBeVisible();
 	expect(router.state.location.pathname).toBe(`${base}/secrets`);
 });
+
+test("a link to an environment the workspace does not have says so and lists the others", async () => {
+	const api = shellApi().on(EnvironmentService, {
+		listEnvironments: () => ({
+			environments: [
+				{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
+				{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
+			],
+		}),
+	});
+	await page.viewport(1280, 900);
+	const { router } = await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<AppRoutes />
+			</ThemeProvider>
+		</AuthProvider>,
+		{ api, route: `${base}/secrets?env=deleted`, path: "*" },
+	);
+	await expect.element(page.getByRole("heading", { name: "Environment not found", exact: true })).toBeVisible();
+	await expect.element(page.getByRole("main")).toMatchTextContent("no environment named deleted");
+	expect(router.state.location.search).toBe("?env=deleted");
+	await page.getByRole("button", { name: "staging", exact: true }).click();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Secrets" })).toBeVisible();
+	expect(router.state.location.search).toBe("?env=staging");
+	await expect.element(page.getByTitle("Switch environment", { exact: true })).toMatchTextContent("staging");
+	expect(localStorage.getItem(`loco:env:v1:${workspaceId}`)).toBe("staging");
+
+	await router.navigate(`${base}/settings?env=deleted`);
+	await expect.poll(() => new URLSearchParams(router.state.location.search).get("env")).toBe("production");
+});

@@ -13,6 +13,15 @@ export function workspacePath(orgId: string, workspaceId: string, sub = ""): str
 
 export const WORKSPACE_ROUTE = "/org/:orgId/wks/:workspaceId/*";
 
+// Pages about the whole workspace, where an environment would mean nothing.
+const ENVIRONMENTLESS_PAGES = new Set(["settings", "webhooks", "previews"]);
+
+/** Whether the page shows one environment of a workspace. */
+export function showsEnvironment(pathname: string): boolean {
+	const match = matchPath(WORKSPACE_ROUTE, pathname);
+	return match !== null && !ENVIRONMENTLESS_PAGES.has(match.params["*"]?.split("/")[0] ?? "");
+}
+
 const serializeEnv = createSerializer({ env: parseAsString });
 const serializeAuditScope = createSerializer({
 	res: parseAsString,

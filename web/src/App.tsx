@@ -8,6 +8,7 @@ import { Login } from "@/pages/Login";
 import { AuthCallback } from "@/pages/auth/AuthCallback";
 import { CliDevice } from "@/pages/cli/CliDevice";
 import { CliLogin } from "@/pages/cli/CliLogin";
+import { EnvironmentNotFound } from "@/pages/EnvironmentNotFound";
 import { ResourceTitle } from "@/pages/resource/ResourceTitle";
 import { Splash } from "@/pages/Splash";
 import { createConnectQueryKey, TransportProvider, useQuery } from "@connectrpc/connect-query";
@@ -29,7 +30,7 @@ import {
 	useParams,
 } from "react-router";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { useEnvironmentInUrl } from "@/hooks/useEnvironment";
+import { useEnvironmentInUrl, useEnvironments, useSwitchEnvironment } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { notFound } from "@/lib/not-found";
 import { SYSTEM_VIEW_TITLE } from "@/lib/system";
@@ -124,7 +125,10 @@ function OrgRedirect({ to }: { to: "team" | "settings" }) {
 
 function WorkspaceRoutes() {
 	useEnvironmentInUrl();
-	return <Outlet />;
+	const { active, environments, missing } = useEnvironments();
+	const switchEnvironment = useSwitchEnvironment(active);
+	if (missing === undefined) return <Outlet />;
+	return <EnvironmentNotFound name={missing} environments={environments} onOpen={switchEnvironment} />;
 }
 
 function NoRoute(): never {

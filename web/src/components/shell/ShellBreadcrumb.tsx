@@ -2,7 +2,7 @@ import { callUnaryMethod, useQuery, useTransport } from "@connectrpc/connect-que
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { ArrowRightIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { matchPath, NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
+import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { Organization } from "@gen/loco/org/v1/org_pb";
@@ -20,7 +20,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useWorkspace } from "@/hooks/useWorkspace";
 import { toastConnectError } from "@/lib/error-handler";
 import { standardEnvironments } from "@/lib/previews";
-import { orgSettingsPath, settingsPath, switchWorkspacePath, WORKSPACE_ROUTE, workspacePath } from "@/lib/routes";
+import { orgSettingsPath, settingsPath, showsEnvironment, switchWorkspacePath, workspacePath } from "@/lib/routes";
 import { writeStorage } from "@/lib/storage";
 import { EnvironmentDialog } from "@/pages/settings/EnvironmentDialog";
 
@@ -195,9 +195,6 @@ function EnvironmentSwitcher({
 	);
 }
 
-// Pages about the whole workspace, where an environment would mean nothing.
-const ENVIRONMENTLESS_PAGES = new Set(["settings", "webhooks", "previews"]);
-
 function WorkspaceBreadcrumb() {
 	const { pathname } = useLocation();
 	const { orgs, activeOrgId, activeWorkspaceId } = useOrgWorkspace();
@@ -209,9 +206,7 @@ function WorkspaceBreadcrumb() {
 	const org = orgs.find((o) => o.id === activeOrgId);
 	const { workspace } = useWorkspace(activeOrgId, activeWorkspaceId);
 	const hasScopeCrumb = org !== undefined || workspace !== undefined;
-	const workspaceMatch = matchPath(WORKSPACE_ROUTE, pathname);
-	const page = workspaceMatch?.params["*"]?.split("/")[0] ?? "";
-	const showEnv = workspaceMatch !== null && !ENVIRONMENTLESS_PAGES.has(page);
+	const showEnv = showsEnvironment(pathname);
 
 	return (
 		<Breadcrumb className="min-w-0 flex-auto overflow-hidden min-[761px]:flex-1 min-[761px]:basis-0">
