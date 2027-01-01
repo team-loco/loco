@@ -615,8 +615,8 @@ message UpdateResourceRequest {
   };
   option (buf.validate.message).cel = {
     id: "update_resource.run_alone"
-    message: "run is saved on its own, without regions or job, so one request makes one rollout"
-    expression: "!has(this.run) || (!has(this.regions) && !has(this.job))"
+    message: "run is saved on its own, without regions or job, unless it has a volume"
+    expression: "!has(this.run) || has(this.run.volume) || (!has(this.regions) && !has(this.job))"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.job_without_regions"
@@ -655,7 +655,9 @@ message UpdateResourceRequest {
   // run replaces what a service or job runs in this environment, checked against run_revision and
   // refused for a resource loco.yaml manages. Where it runs, each running deployment
   // rolls out again with the new settings; where nothing runs, the save only stores them and the
-  // next deploy runs them.
+  // next deploy runs them. With a volume, run may come with regions or job, which move a service or
+  // job to the volume's region: both are saved or neither is, each against its own revision, and
+  // where it runs it rolls out once, with the saved settings and sizes.
   optional RunSettings run = 12;
   // run_revision is the ResourceEnvironment.run_revision loaded; a run update fails when it moved.
   // An unset run.build keeps the stored image.

@@ -63,10 +63,7 @@ func (f *volumeFixture) placedVolume(t *testing.T) *locoControllerV1.VolumeMount
 	if err := json.Unmarshal(f.placement(t, f.clusterID).DesiredSpec, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload.AppSpec.JobSpec != nil {
-		return payload.AppSpec.JobSpec.Volume
-	}
-	return payload.AppSpec.ServiceSpec.Volume
+	return payload.AppSpec.VolumeMount()
 }
 
 func (f *volumeFixture) wantPlacedVolume(t *testing.T) {

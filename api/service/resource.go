@@ -596,6 +596,13 @@ func (s *ResourceServer) updateDeploySettings(
 	actionID uuid.UUID,
 ) (map[string]audit.Change, error) {
 	changes := map[string]audit.Change{}
+	var live []liveDeployment
+	if req.GetRun() != nil {
+		var err error
+		if live, err = listLiveDeploymentsForEnvironment(ctx, qtx, resource.ID, environmentID); err != nil {
+			return nil, err
+		}
+	}
 	if req.GetJob() != nil {
 		jobChanges, err := s.updateJobSettings(ctx, qtx, resource, environmentID, req, actionID)
 		if err != nil {
@@ -611,7 +618,7 @@ func (s *ResourceServer) updateDeploySettings(
 		maps.Copy(changes, regionChanges)
 	}
 	if req.GetRun() != nil {
-		runChanges, err := s.updateRun(ctx, qtx, resource, req, pinned)
+		runChanges, err := s.updateRun(ctx, qtx, resource, req, runRollout{pinned: pinned, live: live})
 		if err != nil {
 			return nil, err
 		}

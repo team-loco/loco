@@ -34,7 +34,8 @@ const (
 
 // updateJobSettings replaces a job's settings in one environment and brings its placements
 // in line: a region the settings drop stops running the job, and every other region runs the
-// newest version with the new schedule and size.
+// newest version with the new schedule and size. An update that also saves run settings leaves the
+// new version to them.
 func (s *ResourceServer) updateJobSettings(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -77,7 +78,7 @@ func (s *ResourceServer) updateJobSettings(
 			return nil, fmt.Errorf("cancel queued runs: %w", err)
 		}
 	}
-	if err = s.applyJobSettings(ctx, qtx, res, environmentID, desired, actionID); err != nil {
+	if err = s.applyJobSettings(ctx, qtx, res, environmentID, req, actionID); err != nil {
 		return nil, err
 	}
 	if err = rerenderJobPlacements(ctx, qtx, res, environmentID, s.defaults); err != nil {
@@ -87,15 +88,17 @@ func (s *ResourceServer) updateJobSettings(
 }
 
 // applyJobSettings stops the job in the live regions the settings drop, records a new version of
-// each other live version the settings change, and places the job in the regions the settings add.
+// each other live version the settings change, and places the job in the regions the settings add. With run
+// settings in the request it only stops the dropped regions.
 func (s *ResourceServer) applyJobSettings(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	environmentID uuid.UUID,
-	desired *resourcev1.JobSpec,
+	req *resourcev1.UpdateResourceRequest,
 	actionID uuid.UUID,
 ) error {
+	desired := req.GetJob()
 	placed, err := placedJobVersions(ctx, qtx, res.ID, environmentID)
 	if err != nil {
 		return err
@@ -121,6 +124,9 @@ func (s *ResourceServer) applyJobSettings(
 			order = append(order, region.ID)
 		}
 		groups[region.ID] = append(groups[region.ID], region)
+	}
+	if req.GetRun() != nil {
+		return nil
 	}
 	for _, id := range order {
 		plan, changed, planErr := s.jobSettingsPlan(desired, groups[id], res.Type)

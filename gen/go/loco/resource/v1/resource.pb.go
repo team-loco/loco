@@ -2427,7 +2427,9 @@ type UpdateResourceRequest struct {
 	// run replaces what a service or job runs in this environment, checked against run_revision and
 	// refused for a resource loco.yaml manages. Where it runs, each running deployment
 	// rolls out again with the new settings; where nothing runs, the save only stores them and the
-	// next deploy runs them.
+	// next deploy runs them. With a volume, run may come with regions or job, which move a service or
+	// job to the volume's region: both are saved or neither is, each against its own revision, and
+	// where it runs it rolls out once, with the saved settings and sizes.
 	Run *RunSettings `protobuf:"bytes,12,opt,name=run,proto3,oneof" json:"run,omitempty"`
 	// run_revision is the ResourceEnvironment.run_revision loaded; a run update fails when it moved.
 	// An unset run.build keeps the stored image.
@@ -7358,7 +7360,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\"]\n" +
 	"\x11ResourceTypeCount\x122\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xf2\x0e\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\x80\x0f\n" +
 	"\x15UpdateResourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x17\n" +
@@ -7375,12 +7377,12 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03run\x18\f \x01(\v2\x1d.loco.resource.v1.RunSettingsH\aR\x03run\x88\x01\x01\x12!\n" +
 	"\frun_revision\x18\r \x01(\x03R\vrunRevision\x12R\n" +
 	"\x11bucket_cors_rules\x18\x0e \x01(\v2!.loco.resource.v1.BucketCorsRulesH\bR\x0fbucketCorsRules\x88\x01\x01\x124\n" +
-	"\x0fvolume_size_gib\x18\x0f \x01(\x05B\a\xbaH\x04\x1a\x02(\x01H\tR\rvolumeSizeGib\x88\x01\x01:\xcc\a\xbaH\xc8\a\x1a\xe5\x01\n" +
+	"\x0fvolume_size_gib\x18\x0f \x01(\x05B\a\xbaH\x04\x1a\x02(\x01H\tR\rvolumeSizeGib\x88\x01\x01:\xda\a\xbaH\xd6\a\x1a\xe5\x01\n" +
 	"2update_resource.configuration_requires_environment\x12;regions, failure_policy, job and run require environment_id\x1ar(!has(this.regions) && !has(this.failure_policy) && !has(this.job) && !has(this.run)) || this.environment_id != ''\x1a\x97\x01\n" +
 	"+update_resource.bucket_requires_environment\x12+bucket_expiry_rules requires environment_id\x1a;!has(this.bucket_expiry_rules) || this.environment_id != ''\x1a\x98\x01\n" +
 	"0update_resource.bucket_cors_requires_environment\x12)bucket_cors_rules requires environment_id\x1a9!has(this.bucket_cors_rules) || this.environment_id != ''\x1a\x8f\x01\n" +
-	"+update_resource.volume_requires_environment\x12'volume_size_gib requires environment_id\x1a7!has(this.volume_size_gib) || this.environment_id != ''\x1a\xa8\x01\n" +
-	"\x19update_resource.run_alone\x12Qrun is saved on its own, without regions or job, so one request makes one rollout\x1a8!has(this.run) || (!has(this.regions) && !has(this.job))\x1al\n" +
+	"+update_resource.volume_requires_environment\x12'volume_size_gib requires environment_id\x1a7!has(this.volume_size_gib) || this.environment_id != ''\x1a\xb6\x01\n" +
+	"\x19update_resource.run_alone\x12Grun is saved on its own, without regions or job, unless it has a volume\x1aP!has(this.run) || has(this.run.volume) || (!has(this.regions) && !has(this.job))\x1al\n" +
 	"#update_resource.job_without_regions\x12\x1fa job's regions are part of job\x1a$!has(this.job) || !has(this.regions)B\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_descriptionB\n" +

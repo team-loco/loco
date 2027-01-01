@@ -16,6 +16,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/regiontarget"
 	"github.com/team-loco/loco/internal/workloadplatform"
 	"google.golang.org/protobuf/proto"
 )
@@ -66,15 +67,24 @@ func unusableBuild(err error) bool {
 		errors.Is(err, ErrBuildNotFound)
 }
 
+// runRollout is what a save of run settings rolls out: pinned, the image pinRunBuild pinned, in place
+// of the deployments live before the update.
+type runRollout struct {
+	pinned *deploymentv1.BuildSource
+	live   []liveDeployment
+	// moved runs them with the stored region settings, which the same update saved.
+	moved bool
+}
+
 // updateRun saves what a service or job runs in one environment, checked the same way whether or
 // not it runs there. Each deployment that runs it there rolls out again with the saved settings;
-// where nothing runs, they are only stored. pinned is the image pinRunBuild pinned.
+// where nothing runs, they are only stored.
 func (s *ResourceServer) updateRun(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	req *resourcev1.UpdateResourceRequest,
-	pinned *deploymentv1.BuildSource,
+	rollout runRollout,
 ) (map[string]audit.Change, error) {
 	if err := rejectStorage(res, errBucketDeploy, errVolumeDeploy); err != nil {
 		return nil, err
@@ -101,9 +111,10 @@ func (s *ResourceServer) updateRun(
 	run := proto.CloneOf(req.GetRun())
 	run.Build = before.GetBuild()
 	if req.GetRun().GetBuild() != nil {
-		run.Build = storedBuild(pinned)
+		run.Build = storedBuild(rollout.pinned)
 	}
-	if proto.Equal(run, before) {
+	rollout.moved = req.GetRegions() != nil || req.GetJob() != nil
+	if proto.Equal(run, before) && !rollout.moved {
 		return map[string]audit.Change{}, nil
 	}
 	if err = s.checkRun(ctx, qtx, res, environmentID, spec, run); err != nil {
@@ -116,7 +127,10 @@ func (s *ResourceServer) updateRun(
 	if err != nil {
 		return nil, err
 	}
-	if err = s.rollOutRun(ctx, qtx, res, environmentID, run, pinned); err != nil {
+	if rollout.moved {
+		rollout.live = movedDeployment(rollout.live, spec)
+	}
+	if err = s.rollOutRun(ctx, qtx, res, environmentID, run, rollout); err != nil {
 		return nil, err
 	}
 	// Each rollout stores what it runs. The save's settings, with their build, are written after them.
@@ -154,36 +168,55 @@ func (s *ResourceServer) checkRun(
 	return err
 }
 
-// rollOutRun deploys each deployment running the resource in the environment again, in the regions
-// it runs, with the saved run settings and pinned, their image. With pinned nil each deployment
-// keeps the image it runs.
+// movedDeployment is the newest healthy deployment among live, or the newest without a healthy one,
+// in each region the stored settings enable; none when nothing is live.
+func movedDeployment(live []liveDeployment, stored *resourcev1.ResourceSpec) []liveDeployment {
+	if len(live) == 0 {
+		return nil
+	}
+	sortHealthyFirst(live)
+	regions := stored.GetService().GetRegions()
+	if job := stored.GetJob(); job != nil {
+		regions = job.GetRegions()
+	}
+	var moved []liveDeployment
+	for _, region := range regiontarget.Enabled(regions) {
+		moved = append(moved, liveDeployment{Deployment: live[0].Deployment, Region: region})
+	}
+	return moved
+}
+
+// rollOutRun deploys each deployment of the rollout again, in its regions, with the saved run
+// settings and the pinned image, or without one the image it runs.
 func (s *ResourceServer) rollOutRun(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	environmentID uuid.UUID,
 	run *resourcev1.RunSettings,
-	pinned *deploymentv1.BuildSource,
+	rollout runRollout,
 ) error {
-	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, res.ID, environmentID)
-	if err != nil || len(live) == 0 {
-		return err
+	if len(rollout.live) == 0 {
+		return nil
 	}
 	env, err := qtx.GetEnvironmentByID(ctx, environmentID)
 	if err != nil {
 		return fmt.Errorf("get environment: %w", err)
 	}
-	for _, running := range runningDeployments(live) {
+	for _, running := range runningDeployments(rollout.live) {
 		snapshot, decodeErr := converter.StoredDeploymentSpec(running.deployment, res.Type)
 		if decodeErr != nil {
 			return fmt.Errorf("decode deployment %s: %w", running.deployment.ID, decodeErr)
 		}
-		image := cmp.Or(pinned, deploymentBuild(snapshot))
+		image := cmp.Or(rollout.pinned, deploymentBuild(snapshot))
 		spec := specWithRun(snapshot, run, image, running.regions)
 		if job := spec.GetJob(); job != nil {
 			// A save changes what the job runs, never when: its schedule, timeout, retries and
 			// sizes come from the stored job settings, not from a version a cancel may have left.
 			job.Schedule, job.TimeZone, job.TimeoutSeconds, job.Retries, job.Regions = nil, "", nil, nil, nil
+		}
+		if service := spec.GetService(); service != nil && rollout.moved {
+			service.Regions = nil
 		}
 		input := deploymentInput{spec: spec, platform: workloadplatform.Platform(deploymentPlatform(spec))}
 		// The commit describes the image, so it stays only while the image does.
