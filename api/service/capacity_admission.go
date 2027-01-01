@@ -272,17 +272,19 @@ func roomErrors(
 	rooms := map[uuid.UUID]capacity.Room{}
 	var errs []configplan.Error
 	for _, op := range operations {
-		deployments := live.deployments[live.resources[op.Service].ID]
-		for _, region := range deployingRegions(op, deployments) {
+		regions := deployingRegions(op, live.deployments[live.resources[op.Service].ID])
+		if op.NeedsDeploy || len(regions) > 0 {
+			if unavailable := volumeClusterError(op, live); unavailable != nil {
+				errs = append(
+					errs,
+					configplan.Error{Service: op.Service, Path: configplan.PathVolume, Err: unavailable},
+				)
+				continue
+			}
+		}
+		for _, region := range regions {
 			clusterID, found := applyCluster(clusters, live, op, region)
 			if !found {
-				if op.Desired.Mount != nil {
-					unavailable := errVolumeCluster.Detail("%s is in %s", op.Desired.Mount.Name, region)
-					errs = append(
-						errs,
-						configplan.Error{Service: op.Service, Path: "regions." + region, Err: unavailable},
-					)
-				}
 				continue
 			}
 			room, loaded := rooms[clusterID]
@@ -320,17 +322,27 @@ func roomErrors(
 	return errs, nil
 }
 
-// applyCluster is the cluster an apply deploys the operation to in region: the one that holds its volume,
-// while that takes deploys, or the region's own.
+// volumeClusterError is why the cluster that holds the operation's volume takes no deploys, nil when it
+// does. A volume the apply creates has no cluster yet.
+func volumeClusterError(op configplan.Operation, live liveEnvironment) error {
+	if op.Desired.Mount == nil {
+		return nil
+	}
+	volume, held := live.volumes[op.Desired.Mount.Name]
+	if !held || volume.ClusterAvailable {
+		return nil
+	}
+	return errVolumeCluster.Detail("%s is in %s", volume.Slug, volume.Region)
+}
+
+// applyCluster is the cluster an apply deploys the operation to in region: the one that holds its volume, or the
+// region's own.
 func applyCluster(
 	clusters []genDb.ListEligibleClustersRow, live liveEnvironment, op configplan.Operation, region string,
 ) (uuid.UUID, bool) {
 	if mount := op.Desired.Mount; mount != nil {
-		if volume, held := live.volumes[mount.Name]; held {
-			if volume.ClusterID == nil {
-				return uuid.Nil, false
-			}
-			return *volume.ClusterID, volume.ClusterAvailable
+		if volume, held := live.volumes[mount.Name]; held && volume.ClusterID != nil {
+			return *volume.ClusterID, true
 		}
 	}
 	cluster, found := clusterForRegion(clusters, region)

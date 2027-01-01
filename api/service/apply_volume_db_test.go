@@ -300,6 +300,8 @@ func TestApplyDeploysToTheClusterThatHoldsTheVolume(t *testing.T) {
 
 	f.exec(t, "UPDATE clusters SET is_active = false WHERE id = $1", f.clusterID)
 	f.wantPlanError(t, strings.Replace(file, "1.27", "1.28", 1), fileDatabase, errVolumeCluster, "us-ca-1")
+	built := strings.Replace(file, "image: nginx:1.27", "dockerfile: "+applyBuildDockerfile, 1)
+	f.wantPlanError(t, built, fileDatabase, errVolumeCluster, "us-ca-1")
 }
 
 func TestPlanChecksTheRoomOnTheVolumesNode(t *testing.T) {
