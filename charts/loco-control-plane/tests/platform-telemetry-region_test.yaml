@@ -2,7 +2,6 @@ suite: platform telemetry region
 values:
   - ../ci/default-values.yaml
 templates:
-  - templates/gateway-tracing-collector.yaml
   - templates/obs-proxy-ingest-deployment.yaml
 tests:
   - it: requires a region by default

@@ -116,10 +116,7 @@ func (cp *controlPlane) checkIngest(t *testing.T) {
 		}
 	}
 	traceID := platform.RandomHex(16)
-	cp.request(t, http.MethodPost, api, "/loco.config.v1.ConfigService/GetConfig", "{}", http.Header{
-		"Traceparent": {"00-" + traceID + "-" + platform.RandomHex(8) + "-01"},
-	}).expect(t, http.StatusOK)
-
+	client := "control-plane-trace-" + platform.RandomHex(4)
 	pod := c.MustKubectl(t, "-n", cp.namespace, "get", "pods", "-l", "clickhouse.altinity.com/chi",
 		"-o", "jsonpath={.items[0].metadata.name}")
 	platform.Eventually(t, ingestTimeout, "the log row in ClickHouse", func(ctx context.Context) error {
@@ -136,15 +133,20 @@ func (cp *controlPlane) checkIngest(t *testing.T) {
 		ingestTimeout,
 		"the API span continuing a gateway span in the system tenant",
 		func(ctx context.Context) error {
+			// The gateway drops the spans of a request it serves before the collector accepts them.
+			cp.request(t, http.MethodPost, api, "/loco.config.v1.ConfigService/GetConfig", "{}", http.Header{
+				"Traceparent": {"00-" + traceID + "-" + platform.RandomHex(8) + "-01"},
+				"User-Agent":  {client},
+			}).expect(t, http.StatusOK)
 			count, err := c.Kubectl(ctx, "-n", cp.namespace, "exec", pod, "-c", "clickhouse", "--", "clickhouse-client",
 				"--user", reader, "--password", readerPassword,
 				"-q", fmt.Sprintf(`SELECT count() FROM loco_obs.otel_traces AS api
 				INNER JOIN loco_obs.otel_traces AS gateway
 				ON api.TraceId = gateway.TraceId AND api.ParentSpanId = gateway.SpanId
 				WHERE api.ServiceName = 'loco-api' AND gateway.ServiceName = 'loco-gateway'
-				AND api.Timestamp > now() - INTERVAL 10 MINUTE
+				AND api.SpanAttributes['user_agent.original'] = '%s'
 				AND api.WorkspaceId = '%s' AND gateway.WorkspaceId = '%s'`,
-					systemtenant.WorkspaceID, systemtenant.WorkspaceID))
+					client, systemtenant.WorkspaceID, systemtenant.WorkspaceID))
 			if err == nil && strings.TrimSpace(count) == "0" {
 				return errors.New("no API span is a child of a gateway span")
 			}

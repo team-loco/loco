@@ -6,7 +6,6 @@ values:
   - ../ci/default-values.yaml
 templates:
   - templates/obs-proxy-ingest-deployment.yaml
-  - templates/gateway-tracing-collector.yaml
   - templates/obs-proxy-ingest-network-policy.yaml
   - templates/obs-proxy-ingest-service.yaml
   - templates/obs-proxy-ingest-route.yaml

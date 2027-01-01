@@ -8,12 +8,12 @@ Platform telemetry is the logs, metrics and traces Loco's own components produce
 
 | Source | Signals | Turned on by |
 | --- | --- | --- |
-| Control-plane gateway | Request traces linked to API spans, as `loco-gateway`; `gateway.tracing.samplingRate` defaults to 100 percent, and the ingest route traces 1 in 100 worker exports | `platformTelemetry.enabled` with the built-in system ingest |
+| Control-plane gateway | Request traces linked to API spans, as `loco-gateway`; `gateway.tracing.samplingRate` defaults to 100 percent, and the ingest route traces 1 in 100 worker exports | `platformTelemetry.enabled` and `clusterCollector`, with the built-in system ingest |
 | API | Traces of requests and RPCs, with a client span for each PostgreSQL and ClickHouse query; Go runtime metrics; `rpc.server.call.duration` for unary RPCs by method and status code; the PostgreSQL pool's `pgxpool.*` connection and wait metrics; [data store health](#watch-the-data-stores) | `loco-control-plane` value `platformTelemetry.enabled` |
 | Observability proxy | Workload ingestion traces, including the storage write and record counts; telemetry purges, with a client span for each ClickHouse delete; ingest metrics by sending cluster; Go runtime metrics | `loco-control-plane` value `platformTelemetry.enabled` |
-| Every Loco collector and the gateway tracing collector | Their own queue size and capacity, dropped and refused records, memory limiter refusals and uptime | `platformTelemetry.enabled` or `global.platformTelemetry.enabled` |
+| Every Loco collector | Their own queue size and capacity, dropped and refused records, memory limiter refusals and uptime | `platformTelemetry.enabled` or `global.platformTelemetry.enabled` |
 | Control-plane `nodeCollector` | API and observability proxy container stdout logs; node, pod and container usage from the kubelet | `platformTelemetry.enabled`; logs can be disabled separately |
-| Control-plane `clusterCollector` | Kubernetes cluster state, node capacity and conditions, and events | `platformTelemetry.enabled` |
+| Control-plane `clusterCollector` | Kubernetes cluster state, node capacity and conditions, events, and the gateway's traces | `platformTelemetry.enabled` |
 | Application and build controllers | Traces of reconciles and Kubernetes API calls, controller-runtime metrics (reconciles, work queues, client requests) without the Prometheus `go_*` and `process_*` families, Go runtime metrics | `loco-worker` value `global.platformTelemetry.enabled` |
 | Agent | Sync stream state and reconnect attempts, placement apply successes and failures, outbound buffer and build queue depth, failed inventory and capacity reads, Go runtime metrics, as `loco-agent` | `loco-worker` value `global.platformTelemetry.enabled` |
 | Cluster node collectors | Platform container stdout logs, node metrics, cluster state and Kubernetes events from the Loco, collector and `global.platformTelemetry.namespaces` namespaces | `loco-worker` value `global.platformTelemetry.enabled` |
@@ -24,7 +24,7 @@ The agent's metrics travel through its own cluster's collector. A cluster whose 
 
 The API, controllers and observability proxy write structured logs to standard output. The `loco-worker` chart's collector DaemonSet tails container files on each node. With `global.platformTelemetry.enabled`, logs from allowed platform namespaces go to the system tenant, with Kubernetes identity, typed fields and trace/span correlation preserved. Workload namespaces use a separate log pipeline. Collector pods' own logs are excluded to prevent collection loops.
 
-The control-plane chart installs `nodeCollector` and `clusterCollector` when `platformTelemetry.enabled` is true. The node collector runs once per node; the cluster collector runs one active instance for the whole cluster. `platformTelemetry.logs.enabled` defaults to true; setting it to false stops stdout forwarding while preserving kubelet metrics, cluster state and events. The API and proxy export their SDK telemetry directly to the configured endpoint.
+The control-plane chart installs `nodeCollector` and `clusterCollector` when `platformTelemetry.enabled` is true. The node collector runs once per node; the cluster collector runs one active instance for the whole cluster, and also forwards the gateway's traces. Gateway traces wait in memory, so they are dropped while that instance restarts or when 16 MiB of them are waiting. `platformTelemetry.logs.enabled` defaults to true; setting it to false stops stdout forwarding while preserving kubelet metrics, cluster state and events. The API and proxy export their SDK telemetry directly to the configured endpoint.
 
 Each node collector reads the kubelet once per collection interval, and on workers that one receiver feeds both the application and platform metrics pipelines. Pod network metrics cover each pod's default interface. The collectors leave out `k8s.pod.network.errors`, `k8s.replicaset.desired` and `k8s.replicaset.available`.
 
@@ -89,7 +89,7 @@ With platform pipelines sending to the cluster's own exporter, a worker stores n
 
 The proxy accepts system telemetry only from Loco's own senders:
 
-- The API, proxy, gateway collector and control-plane node and cluster collectors present the token in the Secret `<release>-system-ingest-token`. `locoadm init` generates it, with a copy in the release namespace and in each collector namespace.
+- The API, proxy and control-plane node and cluster collectors present the token in the Secret `<release>-system-ingest-token`. `locoadm init` generates it, with a copy in the release namespace and in each collector namespace.
 - A worker's collectors present the cluster's ingest token, as they do for application telemetry, and mark platform records with `loco.telemetry.scope=platform`. The collectors delete that marker from anything workloads send, and the proxy rejects a platform record that names a workspace.
 
 System rows keep 30 days of every signal. Set `platformTelemetry.retentionDays` to change it. Both components read that one chart value: the proxy as `SYSTEM_RETENTION_DAYS`, which sets how long system rows are kept, and the API as `LOCO_SYSTEM_RETENTION_DAYS`, which sets where installation-scope queries start:
@@ -101,7 +101,7 @@ platformTelemetry:
 
 ## Watch the pipeline
 
-Each collector reads its own metrics every `collectionInterval` and sends them through its own platform pipeline and persistent queue, as `service.name` `node-collector`, `workload-collector` or `cluster-collector` with `loco.replica` set to its pod name. It keeps `otelcol_exporter_queue_size`, `otelcol_exporter_queue_capacity`, `otelcol_exporter_send_failed_*`, `otelcol_receiver_refused_*`, `otelcol_processor_memory_limiter_refused_*` and `otelcol_process_uptime`. Exporters retry until they succeed, so `otelcol_exporter_send_failed_*` counts only records a permanent error dropped. The gateway tracing collector sends its own metrics to the proxy as `gateway-tracing`.
+Each collector reads its own metrics every `collectionInterval` and sends them through its own platform pipeline and persistent queue, as `service.name` `node-collector`, `workload-collector` or `cluster-collector` with `loco.replica` set to its pod name. It keeps `otelcol_exporter_queue_size`, `otelcol_exporter_queue_capacity`, `otelcol_exporter_send_failed_*`, `otelcol_receiver_refused_*`, `otelcol_processor_memory_limiter_refused_*` and `otelcol_process_uptime`. Exporters with a persistent queue retry until they succeed, so their `otelcol_exporter_send_failed_*` counts only records a permanent error dropped. The gateway's traces are retried for five minutes, then dropped and counted there.
 
 The observability proxy exports these metrics over OTLP, each naming the sending cluster in the data point's `loco.cluster.id`. A request refused before a token's signature named a cluster, such as one without a valid token, is named `unauthenticated`:
 
@@ -176,7 +176,7 @@ platformTelemetry:
 
 `platformTelemetry.collectionInterval` defaults to 60s for kubelet and cluster metrics and accepts at most 5m. Events use a watch. The node collector measures actual resource usage; the cluster collector reads Kubernetes object state, such as replicas, allocatable capacity and node conditions. API runtime metrics describe the API process and do not replace these infrastructure metrics.
 
-Each control-plane role follows `platformTelemetry.enabled` by default. Setting `nodeCollector.enabled: false` or `clusterCollector.enabled: false` delegates that role while retaining SDK export. When both installation charts share a cluster, as `locoadm init --single-cluster` sets up, each release runs its own node and cluster collectors under its own names. The control-plane collectors send the API, proxy and dashboard pods with the control-plane token, so they appear as `control-plane` with their component names, and the worker's node collector skips logs the control plane owns. Node metrics and node and cluster state are stored once per release, under both cluster IDs. Turning the control-plane roles off hands their collection to the worker, which stores the control-plane pods under the worker's cluster ID instead. Collector deployment settings, including `namespaceOverride`, belong under the role values.
+Each control-plane role follows `platformTelemetry.enabled` by default. Setting `nodeCollector.enabled: false` or `clusterCollector.enabled: false` delegates that role while retaining SDK export. Without the control plane's `clusterCollector`, its gateway records no traces. When both installation charts share a cluster, as `locoadm init --single-cluster` sets up, each release runs its own node and cluster collectors under its own names. The control-plane collectors send the API, proxy and dashboard pods with the control-plane token, so they appear as `control-plane` with their component names, and the worker's node collector skips logs the control plane owns. Node metrics and node and cluster state are stored once per release, under both cluster IDs. Turning the control-plane roles off hands their collection to the worker, which stores the control-plane pods under the worker's cluster ID instead. Collector deployment settings, including `namespaceOverride`, belong under the role values.
 
 Each worker stamps its records with `global.region`, which the worker chart always requires. `installation`, `cluster` and `environment` are optional; each set value is added as `loco.installation.id`, `k8s.cluster.name` and `deployment.environment.name`:
 
@@ -194,7 +194,7 @@ Set `platformTelemetry.enabled: false` on the control plane, or `global.platform
 
 ## Send it somewhere else
 
-Control-plane gateway tracing uses the built-in system ingest. An external gateway tracing destination needs a separate OTLP/gRPC configuration.
+Control-plane gateway tracing goes through the control plane's `clusterCollector` to the built-in system ingest. An external gateway tracing destination needs a separate OTLP/gRPC configuration.
 
 Each chart takes an OTLP/HTTP endpoint and headers for an operator's own collector or backend. With an endpoint set, that chart's platform telemetry goes only there and nothing of it reaches the observability proxy; customer telemetry still does.
 

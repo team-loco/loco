@@ -163,12 +163,6 @@ def main():
         expected_cp_images = {
             f"{images[name].split('@')[0]}:sha-{FIXTURE_COMMIT}@{FIXTURE_DIGEST}"
             for name in ("api", "obs-proxy", "ui")
-        } | {
-            run(
-                "yq",
-                ".gateway.tracing.collector.image",
-                "charts/loco-control-plane/values.yaml",
-            )
         }
         if cp_images != expected_cp_images:
             raise RuntimeError(

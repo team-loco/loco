@@ -1,8 +1,5 @@
-import http.server
 import json
-import re
 import subprocess
-import threading
 from pathlib import Path
 
 import pytest
@@ -14,7 +11,6 @@ from helpers import (
     read_output,
     render_chart,
     run_collector,
-    wait_for,
 )
 from test_platform_telemetry import configured, own_metrics, platform_pipeline_config
 
@@ -70,8 +66,18 @@ def test_control_plane_log_opt_out_keeps_node_metrics_cluster_state_and_events()
     cluster = control_plane_config(documents, "cluster-collector")
     assert set(node["service"]["pipelines"]) == {"metrics", "metrics/self"}
     assert set(node["receivers"]) == {"kubelet_stats", "otlp/self"}
-    assert set(cluster["service"]["pipelines"]) == {"metrics", "logs", "metrics/self"}
-    assert set(cluster["receivers"]) == {"k8s_cluster", "k8sobjects", "otlp/self"}
+    assert set(cluster["service"]["pipelines"]) == {
+        "metrics",
+        "logs",
+        "traces",
+        "metrics/self",
+    }
+    assert set(cluster["receivers"]) == {
+        "k8s_cluster",
+        "k8sobjects",
+        "otlp",
+        "otlp/self",
+    }
     assert any(document["kind"] == "DaemonSet" for document in documents)
 
 
@@ -135,12 +141,23 @@ def test_control_plane_config_is_valid_and_uses_the_selected_exporter(
         }
     documents = render_chart("loco-control-plane", {"platformTelemetry": settings})
     config = control_plane_config(documents, name)
+    if name == "cluster-collector" and not external:
+        receivers = receivers | {"otlp"}
+        pipelines = pipelines | {"traces"}
     assert set(config["service"]["pipelines"]) == pipelines
     assert set(config["receivers"]) == receivers
     if name == "node-collector":
         assert config["receivers"]["file_log"]["storage"] == "file_storage"
     exporter = config["exporters"]["otlp_http"]
     assert exporter["sending_queue"]["storage"] == "file_storage/exporter"
+    if "traces" in pipelines:
+        gateway = config["exporters"]["otlp_http/gateway"]
+        assert config["service"]["pipelines"]["traces"]["exporters"] == [
+            "otlp_http/gateway"
+        ]
+        assert not gateway["sending_queue"].get("block_on_overflow")
+        for key in ("endpoint", "auth"):
+            assert gateway[key] == exporter[key]
     storage = config["extensions"]["file_storage/exporter"]
     assert storage["compaction"] == {
         "on_rebound": True,
@@ -481,61 +498,54 @@ def test_control_plane_collectors_own_metrics_arrive_as_control_plane_telemetry(
         assert attributes["loco.region"] == "test-region"
 
 
-def test_gateway_tracing_sends_its_own_metrics_to_the_proxy_with_the_system_token(
-    tmp_path,
-):
+def test_gateway_spans_keep_the_identity_the_gateway_gives_them(tmp_path):
     documents = render_chart(
         "loco-control-plane",
         {"platformTelemetry": {"enabled": True, "region": "test-region"}},
     )
-    config = yaml_document(
-        next(
-            document["data"]["config.yaml"]
-            for document in documents
-            if document["kind"] == "ConfigMap"
-            and document["metadata"]["name"] == "loco-control-plane-gateway-tracing"
-        )
+    config = platform_pipeline_config(
+        control_plane_config(documents, "cluster-collector"), "traces"
     )
-    received = []
-
-    class Proxy(http.server.BaseHTTPRequestHandler):
-        def do_POST(self):
-            body = self.rfile.read(int(self.headers["Content-Length"]))
-            received.append((self.path, self.headers["Authorization"], body))
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-protobuf")
-            self.end_headers()
-
-        def log_message(self, *_):
-            pass
-
-    server = http.server.ThreadingHTTPServer(("0.0.0.0", 0), Proxy)
-    thread = threading.Thread(target=server.serve_forever)
-    thread.start()
-    (reader,) = config["service"]["telemetry"]["metrics"]["readers"]
-    reader["periodic"]["interval"] = 500
-    exporter = reader["periodic"]["exporter"]["otlp"]
-    proxy = f"host.docker.internal:{server.server_port}"
-    exporter["endpoint"] = re.sub(r"127\.0\.0\.1:\d+", proxy, exporter["endpoint"])
-    try:
-        with run_collector(
-            tmp_path,
-            config,
-            "cluster-collector",
-            "--env",
-            "SYSTEM_INGEST_TOKEN=system-token",
-            "--env",
-            "POD_NAME=proxy-0",
-            "--add-host",
-            "host.docker.internal:host-gateway",
-            chart="loco-control-plane",
-        ) as collector:
-            wait_for(collector, lambda: received)
-    finally:
-        server.shutdown()
-        thread.join()
-        server.server_close()
-    path, authorization, body = received[0]
-    assert path == "/v1/metrics"
-    assert authorization == "Bearer system-token"
-    assert b"gateway-tracing" in body and b"proxy-0" in body
+    proxy = next(document for document in documents if document["kind"] == "EnvoyProxy")
+    provider = proxy["spec"]["telemetry"]["tracing"]["provider"]
+    identity = {
+        "service.name": provider["serviceName"],
+        **provider["openTelemetry"]["resourceAttributes"],
+    }
+    span = {
+        "traceId": "0af7651916cd43dd8448eb211c80319c",
+        "spanId": "b7ad6b7169203331",
+        "name": "ingress",
+        "startTimeUnixNano": "1",
+        "endTimeUnixNano": "2",
+    }
+    payload = {
+        "resourceSpans": [
+            {
+                "resource": {
+                    "attributes": [
+                        {"key": key, "value": {"stringValue": value}}
+                        for key, value in identity.items()
+                    ]
+                },
+                "scopeSpans": [{"spans": [span]}],
+            }
+        ]
+    }
+    with run_collector(
+        tmp_path, config, "cluster-collector", chart="loco-control-plane"
+    ) as collector:
+        post_otlp(collector, "traces", payload)
+        (received,) = read_output(
+            collector, lambda document: document["resourceSpans"], 1
+        )
+    assert {
+        item["key"]: item["value"]["stringValue"]
+        for item in received["resource"]["attributes"]
+    } == {
+        "service.name": "loco-gateway",
+        "loco.region": "test-region",
+        "loco.telemetry.scope": "platform",
+    }
+    (stored,) = received["scopeSpans"][0]["spans"]
+    assert (stored["traceId"], stored["spanId"]) == (span["traceId"], span["spanId"])

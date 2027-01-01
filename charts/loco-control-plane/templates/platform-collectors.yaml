@@ -46,6 +46,20 @@ spec:
     matchLabels:
       {{- include "loco-control-plane.collectorLabels" (dict "root" $root "name" $name) | nindent 6 }}
   policyTypes: [Ingress]
+  {{- if and (eq $name "clusterCollector") (include "loco-control-plane.gatewayTracing" $root) }}
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $root.Values.gatewayNamespace }}
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-name: {{ $root.Values.gateway.name }}
+              gateway.envoyproxy.io/owning-gateway-namespace: {{ $root.Values.gatewayNamespace }}
+      ports:
+        - protocol: TCP
+          port: {{ $collector.Values.ports.otlp.containerPort }}
+  {{- end }}
 {{ end }}
 {{ end }}
 {{- if include "loco-control-plane.systemIngest" . }}

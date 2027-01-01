@@ -21,6 +21,7 @@ true
 {{- $exporter := $config.exporters.otlp_http -}}
 {{- $_ := set $exporter "endpoint" $settings.exporter.endpoint -}}
 {{- $_ := set $exporter "headers" $settings.exporter.headers -}}
+{{- $exporters := dict "otlp_http" $exporter -}}
 {{- $extensions := list "health_check" "file_storage/exporter" -}}
 {{- if not $settings.exporter.endpoint -}}
 {{- $_ := set $exporter "endpoint" (printf "http://%s-system-ingest.%s.svc" $root.Release.Name $root.Release.Namespace) -}}
@@ -53,6 +54,12 @@ true
 {{- $_ := set $config.receivers.k8s_cluster "collection_interval" $settings.collectionInterval -}}
 {{- $_ := set $config.receivers.k8s_cluster "node_conditions_to_report" $settings.nodeConditions -}}
 {{- $_ := set $config.receivers.k8s_cluster "allocatable_types_to_report" $settings.allocatableTypes -}}
+{{- if include "loco-control-plane.gatewayTracing" $root -}}
+{{- $_ := set $exporters "otlp_http/gateway" (merge (index $config.exporters "otlp_http/gateway") (pick $exporter "endpoint" "headers" "auth")) -}}
+{{- else -}}
+{{- $_ := set $config "receivers" (omit $config.receivers "otlp") -}}
+{{- $_ := set $config.service "pipelines" (omit $config.service.pipelines "traces") -}}
+{{- end -}}
 {{- end -}}
 {{- $enabledExtensions := dict -}}
 {{- range $extensions -}}
@@ -60,7 +67,7 @@ true
 {{- end -}}
 {{- $_ := set $config "extensions" $enabledExtensions -}}
 {{- $_ := set $config.service "extensions" $extensions -}}
-{{- $_ := set $config "exporters" (dict "otlp_http" $exporter) -}}
+{{- $_ := set $config "exporters" $exporters -}}
 {{- $namespaces := list $root.Release.Namespace -}}
 {{- range $name := list "nodeCollector" "clusterCollector" -}}
 {{- if hasKey $root.Subcharts $name -}}

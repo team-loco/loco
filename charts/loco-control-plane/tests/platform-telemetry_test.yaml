@@ -7,7 +7,6 @@ values:
 set:
   platformTelemetry.region: test-region
 templates:
-  - templates/gateway-tracing-collector.yaml
   - templates/api-deployment.yaml
   - templates/obs-proxy-ingest-deployment.yaml
   - templates/platform-collectors.yaml

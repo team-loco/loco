@@ -22,11 +22,4 @@ spec:
       protocol: TCP
       port: {{ .Values.obsProxy.ingest.port }}
       targetPort: http
-    {{- if include "loco-control-plane.gatewayTracing" . }}
-    - name: gateway-otlp
-      protocol: TCP
-      appProtocol: grpc
-      port: {{ .Values.gateway.tracing.collector.port }}
-      targetPort: gateway-otlp
-    {{- end }}
 {{- end }}
