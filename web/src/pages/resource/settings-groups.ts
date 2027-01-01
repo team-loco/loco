@@ -152,7 +152,7 @@ interface GroupSpec {
 
 export const GROUPS: Record<GroupId, GroupSpec> = {
 	source: { label: "Source", rows: ["image", "command"] },
-	compute: { label: "Compute", rows: ["volume", "regions", "scaling", "size"] },
+	compute: { label: "Compute", rows: ["regions", "scaling", "size", "volume"] },
 	network: { label: "Network", rows: ["net", "health"] },
 	env: { label: "Environment", rows: ["env", "observability"] },
 	rollout: { label: "Rollout", rows: ["deployment"] },
