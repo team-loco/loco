@@ -87,6 +87,19 @@ describe("dropping", () => {
 		expect(layout(drop("a", "d", false, false, [...row, widget("e", 5)]))).toEqual([["b"], ["c", "d"], ["a"], ["e"]]);
 	});
 
+	test("a widget dropped beside one in the next row joins that row", () => {
+		const row = [widget("a", 6), widget("b", 6), widget("c", 6)];
+		expect(layout(drop("a", "c", false, false, row))).toEqual([["b"], ["c", "a"]]);
+		expect(layout(drop("a", "c", true, false, row))).toEqual([["b"], ["a", "c"]]);
+	});
+
+	test("a row keeps its start when a full-width widget goes above it and is removed", () => {
+		const row = [widget("a", 3), { ...widget("b", 3), startsRow: true }, wide];
+		const above = drop("wide", "b", true, true, row);
+		expect(layout(above)).toEqual([["a"], ["wide"], ["b"]]);
+		expect(layout(removeWidget(above, "wide"))).toEqual([["a"], ["b"]]);
+	});
+
 	test("the rows a move does not touch keep their widgets", () => {
 		const below = ["e", "f", "g", "h"].map((id) => widget(id, 6, "deployments"));
 		const placed = drop("t4", "map", true, false, [...tiles(5), map, events, ...below]);

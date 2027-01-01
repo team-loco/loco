@@ -82,7 +82,7 @@ export function resizeWidget(widgets: readonly DashboardWidget[], id: string, co
 	return widgets.map((widget) => (widget.id === id ? { ...widget, columns } : widget));
 }
 
-/** Where on a widget the pointer is, and whether the widget is drawn wider than its columns, above the next one. */
+/** Where on a widget the pointer is, and whether the widget fills the grid, above the next one. */
 export interface Aim {
 	left: boolean;
 	top: boolean;
@@ -113,31 +113,36 @@ export function dropOver(widgets: readonly DashboardWidget[], id: string, overId
 	return { besideId: overId, side: aim.top ? "above" : "below" };
 }
 
-/** The layout that draws these rows: a widget starts its row when the row before has room for it. */
+/** The layout that draws these rows: a widget starts its row when it did before, or when the row above has room for it. */
 function fromRows(grid: readonly DashboardWidget[][]): DashboardWidget[] {
 	return grid.flatMap((row, i) =>
 		row.map((widget, j) => {
 			const before = j === 0 ? grid[i - 1] : undefined;
-			return { ...widget, startsRow: before !== undefined && hasRoom(before, widget) };
+			return { ...widget, startsRow: before !== undefined && (widget.startsRow || hasRoom(before, widget)) };
 		}),
 	);
 }
 
-/** The rows without one widget. A row that had wrapped for lack of room goes back up when all of it fits. */
-function rowsWithout(widgets: readonly DashboardWidget[], id: string): DashboardWidget[][] {
+/**
+ * The rows without one widget. A row that had wrapped for lack of room goes back up when all of it fits, unless it holds
+ * `besideId`, where the widget goes.
+ */
+function rowsWithout(widgets: readonly DashboardWidget[], id: string, besideId: string): DashboardWidget[][] {
 	const grid = rows(widgets);
 	const at = grid.findIndex((row) => row.some((widget) => widget.id === id));
 	const left = grid[at]!.filter((widget) => widget.id !== id);
-	const joined = [...left, ...(grid[at + 1] ?? [])];
-	if (rows(joined).length === 1) return grid.toSpliced(at, 2, joined);
+	const next = grid[at + 1] ?? [];
+	const joined = [...left, ...next];
+	const isTarget = next.some((widget) => widget.id === besideId);
+	if (!isTarget && rows(joined).length === 1) return grid.toSpliced(at, 2, joined);
 	return grid.toSpliced(at, 1, ...(left.length > 0 ? [left] : []));
 }
 
 /** Moves one widget. Every other row keeps its widgets; those a full row has no more room for get the next row. */
 export function moveWidget(widgets: readonly DashboardWidget[], id: string, { besideId, side }: Drop) {
-	const moved = widgets.find((widget) => widget.id === id)!;
+	const moved = { ...widgets.find((widget) => widget.id === id)!, startsRow: false };
 	return fromRows(
-		rowsWithout(widgets, id).flatMap((row) => {
+		rowsWithout(widgets, id, besideId).flatMap((row) => {
 			const at = row.findIndex((widget) => widget.id === besideId);
 			if (at === -1) return [row];
 			if (side === "above") return [[moved], row];

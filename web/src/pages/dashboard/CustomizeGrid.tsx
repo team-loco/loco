@@ -264,19 +264,17 @@ export function CustomizeGrid({
 	// The widget being dragged, and where it goes.
 	const [drag, setDrag] = useState<{ id: string; drop: Drop | undefined }>();
 	const gridRef = useRef<HTMLDivElement>(null);
-	const drawnSpans = spans(widgets);
 	const aim = ({ active, collisions }: DragMoveEvent) => {
 		const nearest = collisions?.[0];
 		if (nearest === undefined) return;
 		const id = String(active.id);
 		const overId = String(nearest.id);
 		const { pointer, rect } = (nearest.data ?? {}) as { pointer?: { x: number; y: number }; rect?: ClientRect };
-		const columnsPx = (gridRef.current!.clientWidth * drawnSpans[widgets.findIndex((w) => w.id === overId)]!) / 60;
 		const aimed = pointer !== undefined &&
 			rect !== undefined && {
 				left: pointer.x < rect.left + rect.width / 2,
 				top: pointer.y < rect.top + rect.height / 2,
-				stacked: rect.width > columnsPx + 1,
+				stacked: rect.width > gridRef.current!.clientWidth - 1,
 			};
 		const drop = dropOver(widgets, id, overId, aimed || undefined);
 		setDrag((current) => (sameDrop(current?.drop, drop) ? current : { id, drop }));
@@ -304,9 +302,8 @@ export function CustomizeGrid({
 			}}
 			onDragEnd={() => {
 				setDrag(undefined);
-				if (drag?.drop === undefined) return;
-				// Widgets of a kind this version cannot draw stay in the layout, last.
-				onEdit((draft) => [...placed, ...draft.filter((widget) => !places.has(widget.id))]);
+				const drop = drag?.drop;
+				if (drop !== undefined) onEdit((draft) => moveWidget(draft, drag!.id, drop));
 			}}
 		>
 			<SortableContext items={widgets.map((widget) => widget.id)} strategy={holdStill}>

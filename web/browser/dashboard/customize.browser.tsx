@@ -242,6 +242,24 @@ test("the arrow keys carry a tile past a full-width widget and back", async () =
 	await expect.poll(names).toEqual(["Requests", "Deployments", "Builds"]);
 });
 
+test("the arrow keys visit each place once while the page scrolls under them", async () => {
+	await page.viewport(1280, 420);
+	const api = dashboardApi();
+	api.preferences.dashboards.set("env-1", pick("requests", "deployments", "builds", "jobs"));
+	await customize(api);
+	button("Move Requests").element().focus();
+	await userEvent.keyboard(" ");
+	await expect.element(page.getByText("Picked up Requests.")).toBeInTheDocument();
+	for (const place of ["Deployments", "Builds"]) {
+		await userEvent.keyboard("{ArrowDown}");
+		await expect.element(page.getByText(`Requests is at the place of ${place}.`)).toBeInTheDocument();
+	}
+	await userEvent.keyboard("{ArrowUp}");
+	await expect.element(page.getByText("Requests is at the place of Deployments.")).toBeInTheDocument();
+	await userEvent.keyboard(" ");
+	await expect.poll(names).toEqual(["Deployments", "Requests", "Builds", "Jobs"]);
+});
+
 test("a kind is added twice, each widget under its own id", async () => {
 	const { api } = await customize();
 	await button("Add widget").click();
