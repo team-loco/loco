@@ -2,17 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { describe, expect, test } from "bun:test";
 
-import {
-	addBelow,
-	differs,
-	growWidget,
-	removeWidget,
-	settle,
-	settled,
-	stepWidget,
-	toLayout,
-	withLayout,
-} from "./layout";
+import { addBelow, differs, growPlace, removeWidget, settle, settled, stepPlace, toLayout, withLayout } from "./layout";
 
 type Box = readonly [x: number, y: number, width: number, height: number];
 
@@ -95,31 +85,53 @@ describe("the grid", () => {
 });
 
 describe("the arrow keys", () => {
+	const held = (widgets: readonly DashboardWidget[], id: string) => toLayout(widgets).find((item) => item.i === id)!;
+	const settledAt = (widgets: readonly DashboardWidget[], item: ReturnType<typeof held>) =>
+		boxes(withLayout(widgets, settle(toLayout(widgets), item)));
+
 	test("move a widget by a column, and not past the edge", () => {
-		expect(boxes(stepWidget(layout, "tile", 1, 0))["tile"]).toEqual([1, 0, 6, 5]);
-		expect(boxes(stepWidget(layout, "tile", -1, 0))["tile"]).toEqual([0, 0, 6, 5]);
+		const tile = held(layout, "tile");
+		expect(stepPlace(toLayout(layout), tile, 1, 0).x).toBe(1);
+		expect(stepPlace(toLayout(layout), tile, -1, 0).x).toBe(0);
 	});
 
-	test("down and up carry a widget past another one", () => {
+	test("down carries a widget past another one, and a column over keeps it there", () => {
 		const stack = [widget("a", [0, 0, 12, 5]), widget("b", [0, 5, 12, 9])];
-		const below = stepWidget(stack, "a", 0, 1);
-		expect(boxes(below)).toEqual({ b: [0, 0, 12, 9], a: [0, 9, 12, 5] });
-		expect(boxes(stepWidget(below, "a", 0, -1))).toEqual(boxes(stack));
+		const below = stepPlace(toLayout(stack), held(stack, "a"), 0, 1);
+		expect(settledAt(stack, below)).toEqual({ b: [0, 0, 12, 9], a: [0, 9, 12, 5] });
+		const over = stepPlace(toLayout(stack), below, 1, 0);
+		expect(settledAt(stack, over)).toEqual({ b: [0, 0, 12, 9], a: [1, 9, 12, 5] });
 	});
 
 	test("resize a widget within its smallest size and the grid", () => {
 		const row = [widget("a", [0, 0, 7, 6]), widget("b", [0, 6, 7, 6])];
-		expect(boxes(growWidget(row, "a", 1, 1))).toEqual({ a: [0, 0, 8, 7], b: [0, 7, 7, 6] });
-		expect(boxes(growWidget(row, "a", -5, -5))["a"]).toEqual([0, 0, 6, 5]);
-		expect(boxes(growWidget([widget("a", [18, 0, 6, 5])], "a", 1, 0))["a"]).toEqual([18, 0, 6, 5]);
+		expect(settledAt(row, growPlace(held(row, "a"), 1, 1))).toEqual({ a: [0, 0, 8, 7], b: [0, 7, 7, 6] });
+		expect(growPlace(held(row, "a"), -5, -5)).toMatchObject({ w: 6, h: 5 });
+		expect(growPlace(held([widget("a", [18, 0, 6, 5])], "a"), 1, 0).w).toBe(6);
+	});
+
+	test("a step and the one that undoes it leave every widget where it was", () => {
+		const start = toLayout(page);
+		for (const item of start)
+			for (const [dx, dy] of [
+				[1, 0],
+				[0, 1],
+			] as const) {
+				const moved = stepPlace(start, item, dx, dy);
+				if (moved.x !== item.x || moved.y !== item.y)
+					expect(settledAt(page, stepPlace(start, moved, -dx, -dy))).toEqual(boxes(page));
+				const grown = growPlace(item, dx, dy);
+				if (grown.w !== item.w || grown.h !== item.h)
+					expect(settledAt(page, growPlace(grown, -dx, -dy))).toEqual(boxes(page));
+			}
 	});
 });
 
 describe("telling whether a layout changed", () => {
 	test("a moved, edited, added or removed widget differs, and one put back does not", () => {
-		const moved = stepWidget(layout, "tile", 1, 0);
+		const moved = [{ ...layout[0]!, x: 1 }, ...layout.slice(1)];
+		expect(differs(layout, [...layout.slice(1), layout[0]!])).toBe(false);
 		expect(differs(layout, moved)).toBe(true);
-		expect(differs(layout, stepWidget(moved, "tile", -1, 0))).toBe(false);
 		expect(differs(layout, [{ ...layout[0]!, rangeSeconds: 3600 }, ...layout.slice(1)])).toBe(true);
 		expect(differs(layout, [...layout, widget("new", [0, 30, 6, 5])])).toBe(true);
 		expect(differs(layout, layout.slice(1))).toBe(true);

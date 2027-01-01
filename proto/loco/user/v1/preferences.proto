@@ -216,7 +216,7 @@ message DashboardWidget {
   }];
   // How many rows the widget covers.
   int32 height = 21 [(buf.validate.field).int32 = {
-    gte: 4
+    gte: 5
     lte: 50
   }];
   // The time range before now the widget shows; unset follows the dashboard's.

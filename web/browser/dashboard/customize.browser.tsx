@@ -145,6 +145,36 @@ test("a widget dropped on another pushes it down, and the page draws it where Cu
 	expect(box(section("Builds").element()).top - box(section("Jobs").element()).top).toBeCloseTo(top, 0);
 });
 
+test("a widget dropped below the others comes back up to them", async () => {
+	const api = dashboardApi();
+	api.preferences.dashboards.set("env-1", [at("builds", 0, 0, 12, 5), at("jobs", 0, 5, 12, 5)]);
+	await customize(api);
+	const start = box(widget("Jobs").element()).top;
+	const from = centre(button("Move Jobs").element());
+	await drag(from, { x: from.x, y: from.y + 200 });
+	await expect.poll(() => box(widget("Jobs").element()).top).toBeCloseTo(start, 0);
+	await expect.element(bar()).not.toBeInTheDocument();
+});
+
+test("a tile of the smallest size holds its number and its chips", async () => {
+	const api = dashboardApi();
+	const requests = at("requests", 0, 0, 4, 5);
+	api.preferences.dashboards.set("env-1", [
+		{
+			...requests,
+			rangeSeconds: 3600,
+			settings: { case: "requests", value: { ...requests.settings.value, resourceIds: ["res-0"] } },
+		} as DashboardWidget,
+		at("builds", 0, 5, 12, 9),
+	]);
+	await setup("dashboard", desktop, api);
+	const tile = page.getByRole("group", { name: /^Requests: / });
+	await expect.element(tile).toMatchTextContent("Past hour");
+	expect(box(tile.element()).height).toBeCloseTo(5 * 40 - 16, 0);
+	const number = tile.element().querySelector("[data-slot=stat-value]")!;
+	expect(box(number).bottom).toBeLessThan(box(tile.element()).bottom);
+});
+
 test("dragging the corner makes a widget wider and taller", async () => {
 	const api = dashboardApi();
 	api.preferences.dashboards.set("env-1", [at("builds", 0, 0, 12, 9), at("jobs", 0, 9, 12, 7)]);
@@ -197,6 +227,7 @@ test("Before shows the layout the changes started from, and After brings them ba
 	expect(box(section("Builds").element()).height).toBeCloseTo(start.height, 0);
 	await expect.element(button("Move Builds")).not.toBeInTheDocument();
 	await expect.element(button("Add widget")).toBeDisabled();
+	await expect.element(button("Reset to default")).toBeDisabled();
 	await expect.element(button("Save")).toBeDisabled();
 
 	await button("After").click();

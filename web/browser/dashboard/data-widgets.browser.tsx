@@ -359,6 +359,26 @@ test("a widget below the fold or in a hidden tab reads nothing until it can be s
 	await expect.poll(() => logs(fake).length).toBe(1);
 });
 
+test("the logs widget fills with lines and opens at the newest", async () => {
+	const layout = [logsWidget({})];
+	const fake = api(layout).on(ObservabilityService, {
+		queryLogs: () => ({
+			entries: Array.from({ length: 20 }, (_, i) => ({
+				timestamp: timestampFromMs(Date.now() - i * 1000),
+				level: LogLevel.ERROR,
+				body: `line ${i.toString()}`,
+				resourceId: "res-0",
+			})),
+		}),
+	});
+	await open(layout, fake);
+	await expect.poll(() => section("Logs").getByRole("row").elements().length).toBe(20);
+	const card = section("Logs").element().lastElementChild!;
+	const newest = section("Logs").getByText("line 0", { exact: true }).element().getBoundingClientRect();
+	expect(card.scrollHeight).toBeGreaterThan(card.clientHeight);
+	expect(newest.bottom).toBeLessThanOrEqual(card.getBoundingClientRect().bottom);
+});
+
 test("a service map below the fold reads no traffic until it is scrolled to", async () => {
 	const layout = [logsWidget({}), widget("m", { case: "serviceMap", value: {} }, 24)];
 	const fake = await open(layout, lines(api(layout)), [1280, 300]);

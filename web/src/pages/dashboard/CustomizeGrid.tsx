@@ -13,12 +13,12 @@ import {
 	FILL,
 	GAP_PX,
 	ROW_PX,
-	growWidget,
+	growPlace,
 	inReadingOrder,
 	removeWidget,
 	makeWay,
 	settle,
-	stepWidget,
+	stepPlace,
 	toLayout,
 	withLayout,
 } from "./layout";
@@ -118,29 +118,38 @@ export function CustomizeGrid({
 	const labels = widgetLabels(widgets);
 	// The widget under the pointer and the layout it was picked up from, which every step of a drag starts at.
 	const heldRef = useRef<{ id: string; layout: Layout }>(undefined);
-	const hold = (_layout: Layout, item: LayoutItem | null) => {
-		if (item !== null) heldRef.current = { id: item.i, layout: toLayout(widgets) };
-	};
-	const letGo = (layout: Layout, _from: LayoutItem | null, item: LayoutItem | null) => {
-		heldRef.current = undefined;
-		if (item !== null) onEdit((draft) => withLayout(draft, settle(layout)));
-	};
-	const [compactor] = useState(() => ({
+	// The widget the arrow keys move and the layout they started from, until the focus or the pointer starts over.
+	const keyedRef = useRef<{ item: LayoutItem; layout: Layout }>(undefined);
+	const newCompactor = () => ({
 		type: null,
 		allowOverlap: false,
 		compact: (layout: Layout) => {
 			const held = heldRef.current;
 			const item = layout.find((one) => one.i === held?.id);
-			return held === undefined || item === undefined ? makeWay(layout) : makeWay(held.layout, item);
+			return held === undefined || item === undefined ? settle(layout) : makeWay(held.layout, item);
 		},
-	}));
+	});
+	const [compactor, setCompactor] = useState(newCompactor);
+	const hold = (_layout: Layout, item: LayoutItem | null) => {
+		if (item !== null) heldRef.current = { id: item.i, layout: toLayout(widgets) };
+	};
+	const letGo = (layout: Layout) => {
+		heldRef.current = undefined;
+		keyedRef.current = undefined;
+		onEdit((draft) => withLayout(draft, settle(layout)));
+		// The grid settles its own copy of the layout only for a new compactor, also when the draft stays the same.
+		setCompactor(newCompactor);
+	};
 	const placeable = width >= GRID_PX;
 	const onArrow = (id: string) => (event: KeyboardEvent) => {
 		const step = STEPS[event.key];
 		if (step === undefined) return;
 		event.preventDefault();
-		const edit = event.shiftKey ? growWidget : stepWidget;
-		onEdit((draft) => edit(draft, id, ...step));
+		const layout = keyedRef.current?.layout ?? toLayout(widgets);
+		const from = keyedRef.current?.item ?? layout.find((one) => one.i === id)!;
+		const item = event.shiftKey ? growPlace(from, ...step) : stepPlace(layout, from, ...step);
+		keyedRef.current = { item, layout };
+		onEdit((draft) => withLayout(draft, settle(layout, item)));
 	};
 	const toolbar = (widget: DashboardWidget) => {
 		const label = labels.get(widget.id)!;
@@ -155,6 +164,9 @@ export function CustomizeGrid({
 						disabled={disabled}
 						title="Drag to move. Arrow keys move, Shift and arrow keys resize."
 						aria-label={`Move ${label}`}
+						onFocus={() => {
+							keyedRef.current = undefined;
+						}}
 						onKeyDown={onArrow(widget.id)}
 					>
 						<GripVerticalIcon />

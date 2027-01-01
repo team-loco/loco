@@ -28795,7 +28795,7 @@
             "type": "integer",
             "title": "height",
             "maximum": 50,
-            "minimum": 4,
+            "minimum": 5,
             "format": "int32",
             "description": "How many rows the widget covers."
           },

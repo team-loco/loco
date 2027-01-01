@@ -322,10 +322,10 @@ export function StatCard({
 				className={cn(
 					CARD,
 					EASE,
-					"absolute top-0 z-[1] min-h-full w-full outline-none transition-[transform,box-shadow,background-color] duration-300",
+					"absolute top-0 z-[1] h-full w-full outline-none transition-[transform,box-shadow,background-color] duration-300",
 					growLeft ? "right-0 origin-top-right" : "left-0 origin-top-left",
 					lifts &&
-						"group-focus-within/stat:z-40 group-focus-within/stat:w-[max(100%,340px)] group-focus-within/stat:-translate-y-1.5 group-focus-within/stat:scale-[1.025] group-focus-within/stat:bg-background group-focus-within/stat:shadow-overlay group-focus-within/stat:ring-1 group-focus-within/stat:ring-line group-hover/stat:z-40 group-hover/stat:w-[max(100%,340px)] group-hover/stat:-translate-y-1.5 group-hover/stat:scale-[1.025] group-hover/stat:bg-background group-hover/stat:shadow-overlay group-hover/stat:ring-1 group-hover/stat:ring-line",
+						"group-focus-within/stat:z-40 group-focus-within/stat:h-auto group-hover/stat:h-auto group-focus-within/stat:w-[max(100%,340px)] group-focus-within/stat:-translate-y-1.5 group-focus-within/stat:scale-[1.025] group-focus-within/stat:bg-background group-focus-within/stat:shadow-overlay group-focus-within/stat:ring-1 group-focus-within/stat:ring-line group-hover/stat:z-40 group-hover/stat:w-[max(100%,340px)] group-hover/stat:-translate-y-1.5 group-hover/stat:scale-[1.025] group-hover/stat:bg-background group-hover/stat:shadow-overlay group-hover/stat:ring-1 group-hover/stat:ring-line",
 				)}
 			>
 				<CardHead label={label}>{corner}</CardHead>
@@ -475,7 +475,7 @@ function TrafficCard({
 				) : null
 			}
 		>
-			<FactChips facts={notes} />
+			<FactChips facts={notes} className="min-h-0 overflow-y-auto" />
 			{state === "loading" ? (
 				<>
 					<Skeleton className="my-1 h-[30px] w-24 max-w-full" />

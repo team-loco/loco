@@ -1,6 +1,6 @@
 import { equals } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
-import { bottom, type Layout, type LayoutItem } from "react-grid-layout/core";
+import { bottom, getFirstCollision, type Layout, type LayoutItem } from "react-grid-layout/core";
 
 import { widgetKind } from "./widgets";
 
@@ -28,7 +28,7 @@ export function toLayout(widgets: readonly DashboardWidget[]): Layout {
 		w: widget.width,
 		h: widget.height,
 		minW: isTile(widget) ? 4 : 6,
-		minH: isTile(widget) ? 4 : 5,
+		minH: 5,
 		maxH: 50,
 	}));
 }
@@ -51,9 +51,6 @@ export function inReadingOrder(widgets: readonly DashboardWidget[]): DashboardWi
 const shared = (aStart: number, aSize: number, bStart: number, bSize: number) =>
 	Math.max(0, Math.min(aStart + aSize, bStart + bSize) - Math.max(aStart, bStart));
 
-/** How many cells two places share. */
-const overlap = (a: LayoutItem, b: LayoutItem) => shared(a.x, a.w, b.x, b.w) * shared(a.y, a.h, b.y, b.h);
-
 /** Moves everything up over the rows that hold nothing. */
 function closeEmptyRows(items: readonly LayoutItem[]): LayoutItem[] {
 	const filled = new Set(items.flatMap((item) => Array.from({ length: item.h }, (_, i) => item.y + i)));
@@ -65,8 +62,8 @@ function closeEmptyRows(items: readonly LayoutItem[]): LayoutItem[] {
 /** Where `item` goes when it is in the way of `placed`; `free` is the place the person moved a widget away from. */
 function makeRoom(item: LayoutItem, placed: readonly LayoutItem[], free: LayoutItem | undefined): LayoutItem {
 	const fits = (place: LayoutItem) =>
-		place.x >= 0 && place.x + place.w <= COLUMNS && placed.every((other) => overlap(place, other) === 0);
-	const first = placed.find((other) => overlap(item, other) > 0);
+		place.x >= 0 && place.x + place.w <= COLUMNS && getFirstCollision(placed, place) === undefined;
+	const first = getFirstCollision(placed, item);
 	if (first === undefined) return item;
 	const mostlyCovered = shared(item.x, item.w, first.x, first.w) > item.w / 2;
 	if (free?.w === item.w && free.h === item.h && mostlyCovered) {
@@ -117,27 +114,23 @@ export function removeWidget(widgets: readonly DashboardWidget[], id: string): D
 	return settled(widgets.filter((widget) => widget.id !== id));
 }
 
-/** Moves a widget by a column, or up or down to the next row where the layout changes. */
-export function stepWidget(widgets: readonly DashboardWidget[], id: string, dx: number, dy: number) {
-	const layout = toLayout(widgets);
-	const from = layout.find((item) => item.i === id)!;
-	const x = Math.min(COLUMNS - from.w, Math.max(0, from.x + dx));
-	for (let y = from.y + dy; y >= 0 && y <= bottom(layout); y += dy) {
-		const next = settle(layout, { ...from, x, y });
-		const place = next.find((item) => item.i === id)!;
-		if (place.x !== from.x || place.y !== from.y) return withLayout(widgets, next);
-		if (dy === 0) break;
-	}
-	return [...widgets];
+/** The held widget's next place a column over, or up or down where the layout that `start` settles to changes. */
+export function stepPlace(start: Layout, held: LayoutItem, dx: number, dy: number): LayoutItem {
+	if (dy === 0) return { ...held, x: Math.min(COLUMNS - held.w, Math.max(0, held.x + dx)) };
+	const settledRow = (item: LayoutItem) => settle(start, item).find((one) => one.i === item.i)!.y;
+	const row = settledRow(held);
+	for (let y = held.y + dy; y >= 0 && y <= bottom(start); y += dy)
+		if (settledRow({ ...held, y }) !== row) return { ...held, y };
+	return held;
 }
 
-/** Grows or shrinks a widget, within its smallest size and the grid. */
-export function growWidget(widgets: readonly DashboardWidget[], id: string, columns: number, rows: number) {
-	const layout = toLayout(widgets);
-	const from = layout.find((item) => item.i === id)!;
-	const w = Math.min(COLUMNS - from.x, Math.max(from.minW!, from.w + columns));
-	const h = Math.min(from.maxH!, Math.max(from.minH!, from.h + rows));
-	return withLayout(widgets, settle(layout, { ...from, w, h }));
+/** The held widget grown or shrunk, within its smallest size and the grid. */
+export function growPlace(held: LayoutItem, columns: number, rows: number): LayoutItem {
+	return {
+		...held,
+		w: Math.min(COLUMNS - held.x, Math.max(held.minW!, held.w + columns)),
+		h: Math.min(held.maxH!, Math.max(held.minH!, held.h + rows)),
+	};
 }
 
 /** Whether the two layouts hold other widgets, or the same ones with another place, size or setting. */

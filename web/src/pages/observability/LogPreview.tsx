@@ -20,9 +20,8 @@ import { MessageCell, TimeCell } from "./LogTable";
 import { parseQuery, type Token } from "./query";
 import { type LogRow, toRows } from "./rows";
 
-const PREVIEW_LINES = 4;
-/** Lines fetched, so folding identical lines still leaves PREVIEW_LINES rows. */
-const FETCHED_LINES = 4 * PREVIEW_LINES;
+/** Lines fetched for each one shown, which leaves enough of them after identical lines fold. */
+const FETCHED_PER_LINE = 4;
 const REFRESH_MS = 15_000;
 const NO_RESOURCES = new Map<string, ObsResource>();
 
@@ -95,6 +94,7 @@ export function LogPreview({
 	environmentId,
 	resourceIds,
 	query,
+	lines = 4,
 	at,
 	spanMs = HOUR_MS,
 	enabled = query !== "",
@@ -109,6 +109,8 @@ export function LogPreview({
 	/** Empty reads every resource of the environment. */
 	resourceIds: string[];
 	query: string;
+	/** The most rows shown. */
+	lines?: number;
 	at: number | undefined;
 	spanMs?: number;
 	/** Whether the lines are to be read; an empty query reads nothing unless this says so. */
@@ -138,13 +140,11 @@ export function LogPreview({
 		...(at === undefined ? {} : { startTime: msToTimestamp(at - AROUND_MS) }),
 		...(reachesNow ? { refetchMs: REFRESH_MS } : { endTime: msToTimestamp(end) }),
 		query,
-		limit: FETCHED_LINES,
+		limit: FETCHED_PER_LINE * lines,
 		enabled: enabled && live,
 		keepPrevious: true,
 	});
-	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES), logs.olderCursor !== "").slice(
-		-PREVIEW_LINES,
-	);
+	const rows = foldRepeats(toRows(logs.entries.toReversed(), NO_RESOURCES), logs.olderCursor !== "").slice(-lines);
 	const table = useDataTable("log-preview", {
 		columns: COLUMNS,
 		data: rows,

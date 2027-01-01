@@ -137,7 +137,7 @@ export function LatencyTile({
 				) : null
 			}
 		>
-			<FactChips facts={notes} />
+			<FactChips facts={notes} className="min-h-0 overflow-y-auto" />
 			{loading ? (
 				<>
 					<Skeleton className="my-1 h-[30px] w-24 max-w-full" />

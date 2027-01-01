@@ -18,6 +18,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { SaveBar } from "@/components/design/SaveBar";
+import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useCopy } from "@/hooks/useCopy";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -28,7 +29,6 @@ import { useStoredJSON } from "@/lib/useStorage";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 
 import { AddWidgetSheet } from "./AddWidgetSheet";
-import { BeforeAfter } from "./BeforeAfter";
 import { CustomizeGrid } from "./CustomizeGrid";
 import { DashboardSkeleton } from "./DashboardSkeleton";
 import { addBelow, differs } from "./layout";
@@ -184,7 +184,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 				<>
 					<Button
 						variant="outline"
-						disabled={busy}
+						disabled={busy || before}
 						onClick={() => {
 							setConfirmingReset(true);
 						}}
@@ -239,10 +239,16 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 								save.mutate(draft.widgets, { onSuccess: leave });
 							}}
 						>
-							<BeforeAfter
-								before={before}
+							<SegmentedChoice
+								label="Layout"
+								className="flex w-max"
+								options={[
+									{ value: "before", label: "Before" },
+									{ value: "after", label: "After" },
+								]}
+								value={before ? "before" : "after"}
 								onChange={(next) => {
-									setDraft({ ...draft, before: next });
+									setDraft({ ...draft, before: next === "before" });
 								}}
 							/>
 						</SaveBar>
