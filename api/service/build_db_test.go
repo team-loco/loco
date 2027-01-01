@@ -20,6 +20,7 @@ import (
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -461,6 +462,7 @@ func TestPinDockerfileBuildFromDatabase(t *testing.T) {
 		t.Fatalf("reused build spec = %v, want %v", restored, pinned)
 	}
 
+	anotherBuildTag := f.get(t, succeeded).GetImageRepository() + ":" + loco.BuildImageTagPrefix + uuid.NewString()
 	for name, tt := range map[string]struct {
 		resourceID uuid.UUID
 		buildID    string
@@ -468,6 +470,7 @@ func TestPinDockerfileBuildFromDatabase(t *testing.T) {
 		want       connect.Code
 	}{
 		"image set":                 {f.resourceID, succeeded, "nginx:1", connect.CodeInvalidArgument},
+		"another build's tag":       {f.resourceID, succeeded, anotherBuildTag, connect.CodeInvalidArgument},
 		"no build id":               {f.resourceID, "", "", connect.CodeInvalidArgument},
 		"missing build":             {f.resourceID, missing, "", connect.CodeNotFound},
 		"build of another resource": {uuid.New(), succeeded, "", connect.CodeNotFound},
