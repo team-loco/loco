@@ -14,7 +14,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/rest"
-	"k8s.io/client-go/util/retry"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/team-loco/loco/agent/pkg/kube"
@@ -428,9 +427,17 @@ func (w *Watcher) handleStart(ctx context.Context, start *agentv1.StartBuild, re
 		"resource_id", start.GetResourceId(),
 		"cache_ref", start.GetCacheRef(),
 	)
-	err := retry.OnError(w.createBackoff, retriable, func() error {
-		return w.create(ctx, start)
+	var lastErr error
+	err := wait.ExponentialBackoffWithContext(ctx, w.createBackoff, func(ctx context.Context) (bool, error) {
+		lastErr = w.create(ctx, start)
+		if lastErr != nil && retriable(lastErr) {
+			return false, nil
+		}
+		return true, lastErr
 	})
+	if wait.Interrupted(err) {
+		err = lastErr
+	}
 	if err == nil {
 		return
 	}
