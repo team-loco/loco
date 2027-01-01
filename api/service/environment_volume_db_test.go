@@ -2,16 +2,22 @@ package service
 
 import (
 	"maps"
+	"slices"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
+	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
+	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
@@ -212,4 +218,101 @@ func TestADeployOfAnAddedServiceNamesItsMissingSecret(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantDetail(t, f.deployStoredIn(t, staging), connect.CodeFailedPrecondition, "DB_PASSWORD")
+}
+
+func TestAnAddedJobGetsItsOwnVolume(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.useJob(t, testJobSpec())
+	if err := f.deployJob(t, f.mount()); err != nil {
+		t.Fatal(err)
+	}
+	staging := f.addStagingEnvironment(t)
+	if err := f.addTo(t, staging); err != nil {
+		t.Fatalf("add the job to staging: %v", err)
+	}
+	f.envID = staging
+	if user := f.attachedTo(t); user != "backup" {
+		t.Errorf("staging's volume is used by %q, want the job", user)
+	}
+	if err := f.deployJob(t, nil); err != nil {
+		t.Errorf("deploy the job in staging: %v", err)
+	}
+}
+
+// auditSeq is the newest record of the audit log.
+func (f *deployFixture) auditSeq(t *testing.T) int64 {
+	t.Helper()
+	var seq int64
+	if err := f.pool.QueryRow(t.Context(), "SELECT max(seq) FROM audit_log").Scan(&seq); err != nil {
+		t.Fatal(err)
+	}
+	return seq
+}
+
+// wantRecorded checks the actions recorded after seq, and that the procedure declares each.
+func (f *deployFixture) wantRecorded(t *testing.T, procedure string, seq int64, want ...string) {
+	t.Helper()
+	rows, err := f.pool.Query(t.Context(), "SELECT action FROM audit_log WHERE seq > $1 ORDER BY seq", seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(recorded, want) {
+		t.Errorf("recorded %q, want %q", recorded, want)
+	}
+	for _, action := range recorded {
+		if !audit.Declares(procedure, action) {
+			t.Errorf("%s does not declare %s", procedure, action)
+		}
+	}
+}
+
+func TestAddResourceDeclaresWhatItRecords(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.attach(t)
+	staging := f.addStagingEnvironment(t)
+	before := f.auditSeq(t)
+	if err := f.addTo(t, staging); err != nil {
+		t.Fatal(err)
+	}
+	f.wantRecorded(t, environmentv1connect.EnvironmentServiceAddResourceProcedure, before,
+		audit.DeploymentRequested, audit.ResourceUpdated)
+}
+
+func TestApplyDeclaresAVolumesDeletion(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		preview bool
+		want    string
+	}{
+		"kept for 48 hours": {want: audit.VolumeDeleteScheduled},
+		"of a preview":      {preview: true, want: audit.VolumeDeleted},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeApplyFixture(t)
+			environmentID := f.envID
+			if test.preview {
+				environmentID = f.addPreview(t, f.envID, "pr-7", time.Now().Add(time.Hour))
+			}
+			for _, size := range []int{testVolumeSize, 0} {
+				before := f.auditSeq(t)
+				if _, err := f.tryApply(
+					t,
+					volumeFile(size, volumeService(fileDatabase, "")),
+					environmentID,
+				); err != nil {
+					t.Fatal(err)
+				}
+				if size == 0 {
+					f.wantRecorded(t, planv1connect.PlanServiceApplyProcedure, before, test.want)
+				}
+			}
+		})
+	}
 }

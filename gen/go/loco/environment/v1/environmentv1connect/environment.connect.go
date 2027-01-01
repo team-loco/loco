@@ -140,7 +140,8 @@ type EnvironmentServiceClient interface {
 	// variables there read that the environment lacks. A volume it mounts there is mounted here too: the
 	// one the environment already has, with its files, or a new empty one of the same region and size. It
 	// fails with FAILED_PRECONDITION when the region has no storage or no room for the volume, and when the
-	// environment's volume is being deleted or in use. It deploys nothing and copies no domain. It needs write
+	// volume the environment has is being deleted, in use or in another region than the service or job runs in.
+	// It fails with RESOURCE_EXHAUSTED when the organization's volume storage limit has no room. It deploys nothing and copies no domain. It needs write
 	// on the resource and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 	// ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
@@ -188,7 +189,8 @@ type EnvironmentServiceHandler interface {
 	// variables there read that the environment lacks. A volume it mounts there is mounted here too: the
 	// one the environment already has, with its files, or a new empty one of the same region and size. It
 	// fails with FAILED_PRECONDITION when the region has no storage or no room for the volume, and when the
-	// environment's volume is being deleted or in use. It deploys nothing and copies no domain. It needs write
+	// volume the environment has is being deleted, in use or in another region than the service or job runs in.
+	// It fails with RESOURCE_EXHAUSTED when the organization's volume storage limit has no room. It deploys nothing and copies no domain. It needs write
 	// on the resource and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 	// ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service

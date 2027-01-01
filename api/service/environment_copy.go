@@ -100,6 +100,9 @@ func (s *EnvironmentServer) AddResource(
 	}
 	defer c.secrets.zero()
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if lockErr := lockOrganization(ctx, qtx, resource.WorkspaceID); lockErr != nil {
+			return lockErr
+		}
 		if lockErr := lockWorkspaceEnvironments(ctx, qtx, resource.WorkspaceID); lockErr != nil {
 			return lockErr
 		}
