@@ -215,7 +215,7 @@ export function CustomizeGrid({
 			)}
 			{mounted && placeable && (
 				<GridLayout
-					className="isolate select-none [&_.react-grid-placeholder]:-z-1! [&_.react-grid-placeholder]:rounded-card [&_.react-grid-placeholder]:bg-fg4!"
+					className="isolate select-none [&_.react-grid-placeholder]:-z-1! [&_.react-grid-placeholder]:rounded-card [&_.react-grid-placeholder]:bg-fg4! [&_.placeholder-resizing]:hidden [&_.react-draggable-dragging]:rounded-card [&_.react-draggable-dragging]:bg-background"
 					width={width}
 					layout={toLayout(widgets)}
 					gridConfig={{ cols: COLUMNS, rowHeight: ROW_PX, margin: [GAP_PX, GAP_PX], containerPadding: [0, 0] }}
