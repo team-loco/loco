@@ -345,12 +345,18 @@ func (r *VolumeBackupReconciler) copyNode(
 		}
 		reached++
 		node = nodes.Items[i].Name
-		usable = usable || nodeReady(&nodes.Items[i]) && !nodes.Items[i].Spec.Unschedulable
+		if takesPods(&nodes.Items[i]) {
+			usable = true
+		}
 	}
 	if reached != 1 {
 		node = ""
 	}
 	return node, usable, nil
+}
+
+func takesPods(node *corev1.Node) bool {
+	return nodeReady(node) && !node.Spec.Unschedulable
 }
 
 func nodeReady(node *corev1.Node) bool {
@@ -429,9 +435,10 @@ func (r *VolumeBackupReconciler) upload(ctx context.Context, app *locov1alpha1.P
 	switch {
 	case err != nil:
 		return ctrl.Result{}, err
-	case run.result == nil && !run.started && r.Clock.Since(running.PhaseAt.Time) > volumeCopyStartTimeout:
-		return r.fail(ctx, app, reasonBackupNotStarted, run.detail)
 	case run.result == nil:
+		if !run.started && r.Clock.Since(running.PhaseAt.Time) > volumeCopyStartTimeout {
+			return r.fail(ctx, app, reasonBackupNotStarted, run.detail)
+		}
 		return ctrl.Result{RequeueAfter: volumeCopyPoll}, nil
 	case run.result.Failure != "":
 		return r.fail(ctx, app, copyFailureReasons[run.result.Failure], run.result.Detail)

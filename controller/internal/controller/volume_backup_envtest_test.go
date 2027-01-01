@@ -310,7 +310,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 	BeforeEach(func() {
 		createNode(testBackupNode)
 		setBackupNode(corev1.ConditionTrue, false)
-		awaitNode(cached, func(n *corev1.Node) bool { return nodeReady(n) && !n.Spec.Unschedulable })
+		awaitNode(cached, takesPods)
 	})
 
 	It("copies a disk, lists the copies and leaves nothing behind", func() {
