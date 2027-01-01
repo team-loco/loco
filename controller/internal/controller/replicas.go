@@ -117,7 +117,7 @@ func classifyReplica(pod *corev1.Pod, events *podEvent, now time.Time) loco.Repl
 				switch {
 				case !creating || events == nil:
 				case events.sandboxFailing(pod):
-					result.Detail = events.startFailure()
+					result.Detail = events.startFailure
 				case events.pull == pullReasonPulling:
 					result.State = loco.ReplicaPulling
 					result.StateSince = events.pulledAt.DeepCopy()

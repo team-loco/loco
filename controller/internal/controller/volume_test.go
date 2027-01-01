@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
-	eventsv1 "k8s.io/api/events/v1"
 )
 
 func TestSchedulingDetailSaysWhatTheVolumeNeeds(t *testing.T) {
@@ -23,21 +22,6 @@ func TestSchedulingDetailSaysWhatTheVolumeNeeds(t *testing.T) {
 	} {
 		if got := schedulingDetail(message); got != want {
 			t.Errorf("schedulingDetail(%q) = %q, want %q", message, got, want)
-		}
-	}
-}
-
-func TestAReplicaWhoseVolumeDoesNotAttachSaysSo(t *testing.T) {
-	for reason, want := range map[string]string{
-		reasonSandboxFailed: detailNodeCannotStart, reasonAttachFailed: detailVolumeNotOnNode,
-		reasonMountFailed: detailVolumeNotOnNode,
-	} {
-		e := &eventsv1.Event{Reason: reason, Regarding: corev1.ObjectReference{Kind: podKind}}
-		if kindOfPodEvent(e) != podEventSandboxFailure {
-			t.Errorf("%s is not a start failure", reason)
-		}
-		if got := (podEvent{volumeFailed: volumeFailed(e)}).startFailure(); got != want {
-			t.Errorf("%s: start failure %q, want %q", reason, got, want)
 		}
 	}
 }

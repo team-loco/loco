@@ -25,8 +25,13 @@ func setSandbox(pod *corev1.Pod, running corev1.ConditionStatus, at time.Time) {
 // refuseSandbox delivers the event the kubelet records for a sandbox it could not start, as the cache holds it.
 func refuseSandbox(r *PlacementReconciler, pod *corev1.Pod, at time.Time) {
 	GinkgoHelper()
+	recordStartFailure(r, pod, reasonSandboxFailed, at)
+}
+
+func recordStartFailure(r *PlacementReconciler, pod *corev1.Pod, reason string, at time.Time) {
+	GinkgoHelper()
 	event, err := trimPodEvent(&eventsv1.Event{
-		Name: pod.Name, Namespace: pod.Namespace, Reason: reasonSandboxFailed,
+		Name: pod.Name, Namespace: pod.Namespace, Reason: reason,
 		Note: "Failed to create pod sandbox: rpc error: code = Unknown desc = " +
 			"failed to start noop process for unshare: fork/exec /proc/self/exe: no space left on device",
 		DeprecatedLastTimestamp: metav1.NewTime(at),
@@ -95,6 +100,25 @@ var _ = Describe("Replica whose node cannot start it", func() {
 		Expect(app.Status.Rollout.Stopped).NotTo(BeNil())
 		Expect(app.Status.Rollout.Stopped.Reason).To(Equal(locov1alpha1.ProblemDeployTimeout))
 		Expect(app.Status.Rollout.Problem.Detail).To(Equal("not healthy within 10 min: " + detailNodeCannotStart))
+	})
+
+	It("says that the volume did not reach the node", func() {
+		app := deadlineApp("refused-volume", 2)
+		Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		now := time.Now()
+		for name, reason := range map[string]string{
+			"refused-volume-attach": reasonAttachFailed, "refused-volume-mount": reasonMountFailed,
+		} {
+			pod := createReplica(app, name)
+			setSandbox(pod, corev1.ConditionFalse, now.Add(-time.Minute))
+			recordStartFailure(r, pod, reason, now)
+		}
+		reconcileStuckApp(r, app)
+		for _, name := range []string{"refused-volume-attach", "refused-volume-mount"} {
+			Expect(replicaNamed(app, name).Detail).To(Equal(detailVolumeNotOnNode))
+		}
 	})
 
 	It("reports the image pull of a replica whose sandbox started after a failure", func() {
