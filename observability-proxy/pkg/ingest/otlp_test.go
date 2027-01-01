@@ -120,16 +120,53 @@ func decodeStatus(t *testing.T, response *httptest.ResponseRecorder) *spb.Status
 	return message
 }
 
-func TestHTTPExportAcceptsProtobufAndGzip(t *testing.T) {
-	service, recorder, cp := newTestService(t, nil)
+func gzipped(t *testing.T, body []byte) []byte {
+	t.Helper()
 	var compressed bytes.Buffer
 	writer := gzip.NewWriter(&compressed)
-	if _, err := writer.Write(protoBody(t)); err != nil {
+	if _, err := writer.Write(body); err != nil {
 		t.Fatalf("gzip: %v", err)
 	}
 	if err := writer.Close(); err != nil {
 		t.Fatalf("gzip close: %v", err)
 	}
+	return compressed.Bytes()
+}
+
+// protoBodyOfSize encodes one log record in exactly size bytes, for a size near testMaxRequestBytes.
+func protoBodyOfSize(t *testing.T, size int) []byte {
+	t.Helper()
+	request := testLogsRequest()
+	record := request.Logs().ResourceLogs().At(0).ScopeLogs().At(0).LogRecords().At(0)
+	var body []byte
+	for text := size / 2; len(body) != size; text += size - len(body) {
+		record.Body().SetStr(strings.Repeat("x", text))
+		var err error
+		if body, err = request.MarshalProto(); err != nil {
+			t.Fatalf("marshal request: %v", err)
+		}
+	}
+	return body
+}
+
+func TestHTTPExportAcceptsABodyAtTheLimit(t *testing.T) {
+	for _, encoding := range []string{"", gzipEncoding} {
+		t.Run("encoding "+encoding, func(t *testing.T) {
+			service, recorder, cp := newTestService(t, nil)
+			body := protoBodyOfSize(t, testMaxRequestBytes)
+			if encoding == gzipEncoding {
+				body = gzipped(t, body)
+			}
+			response := post(t, service, cp.bearer(), protobufContentType, encoding, body)
+			if response.Code != http.StatusOK || len(recorder.received) != 1 {
+				t.Fatalf("status = %d with %d requests stored, want 200 with 1", response.Code, len(recorder.received))
+			}
+		})
+	}
+}
+
+func TestHTTPExportAcceptsProtobufAndGzip(t *testing.T) {
+	service, recorder, cp := newTestService(t, nil)
 	for _, test := range []struct {
 		name        string
 		contentType string
@@ -138,7 +175,7 @@ func TestHTTPExportAcceptsProtobufAndGzip(t *testing.T) {
 	}{
 		{name: "protobuf", contentType: protobufContentType, body: protoBody(t)},
 		{name: "content type parameter", contentType: protobufContentType + "; charset=utf-8", body: protoBody(t)},
-		{name: "gzip", contentType: protobufContentType, encoding: gzipEncoding, body: compressed.Bytes()},
+		{name: "gzip", contentType: protobufContentType, encoding: gzipEncoding, body: gzipped(t, protoBody(t))},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			response := post(t, service, cp.bearer(), test.contentType, test.encoding, test.body)
@@ -201,7 +238,12 @@ func TestHTTPExportStatusCodes(t *testing.T) {
 			wantHTTP: http.StatusBadRequest, wantCode: codes.InvalidArgument,
 		},
 		{
-			name: "oversized body", contentType: protobufContentType, body: make([]byte, testMaxRequestBytes+1),
+			name: "oversized body", contentType: protobufContentType, body: protoBodyOfSize(t, testMaxRequestBytes+1),
+			wantHTTP: http.StatusRequestEntityTooLarge, wantCode: codes.InvalidArgument,
+		},
+		{
+			name: "gzip expands past the limit", contentType: protobufContentType, encoding: gzipEncoding,
+			body:     gzipped(t, protoBodyOfSize(t, testMaxRequestBytes+1)),
 			wantHTTP: http.StatusRequestEntityTooLarge, wantCode: codes.InvalidArgument,
 		},
 	} {
