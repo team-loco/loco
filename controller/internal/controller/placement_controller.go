@@ -1005,6 +1005,16 @@ func (r *PlacementReconciler) ensureDeployment(
 	name := locov1alpha1.PlacementName(app.Spec.ResourceID)
 	namespace := app.Namespace
 	slog.DebugContext(ctx, "ensuring deployment", "namespace", namespace, "name", name)
+	if app.Spec.ServiceSpec.Volume != nil {
+		without, err := r.runsWithoutCrashLog(ctx, app)
+		if err != nil {
+			return nil, err
+		}
+		if !without {
+			dep.Spec.Template.Spec.Containers[0].
+				WithTerminationMessagePolicy(corev1.TerminationMessageFallbackToLogsOnError)
+		}
+	}
 
 	var stoppedSets []appsv1.ReplicaSet
 	var previous *appsv1.ReplicaSet
@@ -1046,6 +1056,19 @@ func (r *PlacementReconciler) ensureDeployment(
 		return nil, err
 	}
 	return dep, r.scale(ctx, []appsv1.ReplicaSet{*previous}, ptr.Deref(dep.Spec.Replicas, 0))
+}
+
+// runsWithoutCrashLog is whether the version to deploy already runs without the end of a failed container's log
+// in its status. Adding it would stop the service to replace its one replica.
+func (r *PlacementReconciler) runsWithoutCrashLog(ctx context.Context, app *locov1alpha1.Placement) (bool, error) {
+	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.PlacementName(app.Spec.ResourceID)}
+	dep := &appsv1.Deployment{}
+	if err := r.Get(ctx, key, dep); err != nil {
+		return false, client.IgnoreNotFound(err)
+	}
+	container := dep.Spec.Template.Spec.Containers[0]
+	running := slices.Contains(container.Env, corev1.EnvVar{Name: envDeploymentID, Value: app.Spec.DeploymentID})
+	return running && container.TerminationMessagePolicy != corev1.TerminationMessageFallbackToLogsOnError, nil
 }
 
 // keepsRunning is whether a restart stop leaves the revision running: it became healthy once and

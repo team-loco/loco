@@ -1,12 +1,16 @@
 package controller
 
 import (
+	"cmp"
+	"slices"
+	"strings"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
@@ -117,6 +121,9 @@ func restartedWithin(replica loco.ReplicaStatus, within time.Duration, now time.
 	return replica.LastRestart != nil && now.Sub(replica.LastRestart.At.Time) < within
 }
 
+// detailDiskFull does not name the disk, which the process's message does not tell.
+const detailDiskFull = "a disk is full; if it is the volume, make the volume larger"
+
 // restartProblemCause is what a restart reports as a problem: the cause in words when it is not an exit, and
 // the exit code, restarts and restart limit as facts.
 func restartProblemCause(
@@ -133,4 +140,22 @@ func restartProblemCause(
 		facts.ExitCode = new(restart.ExitCode)
 	}
 	return why, facts
+}
+
+// fullDiskCause adds to a restart's cause that the process ran out of disk space, when its service has a volume
+// and the end of its log says so. The log is the user's and goes no further.
+func fullDiskCause(pod *corev1.Pod, cause string) string {
+	if pod.Labels[locolabels.LabelVolumeID] == "" ||
+		!slices.ContainsFunc(pod.Status.ContainerStatuses, ranOutOfDisk) {
+		return cause
+	}
+	if cause == "" {
+		return detailDiskFull
+	}
+	return cause + "; " + detailDiskFull
+}
+
+func ranOutOfDisk(status corev1.ContainerStatus) bool {
+	exit := cmp.Or(status.State.Terminated, status.LastTerminationState.Terminated)
+	return exit != nil && strings.Contains(strings.ToLower(exit.Message), "no space left on device")
 }

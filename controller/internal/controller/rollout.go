@@ -381,7 +381,8 @@ func replicaProblemCause(
 			}
 		}
 		if restart != nil {
-			return restartProblemCause(restart, len(replica.status.RestartsAt), policy)
+			cause, facts := restartProblemCause(restart, len(replica.status.RestartsAt), policy)
+			return fullDiskCause(&pod, cause), facts
 		}
 	}
 	if reason == locov1alpha1.ProblemHealthCheckFailing {

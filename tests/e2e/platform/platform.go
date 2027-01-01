@@ -91,6 +91,8 @@ type Platform struct {
 	LateCrashingImage  string
 	WorkerImage        string
 	VolumeImage        string
+	// PostgresImage is PostgreSQL's image.
+	PostgresImage string
 	// AWSCLIImage is the AWS CLI's image; with Buckets only.
 	AWSCLIImage string
 

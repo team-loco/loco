@@ -594,6 +594,32 @@ var _ = Describe("Workloads with a volume", func() {
 		expectVolumeMounted(&dep.Spec.Template)
 	})
 
+	It("keeps the end of a failed container's log from the next deploy on", func() {
+		r := volumeReconciler()
+		app := volumeApp("crash-log")
+		Expect(k8sClient.Create(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		policy := func() corev1.TerminationMessagePolicy {
+			return appDeployment(app).Spec.Template.Spec.Containers[0].TerminationMessagePolicy
+		}
+		Expect(policy()).To(Equal(corev1.TerminationMessageFallbackToLogsOnError))
+		reconcileStuckApp(r, app)
+		Expect(policy()).To(Equal(corev1.TerminationMessageFallbackToLogsOnError))
+
+		running := appDeployment(app)
+		running.Spec.Template.Spec.Containers[0].TerminationMessagePolicy = corev1.TerminationMessageReadFile
+		Expect(k8sClient.Update(ctx, running)).To(Succeed())
+		reconcileStuckApp(r, app)
+		Expect(appDeployment(app).Generation).
+			To(Equal(running.Generation), "a running version without the policy restarted")
+
+		app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+		app.Spec.DeploymentID = "d-crash-log-2"
+		Expect(k8sClient.Update(ctx, app)).To(Succeed())
+		reconcileStuckApp(r, app)
+		Expect(policy()).To(Equal(corev1.TerminationMessageFallbackToLogsOnError))
+	})
+
 	It("leaves nothing serving after a failed version and says so", func() {
 		r := volumeReconciler()
 		app := volumeApp("fails")
