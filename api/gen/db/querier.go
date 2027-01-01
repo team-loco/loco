@@ -515,7 +515,6 @@ type Querier interface {
 	LockBuildImageForDelete(ctx context.Context, id uuid.UUID) (*time.Time, error)
 	LockBuildImageForDeploy(ctx context.Context, id uuid.UUID) (Build, error)
 	LockBuildResource(ctx context.Context, id uuid.UUID) error
-	LockBuildResourceDigests(ctx context.Context, arg LockBuildResourceDigestsParams) error
 	// Orders the deploys that admit replicas to one cluster's free room.
 	LockClusterCapacity(ctx context.Context, arg LockClusterCapacityParams) error
 	LockClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) (LockClusterHeartbeatRow, error)
@@ -544,7 +543,6 @@ type Querier interface {
 	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error)
 	// Held for the session: a pull request's preview update spans transactions and GitHub calls.
 	LockPullRequestPreviews(ctx context.Context, arg LockPullRequestPreviewsParams) error
-	LockResourceDigests(ctx context.Context, arg LockResourceDigestsParams) error
 	LockResourceDomain(ctx context.Context, id uuid.UUID) (ResourceDomain, error)
 	LockResourceEnvironments(ctx context.Context, id uuid.UUID) error
 	LockResourceOrganization(ctx context.Context, id uuid.UUID) (*string, error)

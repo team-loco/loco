@@ -986,42 +986,30 @@ func (q *Queries) ListBuildsForResource(ctx context.Context, arg ListBuildsForRe
 }
 
 const listDeletableBuildImages = `-- name: ListDeletableBuildImages :many
-WITH ranked AS (
-  SELECT b.id,
-         b.resource_id,
-         b.image_repository,
-         b.image_digest,
-         b.cache_digest,
-         b.finished_at,
-         b.image_deleted_at,
-         b.image_deletion_started_at,
-         b.image_deletion_attempted_at,
-         row_number() OVER (PARTITION BY b.resource_id ORDER BY b.finished_at DESC, b.id DESC) AS position
-  FROM builds b
-  WHERE b.status = 'succeeded'
-    AND ($1::uuid IS NULL
-         OR b.resource_id = (SELECT o.resource_id FROM builds o WHERE o.id = $1::uuid))
-)
 SELECT c.id,
        c.resource_id,
        c.image_repository,
        c.image_digest::text AS image_digest,
        c.cache_digest
-FROM ranked c
-WHERE c.image_deleted_at IS NULL
+FROM builds c
+WHERE c.status = 'succeeded'
+  AND c.image_deleted_at IS NULL
   AND ($1::uuid IS NULL OR c.id = $1::uuid)
   AND (
     -- Reserved deletions finish without rechecking retention.
     c.image_deletion_started_at IS NOT NULL
     OR (
-      -- Unreserved builds must pass all retention checks.
-      c.position > $2::int
-      AND NOT EXISTS (
-        SELECT 1 FROM ranked k
-        WHERE k.resource_id = c.resource_id
-          AND k.position <= $2::int
-          AND (k.image_digest IN (c.image_digest, c.cache_digest)
-               OR k.cache_digest IN (c.image_digest, c.cache_digest))
+      -- The newest keep builds of the resource keep their digests.
+      NOT EXISTS (
+        SELECT 1 FROM (
+          SELECT k.id, k.image_digest, k.cache_digest FROM builds k
+          WHERE k.resource_id = c.resource_id AND k.status = 'succeeded'
+          ORDER BY k.finished_at DESC, k.id DESC
+          LIMIT $2::int
+        ) kept
+        WHERE kept.id = c.id
+           OR kept.image_digest IN (c.image_digest, c.cache_digest)
+           OR kept.cache_digest IN (c.image_digest, c.cache_digest)
       )
       AND NOT EXISTS (
         SELECT 1 FROM deployment_requests d
@@ -1537,21 +1525,6 @@ func (q *Queries) LockBuildResource(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const lockBuildResourceDigests = `-- name: LockBuildResourceDigests :exec
-SELECT pg_advisory_xact_lock($1::int, hashtext(resource_id::text)) FROM builds
-WHERE id = $2
-`
-
-type LockBuildResourceDigestsParams struct {
-	Class   int32     `json:"class"`
-	BuildID uuid.UUID `json:"buildId"`
-}
-
-func (q *Queries) LockBuildResourceDigests(ctx context.Context, arg LockBuildResourceDigestsParams) error {
-	_, err := q.db.Exec(ctx, lockBuildResourceDigests, arg.Class, arg.BuildID)
-	return err
-}
-
 const lockOrgBuilds = `-- name: LockOrgBuilds :exec
 SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
 `
@@ -1564,20 +1537,6 @@ type LockOrgBuildsParams struct {
 // Orders the transactions that start an organization's builds.
 func (q *Queries) LockOrgBuilds(ctx context.Context, arg LockOrgBuildsParams) error {
 	_, err := q.db.Exec(ctx, lockOrgBuilds, arg.Class, arg.OrgID)
-	return err
-}
-
-const lockResourceDigests = `-- name: LockResourceDigests :exec
-SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
-`
-
-type LockResourceDigestsParams struct {
-	Class      int32     `json:"class"`
-	ResourceID uuid.UUID `json:"resourceId"`
-}
-
-func (q *Queries) LockResourceDigests(ctx context.Context, arg LockResourceDigestsParams) error {
-	_, err := q.db.Exec(ctx, lockResourceDigests, arg.Class, arg.ResourceID)
 	return err
 }
 

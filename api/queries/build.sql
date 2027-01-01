@@ -430,42 +430,30 @@ WHERE source_key = ANY(sqlc.arg(keys)::text[])
 
 -- name: ListDeletableBuildImages :many
 -- Runtime references protect images; superseded history alone does not keep them.
-WITH ranked AS (
-  SELECT b.id,
-         b.resource_id,
-         b.image_repository,
-         b.image_digest,
-         b.cache_digest,
-         b.finished_at,
-         b.image_deleted_at,
-         b.image_deletion_started_at,
-         b.image_deletion_attempted_at,
-         row_number() OVER (PARTITION BY b.resource_id ORDER BY b.finished_at DESC, b.id DESC) AS position
-  FROM builds b
-  WHERE b.status = 'succeeded'
-    AND (sqlc.narg(build_id)::uuid IS NULL
-         OR b.resource_id = (SELECT o.resource_id FROM builds o WHERE o.id = sqlc.narg(build_id)::uuid))
-)
 SELECT c.id,
        c.resource_id,
        c.image_repository,
        c.image_digest::text AS image_digest,
        c.cache_digest
-FROM ranked c
-WHERE c.image_deleted_at IS NULL
+FROM builds c
+WHERE c.status = 'succeeded'
+  AND c.image_deleted_at IS NULL
   AND (sqlc.narg(build_id)::uuid IS NULL OR c.id = sqlc.narg(build_id)::uuid)
   AND (
     -- Reserved deletions finish without rechecking retention.
     c.image_deletion_started_at IS NOT NULL
     OR (
-      -- Unreserved builds must pass all retention checks.
-      c.position > sqlc.arg(keep)::int
-      AND NOT EXISTS (
-        SELECT 1 FROM ranked k
-        WHERE k.resource_id = c.resource_id
-          AND k.position <= sqlc.arg(keep)::int
-          AND (k.image_digest IN (c.image_digest, c.cache_digest)
-               OR k.cache_digest IN (c.image_digest, c.cache_digest))
+      -- The newest keep builds of the resource keep their digests.
+      NOT EXISTS (
+        SELECT 1 FROM (
+          SELECT k.id, k.image_digest, k.cache_digest FROM builds k
+          WHERE k.resource_id = c.resource_id AND k.status = 'succeeded'
+          ORDER BY k.finished_at DESC, k.id DESC
+          LIMIT sqlc.arg(keep)::int
+        ) kept
+        WHERE kept.id = c.id
+           OR kept.image_digest IN (c.image_digest, c.cache_digest)
+           OR kept.cache_digest IN (c.image_digest, c.cache_digest)
       )
       AND NOT EXISTS (
         SELECT 1 FROM deployment_requests d
@@ -503,13 +491,6 @@ SELECT id FROM resources WHERE id = ANY(sqlc.arg(ids)::uuid[]);
 -- name: ListBuildTagStates :many
 SELECT id, resource_id, status, finished_at, image_deleted_at FROM builds
 WHERE id = ANY(sqlc.arg(ids)::uuid[]);
-
--- name: LockResourceDigests :exec
-SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(resource_id)::uuid::text));
-
--- name: LockBuildResourceDigests :exec
-SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(resource_id::text)) FROM builds
-WHERE id = sqlc.arg(build_id);
 
 -- name: IsBuildDigestLive :one
 SELECT EXISTS (

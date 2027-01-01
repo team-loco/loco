@@ -16,7 +16,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/registryclient"
 	"github.com/team-loco/loco/api/pkg/tracing"
@@ -66,7 +65,6 @@ type ImageSweeper struct {
 	queries  genDb.Querier
 	registry ImageRegistry
 	config   ImageSweepConfig
-	cursor   string
 	now      func() time.Time
 }
 
@@ -129,6 +127,9 @@ func (s *ImageSweeper) deleteExpiredImages(ctx context.Context) (int, error) {
 	deleted := 0
 	for _, row := range rows {
 		removed, deleteErr := s.deleteBuildImage(ctx, row.ID)
+		if ctx.Err() != nil {
+			return deleted, context.Cause(ctx)
+		}
 		if deleteErr != nil {
 			slog.WarnContext(ctx, "failed to delete build image", "buildId", row.ID, "error", deleteErr)
 			continue
@@ -218,54 +219,57 @@ const (
 	manifestDeferred
 )
 
-// deleteUnusedManifest checks build liveness under the lock a build's success takes.
+// deleteUnusedManifest deletes the manifest unless a build of the resource uses its digest or could push it
+// again. An unfinished build defers the delete, so a build that succeeds after the check started after it.
 func (s *ImageSweeper) deleteUnusedManifest(
 	ctx context.Context,
 	resourceID uuid.UUID,
 	path, digest string,
 ) (manifestDeleteResult, error) {
-	result := manifestKept
-	err := pgx.BeginTxFunc(ctx, s.db, pgx.TxOptions{IsoLevel: pgx.ReadCommitted}, func(tx pgx.Tx) error {
-		qtx := genDb.New(tx)
-		if err := qtx.LockResourceDigests(ctx, genDb.LockResourceDigestsParams{
-			Class:      advisorylock.BuildDigests,
-			ResourceID: resourceID,
-		}); err != nil {
-			return fmt.Errorf("lock resource digests: %w", err)
-		}
-		live, err := qtx.IsBuildDigestLive(ctx, genDb.IsBuildDigestLiveParams{ResourceID: resourceID, Digest: digest})
-		if err != nil {
-			return fmt.Errorf("check digest use: %w", err)
-		}
-		if live.Building {
-			result = manifestDeferred
-			return nil
-		}
-		if live.InUse {
-			return nil
-		}
-		// A short deadline bounds how long a build's success waits for the registry.
-		deleteCtx, cancel := contextcause.WithTimeout(ctx, manifestDeleteTimeout, "registry manifest deletion")
-		defer cancel()
-		if err := s.registry.DeleteManifest(deleteCtx, path, digest); err != nil {
-			return err
-		}
-		result = manifestDeleted
-		return nil
-	})
-	return result, err
+	live, err := s.queries.IsBuildDigestLive(ctx, genDb.IsBuildDigestLiveParams{ResourceID: resourceID, Digest: digest})
+	if err != nil {
+		return manifestKept, fmt.Errorf("check digest use: %w", err)
+	}
+	if live.Building {
+		return manifestDeferred, nil
+	}
+	if live.InUse {
+		return manifestKept, nil
+	}
+	// A short deadline keeps a build that starts after the check from pushing the digest before the delete.
+	deleteCtx, cancel := contextcause.WithTimeout(ctx, manifestDeleteTimeout, "registry manifest deletion")
+	defer cancel()
+	if err := s.registry.DeleteManifest(deleteCtx, path, digest); err != nil {
+		return manifestKept, err
+	}
+	return manifestDeleted, nil
 }
 
+// sweepRepositories purges the repositories of deleted resources and deletes stale tags, a page at a time.
 func (s *ImageSweeper) sweepRepositories(ctx context.Context, result *ImageSweepResult) error {
-	repos, err := s.registry.Repositories(ctx, s.cursor, s.config.RepositoryBatch)
-	if err != nil {
-		return fmt.Errorf("list repositories: %w", err)
+	tagBudget := s.config.TagBatch
+	after := ""
+	for {
+		repos, err := s.registry.Repositories(ctx, after, s.config.RepositoryBatch)
+		if err != nil {
+			return fmt.Errorf("list repositories: %w", err)
+		}
+		if err := s.sweepRepositoryPage(ctx, repos, &tagBudget, result); err != nil {
+			return err
+		}
+		if len(repos) < s.config.RepositoryBatch {
+			return nil
+		}
+		after = repos[len(repos)-1]
 	}
-	s.cursor = ""
-	if len(repos) == s.config.RepositoryBatch {
-		s.cursor = repos[len(repos)-1]
-	}
+}
 
+func (s *ImageSweeper) sweepRepositoryPage(
+	ctx context.Context,
+	repos []string,
+	tagBudget *int,
+	result *ImageSweepResult,
+) error {
 	byResource := map[uuid.UUID][]string{}
 	var ids []uuid.UUID
 	for _, repo := range repos {
@@ -305,8 +309,8 @@ func (s *ImageSweeper) sweepRepositories(ctx context.Context, result *ImageSweep
 		}
 	}
 
-	stale, err := s.deleteStaleTags(ctx, live)
-	result.StaleTags = stale
+	stale, err := s.deleteStaleTags(ctx, live, tagBudget)
+	result.StaleTags += stale
 	return err
 }
 
@@ -357,13 +361,14 @@ func parseBuildTag(tag string) (uuid.UUID, bool) {
 	return id, true
 }
 
-func (s *ImageSweeper) listBuildTags(ctx context.Context, live map[uuid.UUID][]string) ([]buildTag, error) {
+func (s *ImageSweeper) listBuildTags(ctx context.Context, live map[uuid.UUID][]string) []buildTag {
 	var tags []buildTag
 	for resourceID, paths := range live {
 		for _, path := range paths {
 			names, err := s.registry.Tags(ctx, path)
 			if err != nil {
-				return nil, fmt.Errorf("list tags of %s: %w", path, err)
+				slog.WarnContext(ctx, "failed to list build tags", "repository", path, "error", err)
+				continue
 			}
 			for _, name := range names {
 				buildID, ok := parseBuildTag(name)
@@ -374,17 +379,18 @@ func (s *ImageSweeper) listBuildTags(ctx context.Context, live map[uuid.UUID][]s
 			}
 		}
 	}
-	return tags, nil
+	return tags
 }
 
-func (s *ImageSweeper) deleteStaleTags(ctx context.Context, live map[uuid.UUID][]string) (int, error) {
-	if len(live) == 0 {
+func (s *ImageSweeper) deleteStaleTags(
+	ctx context.Context,
+	live map[uuid.UUID][]string,
+	budget *int,
+) (int, error) {
+	if *budget == 0 {
 		return 0, nil
 	}
-	tags, err := s.listBuildTags(ctx, live)
-	if err != nil {
-		return 0, err
-	}
+	tags := s.listBuildTags(ctx, live)
 	if len(tags) == 0 {
 		return 0, nil
 	}
@@ -403,17 +409,19 @@ func (s *ImageSweeper) deleteStaleTags(ctx context.Context, live map[uuid.UUID][
 
 	now := s.now()
 	cutoff := now.Add(-s.config.TagMinAge)
-	budget := s.config.TagBatch
 	deleted := 0
 	for _, tag := range tags {
-		if budget == 0 {
+		if ctx.Err() != nil {
+			return deleted, context.Cause(ctx)
+		}
+		if *budget == 0 {
 			break
 		}
 		state, found := byID[tag.buildID]
 		if !tagExpired(tag, state, found, cutoff) {
 			continue
 		}
-		budget--
+		*budget--
 		removed, deleteErr := s.deleteTag(ctx, tag)
 		if deleteErr != nil {
 			slog.WarnContext(ctx, "failed to delete stale build tag",

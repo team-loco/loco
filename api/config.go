@@ -107,9 +107,9 @@ const (
 	defaultImageRetention            = 5
 	imageRetentionDisabled           = 0
 	defaultImageSweepInterval        = 6 * time.Hour
-	defaultImageSweepBuildBatch      = 100
+	defaultImageSweepBuildBatch      = 100_000
 	defaultImageSweepRepositoryBatch = 100
-	defaultImageSweepTagBatch        = 100
+	defaultImageSweepTagBatch        = 100_000
 	defaultImageSweepTagMinAge       = time.Hour
 
 	defaultSourceSweepInterval   = 10 * time.Minute
