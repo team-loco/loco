@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -90,7 +91,7 @@ func TestPruningRetainsASecretStagedDuringInventory(t *testing.T) {
 			return c.List(ctx, list, opts...)
 		},
 	})
-	if err := a.KeepWorkspaces(t.Context(), nil, nil); err != nil {
+	if err := a.KeepWorkspaces(t.Context(), &agentv1.KeepWorkspaces{}); err != nil {
 		t.Fatal(err)
 	}
 	source, err := a.envSecret(t)
@@ -107,7 +108,7 @@ func TestPruningRemovesUnreferencedStagedSecrets(t *testing.T) {
 	outside := orphan.DeepCopy()
 	outside.Namespace = testNamespace
 	a := newTestApplier(t, appliedApplication(2, true), kept, orphan, outside)
-	if err := a.KeepWorkspaces(t.Context(), nil, nil); err != nil {
+	if err := a.KeepWorkspaces(t.Context(), &agentv1.KeepWorkspaces{}); err != nil {
 		t.Fatal(err)
 	}
 	var sources corev1.SecretList

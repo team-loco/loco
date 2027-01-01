@@ -19,6 +19,7 @@ const (
 	testCurrentSecret  = "current-secret"
 	testPreviousSecret = "previous-secret"
 	testGroup          = "bucket-uploads"
+	testExpiryPrefix   = "tmp/"
 )
 
 func newTestStore(t *testing.T) (*fakeRustFS, *rustfs.Client) {
@@ -31,7 +32,7 @@ func TestSyncBucketSetsRulesPoliciesAndLiveKeys(t *testing.T) {
 	fake, store := newTestStore(t)
 	spec := &locov1alpha1.BucketSpec{
 		BucketName:  testBucketName,
-		ExpiryRules: []locov1alpha1.BucketExpiryRule{{Prefix: "", Days: 30}, {Prefix: "tmp/", Days: 1}},
+		ExpiryRules: []locov1alpha1.BucketExpiryRule{{Prefix: "", Days: 30}, {Prefix: testExpiryPrefix, Days: 1}},
 	}
 	pairs := []bucketKeyPair{{testCurrentKey, testCurrentSecret}, {testPreviousKey, testPreviousSecret}}
 
@@ -116,7 +117,7 @@ func TestSyncBucketPausesWritesWhileItsOrganizationIsFull(t *testing.T) {
 		{full: false, keys: keys, wantPolicy: testGroup},
 		{full: true, keys: keys, wantPolicy: pausedPolicy(testBucketName)},
 	} {
-		spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, OrgStorageFull: step.full}
+		spec := &locov1alpha1.BucketSpec{BucketName: testBucketName, WritesPaused: step.full}
 		if err := syncBucket(t.Context(), store, testOwner, spec, step.keys); err != nil {
 			t.Fatalf("sync: %v", err)
 		}

@@ -133,12 +133,17 @@ func TestSyncStreamOutlivesAPruneTheClusterRefuses(t *testing.T) {
 
 func TestQueuePruneKeepsOrphansOfARequestNotYetTaken(t *testing.T) {
 	prunes := make(chan *agentv1.KeepWorkspaces, 1)
-	queuePrune(prunes, &agentv1.KeepWorkspaces{OrphanPlacementIds: []string{"first"}})
+	queuePrune(prunes, &agentv1.KeepWorkspaces{
+		OrphanPlacementIds: []string{"first"}, FailedDeletePlacementIds: []string{"failed"},
+	})
 	newest := []*agentv1.KeepWorkspaces_Environment{{WorkspaceId: "w", EnvironmentId: "e"}}
 	queuePrune(prunes, &agentv1.KeepWorkspaces{Environments: newest, OrphanPlacementIds: []string{"second"}})
 	keep := <-prunes
 	if got := keep.GetOrphanPlacementIds(); len(got) != 2 || got[0] != "first" || got[1] != "second" {
 		t.Fatalf("orphans = %v, want both requests' orphans", got)
+	}
+	if got := keep.GetFailedDeletePlacementIds(); len(got) != 1 || got[0] != "failed" {
+		t.Fatalf("failed deletes = %v, want the first request's", got)
 	}
 	if len(keep.GetEnvironments()) != 1 {
 		t.Fatalf("environments = %v, want the newest keep list", keep.GetEnvironments())

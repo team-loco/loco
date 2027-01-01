@@ -18,10 +18,10 @@ type BucketSpec struct {
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="bucketName is immutable"
 	BucketName string `json:"bucketName"`
 
-	// OrgStorageFull pauses the bucket's writes: every bucket of its organization together stores the
-	// organization's bucket storage limit or more. Reads, lists and deletes still work.
+	// WritesPaused leaves the bucket's keys able to read, list and delete only. The control plane sets it
+	// while the bucket's organization is suspended or stores its bucket storage limit or more.
 	// +optional
-	OrgStorageFull bool `json:"orgStorageFull,omitempty"`
+	WritesPaused bool `json:"writesPaused,omitempty"`
 
 	// ExpiryRules delete objects a number of days after they were written. Where rules overlap,
 	// the one with fewer days wins.

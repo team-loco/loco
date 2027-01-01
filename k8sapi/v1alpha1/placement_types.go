@@ -105,6 +105,12 @@ type PlacementSpec struct {
 	BucketSpec  *BucketSpec  `json:"bucketSpec,omitempty"`
 }
 
+// HoldsData reports whether deleting the Placement deletes data nothing can rebuild. Such a Placement
+// stays on its cluster while its organization is suspended, and goes only on an explicit delete.
+func (spec *PlacementSpec) HoldsData() bool {
+	return spec.Type == ResourceTypeBucket
+}
+
 // Container returns the container of the spec Type names, or nil when that spec is missing.
 func (spec *PlacementSpec) Container() *ContainerSpec {
 	switch spec.Type {

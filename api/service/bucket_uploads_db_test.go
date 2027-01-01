@@ -247,6 +247,15 @@ SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)
 	}
 }
 
+func TestBucketUploadsAreRefusedWhileTheOrganizationIsSuspended(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.serveObjects(t, &stubUploads{})
+	b.mustSuspend(t)
+	_, err := b.resources.CreateBucketUpload(b.as(t, genDb.ScopeWrite), b.createUpload())
+	wantSuspendedError(t, err)
+}
+
 func TestBucketUploadsNeedWrite(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)

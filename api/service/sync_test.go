@@ -74,11 +74,12 @@ func TestDiffInventory(t *testing.T) {
 			want: inventorySend,
 		},
 		{
-			name: "suspended and still present at the current revision",
+			// Only a placement that holds data is applied at a suspended revision.
+			name: "suspended and applied at the current revision",
 			rev: placementRevision{
 				desiredRevision: 4, suspended: true, observed: true, observedRevision: 4, appliedRevision: 4,
 			},
-			want: inventorySend,
+			want: inventoryInSync,
 		},
 		{
 			name: "suspended and still present at an older revision",

@@ -28,10 +28,9 @@ func pausedPolicy(bucket string) string {
 	return bucketPolicy(bucket) + ".readonly"
 }
 
-// syncBucket makes the pool hold the bucket with the spec's rules, and give exactly
-// the live key pairs access to it, with writes unless its organization's bucket storage limit pauses
-// them. It reads and changes only what this bucket owns: its bucket, its policies, its group and that
-// group's members.
+// syncBucket makes the pool hold the bucket with the spec's rules, and give exactly the live key pairs
+// access to it, with writes unless the spec pauses them. It reads and changes only what this bucket
+// owns: its bucket, its policies, its group and that group's members.
 func syncBucket(
 	ctx context.Context,
 	store *rustfs.Client,
@@ -73,7 +72,7 @@ func syncBucket(
 		return fmt.Errorf("read the key group: %w", err)
 	}
 	policy := bucketPolicy(bucket)
-	if spec.OrgStorageFull {
+	if spec.WritesPaused {
 		policy = pausedPolicy(bucket)
 	}
 	if len(live) > 0 && current.Policy != policy {

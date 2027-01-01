@@ -371,37 +371,43 @@ func listSyncPlacements(
 	placements := make([]syncPlacement, 0, len(rows))
 	for _, row := range rows {
 		placement := row.Placement
-		if row.Suspended {
-			placement.DesiredDeleted = true
-			placement.DesiredSpec = nil
-		}
-		if row.OrgStorageFull && !placement.DesiredDeleted {
-			spec, pauseErr := pauseBucketWrites(placement)
-			if pauseErr != nil {
-				slog.ErrorContext(ctx, "bucket placement not sent", "placement_id", placement.ID, "error", pauseErr)
+		if !placement.DesiredDeleted && (row.Suspended || row.OrgStorageFull) {
+			limited, limitErr := limitPlacement(placement, row.Suspended)
+			if limitErr != nil {
+				slog.ErrorContext(ctx, "placement not sent", "placement_id", placement.ID, "error", limitErr)
 				continue
 			}
-			placement.DesiredSpec = spec
+			placement = limited
 		}
 		placements = append(placements, syncPlacement{Placement: placement, traceparent: row.Traceparent})
 	}
 	return placements, nil
 }
 
-// pauseBucketWrites is a bucket placement's spec with its writes paused for its organization's bucket
-// storage limit. The flag rides on delivery, so a placement written before the organization crossed its
-// limit, or after, carries the current decision.
-func pauseBucketWrites(placement genDb.Placement) ([]byte, error) {
+// limitPlacement is the placement a cluster gets while its organization is suspended or over its bucket
+// storage limit. A suspension deletes a placement that holds no data and stops a bucket's expiry. The limits
+// ride on delivery, so a placement written before or after the organization's state changed carries them.
+func limitPlacement(placement genDb.Placement, suspended bool) (genDb.Placement, error) {
 	payload, err := decodePlacement(placement)
 	if err != nil {
-		return nil, err
+		return placement, err
 	}
-	payload.AppSpec.BucketSpec.OrgStorageFull = true
-	spec, err := json.Marshal(payload)
+	if suspended && !payload.AppSpec.HoldsData() {
+		placement.DesiredDeleted = true
+		placement.DesiredSpec = nil
+		return placement, nil
+	}
+	if bucket := payload.AppSpec.BucketSpec; bucket != nil {
+		bucket.WritesPaused = true
+		if suspended {
+			bucket.ExpiryRules = nil
+		}
+	}
+	placement.DesiredSpec, err = json.Marshal(payload)
 	if err != nil {
-		return nil, fmt.Errorf("encode placement %s: %w", placement.ID, err)
+		return placement, fmt.Errorf("encode placement %s: %w", placement.ID, err)
 	}
-	return spec, nil
+	return placement, nil
 }
 
 func (ss *syncSession) send(ctx context.Context, secrets *secretSnapshot, listed syncPlacement) error {
@@ -617,9 +623,6 @@ func diffInventory(rev placementRevision) inventoryAction {
 	if rev.suspended && !rev.observed && rev.appliedRevision >= rev.desiredRevision {
 		return inventoryInSync
 	}
-	if rev.suspended {
-		return inventorySend
-	}
 	if !rev.observed || rev.observedRevision < rev.desiredRevision {
 		return inventorySend
 	}
@@ -649,7 +652,7 @@ func (ss *syncSession) applyInventoryChunk(ctx context.Context, chunk *agentv1.I
 
 // applyInventory records what the cluster holds; its settleFunc resends what it lacks and reconciles its builds.
 func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.Inventory) (settleFunc, error) {
-	toSend, orphanIDs, err := ss.recordPlacementInventory(ctx, inventory)
+	toSend, unlisted, err := ss.recordPlacementInventory(ctx, inventory)
 	if err != nil {
 		return nil, err
 	}
@@ -669,7 +672,7 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 				return err
 			}
 		}
-		if err := ss.sendKeptWorkspaces(ctx, orphanIDs); err != nil {
+		if err := ss.sendKeptWorkspaces(ctx, unlisted); err != nil {
 			return err
 		}
 		ss.builds.track(builds, buildStartSequence)
@@ -677,11 +680,21 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 	}, nil
 }
 
-// recordPlacementInventory records the placements the inventory shows applied and identifies orphan Applications.
+// unlistedPlacements are the placements a cluster holds that no message of the sync stream covers.
+type unlistedPlacements struct {
+	// orphans have no row.
+	orphans []string
+	// failedDeletes are deleted placements whose Delete failed on every attempt.
+	failedDeletes []string
+}
+
+// recordPlacementInventory records the placements the inventory shows applied and identifies the
+// unlisted ones.
 func (ss *syncSession) recordPlacementInventory(
 	ctx context.Context,
 	inventory *agentv1.Inventory,
-) ([]uuid.UUID, []string, error) {
+) ([]uuid.UUID, unlistedPlacements, error) {
+	var unlisted unlistedPlacements
 	observed := make(map[uuid.UUID]*agentv1.InventoryEntry, len(inventory.GetEntries()))
 	for _, entry := range inventory.GetEntries() {
 		id, err := uuid.Parse(entry.GetPlacementId())
@@ -719,7 +732,7 @@ func (ss *syncSession) recordPlacementInventory(
 		return ss.recordJobHeldDeployments(ctx, qtx, observed)
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, unlisted, err
 	}
 	slog.InfoContext(ctx, "inventory reconciled",
 		"cluster_id", ss.clusterID,
@@ -728,16 +741,15 @@ func (ss *syncSession) recordPlacementInventory(
 		"to_send", len(toSend),
 	)
 	for _, row := range rows {
-		if row.DesiredDeleted && row.ApplyFailed {
-			continue
+		if observed[row.ID] != nil && row.DesiredDeleted && row.ApplyFailed {
+			unlisted.failedDeletes = append(unlisted.failedDeletes, row.ID.String())
 		}
 		delete(observed, row.ID)
 	}
-	orphanIDs := make([]string, 0, len(observed))
 	for id := range observed {
-		orphanIDs = append(orphanIDs, id.String())
+		unlisted.orphans = append(unlisted.orphans, id.String())
 	}
-	return toSend, orphanIDs, nil
+	return toSend, unlisted, nil
 }
 
 // recordInventoryEntry records what one placement's inventory entry shows and reports whether to resend it.

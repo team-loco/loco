@@ -28,6 +28,7 @@ import (
 	"google.golang.org/protobuf/types/known/durationpb"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -44,6 +45,7 @@ const (
 	linkedKey    = "top.txt"
 	sharedKey    = "shared.txt"
 	keptKey      = "kept.txt"
+	suspendedKey = "suspended.txt"
 	bucketClient = "e2e-bucket-client"
 	// bucketReadyTimeout covers the controller's setup of the bucket in the shared object store.
 	bucketReadyTimeout = 5 * time.Minute
@@ -272,6 +274,10 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 		}
 	})
 
+	t.Run("a suspended organization's bucket serves its objects and takes no writes", func(t *testing.T) {
+		keepsObjectsWhileSuspended(t, w, bucketOutputs(t, w, dir))
+	})
+
 	t.Run("deleting the bucket removes its data and keys and leaves the other bucket", func(t *testing.T) {
 		current := bucketOutputs(t, w, dir)
 		keys := s3Client(t, current, current["S3_ACCESS_KEY_ID"], current["S3_SECRET_ACCESS_KEY"])
@@ -290,6 +296,42 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 			t.Errorf("the other bucket's object reads %q after the delete", got)
 		}
 	})
+}
+
+// keepsObjectsWhileSuspended suspends and resumes the workspace's organization around an object.
+func keepsObjectsWhileSuspended(t *testing.T, w *platform.Workspace, outputs map[string]string) {
+	t.Helper()
+	keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
+	name := outputs["S3_BUCKET"]
+	put(t, keys, name, suspendedKey, suspendedKey)
+	write := func(ctx context.Context) error {
+		_, err := keys.PutObject(ctx, &s3.PutObjectInput{
+			Bucket: aws.String(name), Key: aws.String(suspendedKey + "-write"), Body: strings.NewReader("write"),
+		})
+		return err
+	}
+	if _, err := p.Admin.OrgAdmin.SuspendOrg(
+		t.Context(), &adminv1.SuspendOrgRequest{OrgId: w.OrgID, Reason: "e2e bucket suspension"},
+	); err != nil {
+		t.Fatal(err)
+	}
+	platform.Eventually(t, bucketReadyTimeout, "the suspended bucket to refuse writes",
+		func(ctx context.Context) error {
+			if err := write(ctx); !isForbidden(err) {
+				return fmt.Errorf("%w: %w", errKeysWork, err)
+			}
+			return nil
+		})
+	if got := get(t, keys, name, suspendedKey); got != suspendedKey {
+		t.Errorf("the object reads %q while its organization is suspended", got)
+	}
+	if _, err := p.Admin.OrgAdmin.ResumeOrg(t.Context(), &adminv1.ResumeOrgRequest{OrgId: w.OrgID}); err != nil {
+		t.Fatal(err)
+	}
+	platform.Eventually(t, bucketReadyTimeout, "the resumed bucket to take writes", write)
+	if got := get(t, keys, name, suspendedKey); got != suspendedKey {
+		t.Errorf("the object reads %q after its organization resumed", got)
+	}
 }
 
 // listsOwnBucketOnly checks the region's S3 address lists the keys' bucket and no other, and nothing without keys.
