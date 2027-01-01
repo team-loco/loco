@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"google.golang.org/protobuf/proto"
@@ -213,6 +214,34 @@ func TestCreateRetriesUpToTheConfiguredAttempts(t *testing.T) {
 	if len(reported) != 1 || reported[0].GetPhase() != agentv1.BuildPhase_BUILD_PHASE_FAILED {
 		t.Fatalf("reported %v, want one failure", reported)
 	}
+}
+
+func TestAStartStopsRetryingWhenItsStreamEnds(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		c := fake.NewClientBuilder().WithScheme(newScheme(t)).WithInterceptorFuncs(interceptor.Funcs{
+			Create: func(context.Context, client.WithWatch, client.Object, ...client.CreateOption) error {
+				return apierrors.NewServiceUnavailable("down")
+			},
+		}).Build()
+		cfg := testConfig()
+		cfg.CreateRetryDelay = time.Second
+		w := newWatcher(c, c, cfg)
+		ctx, cancel := context.WithCancel(t.Context())
+		start := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_StartBuild{StartBuild: startMessage(testBuildID)}}
+		handled := make(chan struct{})
+		go func() {
+			defer close(handled)
+			w.Handle(ctx, start, func(s *agentv1.BuildStatus) { t.Errorf("reported %v after the stream ended", s) })
+		}()
+		synctest.Wait()
+
+		ended := time.Now()
+		cancel()
+		<-handled
+		if waited := time.Since(ended); waited != 0 {
+			t.Fatalf("the start held the ended stream for %s", waited)
+		}
+	})
 }
 
 func TestRetriable(t *testing.T) {
