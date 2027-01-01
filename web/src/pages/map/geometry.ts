@@ -86,7 +86,8 @@ const MARKED = 20;
 /** Where a line is marked, as text: halfway along its last stretch, or back past the corner when that is short. */
 export function markOf(line: Line): string {
 	let to = line.at(-1)!;
-	let left = MARKED;
+	// A straight line has no corner to go back past.
+	let left = line.length > 2 ? MARKED : 0;
 	for (const from of line.slice(0, -1).toReversed()) {
 		const length = Math.hypot(to.x - from.x, to.y - from.y);
 		const along = to === line.at(-1) ? Math.max(left, length / 2) : left;

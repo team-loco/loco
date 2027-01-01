@@ -80,7 +80,8 @@ function overlapping({ positions }: MapLayout, { width, height }: MapSize) {
 const crossed = ({ positions, lines }: MapLayout, links: readonly Link[], size: MapSize) =>
 	links.flatMap(({ from, to }) =>
 		[...positions]
-			.filter(([id, box]) => id !== from && id !== to && crosses(lines.get(lineKey(from, to))!, box, size))
+			.filter(([id]) => id !== from && id !== to)
+			.filter(([, box]) => crosses(lines.get(lineKey(from, to))!, box, size))
 			.map(([id]) => `${from} ${to} behind ${id}`),
 	);
 

@@ -99,6 +99,21 @@ test.each([
 	expect(touch(one!, other!)).toBe(false);
 });
 
+test.each([-10, 0, 10, 20])("the lines of a mutual pair stay apart around a box between them at height %i", (y) => {
+	const both = [
+		{ from: "a", to: "b" },
+		{ from: "b", to: "a" },
+	];
+	const between = new Map([
+		["a", { x: 0, y: 0 }],
+		["x", { x: 280, y }],
+		["b", { x: 560, y: 0 }],
+	]);
+	const [one, other] = [...routeLines(between, both).values()];
+	expect(touch(one!, other!)).toBe(false);
+	for (const line of [one!, other!]) expect(crosses(line, between.get("x")!, CARD_SIZE)).toBe(false);
+});
+
 test("a call to a box and a call from the same side of it stay apart", () => {
 	const chained = routeLines(
 		new Map([
@@ -121,6 +136,12 @@ test("a mark stands on the part of a line no line to another box shares", () => 
 			{ x: 100, y: 0 },
 		]),
 	).toBe("50 0");
+	expect(
+		markOf([
+			{ x: 0, y: 0 },
+			{ x: 12, y: 0 },
+		]),
+	).toBe("6 0");
 	const short = [
 		{ x: 0, y: 0 },
 		{ x: 90, y: 0 },

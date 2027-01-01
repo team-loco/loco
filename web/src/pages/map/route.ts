@@ -133,18 +133,33 @@ function around(link: Link, start: Point, end: Point, field: Field, lane: number
 	}
 }
 
+/** 1 where a line climbs, -1 where it drops, and 0 along a level stretch. */
+const climb = (from: Point, to: Point) => (from.x === to.x ? Math.sign(from.y - to.y) : 0);
+
+/** The line back, below one that runs rightwards: right of where that one climbs, and left of where it drops. */
+function backBeside(line: Line): Line {
+	const beside = line.map((at, i) => {
+		const upright = climb(line[i - 1] ?? at, at) || climb(at, line[i + 1] ?? at);
+		return { x: at.x + upright * BACK, y: at.y + BACK };
+	});
+	return beside.toReversed();
+}
+
 /**
  * The line that leaves one side of a box for the facing side of another, and how bad it looks. Lines that run back have
- * places of their own on a side, so a box's calls and the calls to it stand apart. `callersLane` is unset when
- * the other box calls back.
+ * places of their own on a side, so a box's calls and the calls to it stand apart. When the other box calls back, which
+ * makes the two `mutual`, one line runs beside the other.
  */
-function plan(link: Link, field: Field, callersLane: number | undefined) {
+function plan(link: Link, field: Field, laneOf: (caller: string) => number, mutual: boolean) {
 	const { at, width, height } = field;
 	const [a, b] = [at.get(link.from)!, at.get(link.to)!];
 	const back = b.x < a.x;
+	if (back && mutual) {
+		const there: { line: Line; cost: number } = plan({ from: link.to, to: link.from }, field, laneOf, mutual);
+		return { ...there, line: backBeside(there.line) };
+	}
 	const port = back ? BACK : 0;
-	// Of two lines between the same boxes, the lower one turns outside the other.
-	const lane = callersLane ?? (b.y < a.y ? -BACK / 2 : BACK / 2);
+	const lane = laneOf(link.from);
 	const [startX, endX] = back ? [a.x, b.x + width] : [a.x + width, b.x];
 	const [startY, endY] = [a.y + height / 2 + port, b.y + height / 2 + port];
 	const start = { x: startX, y: startY };
@@ -178,12 +193,12 @@ export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[
 	const callers = [...new Set(all.map(({ from }) => from))].toSorted(compare);
 	const turn = new Map(callers.map((id, i) => [id, i]));
 	const keys = new Set(all.map(({ from, to }) => lineKey(from, to)));
+	const laneOf = (caller: string) => LANES[turn.get(caller)! % LANES.length]!;
 	return new Map(
 		links.map((link) => {
 			const { from, to } = link;
 			const mutual = keys.has(lineKey(to, from));
-			const lane = mutual ? undefined : LANES[turn.get(from)! % LANES.length]!;
-			const [beside, below] = [plan(link, level, lane), plan(link, upright, lane)];
+			const [beside, below] = [plan(link, level, laneOf, mutual), plan(link, upright, laneOf, mutual)];
 			const line = beside.cost <= below.cost + DOWN_COST ? beside.line : below.line.map(flip);
 			return [lineKey(from, to), line];
 		}),
