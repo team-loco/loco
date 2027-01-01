@@ -30,11 +30,8 @@ func replicaProblemReason(
 			best = reason
 		}
 	}
-	for _, c := range pod.Status.Conditions {
-		if c.Type == corev1.PodScheduled && c.Status == corev1.ConditionFalse &&
-			c.Reason == corev1.PodReasonUnschedulable {
-			found(loco.ProblemUnschedulable)
-		}
+	if at, unschedulable := unschedulableAt(pod); unschedulable && !now.Before(at) {
+		found(loco.ProblemUnschedulable)
 	}
 	if restartedWithin(replica, healthyAfter, now) {
 		found(loco.ProblemRestarting)
@@ -63,6 +60,23 @@ func replicaProblemReason(
 		}
 	}
 	return best
+}
+
+// unschedulableAt is when a pod without a node is a problem: at once, or after volumeReleaseTime while the
+// previous replica releases the volume. It is false for a pod the scheduler did not refuse.
+func unschedulableAt(pod corev1.Pod) (time.Time, bool) {
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type != corev1.PodScheduled || condition.Status != corev1.ConditionFalse ||
+			condition.Reason != corev1.PodReasonUnschedulable {
+			continue
+		}
+		at := condition.LastTransitionTime.Time
+		if schedulingDetail(condition.Message) == detailVolumeInUse {
+			at = at.Add(volumeReleaseTime)
+		}
+		return at, true
+	}
+	return time.Time{}, false
 }
 
 func waitingProblemReason(reason string) loco.ProblemReason {

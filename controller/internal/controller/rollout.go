@@ -208,7 +208,11 @@ func noteNothingServes(rollout, previous *locov1alpha1.RolloutStatus, revision i
 	replaced := previous.DeployedRevision != 0 && previous.DeployedRevision != revision
 	stoppedNow := rollout.Stopped != nil && previous.Stopped == nil
 	if replaced && stoppedNow {
-		rollout.Stopped.Detail = clip.Bytes(rollout.Stopped.Detail, 1024-len(detailNothingServes)) + detailNothingServes
+		detail := detailNothingServes
+		if cause := rollout.Stopped.Detail; cause != "" {
+			detail = clip.Bytes(cause, 1024-len("; "+detail)) + "; " + detail
+		}
+		rollout.Stopped.Detail = detail
 	}
 }
 
@@ -218,7 +222,8 @@ func startProblem(replicas []locov1alpha1.ReplicaStatus, revision int64) *locov1
 		if replica.PlacementRevision != revision {
 			continue
 		}
-		if replica.Detail == detailNodeCannotStart || replica.Detail == detailVolumeNotOnNode {
+		switch replica.Detail {
+		case detailNodeCannotStart, detailVolumeNotOnNode, detailVolumeInUse:
 			return &locov1alpha1.Problem{Detail: replica.Detail}
 		}
 	}
@@ -462,6 +467,9 @@ func (r *PlacementReconciler) nextObservation(
 	revision, _ := app.PlacementRevision()
 	proving := rollout.ProvenRevision != revision
 	for _, replica := range current {
+		if at, unschedulable := unschedulableAt(replica.pod); unschedulable {
+			consider(at, "volume release")
+		}
 		if proving && replica.status.State == locov1alpha1.ReplicaServing {
 			if since := replica.status.StateSince; since != nil {
 				consider(since.Add(r.HealthyAfter), "stability qualification")

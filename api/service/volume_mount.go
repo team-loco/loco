@@ -33,6 +33,9 @@ var (
 	errVolumeRegion = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition, "a service or job with a volume runs only in the volume's region",
 	)
+	errVolumeNoRegion = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "the service or job has no region turned on; turn on the volume's region first",
+	)
 	errVolumeReplicas = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition, "a service with a volume runs exactly one replica without autoscaling",
 	)
@@ -147,6 +150,9 @@ func deploymentTargets(
 	if volume.VolumeDeleteAfter != nil {
 		return nil, errVolumeDeleting.Detail("%s", volume.Slug)
 	}
+	if len(regions) == 0 {
+		return nil, errVolumeNoRegion.Detail("%s is in %s", volume.Slug, volume.Region)
+	}
 	if !slices.Equal(regions, []string{volume.Region}) {
 		return nil, errVolumeRegion.Detail("%s is in %s", volume.Slug, volume.Region)
 	}
@@ -192,7 +198,11 @@ func syncVolumeMount(
 		return fmt.Errorf("attach volume: %w", err)
 	}
 	if attached == 0 {
-		return errVolumeMissing
+		volume, lockErr := lockVolume(ctx, qtx, volumeID, environmentID, 0)
+		if lockErr != nil {
+			return lockErr
+		}
+		return errVolumeDeleting.Detail("%s", volume.Slug)
 	}
 	// AttachVolume holds the volume's lock, so no other service or job takes it after this read.
 	users, err := qtx.ListVolumeUsers(ctx, []uuid.UUID{volumeID})

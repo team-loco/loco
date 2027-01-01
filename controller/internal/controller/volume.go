@@ -528,6 +528,9 @@ const (
 	// volumeShutdownSeconds is how long a process with a volume may take to write its data out after the
 	// signal to stop.
 	volumeShutdownSeconds = 120
+	// volumeReleaseTime is how long a replica may wait for the previous one to release the volume: the
+	// shutdown time, and a margin for its node to unmount the disk.
+	volumeReleaseTime = (volumeShutdownSeconds + 30) * time.Second
 )
 
 const (
