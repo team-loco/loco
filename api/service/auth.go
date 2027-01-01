@@ -165,37 +165,52 @@ func (s *AuthServer) issue(
 	grant cliGrant,
 	info *connect.CallInfo,
 ) (*authv1.CLITokens, error) {
-	ip := reqctx.ClientAddress(info, s.web.TrustedProxyHops)
-	ua := info.RequestHeader().Get("User-Agent")
-	var access, refresh string
+	var tokens *authv1.CLITokens
 	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if err := lockSessionAccount(ctx, qtx, grant.UserID); err != nil {
-			return err
-		}
-		if _, err := qtx.GetIdentityForUser(ctx, grant.UserID); errors.Is(err, pgx.ErrNoRows) {
-			return tvm.ErrInvalidExpiredToken
-		} else if err != nil {
-			return fmt.Errorf("get CLI identity: %w", err)
-		}
-		var issueErr error
-		access, refresh, issueErr = s.machine.WithQueries(qtx).IssueSession(ctx, grant.UserID, ip, ua)
-		if issueErr != nil {
-			return issueErr
-		}
-		target, targetErr := audit.UserTarget(ctx, qtx, grant.UserID)
-		if targetErr != nil {
-			return targetErr
-		}
-		return audit.RecordUser(ctx, qtx, grant.UserID, genDb.CredentialTypeCliSession, audit.Action{
-			Name:   audit.CLILoginCompleted,
-			Target: target,
-		})
+		var err error
+		tokens, err = s.issueIn(ctx, qtx, grant.UserID, info)
+		return err
 	})
 	if errors.Is(err, tvm.ErrInvalidExpiredToken) {
 		return nil, connect.NewError(connect.CodeUnauthenticated, publicUnauthorized).WithCause(err)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("issue cli session: %w", err)
+	}
+	return tokens, nil
+}
+
+// issueIn saves a CLI session for the user in qtx's transaction. It returns tvm.ErrInvalidExpiredToken,
+// having written nothing, for an account that may not sign in.
+func (s *AuthServer) issueIn(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	userID uuid.UUID,
+	info *connect.CallInfo,
+) (*authv1.CLITokens, error) {
+	if err := lockSessionAccount(ctx, qtx, userID); err != nil {
+		return nil, err
+	}
+	if _, err := qtx.GetIdentityForUser(ctx, userID); errors.Is(err, pgx.ErrNoRows) {
+		return nil, tvm.ErrInvalidExpiredToken
+	} else if err != nil {
+		return nil, fmt.Errorf("get CLI identity: %w", err)
+	}
+	access, refresh, err := s.machine.WithQueries(qtx).IssueSession(
+		ctx, userID, reqctx.ClientAddress(info, s.web.TrustedProxyHops), info.RequestHeader().Get("User-Agent"),
+	)
+	if err != nil {
+		return nil, err
+	}
+	target, err := audit.UserTarget(ctx, qtx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if err = audit.RecordUser(ctx, qtx, userID, genDb.CredentialTypeCliSession, audit.Action{
+		Name:   audit.CLILoginCompleted,
+		Target: target,
+	}); err != nil {
+		return nil, err
 	}
 	return &authv1.CLITokens{
 		AccessToken:  access,
@@ -450,18 +465,45 @@ func (s *AuthServer) PollDeviceLogin(
 		}
 		return &authv1.PollDeviceLoginResponse{}, nil
 	}
-	_, err = s.state.Take(ctx, key)
+	tokens, err := s.redeemDevice(ctx, key, *device.UserID, info)
 	if errors.Is(err, errAuthStateNotFound) {
 		return nil, rpcerr.New(connect.CodeNotFound, ErrDeviceCodeExpired)
+	}
+	if errors.Is(err, tvm.ErrInvalidExpiredToken) {
+		return nil, connect.NewError(connect.CodeUnauthenticated, publicUnauthorized).WithCause(err)
 	}
 	if err != nil {
 		return nil, authStoreUnavailable(err)
 	}
-	tokens, err := s.issue(ctx, cliGrant{UserID: *device.UserID}, info)
+	return &authv1.PollDeviceLoginResponse{Tokens: tokens}, nil
+}
+
+// redeemDevice spends an approved device login and saves its session in one transaction. An approval
+// whose account may not sign in is spent too.
+func (s *AuthServer) redeemDevice(
+	ctx context.Context,
+	key string,
+	userID uuid.UUID,
+	info *connect.CallInfo,
+) (*authv1.CLITokens, error) {
+	var tokens *authv1.CLITokens
+	var refused error
+	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if _, err := (pgAuthStore{queries: qtx}).Take(ctx, key); err != nil {
+			return err
+		}
+		var err error
+		tokens, err = s.issueIn(ctx, qtx, userID, info)
+		if errors.Is(err, tvm.ErrInvalidExpiredToken) {
+			refused = err
+			return nil
+		}
+		return err
+	})
 	if err != nil {
 		return nil, err
 	}
-	return &authv1.PollDeviceLoginResponse{Tokens: tokens}, nil
+	return tokens, refused
 }
 
 func (s *AuthServer) throttleDevicePoll(ctx context.Context, deviceDigest string) error {

@@ -91,6 +91,14 @@ func TestApprovedCLILoginCannotOutliveAccount(t *testing.T) {
 				if sessions != 0 {
 					t.Fatal("invalidated approval minted a session")
 				}
+				var approvals int
+				if err := f.server.db.QueryRow(t.Context(), "SELECT count(*) FROM auth_states WHERE started_at IS NOT NULL").
+					Scan(&approvals); err != nil {
+					t.Fatal(err)
+				}
+				if approvals != 0 {
+					t.Fatal("a refused login kept its approval")
+				}
 			})
 		}
 	}

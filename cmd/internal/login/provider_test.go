@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +62,8 @@ func (f *fakeCLIAuth) PollDeviceLogin(
 		return &authv1.PollDeviceLoginResponse{}, nil
 	case 2:
 		return nil, connect.NewError(connect.CodeResourceExhausted, "slow down")
+	case 3, 4:
+		return nil, connect.NewError(connect.CodeUnavailable, "sign-in is temporarily unavailable")
 	default:
 		return &authv1.PollDeviceLoginResponse{Tokens: &authv1.CLITokens{AccessToken: "loco_s_d"}}, nil
 	}
@@ -152,14 +155,24 @@ func TestBrowserLoginRejectsWrongStateAndCancellation(t *testing.T) {
 	}
 }
 
-func TestPollDeviceLoginBacksOff(t *testing.T) {
+func TestPollDeviceLoginKeepsPolling(t *testing.T) {
 	fake, client := newFakeCLIAuth(t)
-	tokens, err := pollDeviceLogin(t.Context(), client, "device", time.Millisecond, time.Millisecond)
+	var reports []bool
+	tokens, err := pollDeviceLogin(
+		t.Context(),
+		client,
+		"device",
+		time.Millisecond,
+		time.Millisecond,
+		func(failing bool) {
+			reports = append(reports, failing)
+		},
+	)
 	if err != nil {
 		t.Fatalf("poll: %v", err)
 	}
-	if tokens.GetAccessToken() != "loco_s_d" || fake.polls != 3 {
-		t.Fatalf("tokens = %+v after %d polls", tokens, fake.polls)
+	if tokens.GetAccessToken() != "loco_s_d" || fake.polls != 5 || !slices.Equal(reports, []bool{true, false}) {
+		t.Fatalf("tokens = %+v after %d polls with reports %v", tokens, fake.polls, reports)
 	}
 }
 
@@ -221,6 +234,16 @@ func TestDeviceLoginShowsCodeLinksAndTimeLeft(t *testing.T) {
 	} {
 		if !strings.Contains(view, text) {
 			t.Fatalf("device login view does not contain %q: %s", text, view)
+		}
+	}
+}
+
+func TestDeviceLoginShowsThatItIsRetrying(t *testing.T) {
+	var m tea.Model = initialModel(deviceLoginStarted, time.Now(), nil)
+	for _, failing := range []bool{true, false} {
+		m, _ = m.Update(retryingMsg(failing))
+		if view := ansi.Strip(m.View().Content); strings.Contains(view, retryingLine) != failing {
+			t.Fatalf("view with failing polls %t: %s", failing, view)
 		}
 	}
 }

@@ -11,7 +11,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
+	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,6 +26,8 @@ import (
 const (
 	loopbackTimeout = 5 * time.Minute
 	deviceSlowDown  = 5 * time.Second
+
+	retryingLine = "Loco can't finish the sign-in yet. Still trying."
 )
 
 var (
@@ -152,13 +156,17 @@ func browserLogin(
 	return resp.GetTokens(), nil
 }
 
+// pollDeviceLogin polls until the sign-in is approved. It calls retrying when polls start and stop
+// failing because Loco is unavailable.
 func pollDeviceLogin(
 	ctx context.Context,
 	authClient authv1connect.AuthServiceClient,
 	deviceCode string,
 	interval time.Duration,
 	slowDown time.Duration,
+	retrying func(bool),
 ) (*authv1.CLITokens, error) {
+	failing := false
 	for {
 		select {
 		case <-ctx.Done():
@@ -170,6 +178,15 @@ func pollDeviceLogin(
 		})
 		if connect.CodeOf(err) == connect.CodeResourceExhausted {
 			interval += slowDown
+			continue
+		}
+		// The approval outlives a failed poll, so the next one can still collect the session.
+		unavailable := connect.CodeOf(err) == connect.CodeUnavailable
+		if unavailable != failing {
+			failing = unavailable
+			retrying(failing)
+		}
+		if unavailable {
 			continue
 		}
 		if err != nil {
@@ -185,9 +202,10 @@ func pollDeviceTokens(
 	ctx, pollCtx context.Context,
 	authClient authv1connect.AuthServiceClient,
 	started *authv1.StartDeviceLoginResponse,
+	retrying func(bool),
 ) (*authv1.CLITokens, error) {
 	interval := time.Duration(started.GetInterval()) * time.Second
-	tokens, err := pollDeviceLogin(pollCtx, authClient, started.GetDeviceCode(), interval, deviceSlowDown)
+	tokens, err := pollDeviceLogin(pollCtx, authClient, started.GetDeviceCode(), interval, deviceSlowDown, retrying)
 	if err != nil && ctx.Err() == nil && errors.Is(pollCtx.Err(), context.DeadlineExceeded) {
 		return nil, errDeviceLoginExpired
 	}
@@ -213,18 +231,27 @@ func deviceLogin(
 		fmt.Printf("or open %s and enter the code %s\n", started.GetVerificationUri(), started.GetUserCode())
 		fmt.Println(expiryLine(expiresIn))
 		fmt.Println("Waiting for approval...")
-		return pollDeviceTokens(ctx, pollCtx, authClient, started)
+		notice := sync.OnceFunc(func() { fmt.Fprintln(os.Stderr, retryingLine) })
+		return pollDeviceTokens(ctx, pollCtx, authClient, started, func(failing bool) {
+			if failing {
+				notice()
+			}
+		})
 	}
 
+	var program *tea.Program
 	poll := func() tea.Msg {
-		tokens, pollErr := pollDeviceTokens(ctx, pollCtx, authClient, started)
+		tokens, pollErr := pollDeviceTokens(ctx, pollCtx, authClient, started, func(failing bool) {
+			program.Send(retryingMsg(failing))
+		})
 		if pollErr != nil {
 			return authErrorMsg{Error: pollErr}
 		}
 		return authSuccessMsg{Tokens: tokens}
 	}
 
-	fm, err := tea.NewProgram(initialModel(started, expiresAt, poll)).Run()
+	program = tea.NewProgram(initialModel(started, expiresAt, poll))
+	fm, err := program.Run()
 	if err != nil {
 		return nil, err
 	}

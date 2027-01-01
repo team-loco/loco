@@ -58,6 +58,7 @@ type fakeAPI struct {
 
 	identityProvider bool
 	deviceLogin      string
+	failedPolls      int
 	minCLIVersion    string
 }
 

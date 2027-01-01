@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/netip"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unicode/utf8"
@@ -399,6 +400,68 @@ func TestDevicePollFailsClosedWhenItCannotRecordThePoll(t *testing.T) {
 	if _, pollErr := f.client.PollDeviceLogin(t.Context(), poll); pollErr != nil {
 		t.Fatalf("poll once the store recovers: %v", pollErr)
 	}
+}
+
+func TestCLIDevicePollRetriesAfterTheSessionFailsToSave(t *testing.T) {
+	t.Parallel()
+	f := newAuthFixture(t)
+	poll := f.approvedDevice(t)
+	if _, err := f.pool.Exec(t.Context(), `
+CREATE FUNCTION refuse_session() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'refused'; END $$;
+CREATE TRIGGER refuse_session BEFORE INSERT ON session_tokens
+	FOR EACH ROW EXECUTE FUNCTION refuse_session()`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.client.PollDeviceLogin(t.Context(), poll); codeOf(err) != connect.CodeUnavailable {
+		t.Fatalf("poll while sessions cannot be saved: %v", err)
+	}
+	if _, err := f.pool.Exec(t.Context(), "DROP TRIGGER refuse_session ON session_tokens"); err != nil {
+		t.Fatal(err)
+	}
+	done, err := f.client.PollDeviceLogin(t.Context(), poll)
+	if err != nil {
+		t.Fatalf("poll once sessions can be saved: %v", err)
+	}
+	f.assertWorks(t, done.GetTokens())
+}
+
+func TestConcurrentCLIDevicePollsGetOneSession(t *testing.T) {
+	t.Parallel()
+	f := newAuthFixture(t)
+	poll := f.approvedDevice(t)
+	errs := make([]error, 4)
+	var wg sync.WaitGroup
+	for i := range errs {
+		wg.Go(func() { _, errs[i] = f.client.PollDeviceLogin(t.Context(), poll) })
+	}
+	wg.Wait()
+	issued := 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			issued++
+		case codeOf(err) != connect.CodeNotFound:
+			t.Errorf("losing poll: %v", err)
+		}
+	}
+	if issued != 1 {
+		t.Fatalf("%d polls got a session, want 1", issued)
+	}
+}
+
+// approvedDevice starts a device login, approves it and returns the poll that collects its session.
+func (f *authFixture) approvedDevice(t *testing.T) *authv1.PollDeviceLoginRequest {
+	t.Helper()
+	started, err := f.client.StartDeviceLogin(t.Context(), &authv1.StartDeviceLoginRequest{})
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if _, err = f.server.ApproveDeviceLogin(f.webCtx, &authv1.ApproveDeviceLoginRequest{
+		UserCode: started.GetUserCode(),
+	}); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	return &authv1.PollDeviceLoginRequest{DeviceCode: started.GetDeviceCode()}
 }
 
 func TestCLIDevicePollCannotOverwriteApproval(t *testing.T) {
