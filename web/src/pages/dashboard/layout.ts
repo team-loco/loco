@@ -161,7 +161,8 @@ export function countChanges(saved: readonly DashboardWidget[], draft: readonly 
 		({ widget, old }) => !equals(DashboardWidgetSchema, { ...widget, startsRow: old.widget.startsRow }, old.widget),
 	).length;
 	const reordered = kept.length - longestRise(kept.map(({ old }) => old.index));
-	const rowStarts = kept.filter(({ widget, old }) => widget.startsRow && !old.widget.startsRow).length;
-	// One move can both change the order and start a row.
-	return added + removed + edited + Math.max(reordered, rowStarts);
+	const starting = kept.filter(({ widget, old }) => widget.startsRow && !old.widget.startsRow).length;
+	const joining = kept.filter(({ widget, old }) => !widget.startsRow && old.widget.startsRow).length;
+	// One move can change the order, start a row with one widget and take that from another.
+	return added + removed + edited + Math.max(reordered, starting, joining);
 }

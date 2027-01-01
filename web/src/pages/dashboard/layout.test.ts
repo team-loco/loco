@@ -68,8 +68,10 @@ describe("dropping", () => {
 
 	test("a tile goes to the right of it, and back to the row above", () => {
 		expect(layout(drop("t4", "map", false, false))[1]).toEqual(["map", "t4"]);
-		const back = drop("t4", "t3", false, false, drop("t4", "map", true, false));
+		const left = drop("t4", "map", true, false);
+		const back = drop("t4", "t3", false, false, left);
 		expect(layout(back)).toEqual(layout(saved));
+		expect(countChanges(left, back)).toBe(1);
 		expect(countChanges(saved, back)).toBe(0);
 	});
 
