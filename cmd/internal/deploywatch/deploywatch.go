@@ -9,16 +9,22 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"golang.org/x/net/http2"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 )
 
-const retryDelay = time.Second
+const (
+	retryDelay = time.Second
+	// reconnectTimeout is how long new streams may fail without delivering an event.
+	reconnectTimeout = 5 * time.Minute
+)
 
 // Follow calls onEvent with each event of the deployment's watch stream and returns the deployment
 // once it ended: running and started, superseded, failed or canceled. It reopens a dropped
-// stream where the last activity entry left off and stops with the context's error when ctx ends.
+// stream where the last activity entry left off, until no stream delivers an event for
+// reconnectTimeout, and stops with the context's error when ctx ends.
 func Follow(
 	ctx context.Context,
 	client deploymentv1connect.DeploymentServiceClient,
@@ -26,6 +32,8 @@ func Follow(
 	onEvent func(*deploymentv1.WatchDeploymentResponse) error,
 ) (*deploymentv1.Deployment, error) {
 	var cursor int64
+	// failingSince is when streams started to fail without an event in between, or zero.
+	var failingSince time.Time
 	for {
 		stream, err := client.WatchDeployment(
 			ctx,
@@ -38,6 +46,7 @@ func Follow(
 					err = errors.Join(receiveErr, stream.Close())
 					break
 				}
+				failingSince = time.Time{}
 				for _, entry := range event.GetActivity() {
 					cursor = entry.GetSeq()
 				}
@@ -52,7 +61,10 @@ func Follow(
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("watch deployment %s: %w", id, ctx.Err())
 		}
-		if !retryable(err) {
+		if failingSince.IsZero() {
+			failingSince = time.Now()
+		}
+		if !retryable(err) || time.Since(failingSince) >= reconnectTimeout {
 			return nil, fmt.Errorf("watch deployment %s: %w", id, err)
 		}
 		select {
@@ -64,7 +76,11 @@ func Follow(
 }
 
 // retryable is whether a watch stream's error is a dropped connection a new stream can resume.
+// An HTTP/2 reset arrives as CodeInternal, like an internal error of the API, which has no StreamError.
 func retryable(err error) bool {
+	if _, reset := errors.AsType[http2.StreamError](err); reset {
+		return true
+	}
 	switch connect.CodeOf(err) {
 	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
 		return true
