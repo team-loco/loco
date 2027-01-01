@@ -129,6 +129,9 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 	if err := setEnvSecretRef(payload.AppSpec, placement); err != nil {
 		return err
 	}
+	if a.pullSecrets != nil {
+		defer a.pullSecrets.Hold(payload.AppSpec.WorkspaceID)()
+	}
 	if err := a.ensurePullSecret(ctx, payload.AppSpec); err != nil {
 		return err
 	}

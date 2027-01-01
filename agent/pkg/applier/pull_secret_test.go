@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -11,7 +12,10 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/wait"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/team-loco/loco/agent/pkg/registrycred"
 	registryv1 "github.com/team-loco/loco/gen/go/loco/registry/v1"
@@ -50,6 +54,8 @@ func (r *recordingIssuer) IssuePullCredential(
 	}, nil
 }
 
+func noBackoff() wait.Backoff { return wait.Backoff{} }
+
 func newTokenModeApplier(t *testing.T, refuse bool) (*Applier, *recordingIssuer) {
 	t.Helper()
 	a := newTestApplier(t)
@@ -57,7 +63,7 @@ func newTokenModeApplier(t *testing.T, refuse bool) (*Applier, *recordingIssuer)
 	server := connect.NewServer()
 	registryv1connect.RegisterRegistryServiceHandler(server, issuer)
 	rpc := registryv1connect.NewRegistryServiceClient(connect.NewClient(connectinprocess.New(server)))
-	a.pullSecrets = registrycred.NewWithClient(a.client, rpc, testNamespace, time.Hour, nil)
+	a.pullSecrets = registrycred.NewWithClient(a.client, rpc, testNamespace, time.Hour, noBackoff)
 	return a, issuer
 }
 
@@ -97,6 +103,45 @@ func TestTheFirstPlacementOfAWorkspaceWritesItsPullSecretBeforeTheApplication(t 
 		secret.Type != corev1.SecretTypeDockerConfigJson {
 		t.Fatalf("pull Secret labels = %v, type = %s, want the workspace's docker config", secret.Labels, secret.Type)
 	}
+}
+
+func TestACheckKeepsThePullSecretOfAnApplyThatHasNotWrittenItsPlacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, _ := newTokenModeApplier(t, false)
+		secret := &corev1.Secret{
+			Namespace: testNamespace,
+			Name:      locoControllerV1.RegistryPullSecretName(testWorkspaceID),
+			Labels:    map[string]string{locoControllerV1.LabelRegistryPull: testWorkspaceID},
+		}
+		if err := a.client.Create(t.Context(), secret); err != nil {
+			t.Fatal(err)
+		}
+		cluster, ok := a.client.(client.WithWatch)
+		if !ok {
+			t.Fatalf("the test client %T cannot be intercepted", a.client)
+		}
+		write := make(chan struct{})
+		a.client = interceptor.NewClient(cluster, interceptor.Funcs{
+			Apply: func(
+				ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption,
+			) error {
+				<-write
+				return c.Apply(ctx, obj, opts...)
+			},
+		})
+		applied := make(chan error, 1)
+		go func() { applied <- a.ApplyPlacement(t.Context(), workspacePlacement(t, testWorkspaceID)) }()
+		synctest.Wait()
+		go a.pullSecrets.Run(t.Context())
+		synctest.Wait()
+		close(write)
+		if err := <-applied; err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+		if err := a.client.Get(t.Context(), client.ObjectKeyFromObject(secret), secret); err != nil {
+			t.Fatalf("pull Secret of the applied Placement: %v", err)
+		}
+	})
 }
 
 func TestABucketPlacementFetchesNoPullCredential(t *testing.T) {
