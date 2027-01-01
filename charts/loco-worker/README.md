@@ -177,7 +177,7 @@ Each volume attaches to the node of its service, so a cloud's limit on attached 
 
 ### Volume backups
 
-`volumes.backups` copies every volume once a day to an S3 bucket and keeps one copy for each of the last 7 days. Use a bucket outside the cluster, so the copies survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no copies.
+`volumes.backups` copies every volume once a day to an S3 bucket and keeps one copy for each of the last 7 days. Use a bucket outside the cluster, so the copies survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no copies. A new volume can start with one of these copies, and the copies of a volume are deleted with it.
 
 ```yaml
 volumes:
@@ -216,11 +216,27 @@ An Argo CD project that restricts its destinations has to allow `loco-volume-cop
 
 The copy's pod gets the two storage keys and the password of its own volume's copies. `encryptionKey` stays in the release's namespace.
 
-`volumes.backups.maxConcurrent` limits the copies that run at once, and a node runs one at a time. The copy that is due longest goes first. A copy that has waited 12 hours says so on its volume and keeps its turn. An upload has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most.
+`volumes.backups.maxConcurrent` limits the copies that run at once, and a node runs one at a time. Restores and the deletion of a volume's copies take places too. A restore goes before every daily copy, and after that the copy that is due longest goes first. A copy that has waited 12 hours says so on its volume and keeps its turn. An upload has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most.
 
 A failed copy is tried again after an hour. One that reached its time limit, or whose snapshot or temporary disk failed, waits for the volume's next daily time.
 
 Once the volume lists the new copy and the temporary disk is gone, a second Job removes the older copies that Loco does not keep. It has an hour, and its failure changes nothing for the volume.
+
+#### Restores
+
+A restore fills a new disk in `loco-volume-copies`, in a Job that gets the storage keys and the password of the copied volume. Its container adds the capabilities `DAC_OVERRIDE`, `CHOWN`, `FOWNER`, `FSETID` and `SETFCAP`, all within the `baseline` level, to write files of any user with their owners and modes. Once every file is there, the controller moves the disk: it sets the `PersistentVolume` to `Retain`, deletes the Job's claim, creates the volume's claim in the customer's namespace and sets the policy back to `Delete`. A service or job that uses the volume starts after that.
+
+The time limit of a restore is the same as of an upload. A restore that failed is tried again after an hour. A copy that a restore reads is not removed: the removal of old copies, and the deletion of the copied volume's copies, wait until the restore has ended.
+
+#### Deletion
+
+When a volume is deleted for good, a Job deletes its copies, and the volume's Placement stays until that has succeeded. It is tried again every hour. A few small files of the empty repository stay under `<environment ID>/<volume ID>/`.
+
+Loco cannot delete copies in these cases. Delete everything under `<environment ID>/<volume ID>/` in the bucket by hand:
+
+- The volume was deleted while its cluster was gone for good.
+- The volume was deleted while `endpoint` was empty. Turning backups off also lets go of the volumes that wait for the deletion of their copies.
+- The volume was set up again in a rebuilt cluster, and was deleted before its first copy there.
 
 Loco does not limit the copies of one organization. One with many volumes can hold all places for a while, and the other volumes wait for their turn.
 
@@ -232,6 +248,8 @@ The volume's status has a reason without your storage's details. The controller'
 | --- | --- |
 | `a volume's copy failed` | No copy was made. |
 | `a volume's old copies could not be removed` | The new copy is good, and the next one tries again. `copies` is how many old ones are in the bucket. When it grows day after day, the bucket grows too, and `detail` says what to fix. |
+| `a restored disk cannot be handed to its volume` | The files are there, but the cluster has not given the disk to the volume's claim within its time. Look at the events of the claim and of the `PersistentVolume` that `disk` names. Loco keeps trying. |
+| `the copies of a deleted volume could not be deleted` | The volume is gone for its owner, and its Placement waits for the next try an hour later. `detail` says what to fix. |
 | `what a volume's copy left behind cannot be removed` | The listed objects are still there 30 minutes after the copy. Until they are gone the disk cannot grow and its node makes no other copy. Loco keeps trying. |
 
 A volume whose very first copy is killed at the wrong moment can be left with half a repository. Every copy then fails with "the copy stopped before it was finished", and the log line's `detail` has `repository already contains keys`. Look at `<environment ID>/<volume ID>/` in the bucket. Only when `snapshots/` under it is empty or missing, delete everything under that path, and the next copy starts over. When `snapshots/` has objects, delete nothing: they are copies.
