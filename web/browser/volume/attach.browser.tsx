@@ -261,16 +261,37 @@ test("a service already in the volume's region only is asked about its replicas,
 	});
 });
 
-test("a new volume is not offered a region the region list doesn't hold", async () => {
+async function submitNewVolume() {
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await field("Name").fill("cache");
+	await field("Size").fill("5");
+	await field("Folder").fill("/data");
+	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
+}
+
+test("a new volume is not offered a region the region list doesn't hold, and the form asks for one", async () => {
 	const fixture = attachFixture();
 	fixture.api.on(ResourceService, { listRegions: healthy(VOLUME_REGION) });
 	await renderSettings(fixture, "compute");
-	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
-	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await submitNewVolume();
+	await expect.element(page.getByText("Pick a region.")).toBeVisible();
 	await expect
 		.element(page.getByRole("button", { name: `Store in ${VOLUME_REGION}` }))
 		.toHaveAttribute("aria-pressed", "false");
 	await expect.element(page.getByRole("button", { name: `Store in ${WEST}` })).not.toBeInTheDocument();
+	expect(fixture.api.requests(ResourceService, "createResource")).toHaveLength(0);
+	expect(updates(fixture)).toHaveLength(0);
+});
+
+test("a new volume where no cluster serves the environment is explained", async () => {
+	const fixture = attachFixture();
+	fixture.api.on(ResourceService, { listRegions: healthy() });
+	await renderSettings(fixture, "compute");
+	await submitNewVolume();
+	await expect.element(page.getByText("No cluster serves Production yet.")).toBeVisible();
+	await expect.element(page.getByText("Pick a region.")).not.toBeInTheDocument();
+	expect(fixture.api.requests(ResourceService, "createResource")).toHaveLength(0);
 });
 
 test("attaching to a stopped service leaves it stopped", async () => {

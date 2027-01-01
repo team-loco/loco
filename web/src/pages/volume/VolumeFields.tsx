@@ -16,7 +16,6 @@ export function VolumeRegionCards({
 	disabled?: boolean;
 	onChange: (region: string) => void;
 }) {
-	const names = [...new Set([...regions.map((info) => info.region), ...(value === "" ? [] : [value])])];
 	return (
 		<RegionCards
 			single
@@ -27,8 +26,8 @@ export function VolumeRegionCards({
 				if (chosen !== undefined) onChange(chosen);
 			}}
 		>
-			{names.map((name) => {
-				const info = regions.find((region) => region.region === name);
+			{regions.map((info) => {
+				const name = info.region;
 				const note = volumeRegionNote(info);
 				return (
 					<RegionCard

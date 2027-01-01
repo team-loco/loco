@@ -1,5 +1,12 @@
 import type { VolumeMount, VolumeSpec } from "@gen/loco/deployment/v1/volume_pb";
-import type { RegionInfo, RegionTarget, Resource, ResourceSpec, VolumeState } from "@gen/loco/resource/v1/resource_pb";
+import {
+	RegionAvailability,
+	type RegionInfo,
+	type RegionTarget,
+	type Resource,
+	type ResourceSpec,
+	type VolumeState,
+} from "@gen/loco/resource/v1/resource_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
 
@@ -67,6 +74,7 @@ const GIB = 2n ** 30n;
 /** Why a region can't take a new volume, in a few words; undefined when it can, or when nothing is known of it. */
 export function volumeRegionNote(region: RegionInfo | undefined): string | undefined {
 	if (region === undefined) return undefined;
+	if (region.availability === RegionAvailability.OFFLINE) return "Offline";
 	if (!region.volumes) return "Can't hold volumes";
 	const free = region.volumeLargestFreeBytes;
 	return free !== undefined && free < GIB ? "No room for volumes" : undefined;
@@ -74,8 +82,7 @@ export function volumeRegionNote(region: RegionInfo | undefined): string | undef
 
 /** `wanted` where the region list holds it and it can take a new volume, else none. */
 export function suggestedVolumeRegion(regions: readonly RegionInfo[], wanted: string): string {
-	const info = regions.find((region) => region.region === wanted);
-	return info !== undefined && volumeRegionNote(info) === undefined ? wanted : "";
+	return regions.some((info) => info.region === wanted && volumeRegionNote(info) === undefined) ? wanted : "";
 }
 
 /** The largest volume a region has room for, when it says. */

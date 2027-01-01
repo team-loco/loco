@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { create } from "@bufbuild/protobuf";
-import { RegionInfoSchema, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
+import { RegionAvailability, RegionInfoSchema, ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
 
 import { fitsVolume, mountPathError, mountUserError, sizeError, suggestedVolumeRegion } from "./volume";
 
@@ -48,12 +48,14 @@ describe("suggestedVolumeRegion", () => {
 	const regions = [
 		create(RegionInfoSchema, { region: "us-ca-1", volumes: true }),
 		create(RegionInfoSchema, { region: "us-va-1", volumes: false }),
+		create(RegionInfoSchema, { region: "ap-1", volumes: true, availability: RegionAvailability.OFFLINE }),
 	];
 
 	test("suggests a listed region that takes volumes, and no other", () => {
 		expect(suggestedVolumeRegion(regions, "us-ca-1")).toBe("us-ca-1");
 		expect(suggestedVolumeRegion(regions, "us-va-1")).toBe("");
 		expect(suggestedVolumeRegion(regions, "eu-west-1")).toBe("");
+		expect(suggestedVolumeRegion(regions, "ap-1")).toBe("");
 		expect(suggestedVolumeRegion([], "us-ca-1")).toBe("");
 	});
 });
