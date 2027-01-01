@@ -28,6 +28,7 @@ const (
 	deviceSlowDown  = 5 * time.Second
 
 	openLinkLine = "Open this link to complete sign-in:"
+	waitingLine  = "Waiting for authentication..."
 	retryingLine = "Loco can't finish the sign-in yet. Still trying."
 )
 

@@ -297,13 +297,14 @@ func (m model) View() tea.View {
 		)
 	}
 
-	view := fmt.Sprintf(
-		"%s\n%s\n",
+	status := waitingLine
+	if m.retrying {
+		status = retryingLine
+	}
+	return tea.NewView(fmt.Sprintf(
+		"%s\n%s\n\n%s\n",
 		lipgloss.NewStyle().Foreground(ui.Fg2).Render(openLinkLine),
 		lipgloss.NewStyle().Foreground(ui.Link).Underline(true).Render(m.approveURL),
-	)
-	if m.retrying {
-		view += "\n" + lipgloss.NewStyle().Foreground(ui.Fg2).Render(retryingLine) + "\n"
-	}
-	return tea.NewView(view)
+		lipgloss.NewStyle().Foreground(ui.Fg3).Render(status+" (Ctrl+C to quit)"),
+	))
 }
