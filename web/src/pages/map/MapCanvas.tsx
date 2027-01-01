@@ -130,7 +130,7 @@ export function MapCanvas({
 		);
 	};
 	return (
-		<div ref={ref} className="relative m-auto shrink-0" style={{ width: width * zoom, height: height * zoom }}>
+		<div ref={ref} className="relative" style={{ width: width * zoom, height: height * zoom }}>
 			<div
 				className="absolute top-0 left-0 origin-top-left overflow-clip"
 				style={{ width, height, transform: `scale(${String(zoom)})` }}

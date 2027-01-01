@@ -66,9 +66,7 @@ export function TrafficStatus({
 	const between = edges.some((edge) => edge.from !== INTERNET);
 	return (
 		<>
-			{between && (
-				<p className="m-0 text-[12.5px] text-fg3">Calls seen{period}. Only calls seen in that time have a line.</p>
-			)}
+			{between && <p className="m-0 text-[12.5px] text-fg3">Calls between resources seen{period}.</p>}
 			{left > 0 && (
 				<p className="m-0 text-[12.5px] text-fg3">
 					Calls were read for {drawn - left} of {drawn} resources.

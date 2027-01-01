@@ -40,9 +40,7 @@ test("the traffic map draws the calls seen and names the period read", async () 
 	const api = trafficApi();
 	await setup("map", desktop, api, TRAFFIC);
 	await expect.element(line("web calls api")).toBeInTheDocument();
-	await expect
-		.element(page.getByText(/^Calls seen from .* to .*\. Only calls seen in that time have a line\./))
-		.toBeVisible();
+	await expect.element(page.getByText(/^Calls between resources seen from .* to .*\./)).toBeVisible();
 	expect(lines("traffic")).toBe(1);
 	expect(lines("reference")).toBe(0);
 	const [request] = api.requests(ObservabilityService, "queryServiceMap");
@@ -341,7 +339,7 @@ test("the widget shows its variables, and the calls seen on request", async () =
 	expect(api.requests(ObservabilityService, "queryServiceMap")).toHaveLength(0);
 	await showLines("Traffic");
 	await expect.element(line("web calls api")).toBeInTheDocument();
-	await expect.element(page.getByText("Calls seen from", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Calls between resources seen from", { exact: false })).toBeVisible();
 	await expect
 		.element(page.getByRole("link", { name: "Open map" }))
 		.toHaveAttribute("href", expect.stringContaining("lines=traffic"));
