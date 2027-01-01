@@ -41,7 +41,7 @@ func TestEnvironmentsShareAClusterWithIndependentWorkloads(t *testing.T) {
 	service.Env = map[string]string{markerKey: platform.Production}
 	service.Environments = map[string]locofile.Override{preview: {
 		Env:     map[string]string{markerKey: preview},
-		Regions: map[string]locofile.Region{p.Region: {CPU: "250m", Memory: "256Mi"}},
+		Regions: map[string]locofile.Region{p.Region: {CPU: "110m", Memory: "256Mi"}},
 	}}
 	file := locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}}
 	dir := t.TempDir()
@@ -105,8 +105,8 @@ WHERE resource_id=$1 AND cluster_id=$2 AND NOT desired_deleted`, id, p.ClusterID
 	w.MustLoco(t, dir, "resource", "scale", app, "--env", platform.Production, "--replicas", "2")
 	productionConfig := proto.CloneOf(environmentConfiguration(t, id, w.EnvironmentID))
 	previewConfig := environmentConfiguration(t, id, previewID)
-	if got := previewConfig.GetSpec().GetService().GetRegions()[p.Region].GetCpu(); got != "250m" {
-		t.Fatalf("preview desired CPU = %s, want 250m", got)
+	if got := previewConfig.GetSpec().GetService().GetRegions()[p.Region].GetCpu(); got != "110m" {
+		t.Fatalf("preview desired CPU = %s, want 110m", got)
 	}
 	if got := productionConfig.GetSpec().GetService().GetRegions()[p.Region].GetMinReplicas(); got != 2 {
 		t.Fatalf("scaled production desired replicas = %d, want 2", got)
