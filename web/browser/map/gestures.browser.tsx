@@ -46,7 +46,7 @@ const near = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.
 
 test.each([{ ctrlKey: true }, { metaKey: true }])("a wheel turned with %o zooms around the pointer", async (keys) => {
 	// A box this low makes the frame taller than its smallest height.
-	const low = { resourceId: service("d", []).id, position: { x: 780, y: 380 } };
+	const low = { resourceId: service("d", []).id, position: { x: 780, y: 600 } };
 	const api = chainApi().on(EnvironmentService, { listServiceMapBoxes: () => ({ boxes: [low] }) });
 	await setup("map", [700, 844], api, VARIABLES);
 	await expect.element(box("b")).toBeVisible();

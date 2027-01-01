@@ -72,7 +72,7 @@ const ZOOM_STEP = 0.1;
 const MIN_HEIGHT = 360;
 const MAX_HEIGHT = "max(420px, 100svh - 320px)";
 /** MAX_HEIGHT in pixels. */
-const tallest = () => Math.max(420, window.innerHeight - 320);
+const tallest = () => Math.max(420, window.innerHeight - 320) - 2;
 
 /** What a person who can arrange the map does with it. */
 interface Arranging {
@@ -142,7 +142,7 @@ function MapView({
 	if (kept.length !== inRegions.length) setInRegions(kept);
 	const matches = (node: MapNode) => matchesFilter(node, nodeLabel(node), query, inRegions);
 	const filtering = query.trim() !== "" || inRegions.length > 0;
-	// The frame's border takes a pixel on each side of the width.
+	// The frame's border takes a pixel on each side.
 	const opening = width === 0 ? 1 : openingZoom(map, width - 2, tallest());
 	const { zoom, frame } = picked ?? { zoom: opening, frame: opening };
 	const zoomTo = (to: number) => {

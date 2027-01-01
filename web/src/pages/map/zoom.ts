@@ -6,8 +6,8 @@ import { fitZoom, type Area, type Point } from "./geometry";
 const MIN_ZOOM = 0.3;
 const MAX_ZOOM = 1.5;
 
-/** The least a map opens at to show all of it: names are 13.5px at full size and stay at least 9px. */
-const WHOLE_ZOOM = 9 / 13.5;
+/** The least a map opens at to show all of it: names are 13.5px at full size and stay at least 8px. */
+const WHOLE_ZOOM = 8 / 13.5;
 /** The smallest a map too big for that opens at: names stay at least 11px. */
 const OPENING_ZOOM = 11 / 13.5;
 

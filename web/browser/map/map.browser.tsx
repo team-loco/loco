@@ -694,15 +694,34 @@ test("a map a little wider than its frame opens whole", async () => {
 });
 
 test("the widget draws its map once it is on screen", async () => {
-	const api = chainApi();
-	await setup("dashboard", [390, 200], api);
+	const { queryClient } = await setup("dashboard", [390, 200], chainApi());
 	const heading = page.getByRole("heading", { name: "Service map" });
-	await expect.poll(() => api.requests(ResourceService, "listResourceOutputs").length).toBeGreaterThan(0);
-	// A layout of this map takes a few milliseconds.
-	await new Promise((resolve) => setTimeout(resolve, 500));
-	await expect.element(box("b")).not.toBeInTheDocument();
+	/** The layouts of the map once its boxes and lines are read. */
+	const layouts = () =>
+		queryClient
+			.getQueryCache()
+			.findAll({ queryKey: ["service-map-layout"] })
+			.filter(({ queryKey }) => (queryKey[2] as unknown[]).length > 0);
+	await expect.poll(() => layouts().length).toBeGreaterThan(0);
+	expect(layouts().map(({ state }) => [state.fetchStatus, state.status])).toEqual([["idle", "pending"]]);
 	heading.element().scrollIntoView();
 	await expect.element(box("b")).toBeVisible();
+});
+
+test("a map that opens whole has nothing to scroll to", async () => {
+	const readers = ["a", "b", "c", "d", "e", "f"];
+	const usedBy = readers.map((slug) => ({
+		resourceSlug: slug,
+		references: [{ variable: "G_URL", key: "PUBLIC_URL" }],
+	}));
+	const api = mapApi(
+		"PUBLIC_URL",
+		[...readers, "g"].map((slug) => service(slug, ["us-ca-1"])),
+	).on(ResourceService, { listResourceOutputs: () => ({ resources: [{ resourceSlug: "g", usedBy }] }) });
+	await setup("map", [1280, 800], api, VARIABLES);
+	await expect.element(box("f")).toBeInTheDocument();
+	await expect.element(page.getByText("81%", { exact: true })).not.toBeInTheDocument();
+	expect(scroller().scrollHeight).toBeLessThanOrEqual(scroller().clientHeight);
 });
 
 /** Whether the element is inside the map's frame. */
