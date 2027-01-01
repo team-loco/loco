@@ -18,12 +18,12 @@ import { useSelection } from "@/pages/dashboard/useSelections";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 import { WidgetNotes } from "@/pages/dashboard/WidgetNotes";
 
-import { arrange, shrink } from "./arrange";
+import { shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
 import { createDetailsHandle } from "./details-handle";
 import { PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
-import { publicIds, withIcons, type Graph } from "./graph";
-import { drawnMap, withInternet } from "./lines";
+import { boxNames, publicIds, withIcons, type Graph } from "./graph";
+import { arrangedMap, drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas } from "./MapCanvas";
 import { OpenOnProblem } from "./OpenOnProblem";
@@ -126,7 +126,8 @@ function WidgetBody({
 		hidden,
 	);
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
-	const placed = positionsOf(saved ?? NO_BOXES, graph?.nodes ?? []);
+	const nodes = graph?.nodes ?? [];
+	const placed = positionsOf(saved ?? NO_BOXES, boxNames(nodes, scope.environmentId).keys());
 	const { ref: seen, onScreen } = useOnScreen();
 	const drawable = total === undefined && saved !== undefined;
 	const {
@@ -134,10 +135,10 @@ function WidgetBody({
 		error: layoutError,
 		retry,
 	} = useMapLayout(drawable ? graph : undefined, scope.environmentId, onScreen);
-	const open = publicIds(graph?.nodes ?? [], scope.environmentId);
-	const arranged = automatic && arrange(automatic, placed, graph?.edges ?? []);
+	const open = publicIds(nodes, scope.environmentId);
+	const arranged = automatic && arrangedMap(automatic, placed, open, graph?.edges ?? []);
 	// Positions are saved for full-size boxes, so the map is arranged at full size and shrunk.
-	const layout = arranged && shrink(withInternet(arranged, automatic, open), PILL_SIZE);
+	const layout = arranged && shrink(arranged, PILL_SIZE);
 	const [room, measure] = useSize();
 	const {
 		traffic,

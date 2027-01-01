@@ -17,6 +17,9 @@ WITH placed AS (
     WHERE environment_id = $1 AND x IS NOT NULL
     ORDER BY resource_id
     FOR UPDATE
+), internet AS (
+    DELETE FROM service_map_internet
+    WHERE environment_id = $1 AND (SELECT COUNT(*) FROM placed) >= 0
 )
 UPDATE service_map_boxes b SET x = NULL, y = NULL
 FROM placed
@@ -24,10 +27,22 @@ WHERE b.environment_id = $1 AND b.resource_id = placed.resource_id
 `
 
 // ClearServiceMapPositions keeps the icons, and the rows of boxes that have none.
-// It locks the rows in the order SaveServiceMapBoxes writes them, which keeps the two from deadlocking.
+// It locks the rows in the order a save writes them, the Internet's last, which keeps the two from deadlocking.
+// Counting the placed boxes locks them all before the Internet's row.
 func (q *Queries) ClearServiceMapPositions(ctx context.Context, environmentID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, clearServiceMapPositions, environmentID)
 	return err
+}
+
+const getServiceMapInternet = `-- name: GetServiceMapInternet :one
+SELECT environment_id, x, y FROM service_map_internet WHERE environment_id = $1
+`
+
+func (q *Queries) GetServiceMapInternet(ctx context.Context, environmentID uuid.UUID) (ServiceMapInternet, error) {
+	row := q.db.QueryRow(ctx, getServiceMapInternet, environmentID)
+	var i ServiceMapInternet
+	err := row.Scan(&i.EnvironmentID, &i.X, &i.Y)
+	return i, err
 }
 
 const listServiceMapBoxes = `-- name: ListServiceMapBoxes :many
@@ -127,4 +142,30 @@ func (q *Queries) SaveServiceMapBoxes(ctx context.Context, arg SaveServiceMapBox
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const saveServiceMapInternet = `-- name: SaveServiceMapInternet :exec
+INSERT INTO service_map_internet (environment_id, x, y)
+VALUES ($1, $2, $3)
+ON CONFLICT (environment_id) DO UPDATE SET x = EXCLUDED.x, y = EXCLUDED.y
+WHERE NOT $4::boolean
+`
+
+type SaveServiceMapInternetParams struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	X             int32     `json:"x"`
+	Y             int32     `json:"y"`
+	Unplaced      bool      `json:"unplaced"`
+}
+
+// SaveServiceMapInternet places the Internet's box. An unplaced one takes the position only when none is stored.
+// It runs after SaveServiceMapBoxes in a save, which keeps overlapping saves from deadlocking.
+func (q *Queries) SaveServiceMapInternet(ctx context.Context, arg SaveServiceMapInternetParams) error {
+	_, err := q.db.Exec(ctx, saveServiceMapInternet,
+		arg.EnvironmentID,
+		arg.X,
+		arg.Y,
+		arg.Unplaced,
+	)
+	return err
 }

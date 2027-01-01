@@ -98,15 +98,17 @@ A system admin manages another user's sessions and account. A system reader can 
 
 ## Service map arrangement
 
-Each environment has one service map arrangement that everyone who can open the environment sees: where resources are placed and which icon a service has. Changing it needs write on the workspace, and it is the same for the dashboard and API tokens.
+Each environment has one service map arrangement that everyone who can open the environment sees: where resources and the Internet box are placed, and which icon a service has. Changing it needs write on the workspace, and it is the same for the dashboard and API tokens.
 
 | Call | What it does |
 | --- | --- |
-| `EnvironmentService.ListServiceMapBoxes` | Returns the saved places and icons of the resources the caller can read. |
-| `EnvironmentService.SaveServiceMapBoxes` | Saves the places and icons it names, up to 500 resources a call. The rest of the arrangement stays as it is. A resource listed in `unplaced_ids` takes the place sent only if it has none saved. |
-| `EnvironmentService.ClearServiceMapPositions` | Removes every saved place in the environment. Icons stay. |
+| `EnvironmentService.ListServiceMapBoxes` | Returns the saved places and icons of the resources the caller can read, and the Internet box's saved place in `internet`. |
+| `EnvironmentService.SaveServiceMapBoxes` | Saves the places and icons it names, up to 500 resources a call, and the Internet box's place when `internet` is set. The rest of the arrangement stays as it is. A resource listed in `unplaced_ids` takes the place sent only if it has none saved, and so does the Internet box when `internet_unplaced` is true. |
+| `EnvironmentService.ClearServiceMapPositions` | Removes every saved place in the environment, the Internet box's included. Icons stay. |
 
-The first time someone moves a resource on the dashboard and saves, the places of all the other resources on the map are saved with it, and adding a resource later moves none of them. A resource added later goes to its automatic place, or the nearest free one. Saving only an icon saves no places.
+The first time someone moves a box on the dashboard and saves, the places of all the other boxes on the map are saved with it, and adding a resource or making a service public later moves none of them. A resource added later goes to its automatic place, or the nearest free one. Saving only an icon saves no places.
+
+The Internet box is on the traffic map while the environment has a public service. Its saved place stays when the last public service becomes private, and is used again when a service becomes public. If a resource was placed there meanwhile, the Internet box is drawn at the nearest free place.
 
 ## Delete an account
 

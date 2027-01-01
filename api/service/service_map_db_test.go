@@ -58,6 +58,33 @@ func (u membershipUser) assertBoxes(t *testing.T, environmentID string, want ...
 	}
 }
 
+func position(x, y int32) *environmentv1.ServiceMapPosition {
+	return &environmentv1.ServiceMapPosition{X: x, Y: y}
+}
+
+func (u membershipUser) saveInternet(
+	t *testing.T, environmentID string, at *environmentv1.ServiceMapPosition, unplaced bool,
+) error {
+	t.Helper()
+	_, err := u.clients.Environment.SaveServiceMapBoxes(t.Context(), &environmentv1.SaveServiceMapBoxesRequest{
+		EnvironmentId: environmentID, Internet: at, InternetUnplaced: unplaced,
+	})
+	return err
+}
+
+// assertInternet checks where the user reads the Internet's box, nil for a box with no saved place.
+func (u membershipUser) assertInternet(t *testing.T, environmentID string, want *environmentv1.ServiceMapPosition) {
+	t.Helper()
+	got, err := u.clients.Environment.ListServiceMapBoxes(t.Context(),
+		&environmentv1.ListServiceMapBoxesRequest{EnvironmentId: environmentID})
+	if err != nil {
+		t.Fatalf("%s lists the boxes: %v", u.subject, err)
+	}
+	if !proto.Equal(got.GetInternet(), want) {
+		t.Errorf("%s reads the Internet at %v, want %v", u.subject, got.GetInternet(), want)
+	}
+}
+
 func TestServiceMapBoxesAccess(t *testing.T) {
 	t.Parallel()
 	o := newMembershipOrg(t)
@@ -85,6 +112,9 @@ func TestServiceMapBoxesAccess(t *testing.T) {
 	if err := writer.saveBoxes(t, environment, boxes...); err != nil {
 		t.Fatalf("a workspace writer saves: %v", err)
 	}
+	if err := writer.saveInternet(t, environment, position(-280, 15), false); err != nil {
+		t.Fatalf("a workspace writer places the Internet: %v", err)
+	}
 	for _, tc := range []struct {
 		user membershipUser
 		want connect.Code
@@ -96,12 +126,17 @@ func TestServiceMapBoxesAccess(t *testing.T) {
 		if err := tc.user.saveBoxes(t, environment, placedBox(first, 0, 0)); codeOf(err) != tc.want {
 			t.Errorf("%s saves: %v, want %v", tc.user.subject, err, tc.want)
 		}
+		if err := tc.user.saveInternet(t, environment, position(0, 0), false); codeOf(err) != tc.want {
+			t.Errorf("%s places the Internet: %v, want %v", tc.user.subject, err, tc.want)
+		}
 		if err := tc.user.clearPositions(t, environment); codeOf(err) != tc.want {
 			t.Errorf("%s clears: %v, want %v", tc.user.subject, err, tc.want)
 		}
 	}
 	reader.assertBoxes(t, environment, boxes...)
 	resourceWriter.assertBoxes(t, environment, boxes[0])
+	reader.assertInternet(t, environment, position(-280, 15))
+	resourceWriter.assertInternet(t, environment, position(-280, 15))
 
 	list := func(environmentID string) error {
 		_, err := outsider.clients.Environment.ListServiceMapBoxes(t.Context(),
@@ -239,6 +274,9 @@ func TestClearServiceMapPositionsLocksBoxesInTheOrderSavesDo(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := o.owner.saveInternet(t, environment, position(1, 2), false); err != nil {
+		t.Fatal(err)
+	}
 	saving, err := o.api.pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -256,6 +294,9 @@ func TestClearServiceMapPositionsLocksBoxesInTheOrderSavesDo(t *testing.T) {
 	go func() { cleared <- o.owner.clearPositions(t, environment) }()
 	waitForBlockedClear(t, o.api.pool)
 	move(resources[1])
+	if _, err = saving.Exec(t.Context(), "UPDATE service_map_internet SET x = 3"); err != nil {
+		t.Fatal(err)
+	}
 	if err = saving.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -263,6 +304,102 @@ func TestClearServiceMapPositionsLocksBoxesInTheOrderSavesDo(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.owner.assertBoxes(t, environment)
+	o.owner.assertInternet(t, environment, nil)
+}
+
+func TestSaveServiceMapBoxesPlacesTheInternet(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	resource := o.sharedResource(t, "a")
+	for _, step := range []struct {
+		name     string
+		at       *environmentv1.ServiceMapPosition
+		unplaced bool
+		want     *environmentv1.ServiceMapPosition
+	}{
+		{"an automatic place fills an empty one", position(-280, 0), true, position(-280, 0)},
+		{"a move replaces it", position(-300, 50), false, position(-300, 50)},
+		{"an automatic place leaves a stored one", position(-280, 0), true, position(-300, 50)},
+		{"a move to the origin is stored", position(0, 0), false, position(0, 0)},
+	} {
+		if err := o.owner.saveInternet(t, environment, step.at, step.unplaced); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
+		}
+		o.owner.assertInternet(t, environment, step.want)
+	}
+	if err := o.owner.saveBoxes(t, environment, placedBox(resource, 1, 2)); err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertInternet(t, environment, position(0, 0))
+
+	_, err := o.owner.clients.Environment.SaveServiceMapBoxes(t.Context(), &environmentv1.SaveServiceMapBoxesRequest{
+		EnvironmentId: environment, Boxes: []*environmentv1.ServiceMapBox{placedBox(uuid.New(), 7, 7)},
+		Internet: position(7, 7),
+	})
+	if codeOf(err) != connect.CodeNotFound {
+		t.Errorf("a save with an unknown resource: %v, want not found", err)
+	}
+	o.owner.assertInternet(t, environment, position(0, 0))
+	err = o.owner.saveInternet(t, environment, position(100_001, 0), false)
+	if codeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("the Internet too far right: %v, want invalid argument", err)
+	}
+
+	if err = o.owner.clearPositions(t, environment); err != nil {
+		t.Fatal(err)
+	}
+	o.owner.assertInternet(t, environment, nil)
+	if err = o.owner.saveInternet(t, environment, position(5, 6), false); err != nil {
+		t.Fatal(err)
+	}
+	if err = o.owner.clearPositions(t, environment); err != nil {
+		t.Fatalf("clear a map where only the Internet is placed: %v", err)
+	}
+	o.owner.assertInternet(t, environment, nil)
+}
+
+func TestOverlappingSavesOfTheInternetDoNotDeadlock(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	environment := testDefaultEnvironment(t, o.api.queries, uuid.MustParse(o.shared)).String()
+	resources := []uuid.UUID{o.sharedResource(t, "a"), o.sharedResource(t, "b")}
+	var people sync.WaitGroup
+	for person := range 2 {
+		people.Go(func() {
+			for round := range int32(20) {
+				req := &environmentv1.SaveServiceMapBoxesRequest{
+					EnvironmentId: environment,
+					Boxes: []*environmentv1.ServiceMapBox{
+						placedBox(resources[person], 1, round), placedBox(resources[1-person], 2, round),
+					},
+					// One person moves the Internet and the other sends its automatic place.
+					Internet: position(int32(person), round), InternetUnplaced: person == 1,
+				}
+				if _, err := o.owner.clients.Environment.SaveServiceMapBoxes(t.Context(), req); err != nil {
+					t.Errorf("person %d saves: %v", person, err)
+				}
+			}
+		})
+	}
+	people.Wait()
+	o.owner.assertInternet(t, environment, position(0, 19))
+
+	people.Go(func() {
+		for range 20 {
+			if err := o.owner.clearPositions(t, environment); err != nil {
+				t.Errorf("clear: %v", err)
+			}
+		}
+	})
+	people.Go(func() {
+		for range 20 {
+			if err := o.owner.saveInternet(t, environment, position(3, 3), false); err != nil {
+				t.Errorf("save: %v", err)
+			}
+		}
+	})
+	people.Wait()
 }
 
 // waitForBlockedClear waits until clearing the positions waits for another transaction.
@@ -327,13 +464,21 @@ func TestServiceMapBoxesGoWithTheirEnvironmentAndResource(t *testing.T) {
 		if err = o.owner.saveBoxes(t, environment, placedBox(kept, 1, 1), placedBox(deleted, 2, 2)); err != nil {
 			t.Fatal(err)
 		}
+		if err = o.owner.saveInternet(t, environment, position(8, 8), false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err = o.owner.clearPositions(t, staging); err != nil {
 		t.Fatal(err)
 	}
 	o.owner.assertBoxes(t, staging)
+	o.owner.assertInternet(t, staging, nil)
 	o.owner.assertBoxes(t, production, placedBox(kept, 1, 1), placedBox(deleted, 2, 2))
+	o.owner.assertInternet(t, production, position(8, 8))
 	if err = o.owner.saveBoxes(t, staging, placedBox(kept, 3, 3)); err != nil {
+		t.Fatal(err)
+	}
+	if err = o.owner.saveInternet(t, staging, position(3, 3), false); err != nil {
 		t.Fatal(err)
 	}
 	if err = o.api.queries.DeleteResource(t.Context(), deleted); err != nil {
@@ -350,6 +495,12 @@ func TestServiceMapBoxesGoWithTheirEnvironmentAndResource(t *testing.T) {
 	}
 	if rows != 1 {
 		t.Errorf("%d boxes are left, want 1", rows)
+	}
+	if err = o.api.pool.QueryRow(t.Context(), "SELECT count(*) FROM service_map_internet").Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Errorf("%d Internet places are left, want 1", rows)
 	}
 }
 

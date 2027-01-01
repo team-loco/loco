@@ -10,7 +10,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { desktop, setup } from "../dashboard/dashboard-fixture";
-import { API, TRAFFIC, WEB, box, lines, mapApi, service } from "./map-fixture";
+import { API, TRAFFIC, WEB, box, lines, mapApi, publicService, service } from "./map-fixture";
 
 const START = Date.parse("2026-12-28T10:00:00Z");
 const END = Date.parse("2026-12-28T10:30:00Z");
@@ -22,8 +22,7 @@ const READ = {
 	readEndTime: timestampFromMs(END),
 };
 
-const PUBLIC_WEB = service("web", ["us-ca-1"]);
-PUBLIC_WEB.domains = [create(ResourceDomainSchema, { environmentId: "env-1", domain: "web.example.test" })];
+const PUBLIC_WEB = publicService("web");
 
 /** The API with `web` public. */
 const publicApi = () =>
@@ -119,12 +118,7 @@ test("dropping the leftmost box leaves the others where they are", async () => {
 });
 
 test("a box dropped left of the Internet leaves it and the other lines where they are", async () => {
-	const publicWith = (slug: string) => {
-		const made = service(slug, ["us-ca-1"]);
-		made.domains = [create(ResourceDomainSchema, { environmentId: "env-1", domain: `${slug}.example.test` })];
-		return made;
-	};
-	const api = mapApi("PUBLIC_URL", ["echo", "hotrod", "nginx"].map(publicWith)).on(ObservabilityService, {
+	const api = mapApi("PUBLIC_URL", ["echo", "hotrod", "nginx"].map(publicService)).on(ObservabilityService, {
 		queryServiceMap: () => ({ lines: [] }),
 	});
 	api.on(ResourceService, { listResourceOutputs: () => ({}) });

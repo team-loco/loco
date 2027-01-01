@@ -11,7 +11,7 @@ import { configuredBucket } from "@/lib/bucket";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { environmentDomain } from "@/lib/resource-status";
 
-import { iconOf, type Boxes } from "./boxes";
+import { iconOf, INTERNET, type Boxes } from "./boxes";
 import { nodeStatus, type NodeStatus } from "./node-kind";
 
 export interface MapNode {
@@ -23,9 +23,6 @@ export interface MapNode {
 	/** What a service is shown as. */
 	icon?: ServiceMapIcon | undefined;
 }
-
-/** The end of a traffic line that is the public internet. No resource has this ID. */
-export const INTERNET = "internet";
 
 interface Ends {
 	from: string;
@@ -118,6 +115,12 @@ export function publicIds(nodes: readonly MapNode[], environmentId: string): str
 		.filter(({ resource }) => resource.type === ResourceType.SERVICE)
 		.filter(({ resource }) => environmentDomain(resource, environmentId) !== null)
 		.map(({ id }) => id);
+}
+
+/** The name of each box on the map, under its ID. The Internet has one while a service is public. */
+export function boxNames(nodes: readonly MapNode[], environmentId: string): ReadonlyMap<string, string> {
+	const names = new Map(nodes.map(({ id, resource }) => [id, resource.name]));
+	return publicIds(nodes, environmentId).length === 0 ? names : names.set(INTERNET, "Internet");
 }
 
 /** Whether a node's name or type holds the filter text, and it runs in one of the picked regions (none picked: any). */

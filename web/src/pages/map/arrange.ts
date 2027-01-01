@@ -43,7 +43,7 @@ export function align(at: Point, others: readonly Point[]): Point {
 }
 
 /** Every box at its placed position, else its automatic one, or beside it when a placed box is there. */
-function settle(automatic: ReadonlyMap<string, Point>, placed: ReadonlyMap<string, Point>): Map<string, Point> {
+export function settle(automatic: ReadonlyMap<string, Point>, placed: ReadonlyMap<string, Point>): Map<string, Point> {
 	const positions = new Map([...placed].filter(([id]) => automatic.has(id)));
 	const fixed = [...positions.values()];
 	const rest = [...automatic].filter(([id]) => !positions.has(id));

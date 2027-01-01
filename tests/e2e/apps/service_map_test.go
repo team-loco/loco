@@ -27,8 +27,9 @@ func TestServiceMapArrangementIsSharedByTheEnvironment(t *testing.T) {
 		Position:   &environmentv1.ServiceMapPosition{X: -120, Y: 40},
 		Icon:       environmentv1.ServiceMapIcon_SERVICE_MAP_ICON_API,
 	}
+	internet := &environmentv1.ServiceMapPosition{X: -400, Y: 60}
 	if _, err = p.User.Environment.SaveServiceMapBoxes(t.Context(), &environmentv1.SaveServiceMapBoxesRequest{
-		EnvironmentId: w.EnvironmentID, Boxes: []*environmentv1.ServiceMapBox{box},
+		EnvironmentId: w.EnvironmentID, Boxes: []*environmentv1.ServiceMapBox{box}, Internet: internet,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -42,5 +43,8 @@ func TestServiceMapArrangementIsSharedByTheEnvironment(t *testing.T) {
 	}
 	if boxes := got.GetBoxes(); len(boxes) != 1 || !proto.Equal(boxes[0], box) {
 		t.Errorf("boxes = %v, want %v", boxes, box)
+	}
+	if !proto.Equal(got.GetInternet(), internet) {
+		t.Errorf("the Internet is at %v, want %v", got.GetInternet(), internet)
 	}
 }

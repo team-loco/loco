@@ -1702,6 +1702,12 @@ type ServiceMapBox struct {
 	Icon          *ServiceMapIcon `json:"icon"`
 }
 
+type ServiceMapInternet struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	X             int32     `json:"x"`
+	Y             int32     `json:"y"`
+}
+
 type SessionToken struct {
 	ID               uuid.UUID   `json:"id"`
 	AccessTokenHash  string      `json:"accessTokenHash"`

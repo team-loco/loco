@@ -1049,8 +1049,10 @@ func (x *ListServiceMapBoxesRequest) GetEnvironmentId() string {
 
 // ListServiceMapBoxesResponse leaves out the resources with neither a saved place nor an icon.
 type ListServiceMapBoxesResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Boxes         []*ServiceMapBox       `protobuf:"bytes,1,rep,name=boxes,proto3" json:"boxes,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Boxes []*ServiceMapBox       `protobuf:"bytes,1,rep,name=boxes,proto3" json:"boxes,omitempty"`
+	// Unset while the Internet's box has no saved place. It is set whether or not a service is public.
+	Internet      *ServiceMapPosition `protobuf:"bytes,2,opt,name=internet,proto3" json:"internet,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1092,6 +1094,13 @@ func (x *ListServiceMapBoxesResponse) GetBoxes() []*ServiceMapBox {
 	return nil
 }
 
+func (x *ListServiceMapBoxesResponse) GetInternet() *ServiceMapPosition {
+	if x != nil {
+		return x.Internet
+	}
+	return nil
+}
+
 // SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet.
 type SaveServiceMapBoxesRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -1099,9 +1108,14 @@ type SaveServiceMapBoxesRequest struct {
 	Boxes         []*ServiceMapBox       `protobuf:"bytes,2,rep,name=boxes,proto3" json:"boxes,omitempty"`
 	// unplaced_ids names the resources in boxes that nobody moved. Their position is saved only while
 	// the environment has none for them, which keeps the place someone else gave one meanwhile.
-	UnplacedIds   []string `protobuf:"bytes,3,rep,name=unplaced_ids,json=unplacedIds,proto3" json:"unplaced_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UnplacedIds []string `protobuf:"bytes,3,rep,name=unplaced_ids,json=unplacedIds,proto3" json:"unplaced_ids,omitempty"`
+	// internet is the place of the Internet's box. Unset leaves it as it is.
+	Internet *ServiceMapPosition `protobuf:"bytes,4,opt,name=internet,proto3" json:"internet,omitempty"`
+	// internet_unplaced is whether nobody moved the Internet's box. Its position is then saved only
+	// while the environment has none for it.
+	InternetUnplaced bool `protobuf:"varint,5,opt,name=internet_unplaced,json=internetUnplaced,proto3" json:"internet_unplaced,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *SaveServiceMapBoxesRequest) Reset() {
@@ -1153,6 +1167,20 @@ func (x *SaveServiceMapBoxesRequest) GetUnplacedIds() []string {
 		return x.UnplacedIds
 	}
 	return nil
+}
+
+func (x *SaveServiceMapBoxesRequest) GetInternet() *ServiceMapPosition {
+	if x != nil {
+		return x.Internet
+	}
+	return nil
+}
+
+func (x *SaveServiceMapBoxesRequest) GetInternetUnplaced() bool {
+	if x != nil {
+		return x.InternetUnplaced
+	}
+	return false
 }
 
 // SaveServiceMapBoxesResponse is the response after saving boxes.
@@ -1343,16 +1371,20 @@ const file_loco_environment_v1_environment_proto_rawDesc = "" +
 	"\bposition\x18\x02 \x01(\v2'.loco.environment.v1.ServiceMapPositionR\bposition\x12A\n" +
 	"\x04icon\x18\x03 \x01(\x0e2#.loco.environment.v1.ServiceMapIconB\b\xbaH\x05\x82\x01\x02\x10\x01R\x04icon\"M\n" +
 	"\x1aListServiceMapBoxesRequest\x12/\n" +
-	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"W\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\x9c\x01\n" +
 	"\x1bListServiceMapBoxesResponse\x128\n" +
-	"\x05boxes\x18\x01 \x03(\v2\".loco.environment.v1.ServiceMapBoxR\x05boxes\"\xa3\x03\n" +
+	"\x05boxes\x18\x01 \x03(\v2\".loco.environment.v1.ServiceMapBoxR\x05boxes\x12C\n" +
+	"\binternet\x18\x02 \x01(\v2'.loco.environment.v1.ServiceMapPositionR\binternet\"\x8e\x05\n" +
 	"\x1aSaveServiceMapBoxesRequest\x12/\n" +
-	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x9e\x02\n" +
-	"\x05boxes\x18\x02 \x03(\v2\".loco.environment.v1.ServiceMapBoxB\xe3\x01\xbaH\xdf\x01\xba\x01c\n" +
+	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\x12\x9c\x02\n" +
+	"\x05boxes\x18\x02 \x03(\v2\".loco.environment.v1.ServiceMapBoxB\xe1\x01\xbaH\xdd\x01\xba\x01c\n" +
 	"\x18service_map.resource_ids\x12\x1eeach resource may have one box\x1a'this.map(box, box.resource_id).unique()\xba\x01n\n" +
-	"\x13service_map.changes\x12$each box needs a position or an icon\x1a1this.all(box, has(box.position) || box.icon != 0)\x92\x01\x05\b\x01\x10\xf4\x03R\x05boxes\x123\n" +
+	"\x13service_map.changes\x12$each box needs a position or an icon\x1a1this.all(box, has(box.position) || box.icon != 0)\x92\x01\x03\x10\xf4\x03R\x05boxes\x123\n" +
 	"\funplaced_ids\x18\x03 \x03(\tB\x10\xbaH\r\x92\x01\n" +
-	"\x10\xf4\x03\"\x05r\x03\xb0\x01\x01R\vunplacedIds\"\x1d\n" +
+	"\x10\xf4\x03\"\x05r\x03\xb0\x01\x01R\vunplacedIds\x12C\n" +
+	"\binternet\x18\x04 \x01(\v2'.loco.environment.v1.ServiceMapPositionR\binternet\x12+\n" +
+	"\x11internet_unplaced\x18\x05 \x01(\bR\x10internetUnplaced:y\xbaHv\x1at\n" +
+	"\x15service_map.not_empty\x12.a save needs a box or a place for the Internet\x1a+this.boxes.size() > 0 || has(this.internet)\"\x1d\n" +
 	"\x1bSaveServiceMapBoxesResponse\"R\n" +
 	"\x1fClearServiceMapPositionsRequest\x12/\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"\"\n" +
@@ -1431,30 +1463,32 @@ var file_loco_environment_v1_environment_proto_depIdxs = []int32{
 	15, // 5: loco.environment.v1.ServiceMapBox.position:type_name -> loco.environment.v1.ServiceMapPosition
 	1,  // 6: loco.environment.v1.ServiceMapBox.icon:type_name -> loco.environment.v1.ServiceMapIcon
 	16, // 7: loco.environment.v1.ListServiceMapBoxesResponse.boxes:type_name -> loco.environment.v1.ServiceMapBox
-	16, // 8: loco.environment.v1.SaveServiceMapBoxesRequest.boxes:type_name -> loco.environment.v1.ServiceMapBox
-	3,  // 9: loco.environment.v1.EnvironmentService.CreateEnvironment:input_type -> loco.environment.v1.CreateEnvironmentRequest
-	5,  // 10: loco.environment.v1.EnvironmentService.GetEnvironment:input_type -> loco.environment.v1.GetEnvironmentRequest
-	7,  // 11: loco.environment.v1.EnvironmentService.ListEnvironments:input_type -> loco.environment.v1.ListEnvironmentsRequest
-	9,  // 12: loco.environment.v1.EnvironmentService.UpdateEnvironment:input_type -> loco.environment.v1.UpdateEnvironmentRequest
-	11, // 13: loco.environment.v1.EnvironmentService.DeleteEnvironment:input_type -> loco.environment.v1.DeleteEnvironmentRequest
-	13, // 14: loco.environment.v1.EnvironmentService.AddResource:input_type -> loco.environment.v1.AddResourceRequest
-	17, // 15: loco.environment.v1.EnvironmentService.ListServiceMapBoxes:input_type -> loco.environment.v1.ListServiceMapBoxesRequest
-	19, // 16: loco.environment.v1.EnvironmentService.SaveServiceMapBoxes:input_type -> loco.environment.v1.SaveServiceMapBoxesRequest
-	21, // 17: loco.environment.v1.EnvironmentService.ClearServiceMapPositions:input_type -> loco.environment.v1.ClearServiceMapPositionsRequest
-	4,  // 18: loco.environment.v1.EnvironmentService.CreateEnvironment:output_type -> loco.environment.v1.CreateEnvironmentResponse
-	6,  // 19: loco.environment.v1.EnvironmentService.GetEnvironment:output_type -> loco.environment.v1.GetEnvironmentResponse
-	8,  // 20: loco.environment.v1.EnvironmentService.ListEnvironments:output_type -> loco.environment.v1.ListEnvironmentsResponse
-	10, // 21: loco.environment.v1.EnvironmentService.UpdateEnvironment:output_type -> loco.environment.v1.UpdateEnvironmentResponse
-	12, // 22: loco.environment.v1.EnvironmentService.DeleteEnvironment:output_type -> loco.environment.v1.DeleteEnvironmentResponse
-	14, // 23: loco.environment.v1.EnvironmentService.AddResource:output_type -> loco.environment.v1.AddResourceResponse
-	18, // 24: loco.environment.v1.EnvironmentService.ListServiceMapBoxes:output_type -> loco.environment.v1.ListServiceMapBoxesResponse
-	20, // 25: loco.environment.v1.EnvironmentService.SaveServiceMapBoxes:output_type -> loco.environment.v1.SaveServiceMapBoxesResponse
-	22, // 26: loco.environment.v1.EnvironmentService.ClearServiceMapPositions:output_type -> loco.environment.v1.ClearServiceMapPositionsResponse
-	18, // [18:27] is the sub-list for method output_type
-	9,  // [9:18] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	15, // 8: loco.environment.v1.ListServiceMapBoxesResponse.internet:type_name -> loco.environment.v1.ServiceMapPosition
+	16, // 9: loco.environment.v1.SaveServiceMapBoxesRequest.boxes:type_name -> loco.environment.v1.ServiceMapBox
+	15, // 10: loco.environment.v1.SaveServiceMapBoxesRequest.internet:type_name -> loco.environment.v1.ServiceMapPosition
+	3,  // 11: loco.environment.v1.EnvironmentService.CreateEnvironment:input_type -> loco.environment.v1.CreateEnvironmentRequest
+	5,  // 12: loco.environment.v1.EnvironmentService.GetEnvironment:input_type -> loco.environment.v1.GetEnvironmentRequest
+	7,  // 13: loco.environment.v1.EnvironmentService.ListEnvironments:input_type -> loco.environment.v1.ListEnvironmentsRequest
+	9,  // 14: loco.environment.v1.EnvironmentService.UpdateEnvironment:input_type -> loco.environment.v1.UpdateEnvironmentRequest
+	11, // 15: loco.environment.v1.EnvironmentService.DeleteEnvironment:input_type -> loco.environment.v1.DeleteEnvironmentRequest
+	13, // 16: loco.environment.v1.EnvironmentService.AddResource:input_type -> loco.environment.v1.AddResourceRequest
+	17, // 17: loco.environment.v1.EnvironmentService.ListServiceMapBoxes:input_type -> loco.environment.v1.ListServiceMapBoxesRequest
+	19, // 18: loco.environment.v1.EnvironmentService.SaveServiceMapBoxes:input_type -> loco.environment.v1.SaveServiceMapBoxesRequest
+	21, // 19: loco.environment.v1.EnvironmentService.ClearServiceMapPositions:input_type -> loco.environment.v1.ClearServiceMapPositionsRequest
+	4,  // 20: loco.environment.v1.EnvironmentService.CreateEnvironment:output_type -> loco.environment.v1.CreateEnvironmentResponse
+	6,  // 21: loco.environment.v1.EnvironmentService.GetEnvironment:output_type -> loco.environment.v1.GetEnvironmentResponse
+	8,  // 22: loco.environment.v1.EnvironmentService.ListEnvironments:output_type -> loco.environment.v1.ListEnvironmentsResponse
+	10, // 23: loco.environment.v1.EnvironmentService.UpdateEnvironment:output_type -> loco.environment.v1.UpdateEnvironmentResponse
+	12, // 24: loco.environment.v1.EnvironmentService.DeleteEnvironment:output_type -> loco.environment.v1.DeleteEnvironmentResponse
+	14, // 25: loco.environment.v1.EnvironmentService.AddResource:output_type -> loco.environment.v1.AddResourceResponse
+	18, // 26: loco.environment.v1.EnvironmentService.ListServiceMapBoxes:output_type -> loco.environment.v1.ListServiceMapBoxesResponse
+	20, // 27: loco.environment.v1.EnvironmentService.SaveServiceMapBoxes:output_type -> loco.environment.v1.SaveServiceMapBoxesResponse
+	22, // 28: loco.environment.v1.EnvironmentService.ClearServiceMapPositions:output_type -> loco.environment.v1.ClearServiceMapPositionsResponse
+	20, // [20:29] is the sub-list for method output_type
+	11, // [11:20] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_loco_environment_v1_environment_proto_init() }

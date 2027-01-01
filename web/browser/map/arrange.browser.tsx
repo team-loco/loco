@@ -9,10 +9,26 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { desktop, setup } from "../dashboard/dashboard-fixture";
-import { VARIABLES, asReader, box, chainApi, lines, mapApi, scroller, service, touchScreen } from "./map-fixture";
+import {
+	API,
+	TRAFFIC,
+	VARIABLES,
+	asReader,
+	box,
+	chainApi,
+	internet,
+	lines,
+	mapApi,
+	publicService,
+	scroller,
+	service,
+	touchScreen,
+} from "./map-fixture";
+
+type Place = { x: number; y: number };
 
 type SavedBox = Pick<SaveServiceMapBoxesRequest["boxes"][number], "resourceId" | "icon"> & {
-	position?: { x: number; y: number } | undefined;
+	position?: Place | undefined;
 };
 
 const placed = (slug: string, x: number, y: number, icon = ServiceMapIcon.UNSPECIFIED): SavedBox => ({
@@ -22,11 +38,11 @@ const placed = (slug: string, x: number, y: number, icon = ServiceMapIcon.UNSPEC
 });
 
 /** The API over the boxes it holds, which a test can change as another person would. */
-function arrangedApi(initial: SavedBox[] = [], api = mapApi()) {
-	const store = { boxes: initial };
+function arrangedApi(initial: SavedBox[] = [], api = mapApi(), place?: Place) {
+	const store = { boxes: initial, internet: place };
 	api.on(EnvironmentService, {
-		listServiceMapBoxes: () => ({ boxes: store.boxes }),
-		saveServiceMapBoxes: ({ boxes, unplacedIds }) => {
+		listServiceMapBoxes: () => ({ boxes: store.boxes, internet: store.internet }),
+		saveServiceMapBoxes: ({ boxes, unplacedIds, internet: sentPlace, internetUnplaced }) => {
 			const kept = store.boxes.filter(({ resourceId }) => !boxes.some((sent) => sent.resourceId === resourceId));
 			const saved = boxes.map(({ resourceId, position, icon }) => {
 				const before = store.boxes.find((stored) => stored.resourceId === resourceId);
@@ -34,9 +50,11 @@ function arrangedApi(initial: SavedBox[] = [], api = mapApi()) {
 				return { resourceId, position: filled ?? position ?? before?.position, icon: icon || (before?.icon ?? icon) };
 			});
 			store.boxes = [...kept, ...saved];
+			store.internet = internetUnplaced ? (store.internet ?? sentPlace) : (sentPlace ?? store.internet);
 			return {};
 		},
 		clearServiceMapPositions: () => {
+			store.internet = undefined;
 			store.boxes = store.boxes
 				.filter(({ icon }) => icon !== ServiceMapIcon.UNSPECIFIED)
 				.map(({ resourceId, icon }) => ({ resourceId, icon }));
@@ -49,16 +67,18 @@ function arrangedApi(initial: SavedBox[] = [], api = mapApi()) {
 const map = () => page.getByRole("region", { name: "Map" });
 const button = (name: string) => page.getByRole("button", { name, exact: true });
 
+const anyBox = (name: string) => (name === "Internet" ? internet() : box(name));
+
 /** How far one box's corner is from another's, in map pixels. */
 function between(from: string, to: string) {
-	const [a, b] = [from, to].map((name) => box(name).element().getBoundingClientRect());
+	const [a, b] = [from, to].map((name) => anyBox(name).element().getBoundingClientRect());
 	const zoom = a!.width / 190;
 	return { x: Math.round((b!.x - a!.x) / zoom), y: Math.round((b!.y - a!.y) / zoom) };
 }
 
 /** Drags a box by its middle to a place in the map's frame. */
 const drag = async (name: string, x: number, y: number) => {
-	await userEvent.dragAndDrop(box(name), map(), { targetPosition: { x, y } });
+	await userEvent.dragAndDrop(anyBox(name), map(), { targetPosition: { x, y } });
 };
 
 /** A mouse event for the presses and moves a whole drag cannot show. */
@@ -458,8 +478,8 @@ test("a saved position of a resource that is not on the map leaves it automatic"
 });
 
 test("the hint says how a mouse or a finger moves a box", async () => {
-	const hint = page.getByText("Drag a resource to move it.");
-	const held = page.getByText("Press and hold a resource to move it.");
+	const hint = page.getByText("Drag a box to move it.");
+	const held = page.getByText("Press and hold a box to move it.");
 	const view = await setup("map", desktop, arrangedApi().api, VARIABLES);
 	await expect.element(hint).toBeVisible();
 	await expect.element(held).not.toBeVisible();
@@ -469,4 +489,115 @@ test("the hint says how a mouse or a finger moves a box", async () => {
 	await expect.element(box("web")).toBeVisible();
 	await expect.element(hint).not.toBeVisible();
 	await expect.element(held).toBeVisible();
+});
+
+/** The API with `web` public, which puts the Internet on the traffic map. */
+const publicApi = (initial: SavedBox[] = [], place?: Place) =>
+	arrangedApi(initial, mapApi("PUBLIC_URL", [publicService("web"), API]), place);
+const internetLine = () =>
+	page.getByRole("button", { name: "Internet calls web", exact: true }).element().getAttribute("d");
+
+test("the Internet is dragged, saved with every other place and there after a reload", async () => {
+	const { api, store } = publicApi();
+	const view = await setup("map", desktop, api, TRAFFIC);
+	await expect.element(page.getByRole("button", { name: "Internet calls web", exact: true })).toBeInTheDocument();
+	const [before, others, line] = [between("web", "Internet"), between("web", "api"), internetLine()];
+	await drag("Internet", 700, 280);
+	await expect.poll(() => between("web", "Internet")).not.toEqual(before);
+	expect(between("web", "api")).toEqual(others);
+	expect(internetLine()).not.toBe(line);
+	await expect.element(page.getByText("1 unsaved change")).toBeVisible();
+	const moved = between("web", "Internet");
+	await button("Save layout").click();
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+	const [sent] = api.requests(EnvironmentService, "saveServiceMapBoxes");
+	expect(sent!.boxes.map(({ resourceId }) => resourceId).toSorted()).toEqual(["res-api", "res-web"]);
+	expect(sent!.unplacedIds.toSorted()).toEqual(["res-api", "res-web"]);
+	expect(sent!.internet).toBeDefined();
+	expect(sent!.internetUnplaced).toBe(false);
+	await view.unmount();
+	await setup("map", desktop, publicApi(store.boxes, store.internet).api, TRAFFIC);
+	await expect.element(internet()).toBeVisible();
+	expect(between("web", "Internet")).toEqual(moved);
+});
+
+test("the unsaved changes name the Internet, and discarding puts it back", async () => {
+	const { api } = publicApi();
+	await setup("map", desktop, api, TRAFFIC);
+	await expect.element(internet()).toBeVisible();
+	const before = between("web", "Internet");
+	await drag("Internet", 700, 280);
+	await expect.element(page.getByText("1 unsaved change")).toBeVisible();
+	expect(page.getByText("Internet", { exact: true }).elements().length).toBeGreaterThan(1);
+	await button("Discard").click();
+	await expect.poll(() => between("web", "Internet")).toEqual(before);
+	expect(api.requests(EnvironmentService, "saveServiceMapBoxes")).toHaveLength(0);
+});
+
+test("the first save of another box stores the Internet's place unless someone moved it meanwhile", async () => {
+	const { api, store } = publicApi();
+	await setup("map", desktop, api, TRAFFIC);
+	await expect.element(internet()).toBeVisible();
+	await drag("api", 700, 280);
+	store.internet = { x: -900, y: -500 };
+	await button("Save layout").click();
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+	const [sent] = api.requests(EnvironmentService, "saveServiceMapBoxes");
+	expect(sent!.internet).toBeDefined();
+	expect(sent!.internetUnplaced).toBe(true);
+	const web = store.boxes.find(({ resourceId }) => resourceId === "res-web")!.position!;
+	await expect.poll(() => between("web", "Internet")).toEqual({ x: -900 - web.x, y: -500 - web.y });
+});
+
+test("Auto layout puts back a map where only the Internet was moved", async () => {
+	const { api, store } = publicApi();
+	const view = await setup("map", desktop, api, TRAFFIC);
+	await expect.element(internet()).toBeVisible();
+	const automatic = between("web", "Internet");
+	await view.unmount();
+	store.internet = { x: 900, y: 500 };
+	await setup("map", desktop, api, TRAFFIC);
+	await expect.element(internet()).toBeInTheDocument();
+	expect(between("web", "Internet")).not.toEqual(automatic);
+	await button("Auto layout").click();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Auto layout" }).click();
+	await expect.poll(() => between("web", "Internet")).toEqual(automatic);
+	expect(store.internet).toBeUndefined();
+	await expect.element(button("Auto layout")).toBeDisabled();
+});
+
+test("a click on the Internet opens and changes nothing", async () => {
+	await setup("map", desktop, publicApi().api, TRAFFIC);
+	await internet().click();
+	expect(page.getByRole("dialog").elements()).toHaveLength(0);
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+});
+
+test("a reader sees the Internet where it was placed and can't move it", async () => {
+	const { api } = publicApi([placed("web", 0, 0), placed("api", 300, 0)], { x: 40, y: 250 });
+	await setup("map", desktop, asReader(api), TRAFFIC);
+	await expect.element(internet()).toBeVisible();
+	expect(between("web", "Internet")).toEqual({ x: 40, y: 250 });
+	await drag("Internet", 700, 60);
+	expect(between("web", "Internet")).toEqual({ x: 40, y: 250 });
+	await expect.element(button("Save layout")).not.toBeInTheDocument();
+});
+
+test("the Internet keeps its place while no service is public, and has no box", async () => {
+	const { api } = arrangedApi([], mapApi(), { x: 40, y: 250 });
+	await setup("map", desktop, api, TRAFFIC);
+	await expect.element(box("web")).toBeVisible();
+	await expect.element(internet()).not.toBeInTheDocument();
+	await expect.element(button("Auto layout")).toBeDisabled();
+});
+
+test("the dashboard widget draws the Internet where it was placed", async () => {
+	const { api } = publicApi([placed("web", 0, 0), placed("api", 300, 0)], { x: 0, y: 152 });
+	await setup("dashboard", desktop, api);
+	await page.getByRole("group", { name: "Lines" }).getByRole("button", { name: "Traffic", exact: true }).click();
+	await expect.element(internet()).toBeVisible();
+	const web = box("web").element().getBoundingClientRect();
+	const target = internet().element().getBoundingClientRect();
+	expect(Math.abs(target.x - web.x)).toBeLessThan(1);
+	expect(target.y).toBeGreaterThan(web.bottom);
 });

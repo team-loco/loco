@@ -45,7 +45,8 @@ type Querier interface {
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)
 	ClaimSystemRole(ctx context.Context, arg ClaimSystemRoleParams) (int64, error)
 	// ClearServiceMapPositions keeps the icons, and the rows of boxes that have none.
-	// It locks the rows in the order SaveServiceMapBoxes writes them, which keeps the two from deadlocking.
+	// It locks the rows in the order a save writes them, the Internet's last, which keeps the two from deadlocking.
+	// Counting the placed boxes locks them all before the Internet's row.
 	ClearServiceMapPositions(ctx context.Context, environmentID uuid.UUID) error
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
 	// Copies the settings of every service and job in the source environment into the target where
@@ -271,6 +272,7 @@ type Querier interface {
 	// reads each one.
 	GetResourceStoredEnv(ctx context.Context, arg GetResourceStoredEnvParams) ([][]byte, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	GetServiceMapInternet(ctx context.Context, environmentID uuid.UUID) (ServiceMapInternet, error)
 	GetSessionByRefreshToken(ctx context.Context, refreshTokenHash string) (GetSessionByRefreshTokenRow, error)
 	GetSessionWithScopesByAccessToken(ctx context.Context, accessTokenHash string) (GetSessionWithScopesByAccessTokenRow, error)
 	GetSystemRoleSources(ctx context.Context, id uuid.UUID) (GetSystemRoleSourcesRow, error)
@@ -668,6 +670,9 @@ type Querier interface {
 	// A resource in unplaced_ids takes the position only when it has none stored.
 	// Rows are written in one order, which keeps overlapping saves from deadlocking.
 	SaveServiceMapBoxes(ctx context.Context, arg SaveServiceMapBoxesParams) (int64, error)
+	// SaveServiceMapInternet places the Internet's box. An unplaced one takes the position only when none is stored.
+	// It runs after SaveServiceMapBoxes in a save, which keeps overlapping saves from deadlocking.
+	SaveServiceMapInternet(ctx context.Context, arg SaveServiceMapInternetParams) error
 	// Entries sharing a started_at belong to one started sign-in.
 	SetAuthState(ctx context.Context, arg SetAuthStateParams) error
 	SetClusterJoinToken(ctx context.Context, arg SetClusterJoinTokenParams) (uuid.UUID, error)

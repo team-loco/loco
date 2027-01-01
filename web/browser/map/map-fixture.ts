@@ -1,5 +1,6 @@
 /// <reference types="@vitest/browser-playwright" />
 import { create } from "@bufbuild/protobuf";
+import { ResourceDomainSchema } from "@gen/loco/domain/v1/domain_pb";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { expect, onTestFinished } from "vitest";
@@ -27,6 +28,13 @@ export const service = (slug: string, regions: string[]) =>
 		],
 	});
 
+/** A service the internet can call. */
+export function publicService(slug: string) {
+	const made = service(slug, ["us-ca-1"]);
+	made.domains = [create(ResourceDomainSchema, { environmentId: "env-1", domain: `${slug}.example.test` })];
+	return made;
+}
+
 export const WEB = service("web", ["us-ca-1", "eu-de-1"]);
 export const API = service("api", ["us-ca-1"]);
 
@@ -53,6 +61,7 @@ export const openMap = async (api = mapApi()) => await setup("map", desktop, api
 export const TRAFFIC = "?env=production&lines=traffic";
 
 export const box = (name: string) => page.getByRole("button", { name: `${name}, Service`, exact: true });
+export const internet = () => page.getByRole("group", { name: "Internet" });
 export const lines = (kind: string) => document.querySelectorAll(`[data-line="${kind}"]`).length;
 
 export const chain = ["a", "b", "c", "d"];

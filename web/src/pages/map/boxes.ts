@@ -1,6 +1,9 @@
-import { ServiceMapIcon, type ServiceMapBox } from "@gen/loco/environment/v1/environment_pb";
+import { ServiceMapIcon, type ListServiceMapBoxesResponse } from "@gen/loco/environment/v1/environment_pb";
 
 import type { Point } from "./geometry";
+
+/** The ID of the Internet's box, the end of a traffic line that is no resource. No resource has this ID. */
+export const INTERNET = "internet";
 
 /** What people set for a box; what they left out is worked out by the map. */
 export interface Box {
@@ -8,13 +11,13 @@ export interface Box {
 	icon?: ServiceMapIcon;
 }
 
-/** Boxes under their resource's ID. */
+/** Boxes under their resource's ID, and the Internet's under `INTERNET`. */
 export type Boxes = ReadonlyMap<string, Box>;
 
 export const NO_BOXES: Boxes = new Map();
 
-export function readBoxes(boxes: readonly ServiceMapBox[]): Boxes {
-	return new Map(
+export function readBoxes({ boxes, internet }: Pick<ListServiceMapBoxesResponse, "boxes" | "internet">): Boxes {
+	const read = new Map<string, Box>(
 		boxes.map(({ resourceId, position, icon }) => [
 			resourceId,
 			{
@@ -23,6 +26,17 @@ export function readBoxes(boxes: readonly ServiceMapBox[]): Boxes {
 			},
 		]),
 	);
+	if (internet !== undefined) read.set(INTERNET, { position: { x: internet.x, y: internet.y } });
+	return read;
+}
+
+/** The boxes as the API holds them, the Internet's apart from the resources'. */
+export function writeBoxes(boxes: Boxes) {
+	const resources = [...boxes].filter(([id]) => id !== INTERNET);
+	return {
+		boxes: resources.map(([resourceId, box]) => ({ resourceId, ...box })),
+		internet: boxes.get(INTERNET)?.position,
+	};
 }
 
 /** The boxes with `changes` over them. */
@@ -81,10 +95,10 @@ export function withoutPositions(boxes: Boxes): Boxes {
 	return new Map([...boxes].flatMap(([id, { icon }]) => (icon === undefined ? [] : [[id, { icon }] as const])));
 }
 
-/** The positions of the boxes that are on a map. */
-export function positionsOf(boxes: Boxes, nodes: readonly { id: string }[]): Map<string, Point> {
+/** The positions of the boxes that are on a map, given their IDs. */
+export function positionsOf(boxes: Boxes, ids: Iterable<string>): Map<string, Point> {
 	return new Map(
-		nodes.flatMap(({ id }) => {
+		[...ids].flatMap((id) => {
 			const position = boxes.get(id)?.position;
 			return position === undefined ? [] : [[id, position] as const];
 		}),

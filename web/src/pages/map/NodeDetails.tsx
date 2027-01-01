@@ -19,7 +19,8 @@ import { RowActions } from "@/pages/resources/RowActions";
 import { buildRows } from "@/pages/resources/table";
 import { NO_BUCKET_USAGE } from "@/pages/resources/useBucketUsage";
 
-import { INTERNET, type Graph, type MapEdge, type MapNode } from "./graph";
+import { INTERNET } from "./boxes";
+import type { Graph, MapEdge, MapNode } from "./graph";
 import { IconPicker } from "./IconPicker";
 import { nodeLabel } from "./node-kind";
 import { LineNote } from "./LineDetails";

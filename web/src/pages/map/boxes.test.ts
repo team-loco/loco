@@ -1,8 +1,20 @@
 import { expect, test } from "bun:test";
 
-import { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
+import { create } from "@bufbuild/protobuf";
+import { ListServiceMapBoxesResponseSchema, ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
 
-import { changesFrom, positionsOf, toSend, withChanges, withSent, withoutPositions, type Box } from "./boxes";
+import {
+	changesFrom,
+	INTERNET,
+	positionsOf,
+	readBoxes,
+	toSend,
+	withChanges,
+	withSent,
+	withoutPositions,
+	writeBoxes,
+	type Box,
+} from "./boxes";
 
 const { API, SERVICE, WEB } = ServiceMapIcon;
 
@@ -68,7 +80,7 @@ test("only the boxes on a map give it positions", () => {
 		["b", { icon: WEB }],
 		["gone", { position: { x: 3, y: 4 } }],
 	]);
-	expect(positionsOf(boxes, [{ id: "a" }, { id: "b" }])).toEqual(new Map([["a", { x: 1, y: 2 }]]));
+	expect(positionsOf(boxes, ["a", "b"])).toEqual(new Map([["a", { x: 1, y: 2 }]]));
 });
 
 test("dropping positions keeps icons", () => {
@@ -77,4 +89,16 @@ test("dropping positions keeps icons", () => {
 		["b", { position: { x: 1, y: 2 } }],
 	]);
 	expect(withoutPositions(boxes)).toEqual(new Map([["a", { icon: WEB }]]));
+});
+
+test("the Internet's place is read and written apart from the resources' boxes", () => {
+	const boxes = new Map<string, Box>([
+		["a", { position: { x: 1, y: 2 }, icon: WEB }],
+		["b", { icon: API }],
+		[INTERNET, { position: { x: 0, y: -4 } }],
+	]);
+	const written = writeBoxes(boxes);
+	expect(written.boxes.map(({ resourceId }) => resourceId)).toEqual(["a", "b"]);
+	expect(readBoxes(create(ListServiceMapBoxesResponseSchema, written))).toEqual(boxes);
+	expect(readBoxes(create(ListServiceMapBoxesResponseSchema, {})).size).toBe(0);
 });
