@@ -3,19 +3,18 @@ package deploywatch
 import (
 	"context"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connecthttp"
 	"connectrpc.com/connect/v2/connectinprocess"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
+	"github.com/team-loco/loco/internal/rpc/rpctest"
 )
 
 type watchStream = deploymentv1connect.DeploymentServiceWatchDeploymentServerStream
@@ -43,18 +42,10 @@ func (s *watchServer) server() *connect.Server {
 	return server
 }
 
-// overHTTP2 serves s on a local HTTP/2 server and returns a client of it.
+// overHTTP2 is a client of s over HTTP/2.
 func overHTTP2(t *testing.T, s *watchServer) deploymentv1connect.DeploymentServiceClient {
 	t.Helper()
-	mux := http.NewServeMux()
-	connecthttp.Mount(mux, s.server())
-	srv := httptest.NewUnstartedServer(mux)
-	srv.EnableHTTP2 = true
-	srv.StartTLS()
-	t.Cleanup(srv.Close)
-	return deploymentv1connect.NewDeploymentServiceClient(
-		connect.NewClient(connecthttp.NewTransport(srv.Client(), srv.URL)),
-	)
+	return deploymentv1connect.NewDeploymentServiceClient(rpctest.HTTP2Client(t, s.server()))
 }
 
 func ignoreEvent(*deploymentv1.WatchDeploymentResponse) error { return nil }

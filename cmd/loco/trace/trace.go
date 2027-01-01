@@ -12,10 +12,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"github.com/team-loco/loco/internal/rpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -249,7 +249,7 @@ func follow(
 			})
 			return p.print(ctx, fresh)
 		})
-		if !resumable(err) {
+		if err != nil {
 			return fmt.Errorf("tail traces: %w", err)
 		}
 		select {
@@ -260,18 +260,8 @@ func follow(
 	}
 }
 
-// resumable reports whether a tail that ended with err is resumed: it reached its end or the API
-// could not answer for now.
-func resumable(err error) bool {
-	switch connect.CodeOf(err) {
-	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
-		return true
-	}
-	return errors.Is(err, io.EOF)
-}
-
 // receiveTraces passes each batch of one TailTraces connection to emit, moving req to the batch's
-// cursor once it is printed, until the connection ends.
+// cursor once it is printed, until the connection drops.
 func receiveTraces(
 	ctx context.Context,
 	s cmdutil.TelemetryScope,
@@ -280,12 +270,12 @@ func receiveTraces(
 ) error {
 	stream, err := s.Clients.Observability.TailTraces(ctx, req)
 	if err != nil {
-		return err
+		return rpc.UnlessDropped(err)
 	}
 	for {
 		msg, err := stream.Receive()
 		if err != nil {
-			return errors.Join(err, stream.Close())
+			return rpc.UnlessDropped(errors.Join(err, stream.Close()))
 		}
 		if err := emit(msg.GetSummaries()); err != nil {
 			return errors.Join(err, stream.Close())
