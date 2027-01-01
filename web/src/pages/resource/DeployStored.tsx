@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 
+import { withCode } from "@/components/design/InlineCode";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { getErrorMessage } from "@/lib/error-handler";
 import { toast } from "@/lib/toast";
@@ -16,12 +17,12 @@ interface Scope {
 }
 
 /** Deploys the resource's stored image, variables, command and args where nothing runs. */
-export function DeployStored({ canWrite, ...scope }: Scope & { canWrite: boolean; rolling: boolean }) {
+export function DeployStored({ canWrite, ...scope }: Scope & { canWrite: boolean; name: string }) {
 	if (!canWrite) return null;
 	return <DeployStoredButton {...scope} />;
 }
 
-function DeployStoredButton({ workspaceId, resourceId, environmentId, rolling }: Scope & { rolling: boolean }) {
+function DeployStoredButton({ workspaceId, resourceId, environmentId, name }: Scope & { name: string }) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
 	const deploy = useMutation(createDeployment);
@@ -29,9 +30,9 @@ function DeployStoredButton({ workspaceId, resourceId, environmentId, rolling }:
 	const [key] = useState(() => crypto.randomUUID());
 	return (
 		<DeployButton
-			label={deploy.isSuccess || rolling ? "Deploying" : "Deploy"}
+			label={deploy.isSuccess ? "Deploying" : "Deploy"}
 			pending={deploy.isPending}
-			disabled={deploy.isSuccess || rolling}
+			disabled={deploy.isSuccess}
 			failureTitle="Deploy didn't start"
 			failure={deploy.error === null ? null : getErrorMessage(deploy.error, "Couldn't create the deployment")}
 			onClick={() => {
@@ -39,7 +40,7 @@ function DeployStoredButton({ workspaceId, resourceId, environmentId, rolling }:
 					{ resourceId, environmentId, idempotencyKey: key },
 					{
 						onSuccess: () => {
-							toast.success("Deploying the saved settings");
+							toast.success(withCode`Deploying ${name}`);
 							void invalidateDeploys(queryClient, transport, workspaceId, resourceId);
 						},
 					},

@@ -557,8 +557,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 								workspaceId={resource.workspaceId}
 								resourceId={resource.id}
 								environmentId={environmentId}
-								storedImage={configuration?.run?.build?.image}
-								regions={regions}
+								stored={configuration?.run?.build}
+								deployments={deployments}
+								buildLogsHref={buildLogsHref}
 								canWrite={canWrite}
 							/>
 						</Section>
