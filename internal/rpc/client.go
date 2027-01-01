@@ -72,19 +72,14 @@ const (
 
 // NewHTTPClient creates an HTTP client with HTTP/2 support that reads HTTP_PROXY, HTTPS_PROXY and NO_PROXY.
 func NewHTTPClient() *http.Client {
-	return &http.Client{Transport: newTransport(pingAfter, pingTimeout)}
-}
-
-// newTransport pings an HTTP/2 connection silent for after and closes it if timeout passes unanswered.
-func newTransport(after, timeout time.Duration) *http.Transport {
 	protocols := new(http.Protocols)
 	protocols.SetHTTP1(true)
 	protocols.SetHTTP2(true)
-	return &http.Transport{
+	return &http.Client{Transport: &http.Transport{
 		Proxy:     http.ProxyFromEnvironment,
 		Protocols: protocols,
-		HTTP2:     &http.HTTP2Config{SendPingTimeout: after, PingTimeout: timeout},
-	}
+		HTTP2:     &http.HTTP2Config{SendPingTimeout: pingAfter, PingTimeout: pingTimeout},
+	}}
 }
 
 var defaultHTTPClient = NewHTTPClient()

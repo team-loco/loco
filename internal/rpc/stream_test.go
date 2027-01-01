@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
+	"github.com/stretchr/testify/require"
 
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
@@ -107,7 +108,9 @@ func testLostConnection(t *testing.T, open func(eventStream) error, lose func(ne
 	}}
 	srv := rpctest.HTTP2Server(t, server.server())
 	const ping = 100 * time.Millisecond
-	transport := newTransport(ping, ping)
+	transport, ok := NewHTTPClient().Transport.(*http.Transport)
+	require.True(t, ok)
+	transport.HTTP2.SendPingTimeout, transport.HTTP2.PingTimeout = ping, ping
 	roots := x509.NewCertPool()
 	roots.AddCert(srv.Certificate())
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
