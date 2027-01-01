@@ -389,7 +389,7 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 		resourceID := domain.ResourceDomain.ResourceID
 		domainsByResource[resourceID] = append(domainsByResource[resourceID], domain)
 	}
-	users, err := volumeUsers(ctx, s.queries, dbResources)
+	volumes, err := readVolumeStates(ctx, s.queries, dbResources)
 	if err != nil {
 		return nil, err
 	}
@@ -400,7 +400,7 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 			configsByResource[dbResource.ID],
 			statuses[dbResource.ID],
 			domainsByResource[dbResource.ID],
-			users,
+			volumes,
 		)
 		if protoErr != nil {
 			return nil, protoErr

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -95,6 +96,11 @@ func (p *StoragePlacer) createVolume(
 	if !found {
 		return uuid.Nil, errNoActiveCluster.Detail("%s", spec.GetRegion())
 	}
+	if spec.GetRestoreFrom() != nil {
+		if err = p.checkVolumeRestore(ctx, qtx, environmentID, cluster, spec); err != nil {
+			return uuid.Nil, err
+		}
+	}
 	if err = configplan.CheckVolumeRoom(
 		cluster.Region, cluster.Volumes, cluster.VolumeLargestFreeBytes, spec.GetSizeGib(),
 	); err != nil {
@@ -132,7 +138,9 @@ func (p *StoragePlacer) growVolume(
 	); err != nil {
 		return uuid.Nil, err
 	}
-	specJSON, err := deploymentSpecJSON(&deploymentv1.VolumeSpec{Region: volume.spec.GetRegion(), SizeGib: sizeGiB})
+	spec := proto.CloneOf(volume.spec)
+	spec.SizeGib = sizeGiB
+	specJSON, err := deploymentSpecJSON(spec)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -570,12 +578,7 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 func volumeUsers(
 	ctx context.Context, q genDb.Querier, resources []genDb.Resource,
 ) (map[resourceEnvironmentKey]*resourcev1.VolumeUser, error) {
-	var volumeIDs []uuid.UUID
-	for _, resource := range resources {
-		if resource.Type == genDb.ResourceTypeVolume {
-			volumeIDs = append(volumeIDs, resource.ID)
-		}
-	}
+	volumeIDs := volumeResourceIDs(resources)
 	if len(volumeIDs) == 0 {
 		return nil, nil
 	}
@@ -600,6 +603,16 @@ func volumeUsers(
 		}
 	}
 	return users, nil
+}
+
+func volumeResourceIDs(resources []genDb.Resource) []uuid.UUID {
+	var ids []uuid.UUID
+	for _, resource := range resources {
+		if resource.Type == genDb.ResourceTypeVolume {
+			ids = append(ids, resource.ID)
+		}
+	}
+	return ids
 }
 
 // resourceEnvironmentKey names one resource in one environment.

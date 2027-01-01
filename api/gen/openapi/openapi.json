@@ -20338,8 +20338,7 @@
           "id": {
             "type": "string",
             "title": "id",
-            "maxLength": 64,
-            "minLength": 1
+            "pattern": "^[0-9a-f]{64}$"
           },
           "createdAt": {
             "title": "created_at",

@@ -29,6 +29,35 @@ LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
 WHERE re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
 ORDER BY r.slug;
 
+-- name: SaveVolumeBackups :exec
+-- An unchanged report writes nothing. A volume that lost its disk reports no copies until the next one, and keeps the
+-- ones it had. Stores nothing for a volume that has been deleted.
+INSERT INTO volume_backups AS b (resource_id, environment_id, report)
+SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || sqlc.arg(report)::jsonb
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.resource_id = sqlc.arg(resource_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
+ON CONFLICT (resource_id, environment_id) DO UPDATE
+SET report = jsonb_build_object('backups', b.report->'backups') || sqlc.arg(report)::jsonb, reported_at = NOW()
+WHERE b.report IS DISTINCT FROM jsonb_build_object('backups', b.report->'backups') || sqlc.arg(report)::jsonb;
+
+-- name: GetVolumeBackups :one
+-- report is NULL while the region has never reported. The cluster that holds the volume can be gone.
+SELECT b.report, COALESCE(c.volume_backups, false)::boolean AS enabled,
+       b.reported_at, h.last_heartbeat
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+LEFT JOIN volume_backups b ON b.resource_id = re.resource_id AND b.environment_id = re.environment_id
+LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
+    AND NOT p.desired_deleted
+LEFT JOIN clusters c ON c.id = p.cluster_id
+LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
+WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume';
+
+-- name: ListReportedVolumes :many
+-- The volumes whose region has reported their copies, which a restored one does once its files are there.
+SELECT resource_id, environment_id FROM volume_backups WHERE resource_id = ANY(sqlc.arg(volume_ids)::uuid[]);
+
 -- name: AttachVolume :execrows
 -- Attaches nothing when the volume does not exist in the environment or is being deleted, and fails on
 -- uniq_volume_mounts_volume while another resource has it. The lock on its settings orders this with

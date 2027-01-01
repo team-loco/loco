@@ -134,6 +134,11 @@ func (f *volumeFixture) attach(t *testing.T) {
 // placedSize is the size the volume's placement on the cluster carries.
 func (f *volumeFixture) placedSize(t *testing.T, clusterID uuid.UUID) string {
 	t.Helper()
+	return f.placedVolumeSpec(t, clusterID).Size
+}
+
+func (f *volumeFixture) placedVolumeSpec(t *testing.T, clusterID uuid.UUID) *locoControllerV1.VolumeSpec {
+	t.Helper()
 	placement, err := f.queries.GetResourceEnvironmentPlacement(
 		t.Context(),
 		genDb.GetResourceEnvironmentPlacementParams{
@@ -153,7 +158,7 @@ func (f *volumeFixture) placedSize(t *testing.T, clusterID uuid.UUID) string {
 	if err = payload.AppSpec.VolumeSpec.Validate(); err != nil {
 		t.Fatalf("placed volume: %v", err)
 	}
-	return payload.AppSpec.VolumeSpec.Size
+	return payload.AppSpec.VolumeSpec
 }
 
 func (f *volumeFixture) resourceExists(t *testing.T) bool {

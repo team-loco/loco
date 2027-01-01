@@ -161,6 +161,44 @@ func (q *Queries) GetRunningReplica(ctx context.Context, arg GetRunningReplicaPa
 	return i, err
 }
 
+const getVolumeBackups = `-- name: GetVolumeBackups :one
+SELECT b.report, COALESCE(c.volume_backups, false)::boolean AS enabled,
+       b.reported_at, h.last_heartbeat
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+LEFT JOIN volume_backups b ON b.resource_id = re.resource_id AND b.environment_id = re.environment_id
+LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
+    AND NOT p.desired_deleted
+LEFT JOIN clusters c ON c.id = p.cluster_id
+LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
+WHERE re.resource_id = $1 AND re.environment_id = $2 AND r.type = 'volume'
+`
+
+type GetVolumeBackupsParams struct {
+	VolumeID      uuid.UUID `json:"volumeId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+type GetVolumeBackupsRow struct {
+	Report        []byte     `json:"report"`
+	Enabled       bool       `json:"enabled"`
+	ReportedAt    *time.Time `json:"reportedAt"`
+	LastHeartbeat *time.Time `json:"lastHeartbeat"`
+}
+
+// report is NULL while the region has never reported. The cluster that holds the volume can be gone.
+func (q *Queries) GetVolumeBackups(ctx context.Context, arg GetVolumeBackupsParams) (GetVolumeBackupsRow, error) {
+	row := q.db.QueryRow(ctx, getVolumeBackups, arg.VolumeID, arg.EnvironmentID)
+	var i GetVolumeBackupsRow
+	err := row.Scan(
+		&i.Report,
+		&i.Enabled,
+		&i.ReportedAt,
+		&i.LastHeartbeat,
+	)
+	return i, err
+}
+
 const listDueVolumes = `-- name: ListDueVolumes :many
 SELECT resource_id, environment_id, volume_delete_after::timestamptz AS delete_after FROM resource_environments
 WHERE volume_delete_after <= $1::timestamptz
@@ -373,6 +411,36 @@ func (q *Queries) ListReadableVolumes(ctx context.Context, arg ListReadableVolum
 	return items, nil
 }
 
+const listReportedVolumes = `-- name: ListReportedVolumes :many
+SELECT resource_id, environment_id FROM volume_backups WHERE resource_id = ANY($1::uuid[])
+`
+
+type ListReportedVolumesRow struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+// The volumes whose region has reported their copies, which a restored one does once its files are there.
+func (q *Queries) ListReportedVolumes(ctx context.Context, volumeIds []uuid.UUID) ([]ListReportedVolumesRow, error) {
+	rows, err := q.db.Query(ctx, listReportedVolumes, volumeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReportedVolumesRow
+	for rows.Next() {
+		var i ListReportedVolumesRow
+		if err := rows.Scan(&i.ResourceID, &i.EnvironmentID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVolumeUsers = `-- name: ListVolumeUsers :many
 SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name, r.type FROM (
     SELECT m.volume_id, m.environment_id, m.resource_id, true AS attached FROM volume_mounts m
@@ -513,6 +581,30 @@ func (q *Queries) LockVolume(ctx context.Context, arg LockVolumeParams) (LockVol
 		&i.VolumeLargestFreeBytes,
 	)
 	return i, err
+}
+
+const saveVolumeBackups = `-- name: SaveVolumeBackups :exec
+INSERT INTO volume_backups AS b (resource_id, environment_id, report)
+SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || $1::jsonb
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.resource_id = $2 AND re.environment_id = $3 AND r.type = 'volume'
+ON CONFLICT (resource_id, environment_id) DO UPDATE
+SET report = jsonb_build_object('backups', b.report->'backups') || $1::jsonb, reported_at = NOW()
+WHERE b.report IS DISTINCT FROM jsonb_build_object('backups', b.report->'backups') || $1::jsonb
+`
+
+type SaveVolumeBackupsParams struct {
+	Report        []byte    `json:"report"`
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+// An unchanged report writes nothing. A volume that lost its disk reports no copies until the next one, and keeps the
+// ones it had. Stores nothing for a volume that has been deleted.
+func (q *Queries) SaveVolumeBackups(ctx context.Context, arg SaveVolumeBackupsParams) error {
+	_, err := q.db.Exec(ctx, saveVolumeBackups, arg.Report, arg.ResourceID, arg.EnvironmentID)
+	return err
 }
 
 const setVolumeDeleteAfter = `-- name: SetVolumeDeleteAfter :exec

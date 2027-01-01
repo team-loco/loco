@@ -237,7 +237,7 @@ func (q *Queries) ListClusterRegions(ctx context.Context, arg ListClusterRegions
 const listEligibleClusters = `-- name: ListEligibleClusters :many
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains, object_store,
-       volumes, volume_largest_free_bytes,
+       volumes, volume_backups, volume_largest_free_bytes,
        ARRAY(SELECT o.object_store_hostname FROM clusters o
              WHERE o.removed_at IS NULL AND o.object_store_hostname <> '')::text[] AS store_hostnames
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
@@ -268,6 +268,7 @@ type ListEligibleClustersRow struct {
 	Domains                []string   `json:"domains"`
 	ObjectStore            bool       `json:"objectStore"`
 	Volumes                bool       `json:"volumes"`
+	VolumeBackups          bool       `json:"volumeBackups"`
 	VolumeLargestFreeBytes *int64     `json:"volumeLargestFreeBytes"`
 	StoreHostnames         []string   `json:"storeHostnames"`
 }
@@ -299,6 +300,7 @@ func (q *Queries) ListEligibleClusters(ctx context.Context, arg ListEligibleClus
 			&i.Domains,
 			&i.ObjectStore,
 			&i.Volumes,
+			&i.VolumeBackups,
 			&i.VolumeLargestFreeBytes,
 			&i.StoreHostnames,
 		); err != nil {

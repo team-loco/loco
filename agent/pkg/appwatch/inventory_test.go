@@ -102,7 +102,7 @@ func TestInventoryMatchesClusterWhileCacheLags(t *testing.T) {
 	}))
 	defer server.Close()
 	defer cancel()
-	watcher, err := Start(ctx, &rest.Config{Host: server.URL}, testAgentNamespace)
+	watcher, err := Start(ctx, &rest.Config{Host: server.URL}, testAgentNamespace, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +279,7 @@ func TestPlacementsReadsTheWatchCacheOnly(t *testing.T) {
 		writeInventoryJSON(t, w, placementList(*app("cached", "p1", "1")))
 	}))
 	defer server.Close()
-	watcher, err := Start(ctx, &rest.Config{Host: server.URL}, testAgentNamespace)
+	watcher, err := Start(ctx, &rest.Config{Host: server.URL}, testAgentNamespace, false)
 	if err != nil {
 		t.Fatal(err)
 	}

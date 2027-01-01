@@ -988,6 +988,9 @@ func (s *AgentServer) saveStatus(
 				return fmt.Errorf("set next job run: %w", setErr)
 			}
 		}
+		if backupsErr := saveVolumeBackups(ctx, qtx, row, status.GetVolumeBackups()); backupsErr != nil {
+			return backupsErr
+		}
 		if reportErr := s.applyPlacementReport(ctx, qtx, clusterID, placementID, status, row); reportErr != nil {
 			return reportErr
 		}

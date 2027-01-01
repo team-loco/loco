@@ -432,11 +432,11 @@ func (s *ResourceServer) GetResource(
 	if err != nil {
 		return nil, fmt.Errorf("list resource environments: %w", err)
 	}
-	users, err := volumeUsers(ctx, s.queries, []genDb.Resource{res})
+	volumes, err := readVolumeStates(ctx, s.queries, []genDb.Resource{res})
 	if err != nil {
 		return nil, err
 	}
-	resource, err := s.dbResourceToProto(res, configs, statuses[res.ID], resourceDomains, users)
+	resource, err := s.dbResourceToProto(res, configs, statuses[res.ID], resourceDomains, volumes)
 	if err != nil {
 		return nil, err
 	}
@@ -1350,9 +1350,9 @@ func (s *ResourceServer) dbResourceToProto(
 	configs []genDb.ResourceEnvironment,
 	statuses []*resourcev1.EnvironmentStatus,
 	domains []genDb.ListResourceDomainsForResourcesRow,
-	users map[resourceEnvironmentKey]*resourcev1.VolumeUser,
+	volumes volumeStates,
 ) (*resourcev1.Resource, error) {
-	environments, err := resourceEnvironmentsToProto(configs, res.Type, s.defaults, users)
+	environments, err := resourceEnvironmentsToProto(configs, res.Type, s.defaults, volumes)
 	if err != nil {
 		return nil, fmt.Errorf("decode spec of resource %s: %w", res.ID, err)
 	}
