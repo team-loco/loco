@@ -36,8 +36,13 @@ test("a service others connect to gives each reference, its private host and por
 });
 
 test("a service without a connection variable has no Connect section", async () => {
-	await renderResource(fixture(outputs.slice(0, 3)), { route: ROUTE });
-	await expect.element(page.getByRole("button", { name: "Resource settings" })).toBeVisible();
+	await renderResource(fixture(outputs.slice(0, 3)), { route: `${ROUTE}&tab=settings` });
+	await openGroup("Environment");
+	await expect.element(page.getByText("Connection variables", { exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "Overview", exact: true }).click();
+	await expect
+		.element(page.getByRole("button", { name: "Resource settings" }))
+		.toHaveAttribute("aria-pressed", "false");
 	await expect.element(heading()).not.toBeInTheDocument();
 });
 
@@ -63,6 +68,8 @@ test("the variables settings list connection variables for others with their sec
 	});
 	await openGroup("Environment");
 	await expect.element(page.getByRole("button", { name: "Copy ${{ web.DATABASE_URL }}" })).toBeVisible();
+	const first = page.getByRole("button", { name: /^Copy \$\{\{ web\./ }).first();
+	await expect.element(first).toHaveAccessibleName("Copy ${{ web.DATABASE_URL }}");
 	await expect.element(page.getByText("postgres://u:••••@orders:5432", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Copy ${{ web.LOG_LEVEL }}" })).not.toBeInTheDocument();
 });

@@ -166,7 +166,7 @@ describe("bucket drafts", () => {
 		expect(edited[0]?.edits).toEqual({ region: "us-ca-1" });
 		expect(edited[1]).toEqual(draft("b"));
 		const described = setDraftDescription(setDraftDescription(drafts, "a", "files"), "b", "web");
-		expect(described.map((d) => d.edits.description)).toEqual(["files", "web"]);
+		expect(described.map((d) => d.type !== "database" && d.edits.description)).toEqual(["files", "web"]);
 	});
 
 	test("have no sizing and list under the word bucket", () => {

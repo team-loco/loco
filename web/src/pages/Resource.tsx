@@ -253,6 +253,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const environment = environmentStatus(resource, environmentId);
 	const configuration = resourceConfiguration(resource, environmentId ?? "");
 	const notInEnvironment = environmentId !== undefined && configuration === undefined;
+	// The environment whose outputs say how to connect to this service.
+	const connects = canListResources && resource.type === ResourceType.SERVICE;
+	const connectEnvironmentId = connects ? environmentId : undefined;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const regions = buildRegions(resource, deployments, environmentId ?? "", environment, currentDeployments);
 	const deployed = regions.filter(isDeployed);
@@ -552,8 +555,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						onCompare={compareSpecs}
 						onRollback={openRollback}
 					/>
-					{canListResources && environmentId !== undefined && resource.type === ResourceType.SERVICE && (
-						<ConnectSection resourceId={resource.id} environmentId={environmentId} />
+					{connectEnvironmentId !== undefined && (
+						<ConnectSection resourceId={resource.id} environmentId={connectEnvironmentId} />
 					)}
 					{deployed.length > 0 && environmentId !== undefined ? (
 						<MetricsPanel

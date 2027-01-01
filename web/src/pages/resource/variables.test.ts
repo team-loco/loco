@@ -76,7 +76,7 @@ describe("referenceKey", () => {
 });
 
 describe("referenceGroups", () => {
-	test("offers built-in outputs and connection variables with their secrets hidden, and no other variable", () => {
+	test("offers connection variables before built-in outputs, with their secrets hidden, and no other variable", () => {
 		const value = "postgres://u:${{ secrets.DB_PASSWORD }}@db:5432";
 		const db = create(ResourceOutputsSchema, {
 			resourceId: "r",
@@ -89,8 +89,8 @@ describe("referenceGroups", () => {
 		});
 		const [group] = referenceGroups("production", [], [db]);
 		expect(group?.items.map((item) => [item.ref, item.value])).toEqual([
-			["${{ db.PORT }}", "5432"],
 			["${{ db.DATABASE_URL }}", "postgres://u:••••@db:5432"],
+			["${{ db.PORT }}", "5432"],
 		]);
 	});
 });

@@ -48,7 +48,7 @@ async function openDraft(entry = "New database", fixture = databaseFixture()) {
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	await page.getByRole("menuitem", { name: entry, exact: true }).click();
 	await field("Name").fill("orders");
-	await page.getByRole("dialog", { name: "New database" }).getByRole("button", { name: "Continue" }).click();
+	await page.getByRole("dialog", { name: entry }).getByRole("button", { name: "Continue" }).click();
 	await expect.element(drawer()).toBeVisible();
 	return { ...result, ...fixture };
 }
@@ -151,6 +151,29 @@ test("someone without write access is told why no database can be made", async (
 	});
 	await renderService(fixture, undefined, `${base}/resources?env=production&new=database`);
 	const dialog = page.getByRole("dialog", { name: "New database" });
-	await expect.element(dialog.getByRole("button", { name: "Close" }).first()).toBeVisible();
+	const reason = "Creating a resource needs write access to this workspace.";
+	await expect.element(dialog.getByText(reason, { exact: true })).toBeVisible();
 	await expect.element(field("Name")).not.toBeInTheDocument();
+});
+
+function offering(offered: typeof databases) {
+	const fixture = databaseFixture();
+	fixture.api.on(ConfigService, { getConfig: () => ({ ...config, databases: offered }) });
+	return fixture;
+}
+
+test("a draft whose engine isn't offered asks for one and creates nothing", async () => {
+	const { api } = await openDraft("New cache", offering(databases.filter((d) => d.engine !== DatabaseEngine.REDIS)));
+	await expect.element(drawer().getByText("Pick an engine.", { exact: true })).toBeVisible();
+	await expect.element(engine("PostgreSQL")).toHaveAttribute("aria-pressed", "false");
+	await submit().click();
+	await expect.element(drawer().getByRole("alert")).toMatchTextContent("Pick an engine.");
+	expect(api.requests(DatabaseService, "createDatabase")).toHaveLength(0);
+});
+
+test("a server that offers no databases says so and keeps Discard", async () => {
+	await openDraft("New database", offering([]));
+	const none = "This Loco server offers no databases.";
+	await expect.element(drawer().getByText(none, { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Discard draft" })).toBeVisible();
 });

@@ -5,13 +5,7 @@ import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { DeploymentService, DeploymentTrigger } from "@gen/loco/deployment/v1/deployment_pb";
-import {
-	RegionStatusSchema,
-	ResourceService,
-	ResourceStatus,
-	ResourceType,
-	RunSettingsSchema,
-} from "@gen/loco/resource/v1/resource_pb";
+import { RegionStatusSchema, ResourceService, ResourceStatus, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 
 import { dashboardApi, desktop, longName, resourcesTable, setup } from "./dashboard-fixture";
@@ -181,11 +175,8 @@ test("a region selection stays checked and deleting a running resource requires 
 	expect(fixture.api.requests(ResourceService, "deleteResource")).toHaveLength(0);
 });
 
-test("deleting a service with a volume says what stays", async () => {
+test("deleting a service from its row says what stays", async () => {
 	const fixture = historyFixture();
-	fixture.resource.environments[0]!.run = create(RunSettingsSchema, {
-		volume: { volumeId: "res-vol", path: "/data" },
-	});
 	fixture.api.on(ResourceService, {
 		listWorkspaceResources: (request) => ({
 			resources: [ResourceType.UNSPECIFIED, fixture.resource.type].includes(request.type) ? [fixture.resource] : [],
@@ -195,7 +186,7 @@ test("deleting a service with a volume says what stays", async () => {
 	await setup("resources", desktop, fixture.api);
 	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
 	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
-	const kept = "Its volume and files stay, and so do the environment's secrets.";
+	const kept = "A volume it uses stays with its files, and so do the environment's secrets.";
 	await expect.element(page.getByRole("alertdialog").getByText(kept, { exact: false })).toBeVisible();
 });
 

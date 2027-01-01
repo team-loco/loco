@@ -38,7 +38,7 @@ import { addedProblems, plainEnv, type AddedVariable, type SettingsDraft } from 
 import { SectionBody } from "./SettingsSections";
 import {
 	HIDDEN,
-	isOffered,
+	offeredOutputs,
 	referenceGroups,
 	referenceKey,
 	referenceOf,
@@ -570,7 +570,7 @@ export function VariablesSection({
 			{me !== undefined && (
 				<ConnectionVariables
 					resourceSlug={resourceSlug}
-					outputs={me.outputs.filter(isOffered)}
+					outputs={offeredOutputs(me.outputs)}
 					usedBy={me.usedBy.map((user) => user.resourceSlug)}
 					targets={useInTargets}
 				/>

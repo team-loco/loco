@@ -109,7 +109,7 @@ export function EmptyWorkspace() {
 						<TypeRow
 							icon={<HardDriveIcon />}
 							title="Volume"
-							description="A disk that keeps its files, for a database such as Postgres"
+							description="A disk that keeps files for a service or job"
 							href={newVolumePath(orgId, workspaceId, env)}
 						/>
 					</ul>

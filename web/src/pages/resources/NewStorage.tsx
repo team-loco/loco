@@ -23,11 +23,13 @@ const KINDS = {
 	bucket: { title: "New bucket", placeholder: "uploads" },
 	volume: { title: "New volume", placeholder: "pgdata" },
 	database: { title: "New database", placeholder: "orders-db" },
+	cache: { title: "New cache", placeholder: "sessions" },
 };
 
 /** Names a new bucket, volume or database and saves its draft. */
 export function NewStorage({
 	type,
+	cache = false,
 	engine,
 	orgId,
 	workspaceId,
@@ -37,6 +39,8 @@ export function NewStorage({
 	onCreated,
 }: {
 	type: StorageDraft["type"];
+	/** Names the database as a cache. */
+	cache?: boolean;
 	/** The engine a database draft starts with. */
 	engine?: DatabaseEngine | undefined;
 	orgId: string;
@@ -46,6 +50,7 @@ export function NewStorage({
 	onClose: () => void;
 	onCreated: (draftId: string) => void;
 }) {
+	const kind = KINDS[cache ? "cache" : type];
 	const store = useDrafts(orgId, workspaceId, env?.id);
 	const scopes = useMyScopes();
 	const [name, setName] = useState("");
@@ -68,7 +73,7 @@ export function NewStorage({
 				title={
 					<span className="flex items-center gap-2.5">
 						<TypeChip type={type} />
-						{KINDS[type].title}
+						{kind.title}
 					</span>
 				}
 				titleClassName="text-[20px] font-normal tracking-[-0.02em]"
@@ -110,7 +115,7 @@ export function NewStorage({
 									autoFocus
 									value={name}
 									className="h-9"
-									placeholder={KINDS[type].placeholder}
+									placeholder={kind.placeholder}
 									maxLength={MAX_NAME_LENGTH}
 									autoComplete="off"
 									aria-invalid={shownProblem !== null}

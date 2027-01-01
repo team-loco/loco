@@ -121,6 +121,8 @@ test("a volume may have backups until its region says it has none", () => {
 });
 
 test("a held volume names the steps that fit its user", () => {
-	expect(volumeFreeSteps(ResourceType.SERVICE)).toBe("deploy a version that starts or delete the service");
-	expect(volumeFreeSteps(ResourceType.JOB)).toBe("cancel the job's run or delete the job");
+	expect(volumeFreeSteps(ResourceType.SERVICE)).toBe(
+		"deploy a version that starts successfully, or delete the service",
+	);
+	expect(volumeFreeSteps(ResourceType.JOB)).toBe("cancel the job's run, or delete the job");
 });

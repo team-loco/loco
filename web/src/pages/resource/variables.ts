@@ -76,8 +76,13 @@ export function referenceOf(source: string, key: string): string {
 }
 
 /** Whether other resources are offered the output: Loco's own, and the variables that connect to their resource. */
-export function isOffered(output: ResourceOutput): boolean {
+function isOffered(output: ResourceOutput): boolean {
 	return output.builtIn || output.connection;
+}
+
+/** The outputs other resources are offered, connection variables first. */
+export function offeredOutputs(outputs: readonly ResourceOutput[]): ResourceOutput[] {
+	return outputs.filter(isOffered).toSorted((a, b) => Number(b.connection) - Number(a.connection));
 }
 
 /** An output's value as shown, with what its references stand for hidden. */
@@ -101,7 +106,7 @@ export function referenceGroups(
 			.filter((resource) => resource.resourceId !== excludeResourceId)
 			.map((resource) => ({
 				title: resource.resourceSlug,
-				items: resource.outputs.filter(isOffered).map((output) => ({
+				items: offeredOutputs(resource.outputs).map((output) => ({
 					name: `${resource.resourceSlug}.${output.key}`,
 					value: shownOutput(output.value),
 					key: referenceKey(resource.resourceSlug, output.key),

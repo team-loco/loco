@@ -169,6 +169,7 @@ export function Resources() {
 				<NewStorage
 					key={newKind}
 					type={storageType}
+					cache={newKind === NEW_CACHE}
 					engine={newKind === NEW_CACHE ? DatabaseEngine.REDIS : undefined}
 					loading={envsLoading}
 					orgId={orgId}

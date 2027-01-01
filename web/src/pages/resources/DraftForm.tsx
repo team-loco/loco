@@ -12,7 +12,7 @@ import { FooterError } from "./DrawerSection";
 
 type CreateInput = Parameters<ReturnType<typeof useStorageCreate>["create"]>[0];
 
-/** The form of a bucket or volume draft: its sections and footer. The draft panel supplies the header. */
+/** The form of a bucket, volume or database draft: its sections and footer. The draft panel supplies the header. */
 export function DraftForm({
 	workspaceId,
 	env,

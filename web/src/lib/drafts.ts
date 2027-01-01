@@ -78,7 +78,6 @@ export interface DatabaseEdits {
 	region?: string;
 	/** As typed; the engine's suggested size until then. */
 	sizeGib?: string;
-	description?: string;
 }
 
 export interface DatabaseDraft extends DraftBase {
@@ -175,7 +174,7 @@ export function setDraftRetained(drafts: readonly Draft[], id: string, retained:
 }
 
 export function setDraftDescription(drafts: readonly Draft[], id: string, description: string): Draft[] {
-	return mapDraft(drafts, id, (d) => ({ ...d, edits: { ...d.edits, description } }));
+	return mapDraft(drafts, id, (d) => (d.type === "database" ? d : { ...d, edits: { ...d.edits, description } }));
 }
 
 export function setDraftImage(drafts: readonly Draft[], id: string, image: string): Draft[] {
@@ -274,7 +273,7 @@ export function draftRepository(draft: Draft): string | undefined {
 	return isStorageDraft(draft) ? undefined : draft.edits.source?.repository;
 }
 
-/** What a draft deploys, for lists: its repository or its image's name; a bucket or volume deploys none. */
+/** What a draft deploys, for lists: its repository or its image's name; a draft of stored data has neither. */
 export function draftSource(draft: Draft): string {
 	if (isStorageDraft(draft)) return "";
 	return draftRepository(draft) ?? imageName(draft.image);

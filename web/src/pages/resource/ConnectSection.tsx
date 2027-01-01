@@ -16,7 +16,8 @@ export function ConnectSection({ resourceId, environmentId }: { resourceId: stri
 	const error = useHeldRead(query);
 	const mine = query.data?.resources.find((resource) => resource.resourceId === resourceId);
 	const connections = mine?.outputs.filter((output) => output.connection) ?? [];
-	if (error === null && (mine === undefined || connections.length === 0)) return null;
+	const connectable = mine !== undefined && connections.length > 0;
+	if (error === null && !connectable) return null;
 	const builtIn = (key: string) => mine?.outputs.find((output) => output.builtIn && output.key === key)?.value;
 	const host = builtIn("PRIVATE_HOST");
 	const port = builtIn("PORT");
@@ -32,7 +33,7 @@ export function ConnectSection({ resourceId, environmentId }: { resourceId: stri
 					<PartialError title="Couldn’t load how to connect" error={error} onRetry={query.refetch} />
 				</div>
 			)}
-			{mine !== undefined && connections.length > 0 && (
+			{connectable && (
 				<div className="flex flex-col gap-3 px-5 py-4">
 					<p className="m-0 text-[13px] text-fg3">
 						To connect another service or job, set one of its variables to this reference.
