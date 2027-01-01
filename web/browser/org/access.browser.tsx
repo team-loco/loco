@@ -297,3 +297,55 @@ test("changing a member's workspace access sets their scopes in one request and 
 	await expect.element(level("Write")).toHaveAttribute("aria-pressed", "true");
 	expect(api.requests(WorkspaceService, "createMember")).toMatchObject([{ scopes: ["read", "write"] }]);
 });
+
+test("the access drawer shows the listed level over an older answer about the member", async () => {
+	const person = (scopes: string[]) =>
+		create(OrgPersonSchema, {
+			person: { case: "member", value: { user: { id: "member", name: "Max", email: "max@example.test" } } },
+			workspaces: [{ workspaceId: "ws-shared", workspaceName: "shared", scopes }],
+		});
+	const api = orgApi().on(OrgService, {
+		listOrgPeople: ({ query }) => ({
+			people: [person(query === "" ? ["read", "write"] : ["read"])],
+			memberCount: 1,
+			totalCount: 1,
+		}),
+	});
+	await team(api, "?access=member&af=all");
+	const level = page
+		.getByRole("group", { name: "Access to shared", exact: true })
+		.getByRole("button", { name: "Write", exact: true });
+	await expect
+		.poll(() => api.requests(OrgService, "listOrgPeople").map(({ query }) => query))
+		.toContain("max@example.test");
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	await expect.element(level).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the access drawer stays open when a change takes the member out of the filtered list", async () => {
+	let scopes = ["read"];
+	const api = orgApi()
+		.on(OrgService, {
+			listOrgPeople: (request) => {
+				const person = create(OrgPersonSchema, {
+					person: { case: "member", value: { user: { id: "member", name: "Max", email: "max@example.test" } } },
+					workspaces: scopes.length === 0 ? [] : [{ workspaceId: "ws-shared", workspaceName: "shared", scopes }],
+				});
+				const filteredOut = request.workspaceId !== "" && scopes.length === 0;
+				return { people: filteredOut ? [] : [person], memberCount: 1, totalCount: 1 };
+			},
+		})
+		.on(WorkspaceService, {
+			deleteMember: () => {
+				scopes = [];
+				return {};
+			},
+		});
+	await team(api, "?ws=ws-shared&access=member&af=all");
+	const drawer = page.getByRole("dialog", { name: "Max", exact: true });
+	const level = (name: string) =>
+		drawer.getByRole("group", { name: "Access to shared", exact: true }).getByRole("button", { name, exact: true });
+	await level("None").click();
+	await expect.element(level("None")).toHaveAttribute("aria-pressed", "true");
+	await expect.element(level("Write")).toBeEnabled();
+});
