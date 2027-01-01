@@ -11,7 +11,8 @@ CREATE TABLE volume_mounts (
     CONSTRAINT uniq_volume_mounts_volume UNIQUE (volume_id, environment_id),
     CHECK (volume_id <> resource_id),
     FOREIGN KEY (resource_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) ON DELETE CASCADE,
-    CONSTRAINT volume_mounts_volume_in_use FOREIGN KEY (volume_id, environment_id) REFERENCES resource_environments (resource_id, environment_id)
+    -- Checked at commit: deleting an environment removes the volume and its user in either order.
+    CONSTRAINT volume_mounts_volume_in_use FOREIGN KEY (volume_id, environment_id) REFERENCES resource_environments (resource_id, environment_id) DEFERRABLE INITIALLY DEFERRED
 );
 
 -- When Loco deletes the disk of a volume someone deleted; NULL for every other resource.

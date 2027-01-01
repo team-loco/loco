@@ -187,6 +187,61 @@ func (q *Queries) ListHeldVolumes(ctx context.Context, arg ListHeldVolumesParams
 	return items, nil
 }
 
+const listReadableVolumes = `-- name: ListReadableVolumes :many
+SELECT r.id, r.workspace_id
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE re.environment_id = $1 AND re.resource_id = ANY($2::uuid[])
+  AND r.type = 'volume'
+  AND ($3::bool
+       OR w.org_id = ANY($4::uuid[])
+       OR w.id = ANY($5::uuid[])
+       OR r.id = ANY($6::uuid[]))
+`
+
+type ListReadableVolumesParams struct {
+	EnvironmentID     uuid.UUID   `json:"environmentId"`
+	FilterResourceIds []uuid.UUID `json:"filterResourceIds"`
+	SystemRead        bool        `json:"systemRead"`
+	OrganizationIds   []uuid.UUID `json:"organizationIds"`
+	WorkspaceIds      []uuid.UUID `json:"workspaceIds"`
+	ResourceIds       []uuid.UUID `json:"resourceIds"`
+}
+
+type ListReadableVolumesRow struct {
+	ID          uuid.UUID `json:"id"`
+	WorkspaceID uuid.UUID `json:"workspaceId"`
+}
+
+// The volumes among filter_resource_ids in the environment that the caller can read.
+func (q *Queries) ListReadableVolumes(ctx context.Context, arg ListReadableVolumesParams) ([]ListReadableVolumesRow, error) {
+	rows, err := q.db.Query(ctx, listReadableVolumes,
+		arg.EnvironmentID,
+		arg.FilterResourceIds,
+		arg.SystemRead,
+		arg.OrganizationIds,
+		arg.WorkspaceIds,
+		arg.ResourceIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReadableVolumesRow
+	for rows.Next() {
+		var i ListReadableVolumesRow
+		if err := rows.Scan(&i.ID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVolumeUsers = `-- name: ListVolumeUsers :many
 SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
 JOIN resources r ON r.id = m.resource_id

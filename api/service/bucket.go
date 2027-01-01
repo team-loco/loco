@@ -546,10 +546,14 @@ func (p *StoragePlacer) replaceStorage(
 	return p.placeStorage(ctx, qtx, resource, environmentID, target, true)
 }
 
-// rejectBucket returns err for a bucket, whose deployments and address Loco alone manages.
-func rejectBucket(resource genDb.Resource, err error) error {
-	if resource.Type == genDb.ResourceTypeBucket {
-		return err
+// rejectStorage returns bucketErr for a bucket and volumeErr for a volume, whose deployments and
+// addresses Loco alone manages.
+func rejectStorage(resource genDb.Resource, bucketErr, volumeErr error) error {
+	switch resource.Type {
+	case genDb.ResourceTypeBucket:
+		return bucketErr
+	case genDb.ResourceTypeVolume:
+		return volumeErr
 	}
 	return nil
 }

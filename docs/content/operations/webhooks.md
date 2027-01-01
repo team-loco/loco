@@ -87,6 +87,7 @@ Audit actions:
 | Workspaces | `workspace.created`, `workspace.updated`, `workspace.deleted`, `member.added`, `member.access_changed`, `member.removed` |
 | Environments | `environment.created`, `environment.updated`, `environment.deleted` |
 | Resources | `resource.created`, `resource.updated`, `resource.delete_requested`, `resource.scaled`, `resource.restarted`, `resource.transferred`, `resource.run_triggered`, `resource.paused`, `resource.resumed`, `resource.keys_rotated`, `resource.keys_revealed` |
+| Volumes | `volume.delete_scheduled`, `volume.restored`, `volume.deleted` |
 | Job runs | `job_run.cancel_requested` |
 | Bucket objects | `bucket_object.uploaded`, `bucket_object.deleted`, `bucket_object.link_created` |
 | Domains | `domain.created`, `domain.updated`, `domain.deleted` |

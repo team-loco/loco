@@ -36,6 +36,19 @@ SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_m
 JOIN resources r ON r.id = m.resource_id
 WHERE m.volume_id = ANY(sqlc.arg(volume_ids)::uuid[]);
 
+-- name: ListReadableVolumes :many
+-- The volumes among filter_resource_ids in the environment that the caller can read.
+SELECT r.id, r.workspace_id
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+WHERE re.environment_id = sqlc.arg(environment_id) AND re.resource_id = ANY(sqlc.arg(filter_resource_ids)::uuid[])
+  AND r.type = 'volume'
+  AND (sqlc.arg(system_read)::bool
+       OR w.org_id = ANY(sqlc.arg(organization_ids)::uuid[])
+       OR w.id = ANY(sqlc.arg(workspace_ids)::uuid[])
+       OR r.id = ANY(sqlc.arg(resource_ids)::uuid[]));
+
 -- name: DeleteResourceEnvironmentDeployments :exec
 DELETE FROM deployment_requests WHERE resource_id = $1 AND environment_id = $2;
 

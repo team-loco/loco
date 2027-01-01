@@ -370,7 +370,7 @@ func (s *DeploymentServer) deployOnce(
 	if err != nil {
 		return nil, err
 	}
-	if err = rejectBucket(resource, errBucketDeploy); err != nil {
+	if err = rejectStorage(resource, errBucketDeploy, errVolumeDeploy); err != nil {
 		return nil, err
 	}
 	d := deploymentRequest{
@@ -1037,7 +1037,7 @@ func (s *DeploymentServer) DeleteDeployment(
 	if err != nil {
 		return nil, fmt.Errorf("get resource: %w", err)
 	}
-	if err = rejectBucket(resource, errBucketDeploy); err != nil {
+	if err = rejectStorage(resource, errBucketDeploy, errVolumeDeploy); err != nil {
 		return nil, err
 	}
 

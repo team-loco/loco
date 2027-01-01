@@ -379,6 +379,11 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		if isPreview(existing) {
 			return tearDownPreview(ctx, tx, s.purges, existing, audit.Record)
 		}
+		if volumeErr := checkNoVolumes(ctx, qtx, genDb.ListHeldVolumesParams{
+			WorkspaceID: &existing.WorkspaceID, EnvironmentID: &envID,
+		}); volumeErr != nil {
+			return volumeErr
+		}
 		deployed, countErr := deployedResourceCounts(ctx, qtx, []uuid.UUID{envID})
 		if countErr != nil {
 			return countErr

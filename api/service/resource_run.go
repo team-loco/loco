@@ -76,7 +76,7 @@ func (s *ResourceServer) updateRun(
 	req *resourcev1.UpdateResourceRequest,
 	pinned *deploymentv1.BuildSource,
 ) (map[string]audit.Change, error) {
-	if err := rejectBucket(res, errBucketDeploy); err != nil {
+	if err := rejectStorage(res, errBucketDeploy, errVolumeDeploy); err != nil {
 		return nil, err
 	}
 	if res.Partial != nil {

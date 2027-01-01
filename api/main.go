@@ -550,6 +550,7 @@ func newDeps(
 		return nil, err
 	}
 	periodic.previews = service.NewPreviewSweeper(pool, purges)
+	periodic.volumes = service.NewVolumeSweeper(pool, purges)
 
 	var builds service.GitHubBuilds
 	if gitHubBuilds {

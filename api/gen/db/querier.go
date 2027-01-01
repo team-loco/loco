@@ -471,6 +471,8 @@ type Querier interface {
 	// not connected to the installation.
 	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
+	// The volumes among filter_resource_ids in the environment that the caller can read.
+	ListReadableVolumes(ctx context.Context, arg ListReadableVolumesParams) ([]ListReadableVolumesRow, error)
 	// The resources of the workspace, itself included, whose stored variables hold "<slug>." of the
 	// resource in an environment that is not a preview, with their run settings. Every reference to the
 	// resource holds that text; so can a value that is no reference.

@@ -113,6 +113,7 @@ func resourceEnvironmentsToProto(
 	configs []genDb.ResourceEnvironment,
 	resourceType genDb.ResourceType,
 	defaults servicedefaults.Defaults,
+	volumeUsers map[resourceEnvironmentKey]*resourcev1.VolumeUser,
 ) ([]*resourcev1.ResourceEnvironment, error) {
 	result := make([]*resourcev1.ResourceEnvironment, 0, len(configs))
 	for _, config := range configs {
@@ -127,6 +128,13 @@ func resourceEnvironmentsToProto(
 				return nil, err
 			}
 		}
+		var volume *resourcev1.VolumeState
+		if resourceType == genDb.ResourceTypeVolume {
+			volume = &resourcev1.VolumeState{
+				UsedBy:      volumeUsers[resourceEnvironmentKey{config.ResourceID, config.EnvironmentID}],
+				DeleteAfter: optionalTimestamp(config.VolumeDeleteAfter),
+			}
+		}
 		result = append(result, &resourcev1.ResourceEnvironment{
 			EnvironmentId: config.EnvironmentID.String(),
 			Spec:          spec,
@@ -134,6 +142,7 @@ func resourceEnvironmentsToProto(
 			Revision:      config.Revision,
 			RunRevision:   config.RunRevision,
 			Run:           run,
+			Volume:        volume,
 			FailurePolicy: defaults.FailurePolicy(config.RestartPolicy, config.MaxRestarts, config.DeployTimeoutSeconds).
 				Proto(),
 		})

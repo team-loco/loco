@@ -48,6 +48,9 @@ const (
 	ResourceKeysRotated   = "resource.keys_rotated"
 	ResourceKeysRevealed  = "resource.keys_revealed"
 	JobRunCancelRequested = "job_run.cancel_requested"
+	VolumeDeleteScheduled = "volume.delete_scheduled"
+	VolumeRestored        = "volume.restored"
+	VolumeDeleted         = "volume.deleted"
 	BucketObjectUploaded  = "bucket_object.uploaded"
 	BucketObjectDeleted   = "bucket_object.deleted"
 	BucketLinkCreated     = "bucket_object.link_created"
@@ -149,6 +152,9 @@ var Actions = []string{
 	ResourceKeysRotated,
 	ResourceKeysRevealed,
 	JobRunCancelRequested,
+	VolumeDeleteScheduled,
+	VolumeRestored,
+	VolumeDeleted,
 	BucketObjectUploaded,
 	BucketObjectDeleted,
 	BucketLinkCreated,

@@ -405,6 +405,9 @@ func (s *OrgServer) DeleteOrg(
 		if lockErr := qtx.LockOrgWorkspacesForDeletion(ctx, orgID); lockErr != nil {
 			return fmt.Errorf("lock organization workspaces: %w", lockErr)
 		}
+		if volumeErr := checkNoVolumes(ctx, qtx, genDb.ListHeldVolumesParams{OrgID: &orgID}); volumeErr != nil {
+			return volumeErr
+		}
 		hasResources, queryErr := qtx.OrgHasWorkspacesWithResources(ctx, orgID)
 		if queryErr != nil {
 			return fmt.Errorf("check organization resources: %w", queryErr)
