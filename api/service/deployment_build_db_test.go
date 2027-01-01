@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 
@@ -114,6 +113,19 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 				buildID,
 			).ImageRepository+"@"+testImageDigest {
 				t.Fatalf("image=%s", got)
+			}
+			// The run settings were saved while the build ran, and deploy the built image.
+			again, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+				ResourceId:    f.resourceID.String(),
+				EnvironmentId: f.envID.String(),
+				Regions:       []string{testRegion},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			redeployed := f.getDeployment(t, again.GetDeploymentId()).GetSpec().GetService()
+			if got := redeployed.GetBuild().GetImage(); got != wantImage {
+				t.Fatalf("redeployed image = %q, want %q", got, wantImage)
 			}
 		})
 	}
@@ -899,31 +911,5 @@ func TestDeletionAcknowledgementClearsTheOldPlacementsRuntimeFacts(t *testing.T)
 	}
 	if payload.AppSpec.RestartedAt != "" {
 		t.Fatalf("replacement inherited restart time %q", payload.AppSpec.RestartedAt)
-	}
-}
-
-// A deploy made while the build runs stores the build's tag, and the built image is pinned by digest.
-func TestStoredSettingsDeployABuildThatSucceededAfterTheyWereSaved(t *testing.T) {
-	t.Parallel()
-	f := newBuildFixture(t)
-	buildID := f.queued(t)
-	deployBuild(t, f, buildID)
-	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
-	status.ImageDigest = testImageDigest
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
-		t.Fatal(err)
-	}
-
-	response, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
-		ResourceId:    f.resourceID.String(),
-		EnvironmentId: f.envID.String(),
-		Regions:       []string{testRegion},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	image := desiredPayload(t, f.deployFixture).AppSpec.ServiceSpec.Deployment.Image
-	if !strings.HasSuffix(image, "@"+testImageDigest) {
-		t.Errorf("deployment %s runs %s, want the built digest", response.GetDeploymentId(), image)
 	}
 }
