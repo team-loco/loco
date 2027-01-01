@@ -96,15 +96,21 @@ func (s *ResourceServer) applyJobSettings(
 	desired *resourcev1.JobSpec,
 	actionID uuid.UUID,
 ) error {
-	// A region's live version is the one building for it, if any.
+	placed, err := placedJobVersions(ctx, qtx, res.ID, environmentID)
+	if err != nil {
+		return err
+	}
+	// Read before any region is retired.
 	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, res.ID, environmentID)
 	if err != nil {
 		return err
 	}
+	running := map[string]bool{}
 	var plans []regionRedeploy
 	groups := map[uuid.UUID][]liveDeployment{}
 	var order []uuid.UUID
-	for _, region := range live {
+	for _, region := range placed {
+		running[region.Region] = true
 		if !desired.GetRegions()[region.Region].GetEnabled() {
 			if retireErr := retireDeployment(ctx, qtx, res, region); retireErr != nil {
 				return retireErr
@@ -116,8 +122,7 @@ func (s *ResourceServer) applyJobSettings(
 		}
 		groups[region.ID] = append(groups[region.ID], region)
 	}
-	// Oldest first, so the newest version's copy stays the newest.
-	for _, id := range slices.Backward(order) {
+	for _, id := range order {
 		plan, changed, planErr := s.jobSettingsPlan(desired, groups[id], res.Type)
 		if planErr != nil {
 			return planErr
@@ -126,7 +131,7 @@ func (s *ResourceServer) applyJobSettings(
 			plans = append(plans, plan)
 		}
 	}
-	added, err := s.addedJobRegions(ctx, qtx, res, environmentID, desired, live)
+	added, err := s.addedJobRegions(ctx, qtx, res, environmentID, desired, running, live)
 	if err != nil {
 		return err
 	}
@@ -137,6 +142,35 @@ func (s *ResourceServer) applyJobSettings(
 		return nil
 	}
 	return s.redeployRegions(ctx, qtx, res, environmentID, plans, actionID)
+}
+
+// placedJobVersions lists each region of the environment with the version its placement holds.
+func placedJobVersions(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	resourceID, environmentID uuid.UUID,
+) ([]liveDeployment, error) {
+	placements, err := qtx.ListResourceEnvironmentPlacements(ctx, genDb.ListResourceEnvironmentPlacementsParams{
+		ResourceID: resourceID, EnvironmentID: environmentID,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list job placements: %w", err)
+	}
+	placed := make([]liveDeployment, 0, len(placements))
+	for _, placement := range placements {
+		if placement.DeploymentID == nil {
+			continue
+		}
+		deployment, getErr := qtx.GetDeploymentByID(ctx, *placement.DeploymentID)
+		if getErr != nil {
+			return nil, fmt.Errorf("get placed deployment: %w", getErr)
+		}
+		placed = append(
+			placed,
+			liveDeployment{Deployment: deployment, ClusterID: placement.ClusterID, Region: placement.Region},
+		)
+	}
+	return placed, nil
 }
 
 // jobSettingsPlan is the copy of a live version that runs with the settings in its regions, and
@@ -168,19 +202,20 @@ func (s *ResourceServer) jobSettingsPlan(
 }
 
 // addedJobRegions places the job in the enabled regions no live version runs, or returns nil when
-// there are none or there is nothing to run. It copies the newest version that runs or is on its way
-// to, and where there is none it runs the stored run settings.
+// there are none or there is nothing to run. It copies the newest healthy version in live. Without
+// one it runs the stored run settings.
 func (s *ResourceServer) addedJobRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	environmentID uuid.UUID,
 	desired *resourcev1.JobSpec,
+	running map[string]bool,
 	live []liveDeployment,
 ) (*regionRedeploy, error) {
 	var regions []string
 	for _, region := range regiontarget.Enabled(desired.GetRegions()) {
-		if !slices.ContainsFunc(live, func(placed liveDeployment) bool { return placed.Region == region }) {
+		if !running[region] {
 			regions = append(regions, region)
 		}
 	}

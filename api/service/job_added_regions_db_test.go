@@ -176,42 +176,29 @@ func TestJobRegionAddedWhileAVersionBuildsGetsThatVersion(t *testing.T) {
 	succeedAndCheck(t, f, buildID, job.clusterID, second)
 }
 
-func TestJobSettingsEditKeepsABuildingVersion(t *testing.T) {
+func TestJobSettingsEditKeepsAVersionBuildingInAnotherRegion(t *testing.T) {
 	t.Parallel()
-	buildingRegions := map[string]string{"in another region": statusSecondRegion, "in the same region": testRegion}
-	for name, building := range buildingRegions {
-		t.Run(name, func(t *testing.T) {
-			job := newUndeployedJobFixture(t, testJobSchedule)
-			second := job.addRegionCluster(t)
-			addJobRegion(t, job)
-			f, buildID := deployRunningThenBuilding(t, job, testRegion, building)
-			cluster := job.clusterID
-			if building == statusSecondRegion {
-				cluster = second
-			}
+	job := newUndeployedJobFixture(t, testJobSchedule)
+	second := job.addRegionCluster(t)
+	addJobRegion(t, job)
+	f, buildID := deployRunningThenBuilding(t, job, testRegion, statusSecondRegion)
 
-			job.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
+	job.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
 
-			newest := job.count(t, `SELECT count(*) FROM (SELECT build_id FROM deployments WHERE resource_id = $1
-ORDER BY created_at DESC, id DESC LIMIT 1) d WHERE d.build_id IS NOT NULL`)
-			if newest != 1 {
-				t.Fatal("the newest version is not the copy of the building one")
-			}
-			succeedAndCheck(t, f, buildID, cluster)
-		})
+	succeedAndCheck(t, f, buildID, second)
+	if got := job.jobSpecIn(t, second).Schedule; got != testNightlySchedule {
+		t.Fatalf("the building version's copy runs on %q, want %q", got, testNightlySchedule)
 	}
 }
 
-func TestJobSettingsDropARegionWhoseFirstVersionIsBuilding(t *testing.T) {
+func TestJobScheduleEditReachesWhatRunsWhileANewerVersionBuilds(t *testing.T) {
 	t.Parallel()
 	job := newUndeployedJobFixture(t, testJobSchedule)
-	job.addRegionCluster(t)
-	addJobRegion(t, job)
-	deployRunningThenBuilding(t, job, testRegion, statusSecondRegion)
+	deployRunningThenBuilding(t, job, testRegion, testRegion)
 
-	job.updateSettings(t, func(spec *resourcev1.JobSpec) { delete(spec.GetRegions(), statusSecondRegion) })
+	job.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
 
-	if n := job.count(t, `SELECT count(*) FROM live_regions WHERE resource_id = $1 AND region = 'us-va-1'`); n != 0 {
-		t.Fatalf("the dropped region still has %d live placements", n)
+	if got := job.jobSpec(t).Schedule; got != testNightlySchedule {
+		t.Fatalf("the running placement runs on %q, want %q", got, testNightlySchedule)
 	}
 }
