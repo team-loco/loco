@@ -287,7 +287,17 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 			t.Fatalf("the bucket's group holds %v (%v), want its access key", members, err)
 		}
 		otherKeys := s3Client(t, otherOutputs, otherOutputs["S3_ACCESS_KEY_ID"], otherOutputs["S3_SECRET_ACCESS_KEY"])
-		put(t, otherKeys, otherOutputs["S3_BUCKET"], keptKey, keptKey)
+		// The resumed organization's buckets take writes again one by one.
+		platform.Eventually(t, bucketReadyTimeout, "the other bucket to take writes", func(ctx context.Context) error {
+			_, putErr := otherKeys.PutObject(ctx, &s3.PutObjectInput{
+				Bucket: aws.String(
+					otherOutputs["S3_BUCKET"],
+				),
+				Key:  aws.String(keptKey),
+				Body: strings.NewReader(keptKey),
+			})
+			return putErr
+		})
 		platform.WriteLocoFile(t, dir, bucketFile(t, "4", tmpExpiryDays, false))
 		w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
 		platform.Eventually(t, bucketReadyTimeout, "the bucket, its objects and its keys to be deleted",
