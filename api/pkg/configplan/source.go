@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/internal/locofile"
@@ -36,7 +37,9 @@ type SourceResult struct {
 	Branch         string
 	InstallationID int64
 	Commit         githubapp.Commit
-	Err            error
+	// ReadAt is a time before the commit was read: a push that arrives after it is newer.
+	ReadAt time.Time
+	Err    error
 }
 
 // setSource fills the desired repository and branch from the resolution made before Compute, and

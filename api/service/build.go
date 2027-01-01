@@ -50,6 +50,7 @@ var (
 	)
 	errBuildNotQueueable  = rpcerr.NewCoded(connect.CodeFailedPrecondition, "build is no longer awaiting upload")
 	errBuildNotCancelable = rpcerr.NewCoded(connect.CodeFailedPrecondition, "build has already finished")
+	errBuildSuperseded    = errors.New("superseded by build")
 	errSourceNotUploaded  = errors.New("the source has not been uploaded")
 	errNotUploadBuild     = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition, "the API downloads this build's source; it takes no upload",
@@ -346,6 +347,9 @@ func (s *BuildServer) StartBuild(
 	if build.SourceType != buildSourceTypeUpload {
 		return nil, errNotUploadBuild
 	}
+	if build.Status == genDb.BuildStatusCanceled {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, build.Message)
+	}
 	if build.Status != genDb.BuildStatusAwaitingUpload {
 		notAwaiting := fmt.Errorf("build is %s, not awaiting upload", build.Status)
 		return nil, rpcerr.New(connect.CodeFailedPrecondition, notAwaiting)
@@ -406,7 +410,8 @@ func buildCluster(
 }
 
 // queueUploadedBuild queues a build whose source is in the bucket, and deletes the sources of the
-// builds it supersedes.
+// older builds it supersedes. When the resource has a newer build in the environment, it cancels
+// this one instead and returns errBuildSuperseded.
 func (s buildRecorder) queueUploadedBuild(
 	ctx context.Context,
 	pool *pgxpool.Pool,
@@ -414,24 +419,65 @@ func (s buildRecorder) queueUploadedBuild(
 	bucket SourceBucket,
 	build genDb.Build,
 ) error {
-	superseded, err := s.queueBuild(ctx, pool, build.ID, build.ResourceID)
+	newer, superseded, err := s.queueBuild(ctx, pool, build.ID, build.ResourceID)
 	if err != nil {
 		return fmt.Errorf("queue build %s: %w", build.ID, err)
+	}
+	if newer != nil {
+		deleteBuildSources(ctx, queries, bucket, buildSource{id: build.ID, key: build.SourceKey})
+		return rpcerr.New(connect.CodeFailedPrecondition, supersededBy(*newer))
 	}
 	deleteBuildSources(ctx, queries, bucket, superseded...)
 	return nil
 }
 
-// queueBuild queues the build, cancels the ones it supersedes and starts it if its turn has come.
+// supersededBy is errBuildSuperseded naming the newer build; its text is the superseded build's message.
+func supersededBy(newer uuid.UUID) error {
+	return fmt.Errorf("%w %s", errBuildSuperseded, newer)
+}
+
+// supersedeByNewer cancels the build when the resource has a newer one in the environment, and
+// returns that build's ID. The caller holds the resource's lock.
+func supersedeByNewer(ctx context.Context, qtx *genDb.Queries, build genDb.Build) (*uuid.UUID, error) {
+	newer, err := qtx.GetNewerBuild(ctx, genDb.GetNewerBuildParams{
+		ResourceID: build.ResourceID, OriginEnvironmentID: build.OriginEnvironmentID,
+		CreatedAt: build.CreatedAt, ID: build.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("look for a newer build: %w", err)
+	}
+	canceledBy := uuid.Must(uuid.NewV7())
+	_, err = cancelBuildTx(ctx, qtx, build.ID, build.ResourceID, canceledBy, supersededBy(newer).Error())
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errBuildNotQueueable
+	}
+	if err != nil {
+		return nil, fmt.Errorf("cancel superseded build %s: %w", build.ID, err)
+	}
+	return &newer, audit.RecordSystem(ctx, qtx, audit.Action{
+		ID:            canceledBy,
+		Name:          audit.BuildCancelRequested,
+		ResourceID:    new(build.ResourceID),
+		EnvironmentID: build.OriginEnvironmentID,
+		Target:        audit.Target{Type: events.SubjectBuild, ID: new(build.ID)},
+		Data:          map[string]any{events.FieldSupersededBy: newer.String()},
+	})
+}
+
+// queueBuild queues the build, cancels the older ones and starts it if its turn has come, or
+// cancels the build and returns the newer one that supersedes it.
 func (s buildRecorder) queueBuild(
 	ctx context.Context,
 	pool *pgxpool.Pool,
 	buildID, resourceID uuid.UUID,
-) ([]buildSource, error) {
-	supersededMessage := "superseded by build " + buildID.String()
+) (*uuid.UUID, []buildSource, error) {
+	var newer *uuid.UUID
 	var supersededSources []buildSource
 	err := withTx(ctx, pool, func(qtx *genDb.Queries) error {
-		supersededSources = nil
+		newer, supersededSources = nil, nil
 		if activeErr := ensureOrganizationActive(ctx, qtx, resourceID); activeErr != nil {
 			return activeErr
 		}
@@ -450,13 +496,18 @@ func (s buildRecorder) queueBuild(
 		if getErr != nil {
 			return fmt.Errorf("read queued build target: %w", getErr)
 		}
+		var supersedeErr error
+		if newer, supersedeErr = supersedeByNewer(ctx, qtx, build); supersedeErr != nil || newer != nil {
+			return supersedeErr
+		}
 		if _, clusterErr := buildCluster(ctx, qtx, s.config, build.Platform); clusterErr != nil {
 			return clusterErr
 		}
-		superseded, cancelErr := qtx.CancelOtherActiveBuilds(ctx, genDb.CancelOtherActiveBuildsParams{
-			Message:             supersededMessage,
+		superseded, cancelErr := qtx.CancelOlderActiveBuilds(ctx, genDb.CancelOlderActiveBuildsParams{
+			Message:             supersededBy(buildID).Error(),
 			ResourceID:          resourceID,
 			OriginEnvironmentID: build.OriginEnvironmentID,
+			CreatedAt:           build.CreatedAt,
 			ID:                  buildID,
 		})
 		if cancelErr != nil {
@@ -509,9 +560,9 @@ func (s buildRecorder) queueBuild(
 		return s.explainWaitingBuilds(ctx, qtx, &buildID)
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return supersededSources, nil
+	return newer, supersededSources, nil
 }
 
 type buildSource struct {

@@ -48,6 +48,69 @@ func (q *Queries) CancelBuild(ctx context.Context, arg CancelBuildParams) (Cance
 	return i, err
 }
 
+const cancelOlderActiveBuilds = `-- name: CancelOlderActiveBuilds :many
+UPDATE builds
+SET status = 'canceled',
+    message = $1,
+    finished_at = NOW(),
+    canceled_by_audit_id = uuidv7()
+WHERE resource_id = $2
+  AND origin_environment_id IS NOT DISTINCT FROM $3
+  AND (created_at, id) < ($4::timestamptz, $5::uuid)
+  AND status IN ('awaiting_upload', 'queued', 'running')
+RETURNING id, cluster_id, source_key, canceled_by_audit_id::uuid AS canceled_by_audit_id, origin_environment_id
+`
+
+type CancelOlderActiveBuildsParams struct {
+	Message             string     `json:"message"`
+	ResourceID          uuid.UUID  `json:"resourceId"`
+	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+	CreatedAt           time.Time  `json:"createdAt"`
+	ID                  uuid.UUID  `json:"id"`
+}
+
+type CancelOlderActiveBuildsRow struct {
+	ID                  uuid.UUID  `json:"id"`
+	ClusterID           *uuid.UUID `json:"clusterId"`
+	SourceKey           string     `json:"sourceKey"`
+	CanceledByAuditID   uuid.UUID  `json:"canceledByAuditId"`
+	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
+}
+
+// Cancels the resource's unfinished builds from the same origin environment requested before the
+// given one. Each canceled build names a new audit record ID, which the caller records.
+func (q *Queries) CancelOlderActiveBuilds(ctx context.Context, arg CancelOlderActiveBuildsParams) ([]CancelOlderActiveBuildsRow, error) {
+	rows, err := q.db.Query(ctx, cancelOlderActiveBuilds,
+		arg.Message,
+		arg.ResourceID,
+		arg.OriginEnvironmentID,
+		arg.CreatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelOlderActiveBuildsRow
+	for rows.Next() {
+		var i CancelOlderActiveBuildsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClusterID,
+			&i.SourceKey,
+			&i.CanceledByAuditID,
+			&i.OriginEnvironmentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const cancelOrgActiveBuilds = `-- name: CancelOrgActiveBuilds :many
 UPDATE builds
 SET status = 'canceled',
@@ -83,67 +146,6 @@ func (q *Queries) CancelOrgActiveBuilds(ctx context.Context, arg CancelOrgActive
 	for rows.Next() {
 		var i CancelOrgActiveBuildsRow
 		if err := rows.Scan(&i.ID, &i.ClusterID); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const cancelOtherActiveBuilds = `-- name: CancelOtherActiveBuilds :many
-UPDATE builds
-SET status = 'canceled',
-    message = $1,
-    finished_at = NOW(),
-    canceled_by_audit_id = uuidv7()
-WHERE resource_id = $2
-  AND origin_environment_id IS NOT DISTINCT FROM $3
-  AND id <> $4
-  AND status IN ('awaiting_upload', 'queued', 'running')
-RETURNING id, cluster_id, source_key, canceled_by_audit_id::uuid AS canceled_by_audit_id, origin_environment_id
-`
-
-type CancelOtherActiveBuildsParams struct {
-	Message             string     `json:"message"`
-	ResourceID          uuid.UUID  `json:"resourceId"`
-	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
-	ID                  uuid.UUID  `json:"id"`
-}
-
-type CancelOtherActiveBuildsRow struct {
-	ID                  uuid.UUID  `json:"id"`
-	ClusterID           *uuid.UUID `json:"clusterId"`
-	SourceKey           string     `json:"sourceKey"`
-	CanceledByAuditID   uuid.UUID  `json:"canceledByAuditId"`
-	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
-}
-
-// Cancels the resource's other unfinished builds from the same origin environment. Each canceled
-// build names a new audit record ID, which the caller records.
-func (q *Queries) CancelOtherActiveBuilds(ctx context.Context, arg CancelOtherActiveBuildsParams) ([]CancelOtherActiveBuildsRow, error) {
-	rows, err := q.db.Query(ctx, cancelOtherActiveBuilds,
-		arg.Message,
-		arg.ResourceID,
-		arg.OriginEnvironmentID,
-		arg.ID,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CancelOtherActiveBuildsRow
-	for rows.Next() {
-		var i CancelOtherActiveBuildsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ClusterID,
-			&i.SourceKey,
-			&i.CanceledByAuditID,
-			&i.OriginEnvironmentID,
-		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -257,10 +259,11 @@ func (q *Queries) CountOrgStartedBuilds(ctx context.Context, arg CountOrgStarted
 const createBuild = `-- name: CreateBuild :one
 INSERT INTO builds (id, resource_id, status, source_type, source_key, source_size, dockerfile_path, context, image_repository,
                     requested_by_audit_id, git_commit, git_branch, git_commit_message, git_repository, platform,
-                    origin_environment_id, traceparent)
+                    origin_environment_id, traceparent, created_at)
 VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8, $9,
         $10, $11, $12, $13,
-        $14, $15, $16)
+        $14, $15, $16,
+        COALESCE($17::timestamptz, NOW()))
 RETURNING id, resource_id, origin_environment_id, cluster_id, status, source_type, stage, source_key, source_size, dockerfile_path, context, git_commit, git_branch, git_commit_message, git_repository, image_repository, platform, image_digest, cache_digest, message, requested_by_audit_id, canceled_by_audit_id, traceparent, created_at, started_at, finished_at, source_deleted_at, image_deletion_started_at, image_deletion_attempted_at, image_deleted_at, start_command
 `
 
@@ -281,8 +284,11 @@ type CreateBuildParams struct {
 	Platform            string     `json:"platform"`
 	OriginEnvironmentID *uuid.UUID `json:"originEnvironmentId"`
 	Traceparent         *string    `json:"traceparent"`
+	RequestedAt         *time.Time `json:"requestedAt"`
 }
 
+// created_at is when the build was requested, and (created_at, id) orders a resource's builds from
+// oldest to newest. requested_at is set for a commit Loco learned of before this transaction.
 func (q *Queries) CreateBuild(ctx context.Context, arg CreateBuildParams) (Build, error) {
 	row := q.db.QueryRow(ctx, createBuild,
 		arg.ID,
@@ -301,6 +307,7 @@ func (q *Queries) CreateBuild(ctx context.Context, arg CreateBuildParams) (Build
 		arg.Platform,
 		arg.OriginEnvironmentID,
 		arg.Traceparent,
+		arg.RequestedAt,
 	)
 	var i Build
 	err := row.Scan(
@@ -732,6 +739,45 @@ func (q *Queries) IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLivePa
 	var i IsBuildDigestLiveRow
 	err := row.Scan(&i.Building, &i.InUse)
 	return i, err
+}
+
+const isPushReplaced = `-- name: IsPushReplaced :one
+SELECT (EXISTS (
+  SELECT 1 FROM builds b
+  WHERE b.resource_id = $1
+    AND b.origin_environment_id = $2::uuid
+    AND b.created_at >= $3::timestamptz
+) OR EXISTS (
+  SELECT 1 FROM deployment_requests d
+  WHERE d.resource_id = $1
+    AND d.environment_id = $2::uuid
+    AND d.created_at >= $3::timestamptz
+    AND (d.build_id IS NULL OR d.source_deployment_id IS NOT NULL)
+    AND COALESCE(d.build_id::text, d.image_repository || '@' || d.image_digest) IS DISTINCT FROM (
+      SELECT COALESCE(p.build_id::text, p.image_repository || '@' || p.image_digest) FROM deployment_requests p
+      WHERE p.resource_id = $1
+        AND p.environment_id = $2::uuid
+        AND p.created_at < $3::timestamptz
+      ORDER BY p.created_at DESC, p.id DESC
+      LIMIT 1
+    )
+))::boolean AS replaced
+`
+
+type IsPushReplacedParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	PushedAt      time.Time `json:"pushedAt"`
+}
+
+// Whether someone chose another version for the environment after a push arrived: a build requested
+// since, whatever became of it, or a deployment that returned to an earlier build or named an image.
+// A build's first deployment is as old as the build.
+func (q *Queries) IsPushReplaced(ctx context.Context, arg IsPushReplacedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isPushReplaced, arg.ResourceID, arg.EnvironmentID, arg.PushedAt)
+	var replaced bool
+	err := row.Scan(&replaced)
+	return replaced, err
 }
 
 const listActiveBuildSourceKeys = `-- name: ListActiveBuildSourceKeys :many

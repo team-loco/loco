@@ -153,6 +153,17 @@ func (q *Queries) GetClusterSyncGeneration(ctx context.Context, id uuid.UUID) (i
 	return sync_generation, err
 }
 
+const getDatabaseTime = `-- name: GetDatabaseTime :one
+SELECT NOW()::timestamptz AS database_time
+`
+
+func (q *Queries) GetDatabaseTime(ctx context.Context) (time.Time, error) {
+	row := q.db.QueryRow(ctx, getDatabaseTime)
+	var database_time time.Time
+	err := row.Scan(&database_time)
+	return database_time, err
+}
+
 const getPlacementTraceparent = `-- name: GetPlacementTraceparent :one
 SELECT d.traceparent
 FROM placements p
@@ -219,17 +230,6 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.UpdatedAt,
 	)
 	return i, err
-}
-
-const getRestartTime = `-- name: GetRestartTime :one
-SELECT NOW()::timestamptz AS restarted_at
-`
-
-func (q *Queries) GetRestartTime(ctx context.Context) (time.Time, error) {
-	row := q.db.QueryRow(ctx, getRestartTime)
-	var restarted_at time.Time
-	err := row.Scan(&restarted_at)
-	return restarted_at, err
 }
 
 const listClusterEnvironmentsSince = `-- name: ListClusterEnvironmentsSince :many

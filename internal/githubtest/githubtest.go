@@ -120,6 +120,8 @@ type Server struct {
 	tokens map[string]grant
 	// OnArchive, when set before the server is shared, runs before each archive download is served.
 	OnArchive func()
+	// OnBranch, when set before the server is shared, runs before each read of one branch is served.
+	OnBranch func()
 	// throttled is how many more archive requests get a rate-limit refusal.
 	throttled int
 	// commentID is the ID of the last comment the server added.
@@ -590,6 +592,9 @@ func (s *Server) branches(w http.ResponseWriter, r *http.Request, _ int64, inst 
 }
 
 func (s *Server) branch(w http.ResponseWriter, r *http.Request, _ int64, inst *installation) {
+	if s.OnBranch != nil {
+		s.OnBranch()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	repo := inst.find(r)

@@ -33,10 +33,10 @@ type Querier interface {
 	// Records a cancel request on an unfinished run; its outcome stays until its cluster reports how
 	// the run ended.
 	CancelJobRun(ctx context.Context, arg CancelJobRunParams) (JobRun, error)
+	// Cancels the resource's unfinished builds from the same origin environment requested before the
+	// given one. Each canceled build names a new audit record ID, which the caller records.
+	CancelOlderActiveBuilds(ctx context.Context, arg CancelOlderActiveBuildsParams) ([]CancelOlderActiveBuildsRow, error)
 	CancelOrgActiveBuilds(ctx context.Context, arg CancelOrgActiveBuildsParams) ([]CancelOrgActiveBuildsRow, error)
-	// Cancels the resource's other unfinished builds from the same origin environment. Each canceled
-	// build names a new audit record ID, which the caller records.
-	CancelOtherActiveBuilds(ctx context.Context, arg CancelOtherActiveBuildsParams) ([]CancelOtherActiveBuildsRow, error)
 	// Records a cancel request on every Run now request of the job in the environment that has
 	// not started.
 	CancelQueuedJobRuns(ctx context.Context, arg CancelQueuedJobRunsParams) error
@@ -93,6 +93,8 @@ type Querier interface {
 	CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) (CreateAPITokenRow, error)
 	// Inserts nothing when another bucket holds bucket_name.
 	CreateBucket(ctx context.Context, arg CreateBucketParams) (int64, error)
+	// created_at is when the build was requested, and (created_at, id) orders a resource's builds from
+	// oldest to newest. requested_at is set for a commit Loco learned of before this transaction.
 	CreateBuild(ctx context.Context, arg CreateBuildParams) (Build, error)
 	CreateBuildRegistryCredential(ctx context.Context, arg CreateBuildRegistryCredentialParams) (int64, error)
 	CreateCluster(ctx context.Context, arg CreateClusterParams) error
@@ -217,6 +219,7 @@ type Querier interface {
 	GetClusterRole(ctx context.Context, id uuid.UUID) (ClusterRole, error)
 	GetClusterSyncGeneration(ctx context.Context, id uuid.UUID) (int64, error)
 	GetDatabaseStats(ctx context.Context) (GetDatabaseStatsRow, error)
+	GetDatabaseTime(ctx context.Context) (time.Time, error)
 	GetDeploymentByID(ctx context.Context, id uuid.UUID) (Deployment, error)
 	GetDeploymentByIdempotencyKey(ctx context.Context, arg GetDeploymentByIdempotencyKeyParams) (Deployment, error)
 	GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDeploymentEventRow, error)
@@ -268,7 +271,6 @@ type Querier interface {
 	// reads each one.
 	GetResourceStoredEnv(ctx context.Context, arg GetResourceStoredEnvParams) ([][]byte, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
-	GetRestartTime(ctx context.Context) (time.Time, error)
 	GetSessionByRefreshToken(ctx context.Context, refreshTokenHash string) (GetSessionByRefreshTokenRow, error)
 	GetSessionWithScopesByAccessToken(ctx context.Context, accessTokenHash string) (GetSessionWithScopesByAccessTokenRow, error)
 	GetSystemRoleSources(ctx context.Context, id uuid.UUID) (GetSystemRoleSourcesRow, error)
@@ -308,6 +310,10 @@ type Querier interface {
 	IsLiveRegion(ctx context.Context, region string) (bool, error)
 	IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error)
 	IsOrgMemberEmail(ctx context.Context, arg IsOrgMemberEmailParams) (bool, error)
+	// Whether someone chose another version for the environment after a push arrived: a build requested
+	// since, whatever became of it, or a deployment that returned to an earlier build or named an image.
+	// A build's first deployment is as old as the build.
+	IsPushReplaced(ctx context.Context, arg IsPushReplacedParams) (bool, error)
 	LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInstallationParams) (GithubInstallation, error)
 	ListAPITokensForEntity(ctx context.Context, arg ListAPITokensForEntityParams) ([]ListAPITokensForEntityRow, error)
 	// Keep these predicates aligned with OrgAdminHasNoActiveSuccessor, which DeleteUser checks.

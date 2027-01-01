@@ -2,10 +2,12 @@ package service
 
 import (
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -198,6 +200,50 @@ func TestDeletingAWorkspaceStartsTheNextBuildOfAnother(t *testing.T) {
 	f.wantStarted(t, waiting)
 }
 
+func TestQueueingAnOlderGitHubBuildYieldsToTheNewerOne(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.saveSource(t, ".", nil)
+	older, newer := f.createGitHubBuild(t), f.createGitHubBuild(t)
+
+	err := f.worker.builds.queueUploadedBuild(f.ctx, f.pool, f.queries, f.bucket, f.row(t, older.GetId()))
+	if !errors.Is(err, errBuildSuperseded) {
+		t.Fatalf("queue the older build = %v, want superseded", err)
+	}
+	wantStatus(t, f.get(t, older.GetId()), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+	wantStatus(t, f.get(t, newer.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
+}
+
+func TestStartingAnOlderUploadYieldsToTheNewerBuild(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	older := f.create(t, 10).GetBuildId()
+	newer := f.create(t, 10).GetBuildId()
+	f.uploadFor(t, older, 10)
+	f.uploadFor(t, newer, 10)
+	want := "superseded by build " + newer
+
+	// The second start finds the build already canceled.
+	for range 2 {
+		_, err := f.start(older)
+		wantCode(t, err, connect.CodeFailedPrecondition)
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("start of the older build = %v, want %q", err, want)
+		}
+	}
+	canceled := f.get(t, older)
+	wantStatus(t, canceled, buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+	if canceled.GetMessage() != want {
+		t.Fatalf("message = %q, want %q", canceled.GetMessage(), want)
+	}
+	if !f.sourceDeleted(t, older) {
+		t.Fatal("the older build kept its source")
+	}
+	if started, err := f.start(newer); err != nil || started.GetStatus() != buildv1.BuildStatus_BUILD_STATUS_QUEUED {
+		t.Fatalf("start of the newer build = %v, %v; want it queued", started, err)
+	}
+}
+
 func TestANewerBuildDoesNotPassOlderWaitingBuilds(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
@@ -365,7 +411,7 @@ func TestABuildIsRefusedWhenNoClusterRunsItsPlatform(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `UPDATE builds SET platform = 'linux/arm64' WHERE id = $1`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.server.queueBuild(f.ctx, f.pool, id, f.resourceID); !errors.Is(err, errNoBuildCluster) {
+	if _, _, err := f.server.queueBuild(f.ctx, f.pool, id, f.resourceID); !errors.Is(err, errNoBuildCluster) {
 		t.Fatalf("queue build = %v, want %v", err, errNoBuildCluster)
 	}
 	if status := f.row(t, id.String()).Status; status != genDb.BuildStatusAwaitingUpload {

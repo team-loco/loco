@@ -82,6 +82,10 @@ func (b *Builder) Start(ctx context.Context, in Input) (*buildv1.Build, error) {
 	if unavailable := BuildsUnavailable(err); unavailable != nil {
 		return nil, unavailable
 	}
+	connectErr, isConnect := errors.AsType[*connect.Error](err)
+	if isConnect && connectErr.Code() == connect.CodeFailedPrecondition {
+		return nil, fmt.Errorf("build %s did not start: %s", buildID, connectErr.Message())
+	}
 	if err != nil {
 		return nil, fmt.Errorf("start build %s: %w", buildID, err)
 	}

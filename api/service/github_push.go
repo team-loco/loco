@@ -220,7 +220,7 @@ func (w *GitHubPushWorker) Work(ctx context.Context, job *river.Job[GitHubPushAr
 	slog.InfoContext(ctx, "push deploy refused", "resourceId", job.Args.ResourceID,
 		"environmentId", job.Args.EnvironmentID, "commit", job.Args.Commit, "error", err)
 	return inTx(ctx, w.db, func(tx pgx.Tx) error {
-		if err := w.refuse(ctx, tx, job.Args, refusal); err != nil {
+		if err := w.refuse(ctx, tx, job, refusal); err != nil {
 			return err
 		}
 		return completeJob(ctx, tx, job)
@@ -228,16 +228,23 @@ func (w *GitHubPushWorker) Work(ctx context.Context, job *river.Job[GitHubPushAr
 }
 
 // deploy builds the commit and deploys it in tx, unless the source stopped tracking the branch,
-// a build newer than the push exists, or nothing runs in the environment to replace.
+// the environment got another version after the push arrived, or nothing runs there to replace.
 func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, job *river.Job[GitHubPushArgs]) error {
 	qtx := genDb.New(tx)
 	target, tracked, err := lockPushTarget(ctx, qtx, job.Args)
 	if err != nil || !tracked {
 		return err
 	}
-	superseded, err := hasBuildSince(ctx, qtx, target, job.CreatedAt)
-	if err != nil || superseded {
-		return err
+	replaced, err := qtx.IsPushReplaced(ctx, genDb.IsPushReplacedParams{
+		ResourceID: target.resource.ID, EnvironmentID: target.env.ID, PushedAt: job.CreatedAt,
+	})
+	if err != nil {
+		return fmt.Errorf("look for a version newer than the push: %w", err)
+	}
+	if replaced {
+		slog.InfoContext(ctx, "push not deployed: the environment has a newer version",
+			"resourceId", target.resource.ID, "environmentId", target.env.ID, "commit", job.Args.Commit)
+		return nil
 	}
 	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, target.resource.ID, target.env.ID)
 	if err != nil {
@@ -252,7 +259,7 @@ func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, job *river.Job
 		return err
 	}
 	buildID, err := w.builds.queueGitHubBuild(ctx, tx, river.ClientFromContext[pgx.Tx](ctx), target.resource,
-		target.source, pushCommit(job.Args))
+		target.source, pushCommit(job.Args), job.CreatedAt)
 	if err != nil {
 		return err
 	}
@@ -267,13 +274,20 @@ func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, job *river.Job
 
 // refuse records the push as a failed build with the refusal's message, where the build of a
 // push the API accepted shows.
-func (w *GitHubPushWorker) refuse(ctx context.Context, tx pgx.Tx, args GitHubPushArgs, refusal *connect.Error) error {
+func (w *GitHubPushWorker) refuse(
+	ctx context.Context,
+	tx pgx.Tx,
+	job *river.Job[GitHubPushArgs],
+	refusal *connect.Error,
+) error {
 	qtx := genDb.New(tx)
-	target, tracked, err := lockPushTarget(ctx, qtx, args)
+	target, tracked, err := lockPushTarget(ctx, qtx, job.Args)
 	if err != nil || !tracked {
 		return err
 	}
-	buildID, err := w.builds.insertGitHubBuild(ctx, qtx, target.resource, target.source, pushCommit(args))
+	buildID, err := w.builds.insertGitHubBuild(
+		ctx, qtx, target.resource, target.source, pushCommit(job.Args), job.CreatedAt,
+	)
 	if err != nil {
 		return err
 	}
@@ -331,21 +345,6 @@ func lockPushTarget(ctx context.Context, qtx *genDb.Queries, args GitHubPushArgs
 		return pushTarget{}, false, fmt.Errorf("get GitHub source: %w", err)
 	}
 	return target, tracksPush(target.source, args), nil
-}
-
-// hasBuildSince reports whether the target has a build requested after the push was queued, such
-// as a later push that ran first, which an older commit must not replace.
-func hasBuildSince(ctx context.Context, qtx *genDb.Queries, target pushTarget, queuedAt time.Time) (bool, error) {
-	_, err := qtx.GetNewerBuild(ctx, genDb.GetNewerBuildParams{
-		ResourceID: target.resource.ID, OriginEnvironmentID: &target.env.ID, CreatedAt: queuedAt, ID: uuid.Nil,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("look for a newer build: %w", err)
-	}
-	return true, nil
 }
 
 // pushPrincipal is who a push deploys as: the system, reading the resource's workspace, which
