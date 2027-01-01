@@ -1,0 +1,75 @@
+# loco deploy warns that a build of a service with a volume stops the running version, also when the plan
+# has no operation for it or one that changes no settings of its version.
+fakeapi resource postgres
+fakeapi plan unchanged.json
+cd app
+exec loco deploy postgres --yes
+stdout '^Warning: deploying postgres stops the running version before the new one starts, because one replica at a time can use the volume; the service is down in between\.$'
+
+cd ..
+# Without --yes, the plan and the warning still print.
+fakeapi plan domains.json
+cd app
+! exec loco deploy postgres
+stdout '^Warning: deploying postgres stops the running version'
+
+# The plan warns already, or the service does not run.
+cd ..
+fakeapi plan warned.json
+cd app
+! exec loco deploy postgres
+stdout '~ postgres'
+! stdout 'Warning: deploying'
+cd ..
+fakeapi plan starts.json
+cd app
+! exec loco deploy postgres
+stdout '~ postgres'
+! stdout 'Warning: deploying'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/Dockerfile --
+FROM postgres:18
+-- app/loco.yaml --
+version: 1
+partial: web
+services:
+  postgres:
+    port: 5432
+    volume: { name: pgdata, path: /var/lib/postgresql, user: 999 }
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+volumes:
+  pgdata: { region: us-ca-1, size: 10Gi }
+-- unchanged.json --
+{"revision": "7"}
+-- domains.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "postgres", "changes": [{"path": "domains", "after": "db.loco.test"}]}
+  ]
+}
+-- warned.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "postgres", "needsDeploy": true,
+     "warnings": ["stops the running version before the new one starts, because one replica at a time can use the volume; the service is down in between"]}
+  ]
+}
+-- starts.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_UPDATE", "service": "postgres", "changes": [{"path": "enabled", "before": "false", "after": "true"}]}
+  ]
+}

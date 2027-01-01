@@ -42,8 +42,9 @@ func validate(file *File) error {
 	case !IsDNSLabel(file.Partial):
 		errs = append(errs, &FieldError{Path: keyPartial, Err: ErrInvalidName})
 	}
-	if file.Services == nil && file.Jobs == nil && file.Buckets == nil {
-		path := keyServices + ", " + keyJobs + " or " + keyBuckets
+	sections := []bool{file.Services != nil, file.Jobs != nil, file.Buckets != nil, file.Volumes != nil}
+	if !slices.Contains(sections, true) {
+		path := keyServices + ", " + keyJobs + ", " + keyBuckets + " or " + keyVolumes
 		errs = append(errs, &FieldError{Path: path, Err: ErrNothingDeclared})
 	}
 
@@ -64,9 +65,6 @@ func validate(file *File) error {
 		if !IsDNSLabel(name) {
 			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
 		}
-		if _, taken := file.Services[name]; taken {
-			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
-		}
 		errs = append(errs, validateJob(path, job)...)
 	}
 	for _, name := range sortedKeys(file.Buckets) {
@@ -74,30 +72,59 @@ func validate(file *File) error {
 		if !IsDNSLabel(name) {
 			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
 		}
-		_, isService := file.Services[name]
-		_, isJob := file.Jobs[name]
-		if isService || isJob {
-			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
-		}
 		errs = append(errs, validateBucket(path, file.Buckets[name])...)
 	}
+	for _, name := range sortedKeys(file.Volumes) {
+		path := entryPath(keyVolumes, name)
+		if !IsDNSLabel(name) {
+			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
+		}
+		errs = append(errs, validateVolume(path, file.Volumes[name])...)
+	}
+	errs = append(errs, validateNames(file)...)
+	errs = append(errs, validateMounts(file.Services, file.Jobs, file.Volumes, "")...)
 	errs = append(errs, validatePreviews(file.Previews)...)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 
 	for _, env := range EnvironmentNames(file) {
-		if _, err := Resolve(file, env); err != nil {
+		services, servicesErr := Resolve(file, env)
+		jobs, jobsErr := ResolveJobs(file, env)
+		volumes, volumesErr := ResolveVolumes(file, env)
+		if err := errors.Join(servicesErr, jobsErr, volumesErr); err != nil {
 			errs = append(errs, err)
-		}
-		if _, err := ResolveJobs(file, env); err != nil {
-			errs = append(errs, err)
+		} else {
+			errs = append(errs, validateMounts(services, jobs, volumes, " (environment "+env+")")...)
 		}
 		if _, err := ResolveBuckets(file, env); err != nil {
 			errs = append(errs, err)
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// validateNames refuses a name that two sections declare, on the later one.
+func validateNames(file *File) []error {
+	var errs []error
+	taken := map[string]bool{}
+	for _, section := range []struct {
+		key   string
+		names []string
+	}{
+		{keyServices, sortedKeys(file.Services)},
+		{keyJobs, sortedKeys(file.Jobs)},
+		{keyBuckets, sortedKeys(file.Buckets)},
+		{keyVolumes, sortedKeys(file.Volumes)},
+	} {
+		for _, name := range section.names {
+			if taken[name] {
+				errs = append(errs, &FieldError{Path: entryPath(section.key, name), Err: ErrNameTaken})
+			}
+			taken[name] = true
+		}
+	}
+	return errs
 }
 
 func validatePreviews(previews *Previews) []error {
@@ -146,6 +173,7 @@ func validateService(path string, service Service) []error {
 			errs = append(errs, &FieldError{Path: path + ".health", Err: ErrPortRequired})
 		}
 	}
+	errs = append(errs, validateMount(path, service.Volume)...)
 	if len(service.Regions) == 0 {
 		errs = append(errs, &FieldError{Path: path + ".regions", Err: ErrNoRegions})
 	}
@@ -257,6 +285,11 @@ func EnvironmentNames(file *File) []string {
 	}
 	for _, bucket := range file.Buckets {
 		for env := range bucket.Environments {
+			names[env] = struct{}{}
+		}
+	}
+	for _, volume := range file.Volumes {
+		for env := range volume.Environments {
 			names[env] = struct{}{}
 		}
 	}

@@ -42,12 +42,6 @@ func (s *ResourceServer) TransferPartial(
 		if getErr != nil {
 			return fmt.Errorf("get resource: %w", getErr)
 		}
-		if res.Type == genDb.ResourceTypeVolume {
-			return errVolumePartial
-		}
-		if volumeErr := checkTakeover(ctx, qtx, resourceID); volumeErr != nil {
-			return volumeErr
-		}
 		previous := derefString(res.Partial)
 		if previous == partial {
 			return errPartialUnchanged

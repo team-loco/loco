@@ -1,0 +1,66 @@
+# loco deploy applies a file with a volume: the plan names the volume, --wait waits for its disk, and
+# dropping it needs --confirm-destructive and says how long its files stay.
+fakeapi plan plan.json
+cd app
+exec loco infra validate
+stdout '^Volumes: pgdata$'
+exec loco infra validate -o json
+stdout '"volumes":\s*\[\s*"pgdata"\s*\]'
+
+! exec loco deploy pgdata --yes
+stderr '(?i)pgdata is a volume, and volumes have no deploys'
+
+exec loco deploy --yes --wait
+stdout '^  \+ pgdata  \(volume\)$'
+stdout '^      size: 10Gi$'
+stdout '^      volume.name: pgdata$'
+stdout '^Deployment dep-pgdata for pgdata in us-ca-1 is running\.$'
+fakeapi applied 7
+
+cd ..
+fakeapi plan delete.json
+cd app
+! exec loco deploy --yes
+stdout '^  - pgdata  \(volume, destructive\)$'
+stdout '^      deletes every file on the volume after 48 hours, once no version runs with it; until then, loco volume restore pgdata keeps them$'
+stderr '  pgdata is destructive and needs --confirm-destructive'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
+-- app/loco.yaml --
+version: 1
+partial: web
+services:
+  postgres:
+    image: postgres:18
+    port: 5432
+    volume: { name: pgdata, path: /var/lib/postgresql, user: 999 }
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+volumes:
+  pgdata: { region: us-ca-1, size: 10Gi }
+-- plan.json --
+{
+  "revision": "7",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_CREATE", "service": "pgdata", "type": "RESOURCE_TYPE_VOLUME",
+     "changes": [{"path": "region", "after": "us-ca-1"}, {"path": "size", "after": "10Gi"}]},
+    {"kind": "PLAN_OPERATION_KIND_CREATE", "service": "postgres",
+     "changes": [{"path": "image", "after": "postgres:18"}, {"path": "volume.name", "after": "pgdata"}]}
+  ]
+}
+-- delete.json --
+{
+  "revision": "8",
+  "operations": [
+    {"kind": "PLAN_OPERATION_KIND_DELETE", "service": "pgdata", "type": "RESOURCE_TYPE_VOLUME", "destructive": true,
+     "warnings": ["deletes every file on the volume after 48 hours, once no version runs with it; until then, loco volume restore pgdata keeps them"]}
+  ]
+}

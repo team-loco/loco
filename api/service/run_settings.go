@@ -251,17 +251,26 @@ func specWithRun(
 }
 
 // stateRun is the run settings loco.yaml declares for a service or job: its image, which the plan
-// pinned by digest, or for a service built from source the stored build of it, if any. It keeps the
-// stored volume, which loco.yaml does not manage.
-func stateRun(state configplan.State, stored *resourcev1.RunSettings) *resourcev1.RunSettings {
+// pinned by digest, or for a service built from source the stored build of it, if any, and mount.
+func stateRun(
+	state configplan.State, stored *resourcev1.RunSettings, mount *deploymentv1.VolumeMount,
+) *resourcev1.RunSettings {
 	run := &resourcev1.RunSettings{
-		Env: state.Env, Command: state.Command, Args: state.Args, Volume: stored.GetVolume(),
+		Env: state.Env, Command: state.Command, Args: state.Args, Volume: mount,
 	}
 	switch {
 	case state.Image != "":
-		run.Build = &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: state.Image}
+		run.Build = stateImage(state)
 	case stored.GetBuild().GetType() == buildSourceTypeDockerfile:
 		run.Build = stored.GetBuild()
 	}
 	return run
+}
+
+// stateImage is the image of a service or job of loco.yaml with the folders it declares with VOLUME.
+func stateImage(state configplan.State) *deploymentv1.BuildSource {
+	return &deploymentv1.BuildSource{
+		Type: buildSourceTypeImage, Image: state.Image,
+		Volumes: &deploymentv1.ImageVolumes{Paths: state.ImageVolumes},
+	}
 }

@@ -144,7 +144,7 @@ export function VolumeAttachment({
 			)}
 			{managed && (
 				<p className="m-0 text-[13px] text-fg3">
-					<InlineCode>loco.yaml</InlineCode> manages this {noun}, so a volume can’t be attached here.
+					<InlineCode>loco.yaml</InlineCode> manages this {noun}. Change its volume in the file.
 				</p>
 			)}
 			{!editing && attach.error !== null && <Notice tone="bad">{attach.error}</Notice>}

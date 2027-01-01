@@ -243,6 +243,7 @@ func TestSchemaMatchesTypes(t *testing.T) {
 		reflect.TypeFor[Replicas](),
 		reflect.TypeFor[Autoscaling](),
 		reflect.TypeFor[JobRegion](),
+		reflect.TypeFor[VolumeMount](),
 	}
 	for _, goType := range nested {
 		defs[goType.Name()] = goType
@@ -257,6 +258,8 @@ func TestSchemaMatchesTypes(t *testing.T) {
 	defs["BucketOverride"] = reflect.TypeFor[BucketOverride]()
 	defs["BucketCORSRule"] = reflect.TypeFor[BucketCORSRule]()
 	defs["BucketExpiryRule"] = reflect.TypeFor[BucketExpiryRule]()
+	defs["Volume"] = reflect.TypeFor[Volume]()
+	defs["VolumeOverride"] = reflect.TypeFor[VolumeOverride]()
 	defs["Previews"] = reflect.TypeFor[Previews]()
 
 	for name, goType := range defs {
@@ -308,6 +311,7 @@ func TestSchemaAcceptsWhatParseAndResolveAccept(t *testing.T) {
 		"empty services":       "version: 1\npartial: api\nservices: {}\n",
 		"overrides and toggle": tddExample,
 		"jobs only":            jobFile,
+		"volumes":              volumeFile,
 		"services and jobs":    minimalFile + strings.TrimPrefix(jobFile, "version: 1\npartial: api\n"),
 	}
 	for name, file := range files {

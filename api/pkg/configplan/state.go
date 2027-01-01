@@ -54,22 +54,27 @@ var (
 type State struct {
 	Observability observabilityconfig.Config
 	Image         string
-	Command       []string
-	Args          []string
-	Dockerfile    string
-	Context       string
-	Repository    string
-	Branch        string
-	AutoDeploy    bool
-	Port          *int32
-	Health        *Health
-	Routing       *Routing
-	Domains       []string
-	Env           map[string]string
-	Regions       map[string]Region
-	Deploy        *locofile.Deploy
-	Job           *Job
-	Bucket        *Bucket
+	// ImageVolumes are the folders the image of a declared service or job declares with VOLUME.
+	ImageVolumes []string
+	Command      []string
+	Args         []string
+	Dockerfile   string
+	Context      string
+	Repository   string
+	Branch       string
+	AutoDeploy   bool
+	Port         *int32
+	Health       *Health
+	Routing      *Routing
+	Domains      []string
+	Env          map[string]string
+	Regions      map[string]Region
+	Deploy       *locofile.Deploy
+	Job          *Job
+	Bucket       *Bucket
+	Volume       *Volume
+	// Mount is the volume a service or job uses, by name.
+	Mount *locofile.VolumeMount
 }
 
 // Type is the kind of resource the state describes.
@@ -79,6 +84,8 @@ func (s State) Type() resourcev1.ResourceType {
 		return resourcev1.ResourceType_RESOURCE_TYPE_JOB
 	case s.Bucket != nil:
 		return resourcev1.ResourceType_RESOURCE_TYPE_BUCKET
+	case s.Volume != nil:
+		return resourcev1.ResourceType_RESOURCE_TYPE_VOLUME
 	default:
 		return resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
 	}
@@ -86,7 +93,12 @@ func (s State) Type() resourcev1.ResourceType {
 
 // builds reports whether the state runs an image Loco builds from source.
 func (s State) builds() bool {
-	return s.Image == "" && s.Bucket == nil
+	return s.Image == "" && !s.Stores()
+}
+
+// Stores reports whether the state is a bucket or a volume, which hold data and run nothing.
+func (s State) Stores() bool {
+	return s.Bucket != nil || s.Volume != nil
 }
 
 // buildSource is what a build of the state is made from.
@@ -145,6 +157,7 @@ func fileState(service locofile.Service, pinnedImage string, defaults servicedef
 		Env:           maps.Clone(service.Env),
 		Regions:       make(map[string]Region, len(service.Regions)),
 		Deploy:        service.Deploy,
+		Mount:         service.Volume,
 	}
 	if pinnedImage == "" {
 		state.Dockerfile = service.Dockerfile
@@ -216,6 +229,9 @@ func flatten(state *State) map[string]string {
 		flattenBucket(state.Bucket, fields)
 		return fields
 	}
+	if state.Volume != nil {
+		return flattenVolume(state.Volume)
+	}
 	fields := map[string]string{
 		pathInjectOtel:    strconv.FormatBool(state.Observability.InjectOtel),
 		pathTraceSampling: formatInt(state.Observability.TraceSampling),
@@ -267,6 +283,7 @@ func flatten(state *State) map[string]string {
 	for key, value := range state.Env {
 		fields[pathEnv+"."+key] = value
 	}
+	flattenMount(state.Mount, fields)
 	if state.Job != nil {
 		flattenJob(state.Job, fields)
 	}
@@ -288,7 +305,7 @@ func flatten(state *State) map[string]string {
 
 // Diff is each field path whose value differs between before and after, in path order.
 func Diff(before, after *State) []Change {
-	if bucketNotInEnvironment(before, after) {
+	if storeNotInEnvironment(before, after) {
 		before = nil
 	}
 	beforeFields := flatten(before)
@@ -316,13 +333,13 @@ func Diff(before, after *State) []Change {
 	return changes
 }
 
-// bucketNotInEnvironment reports whether after is a bucket the environment does not hold yet,
+// storeNotInEnvironment reports whether after is a bucket or volume the environment does not hold yet,
 // whose before is the state of the resource without this environment's configuration.
-func bucketNotInEnvironment(before, after *State) bool {
+func storeNotInEnvironment(before, after *State) bool {
 	if before == nil || after == nil {
 		return false
 	}
-	return before.Bucket == nil && after.Bucket != nil
+	return after.Stores() && !before.Stores()
 }
 
 func formatInt(value int32) string {

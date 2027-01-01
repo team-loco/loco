@@ -17,7 +17,8 @@ func newDestroyCmd() *cobra.Command {
 		Short: "Destroy a service, job or bucket",
 		Long: `Destroy a service, job or bucket in every environment.
 
-Destroying a bucket deletes every object in it; they cannot be recovered.
+Destroying a bucket deletes every object in it; they cannot be recovered. loco volume delete deletes
+a volume.
 
 Examples:
   loco resource destroy myapp
@@ -34,6 +35,9 @@ Examples:
 			resource, err := t.Service(ctx, name)
 			if err != nil {
 				return err
+			}
+			if cmdutil.IsVolume(resource) {
+				return fmt.Errorf("%s is a volume; loco volume delete %s deletes it", name, name)
 			}
 			question := fmt.Sprintf("Are you sure you want to destroy the service '%s'?", name)
 			if cmdutil.IsBucket(resource) {

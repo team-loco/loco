@@ -30,11 +30,12 @@ var (
 func newStatusCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "status <name>",
-		Short: "Show service, job or bucket status",
-		Long: `Display the current status of a service, job or bucket. For a job it shows the schedule,
+		Short: "Show service, job, bucket or volume status",
+		Long: `Display the current status of a service, job, bucket or volume. For a job it shows the schedule,
 the next scheduled time, the last and active run in each region, recent runs and scheduled
 times that started no run. For a bucket it shows, per environment, its state, region,
-address and expiry rules.
+address and expiry rules. For a volume it shows, per environment, its state, region, size,
+used space, and the service or job it is attached to.
 
 Examples:
   loco resource status myapp
@@ -59,6 +60,9 @@ Examples:
 
 			if cmdutil.IsBucket(resource) {
 				return renderBucketStatus(cmd.OutOrStdout(), name, resource)
+			}
+			if cmdutil.IsVolume(resource) {
+				return renderVolumeStatus(ctx, t, cmd.OutOrStdout(), cmd.ErrOrStderr(), resource)
 			}
 			if cmdutil.IsJob(resource) {
 				return renderJobStatus(ctx, t, cmd.OutOrStdout(), cmd.ErrOrStderr(), resource)

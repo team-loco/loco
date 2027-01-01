@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 
+	"google.golang.org/protobuf/types/known/durationpb"
+
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 
@@ -229,6 +231,7 @@ func (c *fakeConfigService) GetConfig(
 		ApiTokenMaxLifetimeSeconds: fakeTokenMaxLifetime,
 		MinCliVersion:              minimum,
 		DefaultRegion:              fakeDefaultRegion,
+		VolumeRetention:            durationpb.New(fakeVolumeRetention),
 	}
 	return resp, nil
 }

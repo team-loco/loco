@@ -32,7 +32,10 @@ var (
 	errServiceNotInFile = errors.New("the file does not run the service or job in this environment")
 	errServiceHasImage  = errors.New("the service or job runs a public image and is not built")
 	errLocalWithoutFile = errors.New("only a deploy of loco.yaml takes --local")
-	errBucketDeploy     = errors.New(
+	errVolumeDeploy     = errors.New(
+		"is a volume, and volumes have no deploys; loco deploy without names or loco infra apply applies its settings",
+	)
+	errBucketDeploy = errors.New(
 		"is a bucket, and buckets have no deploys; loco deploy without names or loco infra apply applies its settings",
 	)
 )
@@ -189,6 +192,9 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
+	if err = warnVolumeOutages(os.Stdout, resolved.services, targets, plan.GetOperations()); err != nil {
+		return err
+	}
 	repoTargets, uploadTargets := splitTargets(targets)
 	commit, archive, err := packSource(ctx, dir, uploadTargets)
 	if err != nil {
@@ -321,6 +327,9 @@ func deployTargets(
 	for _, name := range names {
 		if _, isBucket := file.Buckets[name]; isBucket {
 			return resolvedFile{}, nil, nil, fmt.Errorf("%s %w", name, errBucketDeploy)
+		}
+		if _, isVolume := file.Volumes[name]; isVolume {
+			return resolvedFile{}, nil, nil, fmt.Errorf("%s %w", name, errVolumeDeploy)
 		}
 	}
 	if cmd.Flags().Changed("image") && !quickDeploy {

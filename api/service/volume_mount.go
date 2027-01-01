@@ -17,7 +17,6 @@ import (
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -51,10 +50,14 @@ var (
 		connect.CodeFailedPrecondition,
 		"a deploy of an edited version keeps the volume, path and user of the settings; change them there",
 	)
-	errVolumeTakeover = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition, "loco.yaml cannot manage a service or job that has a volume",
+	errVolumeManaged = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "loco.yaml manages this service or job; set its volume in the file",
 	)
 )
+
+// builtVolumeChanged is why a version that waited for its build does not run.
+const builtVolumeChanged = "The volume of the service or job changed while this version waited for its build. " +
+	"Deploy again to run with the volume it has now."
 
 // deploymentVolume is the volume a service or job snapshot mounts, nil for none.
 func deploymentVolume(spec *deploymentv1.DeploymentSpec) *deploymentv1.VolumeMount {
@@ -70,8 +73,8 @@ func placementVolume(mount *deploymentv1.VolumeMount) *locoControllerV1.VolumeMo
 }
 
 // settleVolume completes the volume of a requested deployment. A deploy that names none keeps the
-// attached one, and one that names another needs write access to it and a resource loco.yaml does not
-// manage. A deploy of an edited version cannot change it, and a redeploy or rollback must run with the
+// attached one, and one that names another needs write access to it. Only loco.yaml changes the volume of
+// a resource it manages. A deploy of an edited version cannot change it, and a redeploy or rollback must run with the
 // volume its source had.
 func settleVolume(
 	ctx context.Context,
@@ -91,12 +94,12 @@ func settleVolume(
 		}
 		return nil
 	}
-	if based := d.req.GetBaseDeploymentId() != ""; based && requested != nil && !proto.Equal(requested, attached) {
+	changes := requested != nil && !proto.Equal(requested, attached)
+	if changes && d.req.GetBaseDeploymentId() != "" {
 		return errVolumeBase
 	}
-	attaches := requested != nil && requested.GetVolumeId() != attached.GetVolumeId()
-	if attaches && d.resource.Partial != nil {
-		return errVolumeTakeover
+	if changes && d.resource.Partial != nil {
+		return errVolumeManaged
 	}
 	if requested != nil || d.setsRun {
 		return authorizeAttach(ctx, authorizer, attached, requested)
@@ -205,16 +208,68 @@ func syncVolumeMount(
 		return errVolumeDeleting.Detail("%s", volume.Slug)
 	}
 	// AttachVolume holds the volume's lock, so no other service or job takes it after this read.
-	users, err := qtx.ListVolumeUsers(ctx, []uuid.UUID{volumeID})
+	holder, err := findVolumeHolder(ctx, qtx, volumeID, environmentID, resourceID)
 	if err != nil {
-		return fmt.Errorf("list volume users: %w", err)
+		return err
 	}
-	for _, user := range users {
-		if user.EnvironmentID == environmentID && user.ID != resourceID {
-			return errVolumeHeld.Detail("%s runs with it", user.Slug)
-		}
+	return attachRefusal(holder)
+}
+
+// findVolumeHolder is volumeHolder for one environment's volume as the database has it.
+func findVolumeHolder(
+	ctx context.Context, q genDb.Querier, volumeID, environmentID, except uuid.UUID,
+) (*genDb.ListVolumeUsersRow, error) {
+	users, err := q.ListVolumeUsers(ctx, []uuid.UUID{volumeID})
+	if err != nil {
+		return nil, fmt.Errorf("list volume users: %w", err)
 	}
-	return nil
+	return volumeHolder(slices.DeleteFunc(users, func(user genDb.ListVolumeUsersRow) bool {
+		return user.EnvironmentID != environmentID
+	}), volumeID, except), nil
+}
+
+// volumeHolder is the service or job other than except that has the volume or whose older version still runs
+// with it, nil for none. users are of one environment, the one that has the volume first.
+func volumeHolder(users []genDb.ListVolumeUsersRow, volumeID, except uuid.UUID) *genDb.ListVolumeUsersRow {
+	index := slices.IndexFunc(users, func(user genDb.ListVolumeUsersRow) bool {
+		return user.VolumeID == volumeID && user.ID != except
+	})
+	if index < 0 {
+		return nil
+	}
+	return &users[index]
+}
+
+// attachedTo reports whether the service or job has the volume.
+func attachedTo(users []genDb.ListVolumeUsersRow, volumeID, resourceID uuid.UUID) bool {
+	return slices.ContainsFunc(users, func(user genDb.ListVolumeUsersRow) bool {
+		attached := user.Attached && user.VolumeID == volumeID
+		return attached && user.ID == resourceID
+	})
+}
+
+// attachRefusal is why another service or job cannot have the holder's volume, nil without a holder.
+func attachRefusal(holder *genDb.ListVolumeUsersRow) error {
+	switch {
+	case holder == nil:
+		return nil
+	case holder.Attached:
+		return errVolumeTaken.Detail("%s has it", holder.Slug)
+	default:
+		return errVolumeHeld.Detail("%s runs with it", holder.Slug)
+	}
+}
+
+// deleteRefusal is why the holder's volume cannot be deleted, nil without a holder.
+func deleteRefusal(holder *genDb.ListVolumeUsersRow, volume string) error {
+	switch {
+	case holder == nil:
+		return nil
+	case holder.Attached:
+		return errVolumeInUse.Detail("%s uses %s", holder.Slug, volume)
+	default:
+		return errVolumeHeld.Detail("%s runs with %s", holder.Slug, volume)
+	}
 }
 
 // attachedVolume is the volume attached to the resource in the environment, nil for none.
@@ -233,43 +288,26 @@ func attachedVolume(
 	return &volume, nil
 }
 
-// takeoverErrors reports each service and job the operations bring under loco.yaml that has a volume.
-func takeoverErrors(
-	ctx context.Context,
-	q genDb.Querier,
-	operations []configplan.Operation,
-	resources map[string]genDb.Resource,
-) ([]configplan.Error, error) {
-	var errs []configplan.Error
-	for _, op := range operations {
-		if op.Kind != configplan.KindImport {
-			continue
-		}
-		err := checkTakeover(ctx, q, resources[op.Service].ID)
-		if errors.Is(err, errVolumeTakeover) {
-			errs = append(errs, configplan.Error{Service: op.Service, Err: err})
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return errs, nil
-}
-
-// checkTakeover refuses to bring a service or job with a volume in any environment under loco.yaml,
-// where no edit of its run settings could detach it.
-func checkTakeover(ctx context.Context, q genDb.Querier, resourceID uuid.UUID) error {
-	volumes, err := q.ListAttachedVolumes(ctx, resourceID)
+// versionVolume is the volume attached to the resource, nil for none. It fails with errVolumeVersion when the
+// version mounts another one.
+func versionVolume(
+	ctx context.Context, q genDb.Querier, resourceID, environmentID uuid.UUID, spec *deploymentv1.DeploymentSpec,
+) (*genDb.GetAttachedVolumeRow, error) {
+	volume, err := attachedVolume(ctx, q, resourceID, environmentID)
 	if err != nil {
-		return fmt.Errorf("list attached volumes: %w", err)
+		return nil, err
 	}
-	if len(volumes) > 0 {
-		return errVolumeTakeover.Detail(
-			"detach %s from it in %s first", volumes[0].Slug, volumes[0].EnvironmentSlug,
-		)
+	mounted := deploymentVolume(spec).GetVolumeId()
+	if volume == nil {
+		if mounted != "" {
+			return nil, errVolumeVersion
+		}
+		return nil, nil
 	}
-	return nil
+	if mounted != volume.VolumeID.String() {
+		return nil, errVolumeVersion.Detail("%s is attached", volume.Slug)
+	}
+	return volume, nil
 }
 
 // checkVolumeVersion refuses a version that would run without the volume attached to its resource,
@@ -282,19 +320,9 @@ func checkVolumeVersion(
 	spec *deploymentv1.DeploymentSpec,
 	targets []placementTarget,
 ) error {
-	volume, err := attachedVolume(ctx, q, resourceID, environmentID)
-	if err != nil {
+	volume, err := versionVolume(ctx, q, resourceID, environmentID, spec)
+	if err != nil || volume == nil {
 		return err
-	}
-	mounted := deploymentVolume(spec).GetVolumeId()
-	if volume == nil {
-		if mounted != "" {
-			return errVolumeVersion
-		}
-		return nil
-	}
-	if mounted != volume.VolumeID.String() {
-		return errVolumeVersion.Detail("%s is attached", volume.Slug)
 	}
 	if !slices.Equal(targets, []placementTarget{{region: volume.Region, clusterID: volume.ClusterID}}) {
 		return errVolumeRegion.Detail("%s is in %s", volume.Slug, volume.Region)

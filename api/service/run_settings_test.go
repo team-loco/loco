@@ -58,7 +58,9 @@ func TestSnapshotRunCopiesEveryRunSettingsField(t *testing.T) {
 func TestStateRunKeepsOnlyASourceBuild(t *testing.T) {
 	t.Parallel()
 	source := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(testDigest)}
-	image := &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: pinnedTestImage}
+	image := &deploymentv1.BuildSource{
+		Type: buildSourceTypeImage, Image: pinnedTestImage, Volumes: &deploymentv1.ImageVolumes{},
+	}
 	for _, test := range []struct {
 		name   string
 		state  configplan.State
@@ -73,7 +75,7 @@ func TestStateRunKeepsOnlyASourceBuild(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			stored := &resourcev1.RunSettings{Build: test.stored}
-			if got := stateRun(test.state, stored).GetBuild(); !proto.Equal(got, test.want) {
+			if got := stateRun(test.state, stored, nil).GetBuild(); !proto.Equal(got, test.want) {
 				t.Fatalf("build = %v, want %v", got, test.want)
 			}
 		})

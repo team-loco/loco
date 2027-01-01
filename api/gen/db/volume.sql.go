@@ -161,40 +161,6 @@ func (q *Queries) GetRunningReplica(ctx context.Context, arg GetRunningReplicaPa
 	return i, err
 }
 
-const listAttachedVolumes = `-- name: ListAttachedVolumes :many
-SELECT v.slug, e.slug AS environment_slug FROM volume_mounts m
-JOIN resources v ON v.id = m.volume_id
-JOIN environments e ON e.id = m.environment_id
-WHERE m.resource_id = $1
-ORDER BY e.slug
-`
-
-type ListAttachedVolumesRow struct {
-	Slug            string `json:"slug"`
-	EnvironmentSlug string `json:"environmentSlug"`
-}
-
-// The volumes attached to a service or job, by environment.
-func (q *Queries) ListAttachedVolumes(ctx context.Context, resourceID uuid.UUID) ([]ListAttachedVolumesRow, error) {
-	rows, err := q.db.Query(ctx, listAttachedVolumes, resourceID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListAttachedVolumesRow
-	for rows.Next() {
-		var i ListAttachedVolumesRow
-		if err := rows.Scan(&i.Slug, &i.EnvironmentSlug); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listDueVolumes = `-- name: ListDueVolumes :many
 SELECT resource_id, environment_id, volume_delete_after::timestamptz AS delete_after FROM resource_environments
 WHERE volume_delete_after <= $1::timestamptz
@@ -235,6 +201,67 @@ func (q *Queries) ListDueVolumes(ctx context.Context, arg ListDueVolumesParams) 
 	for rows.Next() {
 		var i ListDueVolumesRow
 		if err := rows.Scan(&i.ResourceID, &i.EnvironmentID, &i.DeleteAfter); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listEnvironmentVolumes = `-- name: ListEnvironmentVolumes :many
+SELECT r.id, r.slug, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
+       (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
+           $1::float8) IS TRUE)::boolean AS cluster_available,
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
+    AND NOT p.desired_deleted
+LEFT JOIN clusters c ON c.id = p.cluster_id
+LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
+WHERE re.environment_id = $2 AND r.type = 'volume'
+ORDER BY r.slug
+`
+
+type ListEnvironmentVolumesParams struct {
+	SilentAfterSeconds float64   `json:"silentAfterSeconds"`
+	EnvironmentID      uuid.UUID `json:"environmentId"`
+}
+
+type ListEnvironmentVolumesRow struct {
+	ID                     uuid.UUID  `json:"id"`
+	Slug                   string     `json:"slug"`
+	VolumeDeleteAfter      *time.Time `json:"volumeDeleteAfter"`
+	ClusterID              *uuid.UUID `json:"clusterId"`
+	Region                 string     `json:"region"`
+	ClusterAvailable       bool       `json:"clusterAvailable"`
+	ClusterVolumes         bool       `json:"clusterVolumes"`
+	VolumeLargestFreeBytes *int64     `json:"volumeLargestFreeBytes"`
+}
+
+// The volumes of an environment as LockVolume reads one, without the lock.
+func (q *Queries) ListEnvironmentVolumes(ctx context.Context, arg ListEnvironmentVolumesParams) ([]ListEnvironmentVolumesRow, error) {
+	rows, err := q.db.Query(ctx, listEnvironmentVolumes, arg.SilentAfterSeconds, arg.EnvironmentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListEnvironmentVolumesRow
+	for rows.Next() {
+		var i ListEnvironmentVolumesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.VolumeDeleteAfter,
+			&i.ClusterID,
+			&i.Region,
+			&i.ClusterAvailable,
+			&i.ClusterVolumes,
+			&i.VolumeLargestFreeBytes,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -385,6 +412,7 @@ SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name,
           AND d.id = ANY(p.job_held_deployment_ids))
 ) held
 JOIN resources r ON r.id = held.resource_id
+JOIN resource_environments re ON re.resource_id = held.resource_id AND re.environment_id = held.environment_id
 ORDER BY held.volume_id, held.environment_id, held.attached DESC, r.id
 `
 
@@ -401,7 +429,8 @@ type ListVolumeUsersRow struct {
 // The services and jobs that hold each volume: attached is true for the one whose settings name it, and
 // false for one whose older version may still run with it. That is the newest version placed with the
 // volume since the cluster last confirmed a removal, until a later version has started there, and any
-// version that an unfinished job run executes or the cluster still has a Job of.
+// version that an unfinished job run executes or the cluster still has a Job of. One that is removed from the
+// environment holds nothing: its cluster stops it, as it does a deleted one.
 func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error) {
 	rows, err := q.db.Query(ctx, listVolumeUsers, volumeIds)
 	if err != nil {

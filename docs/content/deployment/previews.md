@@ -21,7 +21,7 @@ previews:
 | `ttlHours` | Hours a preview lives after it was last deployed, from 1 to 720. Defaults to 72. |
 | `secrets` | Names of the base environment's secrets each preview copies. A preview has no other secrets. Bucket keys, the secrets whose names start with `LOCO_BUCKET_`, are never copied. |
 
-A preview resolves the `preview` key of each service's, job's and bucket's `environments` overrides, whatever its own slug, so one override covers every preview:
+A preview resolves the `preview` key of each service's, job's, bucket's and volume's `environments` overrides, whatever its own slug, so one override covers every preview:
 
 ```yaml
 services:
@@ -54,7 +54,7 @@ loco preview extend ref-1a2b3c --hours 24
 loco preview delete ref-1a2b3c --yes
 ```
 
-`list` shows each preview with its ref, base and expiry. `extend` moves an expiry later. `delete` removes a preview now, with its deployments, domains, secrets and bucket objects; `--env ref-1a2b3c` also targets a preview from other commands.
+`list` shows each preview with its ref, base and expiry. `extend` moves an expiry later. `delete` removes a preview now, with its deployments, domains, secrets, volumes and bucket objects; `--env ref-1a2b3c` also targets a preview from other commands.
 
 ## Pull requests
 

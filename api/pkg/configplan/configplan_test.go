@@ -673,7 +673,7 @@ func TestDisabledRunningServiceIsADestructiveStop(t *testing.T) {
 		State:          liveState(),
 	}
 	in := input(map[string]locofile.Service{}, live)
-	in.Disabled = map[string]resourcev1.ResourceType{webService: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE}
+	in.Disabled = map[string]Disabled{webService: {Type: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE}}
 	op := onlyOperation(t, compute(t, in))
 	if op.Kind != KindUpdate || !op.Destructive || op.NeedsDeploy {
 		t.Fatalf("operation = %+v, want a destructive update", op)
@@ -686,7 +686,7 @@ func TestDisabledRunningServiceIsADestructiveStop(t *testing.T) {
 func TestDisabledStoppedServiceIsNotAnOperation(t *testing.T) {
 	live := Service{Name: webService, Partial: testPartial, Built: true, State: liveState()}
 	in := input(map[string]locofile.Service{}, live)
-	in.Disabled = map[string]resourcev1.ResourceType{webService: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE}
+	in.Disabled = map[string]Disabled{webService: {Type: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE}}
 	plan := compute(t, in)
 	if len(plan.Operations) != 0 || len(plan.Errors) != 0 {
 		t.Fatalf("plan = %+v, want nothing for a disabled service that is not running", plan)

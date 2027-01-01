@@ -10,9 +10,10 @@ import (
 
 var (
 	ErrNotBucket = errors.New("is not a bucket")
-	ErrIsBucket  = errors.New(
+	errIsBucket  = errors.New(
 		"is a bucket; Loco runs it and it has no replicas, deployments or runs of its own to act on",
 	)
+	errIsVolume = errors.New("is a volume; it has no replicas, deployments or runs of its own to act on")
 )
 
 // Bucket returns the workspace's bucket called name.
@@ -25,6 +26,18 @@ func (t Target) Bucket(ctx context.Context, name string) (*resourcev1.Resource, 
 		return nil, fmt.Errorf("%s %w", name, ErrNotBucket)
 	}
 	return resource, nil
+}
+
+// CheckRuns refuses a bucket or volume, which have no replicas, deployments or runs.
+func CheckRuns(resource *resourcev1.Resource) error {
+	switch {
+	case IsBucket(resource):
+		return fmt.Errorf("%s %w", resource.GetSlug(), errIsBucket)
+	case IsVolume(resource):
+		return fmt.Errorf("%s %w", resource.GetSlug(), errIsVolume)
+	default:
+		return nil
+	}
 }
 
 // IsBucket reports whether resource is a bucket.

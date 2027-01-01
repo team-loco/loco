@@ -14,6 +14,7 @@ type File struct {
 	Services map[string]Service `json:"services,omitempty"`
 	Jobs     map[string]Job     `json:"jobs,omitempty"`
 	Buckets  map[string]Bucket  `json:"buckets,omitempty"`
+	Volumes  map[string]Volume  `json:"volumes,omitempty"`
 	Previews *Previews          `json:"previews,omitempty"`
 
 	raw map[string]any
@@ -53,6 +54,7 @@ type Service struct {
 	Env           map[string]string   `json:"env,omitempty"`
 	Regions       map[string]Region   `json:"regions,omitempty"`
 	Deploy        *Deploy             `json:"deploy,omitempty"`
+	Volume        *VolumeMount        `json:"volume,omitempty"`
 	Environments  map[string]Override `json:"environments,omitempty"`
 }
 
@@ -74,6 +76,7 @@ type Override struct {
 	Domains       []string          `json:"domains,omitempty"`
 	Env           map[string]string `json:"env,omitempty"`
 	Regions       map[string]Region `json:"regions,omitempty"`
+	Volume        *VolumeMount      `json:"volume,omitempty"`
 }
 
 // Observability controls automatic application SDK environment configuration.

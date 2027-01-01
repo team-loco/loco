@@ -45,21 +45,11 @@ func resolve[T any](file *File, env, section string, check func(string, T) []err
 
 	resolved := make(map[string]T, len(entries))
 	for _, name := range sortedKeys(entries) {
-		base := maps.Clone(entries[name])
-		environments, hasEnvironments := base[keyEnvironments].(map[string]any)
-		delete(base, keyEnvironments)
-
-		override, hasOverride := environments[env].(map[string]any)
-		if hasEnvironments && hasOverride {
-			if enabled, isBool := override[keyEnabled].(bool); isBool && !enabled {
-				continue
-			}
-			override = maps.Clone(override)
-			delete(override, keyEnabled)
-			base = merge(base, override)
+		merged, enabled := environmentEntry(entries[name], env)
+		if !enabled {
+			continue
 		}
-
-		entry, err := decodeEntry[T](base)
+		entry, err := decodeEntry[T](merged)
 		if err != nil {
 			return nil, &FieldError{Path: entryPath(section, name, keyEnvironments, env), Err: err}
 		}
@@ -70,6 +60,41 @@ func resolve[T any](file *File, env, section string, check func(string, T) []err
 		resolved[name] = entry
 	}
 	return resolved, nil
+}
+
+// environmentEntry is an entry with env's override merged in, and whether env runs it.
+func environmentEntry(entry map[string]any, env string) (merged map[string]any, enabled bool) {
+	merged = maps.Clone(entry)
+	environments, hasEnvironments := merged[keyEnvironments].(map[string]any)
+	delete(merged, keyEnvironments)
+	override, hasOverride := environments[env].(map[string]any)
+	if !hasEnvironments || !hasOverride {
+		return merged, true
+	}
+	flag, isBool := override[keyEnabled].(bool)
+	override = maps.Clone(override)
+	delete(override, keyEnabled)
+	return merge(merged, override), !isBool || flag
+}
+
+// DisabledVolume returns the volume the file gives a service or job it disables for env, nil for none.
+func DisabledVolume(file *File, name, env string) (*VolumeMount, error) {
+	section := keyServices
+	if _, isJob := file.Jobs[name]; isJob {
+		section = keyJobs
+	}
+	entries, err := rawEntries(file, section)
+	if err != nil {
+		return nil, err
+	}
+	merged, _ := environmentEntry(entries[name], env)
+	entry, err := decodeEntry[struct {
+		Volume *VolumeMount `json:"volume"`
+	}](map[string]any{keyVolume: merged[keyVolume]})
+	if err != nil {
+		return nil, &FieldError{Path: entryPath(section, name, keyEnvironments, env), Err: err}
+	}
+	return entry.Volume, nil
 }
 
 // Disabled returns, sorted, the names of the services and jobs the file disables for env.

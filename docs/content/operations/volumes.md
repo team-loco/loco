@@ -1,0 +1,152 @@
+---
+title: "Volumes"
+---
+
+A volume is a disk in one region that one service or job keeps files on. The files outlive deploys, restarts and crashes, so a volume is where a database such as PostgreSQL, Redis or MongoDB stores its data. To share files between services, or to serve them over HTTPS, use a [bucket](buckets.md).
+
+Declare a volume in [loco.yaml](../deployment/loco-yaml.md#volumes), name it in the service that uses it, and apply the file:
+
+```yaml
+volumes:
+  pgdata:
+    region: us-ca-1
+    size: 10Gi
+services:
+  postgres:
+    image: postgres:18
+    port: 5432
+    volume:
+      name: pgdata
+      path: /var/lib/postgresql
+      user: 999
+    env:
+      POSTGRES_PASSWORD: "${{ secrets.POSTGRES_PASSWORD }}"
+    regions:
+      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
+```
+
+```sh
+loco infra apply --env production
+```
+
+`path` is the folder where the container sees the volume's files. `user` is the numeric user and group the container runs as, which also own the files; without it the container runs as the image's user.
+
+Or create a volume without a file, and attach it under **Volume** in the settings of a service or job in the dashboard:
+
+```sh
+loco volume create pgdata --region us-ca-1 --size 10Gi --env production
+```
+
+## Run a database
+
+Each database image keeps its data in its own folder and runs as its own user. These settings work with the official images:
+
+| Image | `path` | `user` | Also set |
+|---|---|---|---|
+| `postgres:18` and newer | `/var/lib/postgresql` | `999` | |
+| `postgres:17` and older | `/var/lib/postgresql/data` | `999` | `PGDATA: /var/lib/postgresql/data/pgdata` in `env` |
+| `redis:8` | `/data` | `999` | `args: [redis-server, --appendonly, "yes"]`, so Redis writes every change to the volume |
+| `mongo:8` | `/data/db` | `999` | |
+
+The Alpine variants, such as `postgres:18-alpine`, can use other user numbers. Print the number of an image with `docker run --rm --entrypoint id <image> postgres`, or with `redis` in place of `postgres`.
+
+Redis:
+
+```yaml
+volumes:
+  cache-data: { region: us-ca-1, size: 1Gi }
+services:
+  cache:
+    image: redis:8
+    port: 6379
+    args: [redis-server, --appendonly, "yes"]
+    volume: { name: cache-data, path: /data, user: 999 }
+    regions:
+      us-ca-1: { cpu: 100m, memory: 256Mi, replicas: { min: 1, max: 1 } }
+```
+
+MongoDB:
+
+```yaml
+volumes:
+  mongo-data: { region: us-ca-1, size: 10Gi }
+services:
+  mongo:
+    image: mongo:8
+    port: 27017
+    volume: { name: mongo-data, path: /data/db, user: 999 }
+    env:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: "${{ secrets.MONGO_PASSWORD }}"
+    regions:
+      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
+```
+
+Leave out `domains`, so the database gets no public address. A service of the same environment in the same region connects to it by name:
+
+```yaml
+    env:
+      DATABASE_URL: "postgres://postgres:${{ secrets.POSTGRES_PASSWORD }}@postgres:5432/postgres"
+```
+
+The passwords above are [secrets](variables.md); store them with `loco secret set` before the first deploy. A database reads them only when it starts on an empty volume, so changing the secret later does not change the password inside the database.
+
+## What a volume changes for its service or job
+
+- **One user.** A volume belongs to one service or job at a time, and a service or job has at most one volume. Attaching needs write access to both.
+- **One replica in one region.** A service with a volume runs exactly one replica, without autoscaling, in the volume's region. A plan, deploy or scale that asks for more is refused.
+- **A short outage on each deploy.** Loco stops the running version before it starts the new one, because two versions writing the same files would damage them. The service is down in between, and the plan warns about it. `loco deploy` also warns when it only builds new code. If the new version fails to start, the service stays down until a working version is deployed.
+- **Time to stop.** The old version gets [120 seconds](applications.md) to write its data out.
+- **Rollbacks leave the files alone.** A rollback brings back the image and settings of an earlier version, and the files stay as they are. Loco refuses a rollback to a version that ran without the volume, or with another one.
+
+An image can declare folders with `VOLUME` in its Dockerfile, and each of those gets a disk that is deleted with its replica. Loco refuses a `path` that contains such a folder, because the files in it would be lost, and names the folder to mount instead.
+
+To give a volume to another service, detach it first and deploy; the volume is free once the version that used it has stopped. To move it with `loco.yaml`, apply the file without the mount, then apply it with the mount on the other service. When the file replaces the service, renaming it for example, one apply deletes the old service and attaches its volume to the new one. Other environments keep their services and volumes until the file is applied there.
+
+## Make a volume larger
+
+Change `size` in `loco.yaml` and apply the file, or use the CLI or the volume's page in the dashboard:
+
+```sh
+loco volume resize pgdata --size 20Gi
+```
+
+The service keeps running while the disk grows. A volume can only grow. For a volume that `loco.yaml` manages, change the file too: a plan whose file has a smaller size than the volume is an error.
+
+The size of every volume of an organization together counts toward its [volume storage limit](access.md#count-limits). A deleted volume counts until its files are gone. `loco infra apply` checks the limit and changes nothing when the file goes past it; `loco infra plan` does not check it.
+
+## Status and used space
+
+```sh
+loco volume list
+loco resource status pgdata
+```
+
+Both show the volume's state, region, size, used space and the service or job it is attached to. The used space comes from the cluster's measurements while the volume is in use, so it is `unknown` until the first one and keeps its last value while nothing runs with the volume. It reads `unavailable`, with a warning that says why, while Loco cannot read its measurements.
+
+## Delete and restore a volume
+
+```sh
+loco volume delete pgdata
+loco volume restore pgdata
+```
+
+Loco refuses to delete a volume that a service or job uses. It keeps the files of a deleted volume for 48 hours, and restoring the volume brings them back; attach it again to use it. After 48 hours the files are deleted and cannot be recovered. To delete them sooner, run `loco volume delete pgdata --now` on the deleted volume.
+
+Removing a volume from `loco.yaml` plans the same delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. Remove the mount from its service in the same change. The running version keeps the volume until the version without it starts, and Loco deletes the files only after that, even when it takes longer than 48 hours because a build fails. Declaring the volume again within the 48 hours is an error until you restore it.
+
+An environment, workspace or organization that holds a volume cannot be deleted, and the error names each one. That includes deleted volumes that can still be restored: delete each with `--now` first.
+
+## Environments and previews
+
+A volume belongs to one environment. Applying the same file to another environment creates a separate, empty volume there, and `environments.<name>.size` gives it another size. Copying an environment or a service copies no volume: the copy of the service has none.
+
+Each [preview environment](../deployment/previews.md) gets its own empty volume at the declared size. Nothing keeps its files for 48 hours: they are deleted when the preview ends, or when the file no longer declares the volume and no version runs with it.
+
+## Limits
+
+- **The region is fixed.** A volume stays in the region it was created in. To move the data, create a volume under a new name in the new region and copy it with the database's own tools, such as `pg_dump` and `pg_restore`.
+- **No backups.** Loco makes no copy of a volume. Back a database up to another place, for example with a [job](../deployment/loco-yaml.md#jobs) that runs `pg_dump` and uploads the result to a bucket.
+- **The cluster's disk.** The service runs where its volume is. While that cluster takes no deploys, a deploy of the service fails and says so; Loco never starts it in another place with an empty disk.
+- **Not every region has volumes.** Creating one in a region whose operator has not [turned volumes on](../reference/installation.md#volumes) is refused.
+- **Suspension keeps the files.** While the organization is [suspended](access.md#suspend-an-organization), its services stop and its volumes stay.

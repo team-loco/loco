@@ -57,8 +57,7 @@ var (
 		connect.CodeInvalidArgument,
 		"the confirmation does not match the volume's name",
 	)
-	errVolumeShrinks = rpcerr.NewCoded(connect.CodeInvalidArgument, "a volume can only grow")
-	errVolumeDeploy  = rpcerr.NewCoded(
+	errVolumeDeploy = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"a volume has no deploys: Loco places it when it is created or grown",
 	)
@@ -66,9 +65,6 @@ var (
 	errAddVolume    = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"a volume belongs to the environment it was created in; create a volume in the other environment",
-	)
-	errVolumePartial = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition, "a volume belongs to no partial: loco.yaml does not manage volumes",
 	)
 	errVolumeWithRules = rpcerr.NewCoded(
 		connect.CodeInvalidArgument, "save a volume's size and a bucket's rules in separate requests",
@@ -129,7 +125,7 @@ func (p *StoragePlacer) growVolume(
 		return uuid.Nil, nil
 	}
 	if added < 0 {
-		return uuid.Nil, errVolumeShrinks.Detail("%s is %d GiB", volume.Slug, volume.spec.GetSizeGib())
+		return uuid.Nil, configplan.ErrVolumeShrinks.Detail("%s is %d GiB", volume.Slug, volume.spec.GetSizeGib())
 	}
 	if err := configplan.CheckVolumeRoom(
 		volume.Region, volume.ClusterVolumes, volume.VolumeLargestFreeBytes, added,
@@ -254,11 +250,12 @@ func (s *ResourceServer) DeleteVolume(
 		case req.GetSkipRetention():
 			return errVolumeNotDeleting.Detail("%s", volume.Slug)
 		}
-		var deleteErr error
-		if deleteAfter, deleteErr = scheduleVolumeDelete(ctx, qtx, target); deleteErr != nil {
+		deleteErr := checkVolumeUnused(ctx, qtx, target)
+		if deleteErr != nil {
 			return deleteErr
 		}
-		return recordRegionStatuses(ctx, tx, target.resource.ID, s.clusterSilentAfter)
+		deleteAfter, deleteErr = scheduleVolumeDelete(ctx, tx, target, volumeRetention, s.clusterSilentAfter)
+		return deleteErr
 	})
 	if err != nil {
 		return nil, err
@@ -373,17 +370,20 @@ func lockVolumeForChange(
 	return lockVolume(ctx, qtx, target.resource.ID, target.env.ID, silentAfter)
 }
 
-// scheduleVolumeDelete marks a volume nothing uses for deletion after volumeRetention and returns
+// scheduleVolumeDelete marks a volume for deletion after retention and returns
 // when that is. The caller holds the volume's lock.
-func scheduleVolumeDelete(ctx context.Context, qtx *genDb.Queries, target volumeTarget) (*time.Time, error) {
-	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
-		return nil, err
-	}
-	deleteAfter := time.Now().Add(volumeRetention)
+func scheduleVolumeDelete(
+	ctx context.Context, tx pgx.Tx, target volumeTarget, retention, silentAfter time.Duration,
+) (*time.Time, error) {
+	qtx := genDb.New(tx)
+	deleteAfter := time.Now().Add(retention)
 	if err := qtx.SetVolumeDeleteAfter(ctx, genDb.SetVolumeDeleteAfterParams{
 		DeleteAfter: &deleteAfter, VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
 	}); err != nil {
 		return nil, fmt.Errorf("mark volume for deletion: %w", err)
+	}
+	if err := recordRegionStatuses(ctx, tx, target.resource.ID, silentAfter); err != nil {
+		return nil, err
 	}
 	if err := audit.Record(ctx, qtx, target.action(
 		audit.VolumeDeleteScheduled, map[string]any{events.FieldDeleteAfter: deleteAfter.UTC().Format(time.RFC3339)},
@@ -403,19 +403,14 @@ func removeUnusedVolume(
 	return removeVolume(ctx, tx, qtx, purges, target, audit.Record)
 }
 
+// checkVolumeUnused refuses a volume a service or job has with errVolumeInUse, and one an older version still
+// runs with, with errVolumeHeld.
 func checkVolumeUnused(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
-	users, err := volumeUsers(ctx, qtx, []genDb.Resource{target.resource})
+	holder, err := findVolumeHolder(ctx, qtx, target.resource.ID, target.env.ID, uuid.Nil)
 	if err != nil {
 		return err
 	}
-	user := users[resourceEnvironmentKey{target.resource.ID, target.env.ID}]
-	if user.GetDetached() {
-		return errVolumeHeld.Detail("%s runs with %s", user.GetResourceSlug(), target.resource.Slug)
-	}
-	if user != nil {
-		return errVolumeInUse.Detail("%s uses %s", user.GetResourceSlug(), target.resource.Slug)
-	}
-	return nil
+	return deleteRefusal(holder, target.resource.Slug)
 }
 
 // removeVolume deletes a volume's disk and everything the environment holds of it, and the resource
@@ -559,6 +554,13 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 		// Someone may have restored it since it was listed.
 		if volume.VolumeDeleteAfter == nil || volume.VolumeDeleteAfter.After(now) {
 			return nil
+		}
+		// A version that still runs with the volume keeps its files until a sweep after it has stopped.
+		if err = checkVolumeUnused(ctx, qtx, target); errors.Is(err, errVolumeHeld) {
+			return nil
+		}
+		if err != nil {
+			return err
 		}
 		return removeVolume(ctx, tx, qtx, s.purges, target, audit.RecordSystem)
 	})

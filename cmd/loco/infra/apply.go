@@ -27,7 +27,7 @@ import (
 
 const (
 	applyTimeout            = 2 * time.Minute
-	confirmDestructiveUsage = "Allow deleting or stopping services and removing regions"
+	confirmDestructiveUsage = "Allow deleting resources, stopping services, removing regions and detaching volumes"
 	confirmImportUsage      = "Allow taking over services no loco.yaml owns"
 )
 

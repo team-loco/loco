@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 
@@ -142,8 +143,8 @@ func updateBuildingDeployments(
 	return nil
 }
 
-// placeBuiltDeployment places the version with the built image, or returns why the image cannot run with
-// the version's volume.
+// placeBuiltDeployment places the version with the built image, or returns why it cannot run: the service or job
+// has another volume by then, or the image does not work with it.
 func placeBuiltDeployment(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -157,6 +158,13 @@ func placeBuiltDeployment(
 		return "", fmt.Errorf("read build deployment resource: %w", err)
 	}
 	spec, err := converter.StoredDeploymentSpec(deployment, resource.Type)
+	if err != nil {
+		return "", err
+	}
+	_, err = versionVolume(ctx, qtx, resource.ID, deployment.EnvironmentID, spec)
+	if errors.Is(err, errVolumeVersion) {
+		return builtVolumeChanged, nil
+	}
 	if err != nil {
 		return "", err
 	}

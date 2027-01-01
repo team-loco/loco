@@ -29,7 +29,7 @@ const (
 	KindImport
 )
 
-// Service is a service, job or bucket as the environment runs it. Partial is empty when no file owns it.
+// Service is a service, job, bucket or volume as the environment runs it. Partial is empty when no file owns it.
 // Built is true when a succeeded build exists for it, RunningRegions are the regions where it
 // has an active deployment in the environment, and Elsewhere is true when another environment
 // of the workspace has one. A service the file dropped is deleted only from the environment
@@ -47,6 +47,8 @@ type Service struct {
 	// deployment runs, one per deployment whose run settings differ from the stored ones in State,
 	// as after a canceled deploy or a deploy to some regions only.
 	RunningStates []State
+	// Disk is where the environment holds a volume, nil for anything else.
+	Disk *Disk
 }
 
 // Running reports whether the service has an active deployment in the environment.
@@ -54,16 +56,29 @@ func (s Service) Running() bool {
 	return len(s.RunningRegions) > 0
 }
 
+// here reports whether the environment has anything of the service to delete. A stopped service that another
+// environment has too keeps its domains and its volume here.
+func (s Service) here() bool {
+	if s.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME {
+		return s.State.Volume != nil && !s.Disk.Deleting
+	}
+	if !s.Elsewhere || s.Running() {
+		return true
+	}
+	return len(s.State.Domains) != 0 || s.State.Mount != nil
+}
+
 // ImageResult is the outcome of resolving one image reference from the file to a digest.
 type ImageResult struct {
 	Pinned string
-	Err    error
+	// Volumes are the folders the image declares with VOLUME.
+	Volumes []string
+	Err     error
 }
 
-// Input is everything the planner needs. Services, Jobs and Buckets are the file's entries
-// resolved for the environment, Disabled the type of each service or job the environment turns
-// off, FileEnvironments the
-// environment names the file mentions, Environments the
+// Input is everything the planner needs. Services, Jobs, Buckets and Volumes are the file's entries
+// resolved for the environment, Disabled the services and jobs the environment turns off,
+// FileEnvironments the environment names the file mentions, Environments the
 // names that exist in the workspace, Clusters the cluster a deployment to each region lands on,
 // References the environment's secrets and the workspace's resources the variables refer to,
 // SecretSizes the value size in bytes of each secret, MaxSecretBytes the largest total of name
@@ -74,7 +89,8 @@ type Input struct {
 	Services         map[string]locofile.Service
 	Jobs             map[string]locofile.Job
 	Buckets          map[string]locofile.Bucket
-	Disabled         map[string]resourcev1.ResourceType
+	Volumes          map[string]locofile.Volume
+	Disabled         map[string]Disabled
 	FileEnvironments []string
 	Environments     []string
 	Clusters         []appdomain.Cluster
@@ -86,8 +102,16 @@ type Input struct {
 	Images           map[string]ImageResult
 	Sources          map[Source]SourceResult
 	Now              time.Time
+	// VolumeRetention is how long Loco keeps a deleted volume outside a preview.
+	VolumeRetention time.Duration
 	// Preview is the slug of the preview environment the plan is for, empty for a standard one.
 	Preview string
+}
+
+// Disabled is a service or job the file turns off in the environment, with the volume the file gives it.
+type Disabled struct {
+	Type  resourcev1.ResourceType
+	Mount *locofile.VolumeMount
 }
 
 // Change is one field an apply would set.
@@ -98,7 +122,7 @@ type Change struct {
 }
 
 // Operation is what an apply would do to one service. Desired is the service as the apply
-// writes it, with the API defaults filled in; it is zero for a delete.
+// writes it, with the API defaults filled in; it is zero for a delete and for one the file disables.
 type Operation struct {
 	Kind        Kind
 	Service     string
@@ -107,6 +131,10 @@ type Operation struct {
 	NeedsDeploy bool
 	Desired     State
 	Type        resourcev1.ResourceType
+	// Disabled marks the service or job the file turns off in the environment.
+	Disabled bool
+	// LeavesVolume marks an update that takes the service or job off the volume it has.
+	LeavesVolume bool
 	// Warnings say what the operation does to data that its changes do not show.
 	Warnings []string
 }
@@ -131,7 +159,7 @@ type Plan struct {
 
 // Compute builds the plan. It returns an error only when the input violates its contract.
 func Compute(in Input) (Plan, error) {
-	plan := Plan{Desired: make(map[string]State, len(in.Services)+len(in.Jobs)+len(in.Buckets))}
+	plan := Plan{Desired: make(map[string]State, len(in.Services)+len(in.Jobs)+len(in.Buckets)+len(in.Volumes))}
 	plan.Errors = append(plan.Errors, unknownEnvironments(in)...)
 
 	live := make(map[string]Service, len(in.Live))
@@ -148,6 +176,9 @@ func Compute(in Input) (Plan, error) {
 		plan.Desired[name] = desired
 
 		current, exists := live[name]
+		if desired.Volume != nil {
+			plan.Errors = append(plan.Errors, volumeErrors(name, current, desired.Volume, in.Clusters)...)
+		}
 		switch {
 		case exists && current.Type != desired.Type():
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
@@ -184,10 +215,14 @@ func Compute(in Input) (Plan, error) {
 
 	for _, name := range slices.Sorted(maps.Keys(in.Disabled)) {
 		current, exists := live[name]
-		if !exists || !current.Running() {
+		if !exists {
 			continue
 		}
-		if current.Type != in.Disabled[name] {
+		op, changes := turnOff(current, in.Disabled[name], in.Partial)
+		if !changes {
+			continue
+		}
+		if current.Type != in.Disabled[name].Type {
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
 			continue
 		}
@@ -196,22 +231,12 @@ func Compute(in Input) (Plan, error) {
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: owned})
 			continue
 		}
-		kind := KindUpdate
-		if current.Partial == "" {
-			kind = KindImport
-		}
-		plan.Operations = append(plan.Operations, Operation{
-			Kind:        kind,
-			Service:     name,
-			Changes:     []Change{disabledChange},
-			Destructive: true,
-			Type:        current.Type,
-		})
+		plan.Operations = append(plan.Operations, op)
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(live)) {
 		service := live[name]
-		if service.Partial != in.Partial {
+		if service.Partial != in.Partial || !service.here() {
 			continue
 		}
 		if _, inFile := plan.Desired[name]; inFile {
@@ -220,11 +245,12 @@ func Compute(in Input) (Plan, error) {
 		if _, disabled := in.Disabled[name]; disabled {
 			continue
 		}
-		if service.Elsewhere && !service.Running() && len(service.State.Domains) == 0 {
-			continue
-		}
 		plan.Operations = append(plan.Operations, Operation{
-			Kind: KindDelete, Service: name, Destructive: true, Type: service.Type, Warnings: deleteWarnings(service),
+			Kind:        KindDelete,
+			Service:     name,
+			Destructive: true,
+			Type:        service.Type,
+			Warnings:    deleteWarnings(service, in),
 		})
 	}
 	slices.SortFunc(plan.Operations, func(a, b Operation) int {
@@ -255,7 +281,7 @@ func withoutDeleted(references varref.Environment, operations []Operation) varre
 }
 
 // ResolveReferences resolves the variables of every desired service and job against the
-// environment references, with the file's services and buckets in place of what the
+// environment references, with the file's services, buckets and volumes in place of what the
 // environment runs. It leaves out a service or job that validateDesired refuses for its variables.
 // sizes holds the value size of each secret, and maxSecretBytes the largest
 // secret total one placement may carry.
@@ -274,7 +300,7 @@ func ResolveReferences(
 		switch {
 		case state.Bucket != nil:
 			env.Resources[name] = bucketTarget(name, state.Bucket, live, exists)
-		case state.Job == nil:
+		case state.Job == nil && state.Volume == nil:
 			env.Resources[name] = referenceTarget(state)
 		}
 	}
@@ -283,7 +309,7 @@ func ResolveReferences(
 	var errs []Error
 	for _, name := range slices.Sorted(maps.Keys(desired)) {
 		state := desired[name]
-		if state.Bucket != nil || locoControllerV1.ValidateEnv(state.Env) != nil {
+		if state.Stores() || locoControllerV1.ValidateEnv(state.Env) != nil {
 			continue
 		}
 		resolved, err := env.Resolve(name, referenceTarget(state), state.Env)
@@ -330,11 +356,14 @@ func unknownEnvironments(in Input) []Error {
 	return errs
 }
 
-// declaredState is a service, job or bucket of the file as the apply would write it, with the
+// declaredState is a service, job, bucket or volume of the file as the apply would write it, with the
 // errors that stop it.
 func declaredState(name string, in Input) (State, []Error, error) {
 	if bucket, isBucket := in.Buckets[name]; isBucket {
 		return bucketFileState(bucket), nil, nil
+	}
+	if volume, isVolume := in.Volumes[name]; isVolume {
+		return State{Volume: &Volume{Region: volume.Region, SizeGiB: volume.SizeGiB()}}, nil, nil
 	}
 	service, isService := in.Services[name]
 	job := in.Jobs[name]
@@ -358,15 +387,17 @@ func declaredState(name string, in Input) (State, []Error, error) {
 		desired = jobFileState(job, pinned)
 		errs = append(errs, validateSchedule(name, desired.Job, in.Defaults.JobMinInterval, in.Now)...)
 	}
+	desired.ImageVolumes = in.Images[image].Volumes
 	errs = append(errs, setSource(name, &desired, source, autoDeploy, in.Sources)...)
 	return desired, append(errs, ValidateState(name, desired, in.Clusters, in.Preview)...), nil
 }
 
-// declaredNames returns, sorted, the names of the file's services, jobs and buckets.
+// declaredNames returns, sorted, the names of the file's services, jobs, buckets and volumes.
 func declaredNames(in Input) []string {
 	names := slices.Collect(maps.Keys(in.Services))
 	names = slices.AppendSeq(names, maps.Keys(in.Jobs))
 	names = slices.AppendSeq(names, maps.Keys(in.Buckets))
+	names = slices.AppendSeq(names, maps.Keys(in.Volumes))
 	slices.Sort(names)
 	return names
 }
@@ -399,10 +430,10 @@ func checkImage(name, image string, in Input) []Error {
 	return errs
 }
 
-// withEnabled adds the enabled change of a service or job that does not run here. A bucket has no
-// enabled change.
-func withEnabled(current Service, changes []Change) []Change {
-	if current.Running() || current.Type == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
+// withEnabled adds the enabled change of a service or job that does not run here. A bucket or
+// volume has no enabled change.
+func withEnabled(current Service, desired State, changes []Change) []Change {
+	if current.Running() || desired.Stores() {
 		return changes
 	}
 	changes = append(changes, enabledChange)
@@ -413,9 +444,9 @@ func withEnabled(current Service, changes []Change) []Change {
 }
 
 // stopsRunningRegion reports whether the desired regions leave out a region where the service
-// runs, which stops that region's deployment. A bucket never changes region.
+// runs, which stops that region's deployment. A bucket or volume never changes region.
 func stopsRunningRegion(current Service, desired State) bool {
-	if desired.Bucket != nil {
+	if desired.Stores() {
 		return false
 	}
 	for _, region := range current.RunningRegions {
@@ -449,16 +480,28 @@ func pinnedImage(image string, images map[string]ImageResult) (string, error) {
 
 func Update(current Service, desired State) Operation {
 	warnings := bucketWarnings(current.State.Bucket, desired.Bucket)
-	deletesSooner := len(warnings) > 0
+	destructive := len(warnings) > 0 || stopsRunningRegion(current, desired)
+	changes := withEnabled(current, desired, runningChanges(current, Diff(&current.State, &desired), desired))
+	building := needsBuild(current, desired)
+	leaves := leavesVolume(current.State.Mount, desired.Mount)
+	if leaves {
+		warnings, destructive = append(warnings, leaveWarning(current.State.Mount, desired.Mount)), true
+	}
+	deploys := building ||
+		slices.ContainsFunc(changes, func(change Change) bool { return !RedeploysNothing(change.Path) })
+	if stopsForVolume(current, desired, deploys) {
+		warnings = append(warnings, locofile.VolumeOutageWarning)
+	}
 	return Operation{
-		Kind:        KindUpdate,
-		Service:     current.Name,
-		Changes:     withEnabled(current, runningChanges(current, Diff(&current.State, &desired), desired)),
-		Destructive: stopsRunningRegion(current, desired) || deletesSooner,
-		NeedsDeploy: needsBuild(current, desired),
-		Desired:     desired,
-		Type:        current.Type,
-		Warnings:    warnings,
+		Kind:         KindUpdate,
+		Service:      current.Name,
+		Changes:      changes,
+		Destructive:  destructive,
+		NeedsDeploy:  building,
+		Desired:      desired,
+		Type:         current.Type,
+		LeavesVolume: leaves,
+		Warnings:     warnings,
 	}
 }
 

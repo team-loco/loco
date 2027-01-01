@@ -595,7 +595,7 @@ test("a job managed by loco.yaml is read-only apart from its name", async () => 
 	await expect.element(page.getByRole("textbox", { name: "Name", exact: true })).toBeEnabled();
 	await expect.element(page.getByText("Deleting here causes drift with loco.yaml.")).toBeVisible();
 	await expect.element(page.getByText("/data", { exact: true })).toBeVisible();
-	await expect.element(page.getByText("so a volume can’t be attached here", { exact: false })).toBeVisible();
+	await expect.element(page.getByText("Change its volume in the file.", { exact: false })).toBeVisible();
 	await expect.element(page.getByRole("button", { name: "Change", exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("button", { name: "Detach" })).not.toBeInTheDocument();
 });

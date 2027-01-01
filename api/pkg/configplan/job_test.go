@@ -163,7 +163,7 @@ func TestJobScheduleIsCheckedAgainstTheSmallestInterval(t *testing.T) {
 func TestDisablingANameOfAnotherKindIsAnError(t *testing.T) {
 	service := Service{Name: backupJob, Partial: testPartial, RunningRegions: []string{testRegion}, State: liveState()}
 	in := jobInput(nil, service)
-	in.Disabled = map[string]resourcev1.ResourceType{backupJob: resourcev1.ResourceType_RESOURCE_TYPE_JOB}
+	in.Disabled = map[string]Disabled{backupJob: {Type: resourcev1.ResourceType_RESOURCE_TYPE_JOB}}
 	onlyError(t, compute(t, in), ErrKindChanged)
 }
 

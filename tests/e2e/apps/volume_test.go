@@ -12,6 +12,7 @@ import (
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/locofile"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
@@ -103,6 +104,46 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// TestLocoYAMLKeepsADroppedVolumesFiles deploys a service with a volume from loco.yaml, drops the volume from
+// the file, restores it, and finds its file again once the file names it.
+func TestLocoYAMLKeepsADroppedVolumesFiles(t *testing.T) {
+	t.Parallel()
+	const app, volume, file = "yaml-volume-app", "yaml-files", volumeFolder + "/kept"
+	w := p.NewTenant(t)
+	dir := t.TempDir()
+	service := platform.ImageService(p.PublicImage)
+	service.Volume = &locofile.VolumeMount{Name: volume, Path: volumeFolder, User: new(int64(101))}
+	mounted := locofile.File{
+		Partial:  app,
+		Services: map[string]locofile.Service{app: service},
+		Volumes:  map[string]locofile.Volume{volume: {Region: p.Region, Size: "1Gi"}},
+	}
+	service.Volume = nil
+	dropped := locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}}
+
+	platform.WriteLocoFile(t, dir, mounted)
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	a := &volumeApp{w: w, serviceID: w.ResourceID(t, app), volumeID: w.ResourceID(t, volume)}
+	a.exec(t, "cp", "/etc/hostname", file)
+	written := a.exec(t, "cat", file)
+
+	platform.WriteLocoFile(t, dir, dropped)
+	if result := w.Loco(t.Context(), dir, nil, "deploy", "--yes"); result.Err == nil {
+		t.Fatalf("dropped a volume without --confirm-destructive:\n%s", result.Output())
+	}
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
+	w.MustLoco(t, dir, "volume", "restore", volume)
+
+	platform.WriteLocoFile(t, dir, mounted)
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait")
+	a.waitFile(t, file, written)
+
+	platform.WriteLocoFile(t, dir, dropped)
+	w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
+	a.waitFree(t)
+	w.MustLoco(t, dir, "volume", "delete", volume, "--now", "--yes")
 }
 
 // TestAVolumeAboveAFolderTheImageKeepsIsRefused uses an image that declares a folder with VOLUME: a mount above

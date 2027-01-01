@@ -4,6 +4,7 @@
     "applications",
     "variables",
     "buckets",
+    "volumes",
     "access",
     "audit-log",
     "self-hosting",

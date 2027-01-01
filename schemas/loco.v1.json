@@ -131,6 +131,10 @@
         "observability": {
           "$ref": "#/$defs/Observability",
           "description": "Automatic OpenTelemetry SDK environment configuration, enabled by default."
+        },
+        "volume": {
+          "$ref": "#/$defs/VolumeMount",
+          "description": "Volume the job keeps its files on, which no other service or job uses. The job runs in the volume's region only."
         }
       },
       "required": [],
@@ -315,6 +319,17 @@
             }
           ],
           "description": "Automatic OpenTelemetry SDK environment configuration, enabled by default."
+        },
+        "volume": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverrideVolumeMount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Volume fields to merge. null runs without the volume in this environment."
         }
       },
       "additionalProperties": false,
@@ -569,6 +584,17 @@
             }
           ],
           "description": "Automatic OpenTelemetry SDK environment configuration, enabled by default."
+        },
+        "volume": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OverrideVolumeMount"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Volume fields to merge. null runs without the volume in this environment."
         }
       },
       "additionalProperties": false,
@@ -876,6 +902,10 @@
         "observability": {
           "$ref": "#/$defs/Observability",
           "description": "Automatic OpenTelemetry SDK environment configuration, enabled by default."
+        },
+        "volume": {
+          "$ref": "#/$defs/VolumeMount",
+          "description": "Volume the service keeps its files on, which no other service or job uses. The service runs in the volume's region only, with one replica and without autoscaling."
         }
       },
       "dependentRequired": {
@@ -1088,6 +1118,114 @@
       "required": [
         "days"
       ]
+    },
+    "Volume": {
+      "properties": {
+        "region": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Region of the volume's disk. Fixed once the volume exists: a plan that changes it is an error."
+        },
+        "size": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,8}Gi$",
+          "description": "Size of the volume in whole gibibytes, such as 10Gi. A volume that exists can only grow."
+        },
+        "environments": {
+          "additionalProperties": {
+            "$ref": "#/$defs/VolumeOverride"
+          },
+          "type": "object",
+          "description": "Per-environment overrides keyed by environment name."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "region",
+        "size"
+      ]
+    },
+    "VolumeOverride": {
+      "properties": {
+        "region": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Region of the volume in this environment, fixed once the volume exists there."
+        },
+        "size": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[1-9][0-9]{0,8}Gi$",
+          "description": "Size of the volume in this environment. A volume that exists can only grow."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "VolumeMount": {
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Name of a volume the file declares under volumes."
+        },
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "pattern": "^(/[^/:]+)+$",
+          "description": "Folder the container sees the volume at, such as /data: an absolute path below /."
+        },
+        "user": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Numeric user and group the container runs as, which own the volume's files. Without it, the container runs as the image's user."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object",
+      "required": [
+        "name",
+        "path"
+      ]
+    },
+    "OverrideVolumeMount": {
+      "properties": {
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "description": "Name of a volume the file declares under volumes."
+        },
+        "path": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 1024,
+          "pattern": "^(/[^/:]+)+$",
+          "description": "Folder the container sees the volume at, such as /data: an absolute path below /."
+        },
+        "user": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 65535,
+          "description": "Numeric user and group the container runs as, which own the volume's files. Without it, the container runs as the image's user."
+        }
+      },
+      "additionalProperties": false,
+      "type": "object"
     }
   },
   "properties": {
@@ -1138,6 +1276,17 @@
       "type": "object",
       "description": "S3-compatible buckets keyed by name, a DNS label no service or job uses. Services and jobs reach one through its outputs, such as ${{ uploads.S3_ENDPOINT }}. The name is the identity: renaming deletes the bucket and its objects and creates an empty one."
     },
+    "volumes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Volume"
+      },
+      "propertyNames": {
+        "maxLength": 63,
+        "pattern": "^[a-z]([-a-z0-9]*[a-z0-9])?$"
+      },
+      "type": "object",
+      "description": "Volumes keyed by name, a DNS label no service, job or bucket uses. Every environment has its own, empty at first. The name is the identity: renaming deletes the volume and creates an empty one. Loco keeps a deleted volume for 48 hours, except in a preview."
+    },
     "previews": {
       "$ref": "#/$defs/Previews",
       "description": "Preview environments made from this file. Each copies the base environment and resolves the preview override key in place of its own slug."
@@ -1163,6 +1312,11 @@
     {
       "required": [
         "buckets"
+      ]
+    },
+    {
+      "required": [
+        "volumes"
       ]
     }
   ],

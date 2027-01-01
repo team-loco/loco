@@ -14,6 +14,21 @@ LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
 WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
 FOR NO KEY UPDATE OF re;
 
+-- name: ListEnvironmentVolumes :many
+-- The volumes of an environment as LockVolume reads one, without the lock.
+SELECT r.id, r.slug, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
+       (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
+           sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS cluster_available,
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
+    AND NOT p.desired_deleted
+LEFT JOIN clusters c ON c.id = p.cluster_id
+LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
+WHERE re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
+ORDER BY r.slug;
+
 -- name: AttachVolume :execrows
 -- Attaches nothing when the volume does not exist in the environment or is being deleted, and fails on
 -- uniq_volume_mounts_volume while another resource has it. The lock on its settings orders this with
@@ -40,14 +55,6 @@ JOIN placements p ON p.resource_id = m.volume_id AND p.environment_id = m.enviro
 JOIN resources u ON u.id = m.resource_id
 JOIN resource_environments re ON re.resource_id = m.resource_id AND re.environment_id = m.environment_id
 WHERE m.resource_id = $1 AND m.environment_id = $2;
-
--- name: ListAttachedVolumes :many
--- The volumes attached to a service or job, by environment.
-SELECT v.slug, e.slug AS environment_slug FROM volume_mounts m
-JOIN resources v ON v.id = m.volume_id
-JOIN environments e ON e.id = m.environment_id
-WHERE m.resource_id = $1
-ORDER BY e.slug;
 
 -- name: GetRunningReplica :one
 -- The version and size of the replica a service runs on the cluster and its node: of the reported one that holds a
@@ -80,7 +87,8 @@ JOIN clusters c ON c.id = sqlc.arg(cluster_id);
 -- The services and jobs that hold each volume: attached is true for the one whose settings name it, and
 -- false for one whose older version may still run with it. That is the newest version placed with the
 -- volume since the cluster last confirmed a removal, until a later version has started there, and any
--- version that an unfinished job run executes or the cluster still has a Job of.
+-- version that an unfinished job run executes or the cluster still has a Job of. One that is removed from the
+-- environment holds nothing: its cluster stops it, as it does a deleted one.
 SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name, r.type FROM (
     SELECT m.volume_id, m.environment_id, m.resource_id, true AS attached FROM volume_mounts m
     WHERE m.volume_id = ANY(sqlc.arg(volume_ids)::uuid[])
@@ -119,6 +127,7 @@ SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name,
           AND d.id = ANY(p.job_held_deployment_ids))
 ) held
 JOIN resources r ON r.id = held.resource_id
+JOIN resource_environments re ON re.resource_id = held.resource_id AND re.environment_id = held.environment_id
 ORDER BY held.volume_id, held.environment_id, held.attached DESC, r.id;
 
 -- name: ListReadableVolumes :many

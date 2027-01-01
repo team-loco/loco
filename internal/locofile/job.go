@@ -25,6 +25,7 @@ type Job struct {
 	Paused        bool                   `json:"paused,omitempty"`
 	Env           map[string]string      `json:"env,omitempty"`
 	Regions       map[string]JobRegion   `json:"regions,omitempty"`
+	Volume        *VolumeMount           `json:"volume,omitempty"`
 	Environments  map[string]JobOverride `json:"environments,omitempty"`
 }
 
@@ -52,6 +53,7 @@ type JobOverride struct {
 	Paused        *bool                `json:"paused,omitempty"`
 	Env           map[string]string    `json:"env,omitempty"`
 	Regions       map[string]JobRegion `json:"regions,omitempty"`
+	Volume        *VolumeMount         `json:"volume,omitempty"`
 }
 
 // JobRegion is the size of one run in a region.
@@ -67,6 +69,7 @@ func ResolveJobs(file *File, env string) (map[string]Job, error) {
 
 func validateJob(path string, job Job) []error {
 	errs := validateObservability(path, job.Observability)
+	errs = append(errs, validateMount(path, job.Volume)...)
 	errs = append(errs, validateSource(path, source{
 		image: job.Image, dockerfile: job.Dockerfile, context: job.Context, repo: job.Repo, branch: job.Branch,
 		autoDeploy: job.AutoDeploy,

@@ -72,6 +72,7 @@ func validateCmdFunc(cmd *cobra.Command, path string) error {
 	printNames("Services", slices.Sorted(maps.Keys(file.Services)))
 	printNames("Jobs", slices.Sorted(maps.Keys(file.Jobs)))
 	printNames("Buckets", slices.Sorted(maps.Keys(file.Buckets)))
+	printNames("Volumes", slices.Sorted(maps.Keys(file.Volumes)))
 	return warnMultiRegionJobs(os.Stderr, file, environments)
 }
 
@@ -82,7 +83,7 @@ func printNames(label string, names []string) {
 	}
 }
 
-// writeValidJSON prints the checked file's path, partial, and service, job and bucket names as one object.
+// writeValidJSON prints the checked file's path, partial, and service, job, bucket and volume names as one object.
 func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File) error {
 	names := func(declared []string) []any {
 		list := make([]any, len(declared))
@@ -97,6 +98,7 @@ func writeValidJSON(cmd *cobra.Command, path string, file *locofile.File) error 
 		"services": names(slices.Sorted(maps.Keys(file.Services))),
 		"jobs":     names(slices.Sorted(maps.Keys(file.Jobs))),
 		"buckets":  names(slices.Sorted(maps.Keys(file.Buckets))),
+		"volumes":  names(slices.Sorted(maps.Keys(file.Volumes))),
 	})
 	if err != nil {
 		return fmt.Errorf("encode validation result: %w", err)

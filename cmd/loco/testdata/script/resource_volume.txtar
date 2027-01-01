@@ -1,0 +1,52 @@
+# loco resource lists and shows a volume, and the commands for replicas, deployments and runs refuse one.
+fakeapi volume pgdata us-ca-1 10
+fakeapi resource web
+
+exec loco resource list --type volume
+stdout '^pgdata +volume +healthy '
+! stdout '^web '
+
+exec loco resource status pgdata
+stdout 'Volume Status'
+stdout 'production  Healthy'
+stdout 'Region: +us-ca-1'
+stdout 'Size: +10 GiB'
+stdout 'Used: +unknown'
+! stdout 'Measured:'
+stdout 'Used by: +none'
+fakeapi volume-used pgdata postgres 1610612736
+exec loco resource status pgdata
+stdout 'Used: +1\.5 GiB'
+stdout 'Measured: +2026-12-04T09:30:00Z'
+stdout 'Used by: +postgres'
+fakeapi fail ListVolumeUsage unavailable
+exec loco resource status pgdata
+stdout 'Used: +unavailable'
+stdout 'Used by: +postgres'
+stderr '^Warning: the used space of volumes is unavailable: '
+exec loco volume delete pgdata --yes
+exec loco resource status pgdata
+stdout 'production  Being deleted'
+stdout 'Deleted on: +2026-12-04T09:30:00Z'
+
+! exec loco resource scale pgdata --replicas 2
+stderr '(?i)pgdata is a volume; it has no replicas, deployments or runs of its own to act on'
+! exec loco resource restart pgdata
+stderr '(?i)pgdata is a volume'
+! exec loco resource cancel pgdata
+stderr '(?i)pgdata is a volume'
+! exec loco resource run pgdata
+stderr '(?i)pgdata is a volume'
+! exec loco resource destroy pgdata --yes
+stderr '(?i)pgdata is a volume; loco volume delete pgdata deletes it'
+! fakeapi called DeleteResource
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
