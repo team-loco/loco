@@ -164,12 +164,7 @@ func (s *EnvironmentServer) addVolume(
 	if err != nil {
 		return err
 	}
-	run, err := storedRun(ctx, qtx, resourceID, c.target.ID)
-	if err != nil {
-		return err
-	}
-	run.Volume = source.GetVolume()
-	if err = recordRunSettings(ctx, qtx, resourceID, c.target.ID, run); err != nil {
+	if err = recordRunSettings(ctx, qtx, resourceID, c.target.ID, source); err != nil {
 		return err
 	}
 	return checkVolumeSettings(ctx, qtx, resourceID, c.target.ID, s.placer.defaults)

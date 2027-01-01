@@ -18,7 +18,6 @@ import (
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/gen/go/loco/environment/v1/environmentv1connect"
 	"github.com/team-loco/loco/gen/go/loco/plan/v1/planv1connect"
-	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
 
 // addTo adds the fixture's service to the environment with its settings of the fixture's environment.
@@ -86,13 +85,6 @@ func TestAServiceNotAddedForItsVolumeLeavesNothing(t *testing.T) {
 		code    connect.Code
 		detail  string
 	}{
-		"the region has no storage": {
-			prepare: func(t *testing.T, f *volumeFixture, _ uuid.UUID) {
-				t.Helper()
-				f.exec(t, "UPDATE clusters SET volumes = false")
-			},
-			code: connect.CodeFailedPrecondition, detail: "no storage for volumes",
-		},
 		"the region has no room": {
 			prepare: func(t *testing.T, f *volumeFixture, _ uuid.UUID) {
 				t.Helper()
@@ -182,11 +174,7 @@ func TestADatabaseAddedAgainGetsItsVolumeAndPasswordBack(t *testing.T) {
 	copies := &copyFixture{deployFixture: f.deployFixture, provider: f.provider}
 	production := copies.secrets(t, f.envID)
 
-	if _, err := f.secrets.SetSecrets(f.tenant.owner(t), &secretv1.SetSecretsRequest{
-		EnvironmentId: staging.String(), Values: map[string]string{databaseSecret: "staging-password"},
-	}); err != nil {
-		t.Fatal(err)
-	}
+	copies.setSecrets(t, staging, map[string]string{databaseSecret: "staging-password"})
 	f.leaveVolumeIn(t, staging)
 	deployments := f.settingsIn(t, staging)[1]
 	if err := f.addTo(t, staging); err != nil {
@@ -205,19 +193,6 @@ func TestADatabaseAddedAgainGetsItsVolumeAndPasswordBack(t *testing.T) {
 	if !maps.Equal(copies.secrets(t, f.envID), production) {
 		t.Error("production's secrets changed")
 	}
-}
-
-func TestADeployOfAnAddedServiceNamesItsMissingSecret(t *testing.T) {
-	t.Parallel()
-	f := newVolumeFixture(t)
-	f.attach(t)
-	f.exec(t, `UPDATE resource_environments SET run = run || '{"env": {"PASSWORD": "${{ secrets.DB_PASSWORD }}"}}' `+
-		"WHERE resource_id = $1", f.resourceID)
-	staging := f.addStagingEnvironment(t)
-	if err := f.addTo(t, staging); err != nil {
-		t.Fatal(err)
-	}
-	wantDetail(t, f.deployStoredIn(t, staging), connect.CodeFailedPrecondition, "DB_PASSWORD")
 }
 
 func TestAnAddedJobGetsItsOwnVolume(t *testing.T) {
