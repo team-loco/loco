@@ -359,8 +359,8 @@ export function AlertsDrawer({ environment: active }: { environment: Environment
 		activeOrgId !== null && activeWorkspaceId !== null && holds(activeOrgId, activeWorkspaceId, Scope.READ);
 	const [shown, setShown] = useState(ACTIVITY_PAGE);
 	const nowMs = useNow(CLOCK_TICK_MS).getTime();
-	// When the drawer started watching this environment: the event stream starts here, deployments that last
-	// changed before it toast only when they change again, and the closed drawer lists from 30 minutes before it.
+	// When the drawer started watching this environment: deployments that last changed before it toast only when
+	// they change again, and the closed drawer lists from 30 minutes before it.
 	const [watchedSinceMs] = useState(Date.now);
 	const navigate = useNavigate();
 	const viewerId = useAuth().user?.id ?? "";

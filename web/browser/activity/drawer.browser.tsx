@@ -17,7 +17,7 @@ import {
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test, vi, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderConsole } from "../fixture";
+import { holdIntervals, renderConsole } from "../fixture";
 import { toast } from "@/lib/toast";
 import { base, eventsApi } from "./activity-fixture";
 
@@ -141,6 +141,7 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 });
 
 test("deploy checks start from the API's cursor and a failed one is repeated from the same cursor", async () => {
+	holdIntervals();
 	const { api } = drawerApi();
 	let failed = false;
 	api.on(EventService, {
@@ -154,14 +155,18 @@ test("deploy checks start from the API's cursor and a failed one is repeated fro
 	});
 	await setup(api);
 	const checks = () => api.requests(EventService, "listEvents").filter((request) => request.followCursor !== "");
-	await expect.poll(() => checks().length, { timeout: 15_000 }).toBe(2);
+	await expect.poll(() => api.requests(EventService, "listEvents").length).toBe(1);
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.poll(() => checks().length).toBe(1);
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.poll(() => checks().length).toBe(2);
 	for (const check of checks()) {
 		expect(check).toMatchObject({ followCursor: "boundary-7", environmentId: "env-1" });
 		expect(check.types).toContain("deployment.failed");
 		expect(check.startTime).toBeUndefined();
 	}
 	expect(api.requests(EventService, "listEvents").filter((request) => request.pageSize === 1)).toHaveLength(1);
-}, 30_000);
+});
 
 test("a tab that becomes visible refetches deployments after the new history position is known", async () => {
 	const { api } = drawerApi();
@@ -191,6 +196,7 @@ test("a tab that becomes visible refetches deployments after the new history pos
 });
 
 test("deployments refetch once a failed first history read succeeds on retry", async () => {
+	holdIntervals();
 	const { api } = drawerApi();
 	const first = api.hold<never>();
 	let reads = 0;
@@ -206,7 +212,12 @@ test("deployments refetch once a failed first history read succeeds on retry", a
 	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(0);
 	const before = api.requests(DeploymentService, "listDeployments").length;
 	first.fail(new ConnectError("unavailable", Code.Unavailable));
-	await expect.poll(() => reads, { timeout: 8_000 }).toBeGreaterThan(1);
+	await expect
+		.poll(async () => {
+			await vi.advanceTimersByTimeAsync(5_000);
+			return reads;
+		})
+		.toBeGreaterThan(1);
 	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
 });
 

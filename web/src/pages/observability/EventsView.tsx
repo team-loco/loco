@@ -35,7 +35,6 @@ import { useObs } from "./context";
 import { EventDetail } from "./EventDetail";
 import { EventBody } from "./EventBody";
 import { type EventItem, type Severity, eventItem } from "./events";
-import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { EventFilters } from "./EventFilters";
 import { ObsHero, WidenRangeButton } from "./ObsEmpty";
 import { LevelBadge } from "./format";
@@ -53,8 +52,6 @@ const EVENTS_PARAMS = {
 	event: parseAsString,
 };
 const NOW_TICK_MS = 30_000;
-// New events refresh the counts at most this often.
-const COUNT_REFRESH_MS = 10_000;
 const EVENT_KEYS = ["type", "severity", "region", "reason", "producer", "resource"] as const;
 
 type Show = "all" | "warning" | "error";
@@ -189,7 +186,7 @@ export function EventsView() {
 				actions={
 					<LiveButton
 						on={live}
-						title={live ? "Pause event stream" : "Stream new events"}
+						title={live ? "Pause live updates" : "Show new events as they arrive"}
 						onToggle={() => {
 							void setParams({ live: live ? "0" : null });
 						}}
@@ -325,9 +322,8 @@ export function EventsView() {
 }
 
 /**
- * Checks for the environment's new events while on. On the first page new events refetch the page; on later
- * pages it counts them and leaves the rows under the reader in place. The other counts refetch at most once per
- * COUNT_REFRESH_MS.
+ * Checks for the environment's new events while on. New events refetch the counts and, on the first page, the
+ * rows; on later pages it counts them and leaves the rows under the reader in place.
  */
 function useNewEvents({
 	orgId,
@@ -358,36 +354,22 @@ function useNewEvents({
 		startTime: msToTimestamp(startTime),
 		...(endTime === undefined ? {} : { endTime: msToTimestamp(endTime) }),
 	};
-	const key = `${scope}/${JSON.stringify(filter)}`;
 	const [viewed, setViewed] = useState({ scope, cursor: "" });
 
-	const invalidate = async (matches: (input: Partial<ListEventsRequest>) => boolean) => {
-		await queryClient.invalidateQueries({
-			queryKey: createConnectQueryKey({ schema: listEvents, cardinality: "finite" }),
-			predicate: (q) => {
-				const input = (q.queryKey[1] as { input?: Partial<ListEventsRequest> } | undefined)?.input;
-				return input?.readableResources === true && matches(input);
-			},
-		});
-	};
-	const isArrivals = (input: Partial<ListEventsRequest>) => Boolean(input.followCursor);
-	const isCount = (input: Partial<ListEventsRequest>) => input.pageSize === 1 && !isArrivals(input);
-	const refreshCounts = useCoalescedRefresh(
-		async () => {
-			await invalidate(isCount);
-		},
-		COUNT_REFRESH_MS,
-		on,
-		key,
-	);
 	const following = useNewRows(
 		listEvents,
 		{ orgId, workspaceId, deploymentId, environmentId, readableResources: true, ...bounds },
 		on,
 		initialCursor,
 		async () => {
-			refreshCounts();
-			await invalidate((input) => (onFirstPage ? !isCount(input) : isArrivals(input)));
+			await queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({ schema: listEvents, cardinality: "finite" }),
+				predicate: (q) => {
+					const input = (q.queryKey[1] as { input?: Partial<ListEventsRequest> } | undefined)?.input;
+					// The counts read pages of one event.
+					return input?.readableResources === true && (onFirstPage || input.pageSize === 1);
+				},
+			});
 		},
 	);
 	const historyReady = initialCursor !== "";

@@ -4,6 +4,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import { AuditRecordSchema, AuditService } from "@gen/loco/audit/v1/audit_pb";
 import { expect, test, vi } from "vitest";
+import { holdIntervals } from "../fixture";
 import { page, userEvent } from "vitest/browser";
 import { dashboardApi, setup as dashboardSetup } from "../dashboard/dashboard-fixture";
 
@@ -369,6 +370,7 @@ test("a refused check for new records keeps the history and Reconnect checks aga
 });
 
 test("a live audit log checks with its filters and lists again only when a record is new", async () => {
+	holdIntervals();
 	let saved: typeof records = [];
 	const api = auditApi().on(AuditService, {
 		listAudit: ({ followCursor }) =>
@@ -385,9 +387,11 @@ test("a live audit log checks with its filters and lists again only when a recor
 		actions: ["resource.created"],
 	});
 	const listed = lists().length;
-	await expect.poll(() => checks().length, { timeout: 8_000 }).toBe(2);
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.poll(() => checks().length).toBe(2);
 	expect(checks()[1]!.followCursor).toBe("audit-cursor-2");
 	expect(lists()).toHaveLength(listed);
 	saved = [{ ...records[0]!, id: "record-new", seq: 1000n }];
-	await expect.element(row("resource.created"), { timeout: 8_000 }).toHaveLength(3);
-}, 30_000);
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.element(row("resource.created")).toHaveLength(3);
+});

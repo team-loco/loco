@@ -73,7 +73,8 @@ export function useDeployEvents(
 				if (started.signal.aborted) return;
 				const events = first ? [] : pages.flatMap((page) => page.events.toReversed());
 				if (events.length > 0) handle(events);
-				if (events.length > 0 || missed || pages.some((page) => page.reload)) refetch(events);
+				const reloaded = pages.some((page) => page.reload);
+				if (missed || reloaded || events.length > 0) refetch(events);
 				cursor = pages.at(-1)!.followCursor;
 				missed = false;
 			} catch {
