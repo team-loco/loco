@@ -1,0 +1,173 @@
+package apps
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect/v2"
+	corev1 "k8s.io/api/core/v1"
+
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"github.com/team-loco/loco/tests/e2e/platform"
+)
+
+// volumeTimeout covers the time an old replica may take to stop and release the disk.
+const volumeTimeout = 4 * time.Minute
+
+// volumeApp is a service and the volume a test attaches to it.
+type volumeApp struct {
+	w         *platform.Workspace
+	serviceID string
+	volumeID  string
+}
+
+// TestVolumeKeepsFilesUntilItIsDeletedForGood attaches a volume to a service, finds a file again
+// after a redeploy, and takes the volume through a refused delete, a detach, a delete, a restore and
+// a permanent delete.
+func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
+	t.Parallel()
+	const app, volume, file = "volume-app", "files", "/data/kept"
+	a := volumeApp{w: p.NewTenant(t)}
+	a.volumeID = a.create(t, volume, resourcev1.ResourceType_RESOURCE_TYPE_VOLUME, &resourcev1.ResourceSpec{
+		Spec: &resourcev1.ResourceSpec_Volume{Volume: &deploymentv1.VolumeSpec{Region: p.Region, SizeGib: 1}},
+	})
+	a.serviceID = a.create(t, app, resourcev1.ResourceType_RESOURCE_TYPE_SERVICE, &resourcev1.ResourceSpec{
+		Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
+			Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
+			Regions: map[string]*resourcev1.RegionTarget{p.Region: {Enabled: true, MinReplicas: 1, MaxReplicas: 1}},
+		}},
+	})
+
+	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: "/data", User: new(int64(101))})
+	a.deploy(t, app)
+	a.exec(t, "cp", "/etc/hostname", file)
+	written := a.exec(t, "cat", file)
+	a.deploy(t, app)
+	if kept := a.exec(t, "cat", file); kept != written {
+		t.Fatalf("%s after a redeploy = %q, want %q", file, kept, written)
+	}
+	if user := a.exec(t, "id", "-u"); user != "101" {
+		t.Fatalf("the service runs as user %s, want 101", user)
+	}
+
+	if _, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
+		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, VolumeSizeGib: new(int32(2)),
+		Revision: environmentConfiguration(t, a.volumeID, a.w.EnvironmentID).GetRevision(),
+	}); err != nil {
+		t.Fatalf("grow the volume: %v", err)
+	}
+	// kind's storage class cannot grow a disk, which the volume says while it keeps its data.
+	platform.Eventually(t, statusTimeout, "the volume to say its disk did not grow", func(context.Context) error {
+		if message := regionStatus(t, a.w, volume).GetMessage(); !strings.Contains(message, "keeps its current size") {
+			return fmt.Errorf("volume message %q", message)
+		}
+		return nil
+	})
+	if kept := a.exec(t, "cat", file); kept != written {
+		t.Fatalf("%s after the resize = %q, want %q", file, kept, written)
+	}
+
+	if _, err := a.deleteVolume(t, volume, false); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("delete a volume in use = %v, want FAILED_PRECONDITION", err)
+	}
+	a.saveRun(t, nil)
+	deleted, err := a.deleteVolume(t, volume, false)
+	if err != nil || deleted.GetDeleteAfter() == nil {
+		t.Fatalf("delete the detached volume = %v, %v, want the time its disk goes", deleted, err)
+	}
+	if _, err = p.User.Resource.RestoreVolume(t.Context(), &resourcev1.RestoreVolumeRequest{
+		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID,
+	}); err != nil {
+		t.Fatalf("restore the volume: %v", err)
+	}
+	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: "/data", User: new(int64(101))})
+	platform.Eventually(t, volumeTimeout, "the restored volume's file", func(ctx context.Context) error {
+		out, execErr := p.Kubectl(ctx, a.execArgs("cat", file)...)
+		if execErr != nil || strings.TrimSpace(out) != written {
+			return fmt.Errorf("%s = %q, want %q: %w", file, out, written, execErr)
+		}
+		return nil
+	})
+
+	a.saveRun(t, nil)
+	for _, forGood := range []bool{false, true} {
+		if _, err = a.deleteVolume(t, volume, forGood); err != nil {
+			t.Fatalf("delete the volume, for good %t: %v", forGood, err)
+		}
+	}
+	platform.Eventually(t, volumeTimeout, "the disk to go", func(ctx context.Context) error {
+		var claims corev1.PersistentVolumeClaimList
+		if listErr := p.Get(ctx, &claims, "-n", a.w.Namespace, "persistentvolumeclaims"); listErr != nil {
+			return listErr
+		}
+		for _, claim := range claims.Items {
+			if claim.Name == loco.VolumeClaimName(a.volumeID) {
+				return fmt.Errorf("claim %s is %s", claim.Name, claim.Status.Phase)
+			}
+		}
+		return nil
+	})
+}
+
+func (a *volumeApp) create(
+	t *testing.T, name string, resourceType resourcev1.ResourceType, spec *resourcev1.ResourceSpec,
+) string {
+	t.Helper()
+	created, err := p.User.Resource.CreateResource(t.Context(), &resourcev1.CreateResourceRequest{
+		WorkspaceId: a.w.ID, EnvironmentId: a.w.EnvironmentID, Name: name, Type: resourceType, Spec: spec,
+	})
+	if err != nil {
+		t.Fatalf("create %s: %v", name, err)
+	}
+	return created.GetResourceId()
+}
+
+// saveRun saves the service's run settings with the volume, nil for none.
+func (a *volumeApp) saveRun(t *testing.T, mount *deploymentv1.VolumeMount) {
+	t.Helper()
+	if _, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
+		ResourceId: a.serviceID, EnvironmentId: a.w.EnvironmentID,
+		RunRevision: environmentConfiguration(t, a.serviceID, a.w.EnvironmentID).GetRunRevision(),
+		Run: &resourcev1.RunSettings{
+			Build: &deploymentv1.BuildSource{Type: imageBuild, Image: p.PublicImage}, Volume: mount,
+		},
+	}); err != nil {
+		t.Fatalf("save run settings: %v", err)
+	}
+}
+
+func (a *volumeApp) deploy(t *testing.T, app string) {
+	t.Helper()
+	deployment, err := p.User.Deployment.CreateDeployment(t.Context(), &deploymentv1.CreateDeploymentRequest{
+		ResourceId: a.serviceID, EnvironmentId: a.w.EnvironmentID,
+	})
+	if err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	waitServing(t, a.w, app, deployment.GetDeploymentId())
+}
+
+func (a *volumeApp) deleteVolume(
+	t *testing.T, name string, forGood bool,
+) (*resourcev1.DeleteVolumeResponse, error) {
+	t.Helper()
+	return p.User.Resource.DeleteVolume(t.Context(), &resourcev1.DeleteVolumeRequest{
+		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, ConfirmSlug: name, SkipRetention: forGood,
+	})
+}
+
+func (a *volumeApp) execArgs(command ...string) []string {
+	return append([]string{
+		"-n", a.w.Namespace, "exec", "deployment/" + loco.PlacementName(a.serviceID), "--",
+	}, command...)
+}
+
+func (a *volumeApp) exec(t *testing.T, command ...string) string {
+	t.Helper()
+	return strings.TrimSpace(p.MustKubectl(t, a.execArgs(command...)...))
+}
