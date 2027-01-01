@@ -535,6 +535,13 @@ exec nginx -c /tmp/e2e-nginx.conf -g 'daemon off;'`,
 			return err
 		}
 	}
+	if p.Volumes {
+		p.PostgresImage = host + "/postgres:e2e"
+		postgres := fromImage(p.root, "tests/e2e/fixtures/postgres/Dockerfile")
+		if err = mirrorImage(ctx, postgres, p.PostgresImage, target, nil); err != nil {
+			return err
+		}
+	}
 	alias := p.composeProject + "-public-image:5000"
 	if p.Builds {
 		if err = p.mirrorBaseImages(ctx, host, alias, target); err != nil {
