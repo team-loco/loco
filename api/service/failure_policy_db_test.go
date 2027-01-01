@@ -179,6 +179,59 @@ func TestUpdateResourceSetsTheFailurePolicyWithoutDeploying(t *testing.T) {
 	}
 }
 
+func TestUpdateResourceRefusesAFailurePolicyEditedFromAnOldOne(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	imageDeployment(t, f)
+	f.finishRollouts(t)
+	server := NewResourceServer(
+		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil, nil, nil,
+	)
+	save := func(base, policy *deploymentv1.FailurePolicy) error {
+		_, err := server.UpdateResource(f.rolloutContext(t), &resourcev1.UpdateResourceRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+			FailurePolicy: policy, BaseFailurePolicy: base,
+		})
+		return err
+	}
+	stored := func() *deploymentv1.FailurePolicy {
+		config := testResourceConfiguration(t, f.queries, f.resourceID, f.envID)
+		defaults := testServiceDefaults()
+		return defaults.FailurePolicy(config.RestartPolicy, config.MaxRestarts, config.DeployTimeoutSeconds).Proto()
+	}
+	loaded := stored()
+	theirs := &deploymentv1.FailurePolicy{
+		RestartPolicy: deploymentv1.RestartPolicy_RESTART_POLICY_NEVER, DeployTimeoutSeconds: 300,
+	}
+	mine := &deploymentv1.FailurePolicy{
+		RestartPolicy: deploymentv1.RestartPolicy_RESTART_POLICY_ALWAYS, DeployTimeoutSeconds: 900,
+	}
+	if err := save(loaded, theirs); err != nil {
+		t.Fatalf("save from the loaded policy: %v", err)
+	}
+	if err := save(loaded, mine); codeOf(err) != connect.CodeFailedPrecondition {
+		t.Fatalf("save from a replaced policy: error = %v, want failed precondition", err)
+	}
+	if got := stored(); !proto.Equal(got, theirs) {
+		t.Fatalf("policy = %v after a refused save, want %v", got, theirs)
+	}
+	if err := save(loaded, theirs); err != nil {
+		t.Fatalf("repeat a save that is stored: %v", err)
+	}
+	if err := scaleResource(t, f, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := save(theirs, mine); err != nil {
+		t.Fatalf("save after the regions changed: %v", err)
+	}
+	if err := save(nil, theirs); err != nil {
+		t.Fatalf("save without a base: %v", err)
+	}
+	if got := stored(); !proto.Equal(got, theirs) {
+		t.Fatalf("policy = %v, want %v", got, theirs)
+	}
+}
+
 func TestCancelRestoresTheSnapshotsPolicyAfterConfigurationAndRegionsChange(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)

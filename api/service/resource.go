@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"github.com/team-loco/loco/api/audit"
@@ -580,8 +581,8 @@ func (s *ResourceServer) UpdateResource(
 			}
 			maps.Copy(changes, deployChanges)
 		}
-		if policy := req.GetFailurePolicy(); policy != nil {
-			policyChanges, updateErr := updateFailurePolicy(ctx, qtx, resource, environmentID, policy)
+		if req.GetFailurePolicy() != nil {
+			policyChanges, updateErr := s.updateFailurePolicy(ctx, qtx, resource, environmentID, req)
 			if updateErr != nil {
 				return updateErr
 			}
@@ -694,13 +695,19 @@ func resourceChanges(before genDb.Resource, update genDb.UpdateResourceParams) m
 	return changes
 }
 
-// updateFailurePolicy stores a service's failure policy in the environment.
-func updateFailurePolicy(
+var errFailurePolicyMoved = rpcerr.NewCoded(
+	connect.CodeFailedPrecondition,
+	"the failure policy changed since it was loaded",
+)
+
+// updateFailurePolicy stores a service's failure policy in the environment. It refuses one edited
+// from a base that is not stored, unless the policy itself already is: a repeated save succeeds.
+func (s *ResourceServer) updateFailurePolicy(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
 	environmentID uuid.UUID,
-	policy *deploymentv1.FailurePolicy,
+	req *resourcev1.UpdateResourceRequest,
 ) (map[string]audit.Change, error) {
 	if resource.Type == genDb.ResourceTypeJob {
 		return nil, errJobFailurePolicy
@@ -708,7 +715,7 @@ func updateFailurePolicy(
 	if resource.Type != genDb.ResourceTypeService {
 		return nil, errOnlyServiceResources
 	}
-	params, err := failurePolicyParams(resource.ID, environmentID, policy)
+	params, err := failurePolicyParams(resource.ID, environmentID, req.GetFailurePolicy())
 	if err != nil {
 		return nil, err
 	}
@@ -717,6 +724,11 @@ func updateFailurePolicy(
 	})
 	if err != nil {
 		return nil, fmt.Errorf("get resource failure policy: %w", err)
+	}
+	stored := s.defaults.FailurePolicy(before.RestartPolicy, before.MaxRestarts, before.DeployTimeoutSeconds).Proto()
+	moved := req.GetBaseFailurePolicy() != nil && !proto.Equal(stored, req.GetBaseFailurePolicy())
+	if moved && !proto.Equal(stored, req.GetFailurePolicy()) {
+		return nil, errFailurePolicyMoved
 	}
 	if _, err = qtx.SetResourceEnvironmentDeployPolicy(ctx, params); err != nil {
 		return nil, fmt.Errorf("set resource failure policy: %w", err)
