@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/protobuf/encoding/protojson"
-
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -120,13 +118,8 @@ type database struct {
 func createDatabase(t *testing.T, w *platform.Workspace, name string, volumeFlags ...string) *database {
 	t.Helper()
 	d := &database{w: w}
-	created := w.MustLoco(t, t.TempDir(),
-		append([]string{"volume", "create", name + "-data", "-o", "json"}, volumeFlags...)...)
-	volume := &resourcev1.CreateResourceResponse{}
-	if err := protojson.Unmarshal([]byte(created.Stdout), volume); err != nil {
-		t.Fatalf("read the volume of %s: %v\n%s", name, err, created.Stdout)
-	}
-	d.volumeID = volume.GetResourceId()
+	w.MustLoco(t, t.TempDir(), append([]string{"volume", "create", name + "-data"}, volumeFlags...)...)
+	d.volumeID = w.ResourceID(t, name+"-data")
 	d.serviceID = createResource(t, w, name, resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
 		&resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
 			Routing: &resourcev1.RoutingConfig{Port: new(int32(5432))},

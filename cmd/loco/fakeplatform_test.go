@@ -158,6 +158,7 @@ type fakePlatform struct {
 
 func newFakePlatform() *fakePlatform {
 	return &fakePlatform{
+		volumeBackups: map[string]*resourcev1.ListVolumeBackupsResponse{},
 		members: []*orgv1.OrgMember{
 			{
 				User:        &orgv1.User{Id: "1", Email: fakeUserEmail, Name: "Test User"},

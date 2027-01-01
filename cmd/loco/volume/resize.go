@@ -49,6 +49,9 @@ refuses the smaller size in it.
 		},
 	}
 	addTargetFlags(cmd)
-	addSizeFlag(cmd, &size, "New size in whole gibibytes, such as 20Gi (required)")
+	cmd.Flags().StringVar(&size, "size", "", "New size in whole gibibytes, such as 20Gi (required)")
+	if err := cmd.MarkFlagRequired("size"); err != nil {
+		panic(err)
+	}
 	return cmd
 }

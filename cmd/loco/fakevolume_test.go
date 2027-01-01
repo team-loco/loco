@@ -51,9 +51,6 @@ func cmdFakeVolume(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		requireArgs(ts, neg, args, 3, "fakeapi volume-backups <name> <response as JSON>")
 		response := &resourcev1.ListVolumeBackupsResponse{}
 		ts.Check(protojson.Unmarshal([]byte(ts.ReadFile(args[2])), response))
-		if platform.volumeBackups == nil {
-			platform.volumeBackups = map[string]*resourcev1.ListVolumeBackupsResponse{}
-		}
 		platform.volumeBackups[platform.resourceBySlug(args[1]).GetId()] = response
 	default:
 		return false

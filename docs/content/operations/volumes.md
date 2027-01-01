@@ -139,7 +139,7 @@ An environment, workspace or organization that holds a volume cannot be deleted,
 
 ## Backups
 
-In a region whose operator has [set up backup storage](../reference/installation.md#volumes), Loco backs up every volume once a day and keeps one backup for each of the last 7 days. The service keeps running. A backup holds the files as they were at one moment, so a database starts from it the way it starts after a power cut. Up to a day of changes is newer than the last backup; use the database's own tools when that is too much to lose. A region without backup storage makes no backups.
+In a region whose operator has [set up backup storage](../reference/installation.md#volumes), Loco backs up a volume once a day after a service or job first uses it, and keeps one backup for each of the last 7 days. The service keeps running. A backup holds the files as they were at one moment, so a database starts from it the way it starts after a power cut. Up to a day of changes is newer than the last backup; use the database's own tools when that is too much to lose. A region without backup storage makes no backups.
 
 A restore never changes the old volume. It makes a new volume with the files of the chosen backup, in the same environment and region and at least as large as the old one. The new volume is ready once every file is there, and a service attached to it starts then. Look at the files, then attach the new volume to your service in place of the old one.
 
@@ -150,7 +150,7 @@ loco volume backups pgdata --env production
 loco volume create pgdata-restored --from-backup pgdata/3f9a1c2b7d40 --env production
 ```
 
-The new volume has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the API, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
+The new volume needs a name of its own. It has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the API, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
 
 `loco volume backups` also says when the region makes no backups, when the last one failed and why, and when the region last reported.
 

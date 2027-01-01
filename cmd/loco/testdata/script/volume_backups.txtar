@@ -21,6 +21,18 @@ stderr 'matches 0 backups'
 stderr '(?i)invalid --from-backup "pgdata": must be a volume and one of its backups'
 ! exec loco volume create other --from-backup missing/3f9a
 stderr '(?i)volume "missing" not found'
+! exec loco volume create other --from-backup ''
+stderr '(?i)invalid --from-backup ""'
+! exec loco volume create other --from-backup pgdata/3f9a --size ''
+stderr '(?i)invalid --size ""'
+! exec loco volume create other --from-backup pgdata/3f9a --region ''
+stderr '(?i)--region is empty'
+! exec loco volume create pgdata --from-backup pgdata/3f9a
+stderr 'needs\s+a\s+name\s+of\s+its\s+own'
+! stderr 'confirm-import'
+! exec loco volume restore pgdata
+stderr '(?i)volume pgdata is not deleted'
+stderr 'loco\s+volume\s+backups\s+pgdata'
 
 # an empty or outdated list says why.
 fakeapi volume-backups pgdata none.json
@@ -58,7 +70,7 @@ Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
 -- none.json --
 {"enabled": true, "regionReportedAt": "2027-01-01T10:00:00Z", "backups": {}}
 -- none.txt --
-No backups yet. Loco makes the first one within a day.
+No backups yet. Loco makes the first one within a day after a service or job first uses the volume.
 Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
 -- off.json --
 {"regionReportedAt": "2027-01-01T10:00:00Z"}
@@ -67,7 +79,7 @@ Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
   {"id": "3f9a1c2b7d400000000000000000000000000000000000000000000000000000", "createdAt": "2026-12-31T03:04:05Z", "sizeBytes": "1"}
 ]}}
 -- unknown.json --
-{"enabled": true}
+{"enabled": true, "regionReportedAt": "2027-01-01T10:00:00Z"}
 -- unknown.txt --
 Region us-ca-1 has not reported the backups of this volume yet.
 -- running.json --

@@ -2,6 +2,7 @@
 package volume
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/spf13/cobra"
@@ -20,7 +21,10 @@ that keeps the files of one service or job across deploys and restarts.
 
 Attach a volume to a service or job in loco.yaml or in the dashboard.
 loco resource status <volume> shows its state, region, size, used space and the service or job it is
-attached to.`,
+attached to.
+
+loco volume restore brings back a deleted volume. To get older files back, list the backups with
+loco volume backups <volume> and create a new volume from one with loco volume create --from-backup.`,
 	}
 	cmd.AddCommand(newListCmd(), newCreateCmd(), newResizeCmd(), newDeleteCmd(), newRestoreCmd(),
 		newBackupsCmd())
@@ -56,7 +60,12 @@ func resolveVolume(cmd *cobra.Command, name string) (volumeTarget, error) {
 	if err != nil {
 		return volumeTarget{}, err
 	}
-	volume, err := t.Volume(cmd.Context(), name)
+	return findVolume(cmd.Context(), t, name)
+}
+
+// findVolume finds the volume called name in the target's environment.
+func findVolume(ctx context.Context, t cmdutil.Target, name string) (volumeTarget, error) {
+	volume, err := t.Volume(ctx, name)
 	if err != nil {
 		return volumeTarget{}, err
 	}

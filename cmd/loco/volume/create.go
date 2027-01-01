@@ -1,6 +1,7 @@
 package volume
 
 import (
+	"errors"
 	"fmt"
 
 	"connectrpc.com/connect/v2"
@@ -10,6 +11,11 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
+)
+
+var (
+	errCreateFlags = errors.New("give --region and --size, or --from-backup")
+	errEmptyRegion = errors.New("--region is empty; loco region list shows the regions")
 )
 
 func newCreateCmd() *cobra.Command {
@@ -25,7 +31,8 @@ it in loco.yaml and run loco infra apply --env <environment> --confirm-import. E
 own files.
 
 --from-backup fills the new volume with the files of a backup; loco volume backups <volume> lists them.
-The old volume stays as it is. The new one takes its region and its size, and --size can make it larger.
+The old volume stays as it is, and the new one needs a name of its own. It takes the region and the size
+of the old one; --size can make it larger.
 
 --env or LOCO_ENV names the environment; a workspace with a single environment uses it.`,
 		Example: `  loco volume create pgdata --region us-ca-1 --size 10Gi
@@ -34,21 +41,30 @@ The old volume stays as it is. The new one takes its region and its size, and --
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
-			spec := &deploymentv1.VolumeSpec{Region: region}
-			if size != "" {
-				var err error
-				if spec.SizeGib, err = parseSize(size); err != nil {
-					return err
-				}
+			flags := cmd.Flags()
+			restoring := flags.Changed("from-backup")
+			described := flags.Changed("region") && flags.Changed("size")
+			if !restoring && !described {
+				return errCreateFlags
 			}
-			if fromBackup != "" {
-				if err := restoreInto(cmd, spec, fromBackup); err != nil {
+			if flags.Changed("region") && region == "" {
+				return errEmptyRegion
+			}
+			spec := &deploymentv1.VolumeSpec{Region: region}
+			var err error
+			if flags.Changed("size") {
+				if spec.SizeGib, err = parseSize(size); err != nil {
 					return err
 				}
 			}
 			t, err := resolveEnvironment(cmd)
 			if err != nil {
 				return err
+			}
+			if restoring {
+				if err = restoreInto(cmd.Context(), t, spec, fromBackup); err != nil {
+					return err
+				}
 			}
 			environment := t.Environment.GetSlug()
 			resp, err := t.Clients.Resource.CreateResource(cmd.Context(), &resourcev1.CreateResourceRequest{
@@ -59,7 +75,15 @@ The old volume stays as it is. The new one takes its region and its size, and --
 				Type:          resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
 				Spec:          &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{Volume: spec}},
 			})
-			if connect.CodeOf(err) == connect.CodeAlreadyExists {
+			taken := connect.CodeOf(err) == connect.CodeAlreadyExists
+			if taken && restoring {
+				return fmt.Errorf(
+					"create volume %s: %w; a backup is restored to a new volume, which needs a name of its own",
+					name,
+					err,
+				)
+			}
+			if taken {
 				return fmt.Errorf("create volume %s: %w; if it is a volume in another environment, declare it in "+
 					"loco.yaml and run loco infra apply --env %s --confirm-import to add it to this one",
 					name, err, environment)
@@ -83,17 +107,7 @@ The old volume stays as it is. The new one takes its region and its size, and --
 		"Size in whole gibibytes, such as 10Gi (required without --from-backup)")
 	cmd.Flags().StringVar(&fromBackup, "from-backup", "",
 		"Backup to fill the volume with, as loco volume backups lists it, such as pgdata/3f9a1c2b7d40")
-	cmd.MarkFlagsOneRequired("region", "from-backup")
-	cmd.MarkFlagsOneRequired("size", "from-backup")
 	return cmd
-}
-
-func addSizeFlag(cmd *cobra.Command, size *string, usage string) {
-	const flag = "size"
-	cmd.Flags().StringVar(size, flag, "", usage)
-	if err := cmd.MarkFlagRequired(flag); err != nil {
-		panic(err)
-	}
 }
 
 func parseSize(size string) (int32, error) {

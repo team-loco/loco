@@ -23,14 +23,18 @@ import (
 // shownBackupID is how many characters of a backup's ID the list prints.
 const shownBackupID = 12
 
+// neverBackedUp is about a volume in a region with backup storage; an unused volume has no disk to back up.
+const neverBackedUp = "No backups yet. " +
+	"Loco makes the first one within a day after a service or job first uses the volume."
+
 var errBackupName = errors.New("must be a volume and one of its backups, such as pgdata/3f9a1c2b7d40")
 
 func newBackupsCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "backups <volume>",
 		Short: "List the backups of a volume",
-		Long: `List the backups of a volume, newest first. In a region with backup storage, Loco backs up every volume
-once a day and keeps one backup for each of the last 7 days.
+		Long: `List the backups of a volume, newest first. In a region with backup storage, Loco backs up a volume once
+a day after a service or job first uses it, and keeps one backup for each of the last 7 days.
 
 loco volume create <volume> --from-backup makes a new volume from one of them.
 
@@ -86,14 +90,15 @@ func writeBackups(w io.Writer, name, region string, resp *resourcev1.ListVolumeB
 
 // backupNotes says what the list of backups doesn't: why it is empty, and what happens to the next one.
 func backupNotes(region string, resp *resourcev1.ListVolumeBackupsResponse) []string {
-	var notes []string
 	state := resp.GetBackups()
 	empty := len(state.GetBackups()) == 0
 	// A region that never made a backup reports in without a list.
 	known := state != nil || (!resp.GetEnabled() && resp.GetRegionReportedAt() != nil)
+	if !known {
+		return []string{fmt.Sprintf("Region %s has not reported the backups of this volume yet.", region)}
+	}
+	var notes []string
 	switch {
-	case !known:
-		notes = append(notes, fmt.Sprintf("Region %s has not reported the backups of this volume yet.", region))
 	case !resp.GetEnabled() && empty:
 		notes = append(notes, fmt.Sprintf("Region %s makes no backups of volumes.", region))
 	case !resp.GetEnabled():
@@ -101,7 +106,7 @@ func backupNotes(region string, resp *resourcev1.ListVolumeBackupsResponse) []st
 	case state.GetRunningSince() != nil:
 		notes = append(notes, fmt.Sprintf("A backup is being made since %s.", timeLabel(state.GetRunningSince())))
 	case empty && state.GetFailure() == nil:
-		notes = append(notes, "No backups yet. Loco makes the first one within a day.")
+		notes = append(notes, neverBackedUp)
 	}
 	if failure := state.GetFailure(); failure != nil {
 		notes = append(notes, fmt.Sprintf(
@@ -120,16 +125,16 @@ func timeLabel(at *timestamppb.Timestamp) string {
 
 // restoreInto makes spec start with the backup that chosen names as <volume>/<start of the backup's ID>, in the
 // region and with the size of that volume unless spec names its own.
-func restoreInto(cmd *cobra.Command, spec *deploymentv1.VolumeSpec, chosen string) error {
+func restoreInto(ctx context.Context, env cmdutil.Target, spec *deploymentv1.VolumeSpec, chosen string) error {
 	name, id, _ := strings.Cut(chosen, "/")
 	if name == "" || id == "" {
 		return fmt.Errorf("invalid --from-backup %q: %w", chosen, errBackupName)
 	}
-	t, err := resolveVolume(cmd, name)
+	t, err := findVolume(ctx, env, name)
 	if err != nil {
 		return err
 	}
-	resp, err := t.backups(cmd.Context())
+	resp, err := t.backups(ctx)
 	if err != nil {
 		return fmt.Errorf("list the backups of volume %s: %w", name, err)
 	}
