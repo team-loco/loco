@@ -125,10 +125,10 @@ function OrgRedirect({ to }: { to: "team" | "settings" }) {
 
 function WorkspaceRoutes() {
 	useEnvironmentInUrl();
-	const { active, environments, missing } = useEnvironments();
+	const { active, missing } = useEnvironments();
 	const switchEnvironment = useSwitchEnvironment(active);
 	if (missing === undefined) return <Outlet />;
-	return <EnvironmentNotFound name={missing} environments={environments} onOpen={switchEnvironment} />;
+	return <EnvironmentNotFound key={missing} name={missing} onOpen={switchEnvironment} />;
 }
 
 function NoRoute(): never {

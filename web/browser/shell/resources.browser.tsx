@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
+import { EnvironmentKind, EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceOrder, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -158,6 +158,7 @@ test("a link to an environment the workspace does not have says so and lists the
 			environments: [
 				{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" },
 				{ id: "env-2", workspaceId: "wks-1", slug: "staging", name: "staging" },
+				{ id: "env-3", workspaceId: "wks-1", slug: "pr-9", name: "pr-9", kind: EnvironmentKind.PREVIEW },
 			],
 		}),
 	});
@@ -171,6 +172,9 @@ test("a link to an environment the workspace does not have says so and lists the
 		{ api, route: `${base}/secrets?env=deleted`, path: "*" },
 	);
 	await expect.element(page.getByRole("heading", { name: "Environment not found", exact: true })).toBeVisible();
+	await new Promise((resolve) => setTimeout(resolve, 300));
+	expect(api.requests(EnvironmentService, "listEnvironments")).toHaveLength(2);
+	await expect.element(page.getByRole("button", { name: "pr-9", exact: true })).not.toBeInTheDocument();
 	await expect.element(page.getByRole("main")).toMatchTextContent("no environment named deleted");
 	expect(router.state.location.search).toBe("?env=deleted");
 	await page.getByRole("button", { name: "staging", exact: true }).click();
@@ -181,4 +185,39 @@ test("a link to an environment the workspace does not have says so and lists the
 
 	await router.navigate(`${base}/settings?env=deleted`);
 	await expect.poll(() => new URLSearchParams(router.state.location.search).get("env")).toBe("production");
+});
+
+test("a link to an environment newer than the loaded list reads the list again and opens it", async () => {
+	const environments = [{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" }];
+	let down = false;
+	const api = shellApi().on(EnvironmentService, {
+		listEnvironments: () => {
+			if (down) throw new ConnectError("environments unavailable", Code.Internal);
+			return { environments };
+		},
+	});
+	await page.viewport(1280, 900);
+	const { router } = await renderApp(
+		<AuthProvider>
+			<ThemeProvider>
+				<AppRoutes />
+			</ThemeProvider>
+		</AuthProvider>,
+		{ api, route: `${base}/resources?env=production`, path: "*" },
+	);
+	const switcher = page.getByTitle("Switch environment", { exact: true });
+	await expect.element(switcher).toMatchTextContent("production");
+	environments.push({ id: "env-9", workspaceId: "wks-1", slug: "pr-9", name: "pr-9" });
+	await router.navigate(`${base}/resources?env=pr-9`);
+	await expect.element(switcher).toMatchTextContent("pr-9");
+	expect(router.state.location.search).toBe("?env=pr-9");
+
+	environments.push({ id: "env-10", workspaceId: "wks-1", slug: "pr-10", name: "pr-10" });
+	down = true;
+	await router.navigate(`${base}/resources?env=pr-10`);
+	await expect.element(page.getByRole("alert")).toMatchTextContent(/environments/);
+	await expect.element(page.getByRole("heading", { name: "Environment not found" })).not.toBeInTheDocument();
+	down = false;
+	await page.getByRole("button", { name: "Retry", exact: true }).click();
+	await expect.element(switcher).toMatchTextContent("pr-10");
 });

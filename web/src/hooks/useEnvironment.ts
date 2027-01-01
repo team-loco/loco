@@ -57,9 +57,9 @@ export function useEnvironments(enabled = true) {
 	const requested = envParam ?? (activeWorkspaceId !== null && storedEnv !== "" ? storedEnv : null);
 	const { pathname } = useLocation();
 	const found = environments.find((e) => e.slug === requested || e.id === requested);
-	const unknown = envParam !== null && environments.length > 0 && found === undefined;
-	// The environment the address names, when this page shows one and the workspace does not have it.
-	const missing = unknown && showsEnvironment(pathname) ? envParam : undefined;
+	const unlisted = environments.length > 0 && found === undefined ? envParam : null;
+	// The environment the address names, when this page shows one and the list does not have it.
+	const missing = unlisted !== null && showsEnvironment(pathname) ? unlisted : undefined;
 	const active: Environment | undefined = missing === undefined ? (found ?? environments[0]) : undefined;
 
 	const grantsLoading = hasResourceGrants && grantedResources.isLoading;
