@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -14,9 +15,11 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
+	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/regiontarget"
+	"github.com/team-loco/loco/internal/workloadplatform"
 )
 
 // Job settings fields in resource.updated.
@@ -84,8 +87,7 @@ func (s *ResourceServer) updateJobSettings(
 }
 
 // applyJobSettings stops the job in the live regions the settings drop, records a new version of
-// each other live version the settings change, and places the newest version in the regions the
-// settings add.
+// each other live version the settings change, and places the job in the regions the settings add.
 func (s *ResourceServer) applyJobSettings(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -94,7 +96,12 @@ func (s *ResourceServer) applyJobSettings(
 	desired *resourcev1.JobSpec,
 	actionID uuid.UUID,
 ) error {
-	live, err := placedJobVersions(ctx, qtx, res.ID, environmentID)
+	placed, err := placedJobVersions(ctx, qtx, res.ID, environmentID)
+	if err != nil {
+		return err
+	}
+	// Read before any region is retired.
+	live, err := listLiveDeploymentsForEnvironment(ctx, qtx, res.ID, environmentID)
 	if err != nil {
 		return err
 	}
@@ -102,7 +109,7 @@ func (s *ResourceServer) applyJobSettings(
 	var plans []regionRedeploy
 	groups := map[uuid.UUID][]liveDeployment{}
 	var order []uuid.UUID
-	for _, region := range live {
+	for _, region := range placed {
 		running[region.Region] = true
 		if !desired.GetRegions()[region.Region].GetEnabled() {
 			if retireErr := retireDeployment(ctx, qtx, res, region); retireErr != nil {
@@ -124,7 +131,7 @@ func (s *ResourceServer) applyJobSettings(
 			plans = append(plans, plan)
 		}
 	}
-	added, err := s.addedJobRegions(ctx, qtx, res, environmentID, desired, running)
+	added, err := s.addedJobRegions(ctx, qtx, res, environmentID, desired, running, live)
 	if err != nil {
 		return err
 	}
@@ -194,8 +201,9 @@ func (s *ResourceServer) jobSettingsPlan(
 	return regionRedeploy{source: source, job: next}, !proto.Equal(current, next), nil
 }
 
-// addedJobRegions is a copy of the environment's newest version for the enabled regions no live
-// version runs, or nil when there are none or nothing was deployed yet.
+// addedJobRegions places the job in the enabled regions no live version runs, or returns nil when
+// there are none or there is nothing to run. It copies the newest healthy version in live. Without
+// one it runs the stored run settings.
 func (s *ResourceServer) addedJobRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -203,36 +211,97 @@ func (s *ResourceServer) addedJobRegions(
 	environmentID uuid.UUID,
 	desired *resourcev1.JobSpec,
 	running map[string]bool,
+	live []liveDeployment,
 ) (*regionRedeploy, error) {
-	newest, err := qtx.GetLatestEnvironmentDeployment(ctx, genDb.GetLatestEnvironmentDeploymentParams{
-		ResourceID: res.ID, EnvironmentID: environmentID,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("get newest job version: %w", err)
-	}
-	var source []liveDeployment
 	var regions []string
 	for _, region := range regiontarget.Enabled(desired.GetRegions()) {
 		if !running[region] {
-			source = append(source, liveDeployment{Deployment: newest, Region: region})
 			regions = append(regions, region)
 		}
 	}
-	if len(source) == 0 {
+	if len(regions) == 0 {
 		return nil, nil
 	}
-	spec, err := converter.StoredDeploymentSpec(newest, res.Type)
-	if err != nil {
-		return nil, fmt.Errorf("decode deployment %s: %w", newest.ID, err)
+	var from genDb.Deployment
+	// live is newest first.
+	healthy := slices.IndexFunc(live, healthyPlacement)
+	if healthy >= 0 {
+		from = live[healthy].Deployment
+	} else {
+		var err error
+		from, err = qtx.GetLatestEnvironmentDeployment(ctx, genDb.GetLatestEnvironmentDeploymentParams{
+			ResourceID: res.ID, EnvironmentID: environmentID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, fmt.Errorf("get newest job version: %w", err)
+		}
 	}
-	next, err := jobVersionWithSettings(spec.GetJob(), desired, regions, s.defaults)
+	spec, err := converter.StoredDeploymentSpec(from, res.Type)
+	if err != nil {
+		return nil, fmt.Errorf("decode deployment %s: %w", from.ID, err)
+	}
+	job := spec.GetJob()
+	image := job.GetBuild().GetImage()
+	var resolved *varref.Resolved
+	if healthy < 0 {
+		if resolved, err = s.useStoredRun(ctx, qtx, res, environmentID, job); err != nil || resolved == nil {
+			return nil, err
+		}
+		// The commit describes the version's image.
+		if job.GetBuild().GetImage() != image {
+			from.CommitSha, from.CommitDirty = nil, false
+		}
+	}
+	next, err := jobVersionWithSettings(job, desired, regions, s.defaults)
 	if err != nil {
 		return nil, err
 	}
-	return &regionRedeploy{source: source, job: next}, nil
+	source := make([]liveDeployment, 0, len(regions))
+	for _, region := range regions {
+		source = append(source, liveDeployment{Deployment: from, Region: region})
+	}
+	return &regionRedeploy{source: source, job: next, resolved: resolved}, nil
+}
+
+// useStoredRun sets job to run the stored run settings and resolves their variables. It returns nil
+// when they name no build that can be deployed.
+func (s *ResourceServer) useStoredRun(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	res genDb.Resource,
+	environmentID uuid.UUID,
+	job *deploymentv1.JobDeploymentSpec,
+) (*varref.Resolved, error) {
+	run, err := storedRun(ctx, qtx, res.ID, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	build := run.GetBuild()
+	if build.GetType() == buildSourceTypeDockerfile {
+		build, err = pinDockerfileBuild(ctx, qtx, res.ID, build, workloadplatform.Platform(job.GetPlatform()))
+		if err == nil {
+			err = lockPinnedBuildImage(ctx, qtx, build)
+		}
+		if unusableBuild(err) {
+			return nil, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	if build == nil {
+		return nil, nil
+	}
+	resolved, err := s.deployments.resolveVariables(ctx, qtx, res, environmentID, varref.Target{}, run.GetEnv(), nil)
+	if err != nil {
+		return nil, err
+	}
+	copySameNamedFields(run, job)
+	job.Build = build
+	return &resolved, nil
 }
 
 // jobVersionWithSettings is version's container run with the settings in the regions.

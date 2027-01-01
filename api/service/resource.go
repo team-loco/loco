@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1073,6 +1074,8 @@ type regionRedeploy struct {
 	source  []liveDeployment
 	service *deploymentv1.ServiceDeploymentSpec
 	job     *deploymentv1.JobDeploymentSpec
+	// resolved is the variables the copy runs; nil keeps the source's.
+	resolved *varref.Resolved
 }
 
 func (r regionRedeploy) platform() string {
@@ -1186,7 +1189,8 @@ func (s *ResourceServer) redeployRegions(
 			return targetErr
 		}
 		source := plan.source[0]
-		resolved, resolveErr := withCurrentBucketKeys(ctx, qtx, environmentID, storedResolution(source.Deployment))
+		variables := cmp.Or(plan.resolved, new(storedResolution(source.Deployment)))
+		resolved, resolveErr := withCurrentBucketKeys(ctx, qtx, environmentID, *variables)
 		if resolveErr != nil {
 			return resolveErr
 		}

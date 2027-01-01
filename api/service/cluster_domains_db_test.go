@@ -59,7 +59,7 @@ func (f *deployFixture) setClusterDomains(t *testing.T, clusterID uuid.UUID, dom
 	}
 }
 
-func (f *deployFixture) addRegionCluster(t *testing.T, domains ...string) {
+func (f *deployFixture) addRegionCluster(t *testing.T, domains ...string) uuid.UUID {
 	t.Helper()
 	dbtest.SeedRegion(t, f.pool, statusSecondRegion)
 	insert := `
@@ -77,6 +77,7 @@ VALUES (ARRAY['linux/amd64'], $1, $2, 'kind', true, true, $3) RETURNING id`
 		t.Fatalf("add region cluster: %v", err)
 	}
 	setHeartbeats(t, f.pool, time.Now(), clusterHealthHealthy, id)
+	return id
 }
 
 func TestRegisterAndHeartbeatRecordTheReportedDomains(t *testing.T) {
