@@ -57,6 +57,15 @@ test("the traffic map draws the calls seen and names the period read", async () 
 	await expect.element(page.getByRole("group", { name: "Internet" })).not.toBeInTheDocument();
 });
 
+test("a box's details list whom it calls and who calls it", async () => {
+	await setup("map", desktop, trafficApi(), TRAFFIC);
+	await expect.element(line("web calls api")).toBeInTheDocument();
+	await box("web").click();
+	const calls = page.getByRole("region", { name: "Calls", exact: true });
+	await expect.element(calls.getByRole("button", { name: "api" })).toBeVisible();
+	await expect.element(page.getByRole("region", { name: "Called by" }).getByText("None seen")).toBeVisible();
+});
+
 test("with no traces the Internet calls the public service and not the private one", async () => {
 	const api = mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, {
 		queryServiceMap: () => ({ lines: [] }),
