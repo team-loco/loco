@@ -19,8 +19,10 @@ const (
 	// postgresUser is the user of the image's server.
 	postgresUser = 70
 	// balances is the same number four times in an intact pgbench database, whatever ran on it.
-	balances = `SELECT (SELECT sum(abalance) FROM pgbench_accounts) || ' ' || (SELECT sum(bbalance) FROM pgbench_branches)
-|| ' ' || (SELECT sum(tbalance) FROM pgbench_tellers) || ' ' || (SELECT sum(delta) FROM pgbench_history)`
+	balances = "SELECT (SELECT sum(abalance) FROM pgbench_accounts) || ' ' " +
+		"|| (SELECT sum(bbalance) FROM pgbench_branches) || ' ' " +
+		"|| (SELECT sum(tbalance) FROM pgbench_tellers) || ' ' " +
+		"|| (SELECT sum(delta) FROM pgbench_history)"
 )
 
 var errNotYet = errors.New("not yet")
