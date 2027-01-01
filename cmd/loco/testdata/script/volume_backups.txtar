@@ -1,0 +1,95 @@
+# loco volume backups lists a volume's backups, and loco volume create --from-backup restores one.
+fakeapi volume pgdata us-ca-1 10
+fakeapi volume-backups pgdata backups.json
+exec loco volume backups pgdata
+cmp stdout listed.txt
+exec loco volume backups pgdata -o json
+stdout '"id":"3f9a1c2b7d40'
+
+exec loco volume create pgdata-restored --from-backup pgdata/3f9a1c2b7d40
+stdout '^Created volume pgdata-restored of 10 GiB in production, region us-ca-1\. '
+exec loco volume list -o json
+stdout '"restoreFrom":\{"volumeId":"[^"]+", ?"backupId":"3f9a1c2b7d400000000000000000000000000000000000000000000000000000"\}'
+exec loco volume create pgdata-larger --from-backup pgdata/3f9a --size 20Gi
+stdout '^Created volume pgdata-larger of 20 GiB '
+
+! exec loco volume create other --from-backup pgdata/3f
+stderr '--from-backup pgdata/3f matches 2 backups; loco volume backups pgdata lists'
+! exec loco volume create other --from-backup pgdata/77
+stderr 'matches 0 backups'
+! exec loco volume create other --from-backup pgdata
+stderr '(?i)invalid --from-backup "pgdata": must be a volume and one of its backups'
+! exec loco volume create other --from-backup missing/3f9a
+stderr '(?i)volume "missing" not found'
+! exec loco volume create other --from-backup ''
+stderr '(?i)invalid --from-backup ""'
+! exec loco volume create other --from-backup pgdata/3f9a --size ''
+stderr '(?i)invalid --size ""'
+! exec loco volume create other --from-backup pgdata/3f9a --region ''
+stderr '(?i)--region is empty'
+! exec loco volume create pgdata --from-backup pgdata/3f9a
+stderr 'needs\s+a\s+name\s+of\s+its\s+own'
+! stderr 'confirm-import'
+! exec loco volume restore pgdata
+stderr '(?i)volume pgdata is not deleted'
+stderr 'loco\s+volume\s+backups\s+pgdata'
+
+# an empty or outdated list says why.
+fakeapi volume-backups pgdata none.json
+exec loco volume backups pgdata
+cmp stdout none.txt
+fakeapi volume-backups pgdata off.json
+exec loco volume backups pgdata
+stdout '^Region us-ca-1 makes no backups of volumes\.$'
+! stdout 'has not reported'
+fakeapi volume-backups pgdata stopped.json
+exec loco volume backups pgdata
+stdout '^pgdata/3f9a1c2b7d40 '
+stdout '^Region us-ca-1 makes no new backups and cannot restore these\.$'
+fakeapi volume-backups pgdata unknown.json
+exec loco volume backups pgdata
+cmp stdout unknown.txt
+fakeapi volume-backups pgdata running.json
+exec loco volume backups pgdata
+stdout '^A backup is being made since 2027-01-01T03:04:05Z\.$'
+
+-- backups.json --
+{"enabled": true, "regionReportedAt": "2027-01-01T10:00:00Z", "backups": {
+  "backups": [
+    {"id": "3fb81122334400000000000000000000000000000000000000000000000000aa", "createdAt": "2026-12-30T03:04:05Z", "sizeBytes": "1610612736"},
+    {"id": "3f9a1c2b7d400000000000000000000000000000000000000000000000000000", "createdAt": "2026-12-31T03:04:05Z", "sizeBytes": "2147483648"}
+  ],
+  "failure": {"failedAt": "2027-01-01T03:09:05Z", "reason": "the backup storage did not answer"}
+}}
+-- listed.txt --
+BACKUP               CREATED               SIZE
+pgdata/3f9a1c2b7d40  2026-12-31T03:04:05Z  2.0 GiB
+pgdata/3fb811223344  2026-12-30T03:04:05Z  1.5 GiB
+The last backup failed at 2027-01-01T03:09:05Z: the backup storage did not answer
+Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
+-- none.json --
+{"enabled": true, "regionReportedAt": "2027-01-01T10:00:00Z", "backups": {}}
+-- none.txt --
+No backups yet. Loco makes the first one within a day after the volume gets its first files.
+Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
+-- off.json --
+{"regionReportedAt": "2027-01-01T10:00:00Z"}
+-- stopped.json --
+{"regionReportedAt": "2027-01-01T10:00:00Z", "backups": {"backups": [
+  {"id": "3f9a1c2b7d400000000000000000000000000000000000000000000000000000", "createdAt": "2026-12-31T03:04:05Z", "sizeBytes": "1"}
+]}}
+-- unknown.json --
+{"enabled": true, "regionReportedAt": "2027-01-01T10:00:00Z"}
+-- unknown.txt --
+Region us-ca-1 has not reported the backups of this volume yet.
+-- running.json --
+{"enabled": true, "backups": {"runningSince": "2027-01-01T03:04:05Z"}}
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

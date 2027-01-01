@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/rogpeppe/go-internal/testscript"
+	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -46,6 +47,11 @@ func cmdFakeVolume(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		requireArgs(ts, neg, args, 4, "fakeapi volume-problem <name> <message> <detail>")
 		volume := platform.resourceBySlug(args[1])
 		volume.EnvironmentStatuses[0].Regions = []*resourcev1.RegionStatus{{Message: &args[2], Detail: args[3]}}
+	case "volume-backups":
+		requireArgs(ts, neg, args, 3, "fakeapi volume-backups <name> <response as JSON>")
+		response := &resourcev1.ListVolumeBackupsResponse{}
+		ts.Check(protojson.Unmarshal([]byte(ts.ReadFile(args[2])), response))
+		platform.volumeBackups[platform.resourceBySlug(args[1]).GetId()] = response
 	default:
 		return false
 	}
@@ -159,4 +165,18 @@ func (s *fakeResourceService) ListVolumeUsage(
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
 	return &resourcev1.ListVolumeUsageResponse{Volumes: s.api.platform.volumeUsage}, nil
+}
+
+func (s *fakeResourceService) ListVolumeBackups(
+	ctx context.Context, req *resourcev1.ListVolumeBackupsRequest,
+) (*resourcev1.ListVolumeBackupsResponse, error) {
+	if err := s.recordObjectCall(ctx, "ListVolumeBackups"); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	if _, _, err := s.volumeEnvironment(req.GetResourceId(), req.GetEnvironmentId()); err != nil {
+		return nil, err
+	}
+	return s.api.platform.volumeBackups[req.GetResourceId()], nil
 }

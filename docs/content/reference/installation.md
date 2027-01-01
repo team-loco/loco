@@ -297,7 +297,7 @@ kubectl get storageclass
 
 A missing class, or one with `reclaimPolicy: Retain`, creates no disks: each new volume reports the class as its problem until you fix the value. Emptying the value stops new volumes only. The volumes that exist keep their disks and keep working.
 
-Loco makes no backups of volumes until you set `volumes.backups` in the worker values. With an S3 bucket, its keys and a `VolumeSnapshotClass`, the region backs up every volume once a day, keeps one backup for each of the last 7 days, and can start a new volume with one of them. The bucket should be outside the worker cluster, so that the backups outlive it. The [worker chart's README](https://github.com/team-loco/loco/blob/main/charts/loco-worker/README.md#volume-backups) has the values, what the storage driver must support, and what to do when a backup fails.
+Loco makes no backups of volumes until you set `volumes.backups` in the worker values. With an S3 bucket, its keys and a `VolumeSnapshotClass`, the region backs up every volume that has files once a day, keeps one backup for each of the last 7 days, and can start a new volume with one of them. The bucket should be outside the worker cluster, so that the backups outlive it. The [worker chart's README](https://github.com/team-loco/loco/blob/main/charts/loco-worker/README.md#volume-backups) has the values, what the storage driver must support, and what to do when a backup fails.
 
 ### Configure certificate solvers
 

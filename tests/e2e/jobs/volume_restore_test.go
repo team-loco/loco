@@ -41,7 +41,7 @@ func TestALostDatabaseIsRestored(t *testing.T) {
 		}
 	})
 	setBackupKeys(t, platform.BackupSecretKey)
-	source := createDatabase(t, w, "source", nil)
+	source := createDatabase(t, w, "source", "--region", p.Region, "--size", "1Gi")
 	source.awaitServer(t)
 	source.exec(t, "pgbench -i -s 5 -q")
 	source.exec(t, "pgbench -n -c 2 -T 900 >/dev/null 2>&1 &")
@@ -51,13 +51,16 @@ func TestALostDatabaseIsRestored(t *testing.T) {
 	volume.awaitCleanup(t)
 	before := source.transactions(t)
 	source.awaitReported(t, backup.ID)
+	chosen := "source-data/" + backup.ID[:12]
+	listed := w.MustLoco(t, t.TempDir(), "volume", "backups", "source-data")
+	if !strings.Contains(listed.Stdout, chosen) {
+		t.Fatalf("loco volume backups does not list %s:\n%s", chosen, listed.Stdout)
+	}
 
 	source.deleteServer(t)
 	p.MustKubectl(t, "-n", w.Namespace, "delete", "pvc", v1alpha1.VolumeClaimName(source.volumeID), "--timeout=3m")
 
-	restored := createDatabase(t, w, "restored", &deploymentv1.VolumeRestoreSource{
-		VolumeId: source.volumeID, BackupId: backup.ID,
-	})
+	restored := createDatabase(t, w, "restored", "--from-backup", chosen)
 	platform.Eventually(t, volumeCopyTimeout, "the restore to begin", func(ctx context.Context) error {
 		placement, err := p.Placement(ctx, restored.volumeID, w.EnvironmentID)
 		if err != nil {
@@ -111,19 +114,12 @@ type database struct {
 	volumeID  string
 }
 
-// createDatabase creates the volume, empty or from a copy, and deploys the server on it at once.
-func createDatabase(
-	t *testing.T,
-	w *platform.Workspace,
-	name string,
-	from *deploymentv1.VolumeRestoreSource,
-) *database {
+// createDatabase creates the volume with the CLI, empty or from a copy, and deploys the server on it at once.
+func createDatabase(t *testing.T, w *platform.Workspace, name string, volumeFlags ...string) *database {
 	t.Helper()
 	d := &database{w: w}
-	d.volumeID = createResource(t, w, name+"-data", resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
-		&resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{
-			Volume: &deploymentv1.VolumeSpec{Region: p.Region, SizeGib: 1, RestoreFrom: from},
-		}})
+	w.MustLoco(t, t.TempDir(), append([]string{"volume", "create", name + "-data"}, volumeFlags...)...)
+	d.volumeID = w.ResourceID(t, name+"-data")
 	d.serviceID = createResource(t, w, name, resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
 		&resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
 			Routing: &resourcev1.RoutingConfig{Port: new(int32(5432))},
