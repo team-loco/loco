@@ -16,34 +16,44 @@ export function VolumeRegionCards({
 	disabled?: boolean;
 	onChange: (region: string) => void;
 }) {
+	const picked = regions.find((info) => info.region === value);
 	return (
-		<RegionCards
-			single
-			aria-label="Region"
-			value={value === "" ? [] : [value]}
-			onValueChange={(next: string[]) => {
-				const [chosen] = next;
-				if (chosen !== undefined) onChange(chosen);
-			}}
-		>
-			{regions.map((info) => {
-				const name = info.region;
-				const note = volumeRegionNote(info);
-				return (
-					<RegionCard
-						key={name}
-						name={name}
-						value={name}
-						aria-label={`Store in ${name}`}
-						health={info}
-						configured={name === value}
-						note={note}
-						noteTone="warn"
-						disabled={disabled || note !== undefined}
-					/>
-				);
-			})}
-		</RegionCards>
+		<div className="flex flex-col gap-1.5">
+			<RegionCards
+				single
+				aria-label="Region"
+				value={value === "" ? [] : [value]}
+				onValueChange={(next: string[]) => {
+					const [chosen] = next;
+					if (chosen !== undefined) onChange(chosen);
+				}}
+			>
+				{regions.map((info) => {
+					const name = info.region;
+					const note = volumeRegionNote(info);
+					return (
+						<RegionCard
+							key={name}
+							name={name}
+							value={name}
+							aria-label={`Store in ${name}`}
+							health={info}
+							configured={name === value}
+							note={note}
+							noteTone="warn"
+							disabled={disabled || note !== undefined}
+						/>
+					);
+				})}
+			</RegionCards>
+			{picked && (
+				<span className="text-[12.5px] text-fg3">
+					{picked.volumeBackups
+						? "This region backs up volumes once a day."
+						: "This region makes no backups, so you have to back the data up yourself."}
+				</span>
+			)}
+		</div>
 	);
 }
 
