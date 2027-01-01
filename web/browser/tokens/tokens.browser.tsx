@@ -272,3 +272,20 @@ test("slash preserves modified keys, dialog focus and text editing", async () =>
 	await userEvent.keyboard("/");
 	await expect.element(close).toHaveFocus();
 });
+
+test("New token stays open until the token is made, then shows its secret", async () => {
+	const api = tokenApi();
+	const held = api.hold<{ token: string }>();
+	api.on(TokenService, { createToken: async () => await held.response });
+	await setup(api);
+	await page.getByRole("button", { name: "Actions for ci-source" }).click();
+	await page.getByRole("menuitem", { name: "Duplicate" }).click();
+	await drawer().getByRole("button", { name: "Create token", exact: true }).click();
+	await expect.poll(() => api.requests(TokenService, "createToken")).toHaveLength(1);
+	await expect.element(drawer().getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
+	await drawer().getByRole("button", { name: "Close", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await userEvent.click(document.body, { position: { x: 5, y: 5 }, force: true });
+	held.release({ token: credential });
+	await expect.element(page.getByRole("dialog", { name: "Token created", exact: true })).toBeVisible();
+});

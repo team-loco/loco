@@ -5,7 +5,13 @@ import { CheckIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { useRef, useState, type RefObject, type ReactNode } from "react";
 import { createToken } from "@gen/loco/token/v1/token-TokenService_connectquery";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
-import { TokenService, type Token } from "@gen/loco/token/v1/token_pb";
+import {
+	type CreateTokenRequestSchema,
+	type CreateTokenResponse,
+	TokenService,
+	type Token,
+} from "@gen/loco/token/v1/token_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 
 import { BASE_URL } from "@/auth/connect-transport";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -81,6 +87,7 @@ export function CreateTokenDrawer({
 	const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
 	const config = useQuery(getConfig, {}, { enabled: draft !== null });
+	const create = useMutation(createToken);
 	const configError = useHeldRead(config);
 	let settings: ReactNode = null;
 	if (secret !== null || draft === null) settings = null;
@@ -92,6 +99,8 @@ export function CreateTokenDrawer({
 				draft={draft}
 				data={data}
 				now={now}
+				create={create.mutateAsync}
+				creating={create.isPending}
 				onCancel={onClose}
 				onCreated={(owner, name, value) => {
 					setSecret({ name, value });
@@ -111,7 +120,7 @@ export function CreateTokenDrawer({
 			open={draft !== null || viewing !== null}
 			disablePointerDismissal={secret !== null}
 			onOpenChange={(open) => {
-				if (open) return;
+				if (open || create.isPending) return;
 				setSecret(null);
 				onClose();
 			}}
@@ -221,6 +230,8 @@ function CreateForm({
 	draft,
 	data,
 	now,
+	create,
+	creating,
 	onCancel,
 	onCreated,
 }: {
@@ -229,6 +240,8 @@ function CreateForm({
 	draft: CreateDraft;
 	data: TokenData;
 	now: number;
+	create: (request: MessageInitShape<typeof CreateTokenRequestSchema>) => Promise<CreateTokenResponse>;
+	creating: boolean;
 	onCancel: () => void;
 	onCreated: (owner: OwnerKey, name: string, secret: string) => void;
 }) {
@@ -259,7 +272,6 @@ function CreateForm({
 		setItemsByOwner((prev) => ({ ...prev, [ownerKey]: next }));
 	};
 	const [nameTaken, setNameTaken] = useState<string | null>(null);
-	const mutation = useMutation(createToken);
 	const owner = data.owners[ownerKey].owner;
 
 	const nameErr =
@@ -277,9 +289,9 @@ function CreateForm({
 	const allows = allowsFor(items.map((r) => ({ kind: r.node.kind, level: r.level })));
 	const submit = async () => {
 		if (name === "") setNameTouched(true);
-		if (mutation.isPending || owner.id === null || !owner.canCreate || !valid) return;
+		if (creating || owner.id === null || !owner.canCreate || !valid) return;
 		try {
-			const res = await mutation.mutateAsync({
+			const res = await create({
 				name,
 				entityType: owner.entityType,
 				entityId: owner.id,
@@ -436,15 +448,11 @@ function CreateForm({
 				}
 			/>
 			<SheetFooter>
-				<Button type="button" variant="outline" onClick={onCancel}>
+				<Button type="button" variant="outline" disabled={creating} onClick={onCancel}>
 					Cancel
 				</Button>
-				<Button
-					type="submit"
-					disabled={mutation.isPending || !owner.canCreate || !valid}
-					title={owner.createHint ?? undefined}
-				>
-					{mutation.isPending ? "Creating…" : "Create token"}
+				<Button type="submit" disabled={creating || !owner.canCreate || !valid} title={owner.createHint ?? undefined}>
+					{creating ? "Creating…" : "Create token"}
 				</Button>
 			</SheetFooter>
 		</form>
