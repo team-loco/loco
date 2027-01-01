@@ -163,7 +163,7 @@ func (r *Reconciler) firstFailure(id string, revision int64) bool {
 }
 
 func isRetryable(err error) bool {
-	if errors.Is(err, applier.ErrPlacementDeleting) {
+	if errors.Is(err, applier.ErrPlacementDeleting) || errors.Is(err, applier.ErrPlacementKept) {
 		return true
 	}
 	if err == nil {

@@ -57,6 +57,7 @@ func agentEnv() map[string]string {
 		envRegion:                   "us-ca-1",
 		envObjectStore:              strconv.FormatBool(true),
 		envObjectStoreHostname:      testStoreHostname,
+		envVolumeStorageClass:       testStorageClass,
 		envRegistryAuth:             locoControllerV1.RegistryAuthToken,
 		envRegistryCheckInterval:    "6m",
 		envProbeAddress:             ":8081",
@@ -116,6 +117,7 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		Metrics:                  true,
 		ObjectStore:              true,
 		ObjectStoreHostname:      testStoreHostname,
+		VolumeStorageClass:       testStorageClass,
 	}
 	if !reflect.DeepEqual(*cfg, want) {
 		t.Errorf("config = %+v, want %+v", *cfg, want)

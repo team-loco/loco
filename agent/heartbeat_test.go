@@ -12,6 +12,8 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
+	storagev1 "k8s.io/api/storage/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -78,6 +80,20 @@ func testDomainsWith(t *testing.T, funcs interceptor.Funcs) *domains.Reporter {
 	})
 }
 
+const (
+	testStorageClass    = "disks"
+	testVolumeFreeBytes = int64(5 << 30)
+)
+
+// testVolumeRoom is what a storage driver publishes for a node with testVolumeFreeBytes free.
+func testVolumeRoom() *storagev1.CSIStorageCapacity {
+	return &storagev1.CSIStorageCapacity{
+		Name: "node", Namespace: "storage",
+		StorageClassName: testStorageClass,
+		Capacity:         resource.NewQuantity(testVolumeFreeBytes, resource.BinarySI),
+	}
+}
+
 func testConfig() *Config {
 	return &Config{
 		Role:                clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS,
@@ -85,11 +101,12 @@ func testConfig() *Config {
 		Region:              testRegion,
 		ObjectStore:         true,
 		ObjectStoreHostname: testStoreHostname,
+		VolumeStorageClass:  testStorageClass,
 	}
 }
 
 func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
-	inspector := cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller")
+	inspector := cluster.NewInspector(fake.NewClientset(testVolumeRoom()), testAgentNamespace, "loco-controller")
 	a := &Agent{
 		inspector:         inspector,
 		domains:           testDomains(t),
@@ -123,6 +140,9 @@ func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
 			}
 			if got := msg.GetHeartbeat().GetObjectStoreHostname(); got != testStoreHostname {
 				t.Fatalf("sent object store hostname %q, want %s", got, testStoreHostname)
+			}
+			if got := msg.GetHeartbeat(); !got.GetVolumes() || got.GetVolumeLargestFreeBytes() != testVolumeFreeBytes {
+				t.Fatalf("sent %v, want volumes with %d bytes free", msg, testVolumeFreeBytes)
 			}
 			if !slices.Equal(msg.GetHeartbeat().GetGatewayAddresses(), []string{testGatewayAddress}) {
 				t.Fatalf("sent %v, want a heartbeat that reports the gateway address %s", msg, testGatewayAddress)

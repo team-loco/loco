@@ -56,6 +56,7 @@ const (
 	envRegion                   = "LOCO_REGION"
 	envObjectStore              = "LOCO_OBJECT_STORE"
 	envObjectStoreHostname      = "LOCO_OBJECT_STORE_HOSTNAME"
+	envVolumeStorageClass       = "LOCO_VOLUME_STORAGE_CLASS"
 	listSeparator               = ","
 	envIngestTokenSecret        = "LOCO_INGEST_TOKEN_SECRET"     //nolint:gosec
 	envIngestTokenSecretKey     = "LOCO_INGEST_TOKEN_SECRET_KEY" //nolint:gosec
@@ -136,6 +137,8 @@ type Config struct {
 	ObjectStore bool
 	// ObjectStoreHostname is the one hostname that serves its buckets, empty for the names under each app domain.
 	ObjectStoreHostname string
+	// VolumeStorageClass is the storage class volumes get their disks from, empty for a cluster without volumes.
+	VolumeStorageClass string
 }
 
 func (c *Config) RunsBuilds() bool {
@@ -222,6 +225,7 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 		return nil, fmt.Errorf("%s %q: %w", envObjectStore, rawObjectStore, err)
 	}
 	cfg.ObjectStoreHostname = getenv(envObjectStoreHostname)
+	cfg.VolumeStorageClass = getenv(envVolumeStorageClass)
 	if certificates := getenv(envCertificates); certificates != "" {
 		cfg.Certificates = strings.Split(certificates, listSeparator)
 	}

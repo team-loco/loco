@@ -33,8 +33,11 @@ var (
 	ErrStaleRevision     = errors.New("revision is older than the one applied")
 	errNoTypeSpec        = errors.New("env secret needs the spec of the placement's type")
 	ErrPlacementDeleting = errors.New("placement cleanup is still in progress")
-	errNoEnvironmentID   = errors.New("placement has no environment id")
-	errNoWorkspaceID     = errors.New("placement has no workspace id")
+	// ErrPlacementKept is an older copy of a resource that holds data, which only an operator deletes.
+	ErrPlacementKept = errors.New("this region keeps an older copy of this resource with its data; " +
+		"the region's operator must delete that copy first")
+	errNoEnvironmentID = errors.New("placement has no environment id")
+	errNoWorkspaceID   = errors.New("placement has no workspace id")
 
 	errEnvSecretRevision = errors.New("env secret revision differs from the apply revision")
 )
@@ -163,9 +166,9 @@ func (a *Applier) ApplyPlacement(ctx context.Context, placement Placement) error
 }
 
 // ensurePullSecret writes the workspace's image-pull Secret before a placement that pulls an image;
-// a bucket pulls none.
+// a placement that only holds data pulls none.
 func (a *Applier) ensurePullSecret(ctx context.Context, spec *locoControllerV1.PlacementSpec) error {
-	if a.pullSecrets == nil || spec.Type == locoControllerV1.ResourceTypeBucket {
+	if a.pullSecrets == nil || spec.HoldsData() {
 		return nil
 	}
 	if spec.WorkspaceID == "" {
@@ -199,6 +202,9 @@ func (a *Applier) readPlacement(ctx context.Context, name string, placement Plac
 		}
 		live.placement = app
 		if app.Spec.PlacementID != "" && app.Spec.PlacementID != placement.ID {
+			if app.Spec.HoldsData() {
+				return live, fmt.Errorf("Placement %s: %w", name, ErrPlacementKept)
+			}
 			return live, placementDeletionPending(name)
 		}
 		storedID, storedRevision, ok := app.Placement()

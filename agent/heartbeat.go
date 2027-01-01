@@ -36,6 +36,9 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 		ObjectStoreHostname: a.cfg.ObjectStoreHostname,
 		GatewayAddresses:    gateway.Addresses,
 		GatewayUnread:       !read,
+
+		Volumes:                a.cfg.VolumeStorageClass != "",
+		VolumeLargestFreeBytes: a.getVolumeRoom(ctx),
 	}
 }
 
@@ -61,6 +64,19 @@ func (a *Agent) getCapacity(ctx context.Context) *agentv1.AgentCapacity {
 		return nil
 	}
 	return capacity
+}
+
+// getVolumeRoom is the size of the largest volume that fits right now, nil when the cluster does not say.
+func (a *Agent) getVolumeRoom(ctx context.Context) *int64 {
+	if a.cfg.VolumeStorageClass == "" {
+		return nil
+	}
+	room, err := a.inspector.VolumeRoom(ctx, a.cfg.VolumeStorageClass)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to read the cluster's free volume space", "error", err)
+		return nil
+	}
+	return room
 }
 
 func (a *Agent) getHealth(ctx context.Context) *agentv1.AgentHealth {

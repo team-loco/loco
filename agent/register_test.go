@@ -89,6 +89,14 @@ func (f *fakeRegistrar) Register(
 	if req.GetObjectStoreHostname() != testStoreHostname {
 		f.t.Errorf("object store hostname %q, want %s", req.GetObjectStoreHostname(), testStoreHostname)
 	}
+	if !req.GetVolumes() || req.GetVolumeLargestFreeBytes() != testVolumeFreeBytes {
+		f.t.Errorf(
+			"volumes %t with %d bytes free, want %d",
+			req.GetVolumes(),
+			req.GetVolumeLargestFreeBytes(),
+			testVolumeFreeBytes,
+		)
+	}
 	if !slices.Equal(req.GetGatewayAddresses(), []string{testGatewayAddress}) {
 		f.t.Errorf("gateway addresses %v, want [%s]", req.GetGatewayAddresses(), testGatewayAddress)
 	}
@@ -163,7 +171,7 @@ func newTestRegistrar(t *testing.T) (*fakeRegistrar, *fake.Clientset, func(joinT
 	kube := fake.NewClientset(&corev1.Namespace{
 		Name: metav1.NamespaceSystem,
 		UID:  types.UID(registrar.clusterKey),
-	})
+	}, testVolumeRoom())
 	server := connect.NewServer()
 	agentv1connect.RegisterAgentServiceHandler(server, registrar)
 	transport := connectinprocess.New(server)
