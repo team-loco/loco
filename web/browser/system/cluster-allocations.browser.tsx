@@ -1,4 +1,9 @@
-import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
+import { create } from "@bufbuild/protobuf";
+import {
+	ClusterAdminService,
+	GetNodeAllocationsResponseSchema,
+	type GetNodeAllocationsResponse,
+} from "@gen/loco/cluster/v1/cluster_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { beforeAll, expect, test } from "vitest";
@@ -23,6 +28,15 @@ const node = (name: string) => ({
 	memoryBytesRequested: 3n * 1024n ** 3n,
 	capacityReportedAt: timestampFromMs(at),
 });
+
+const allocations = (name: string, rows: typeof consumers) =>
+	create(GetNodeAllocationsResponseSchema, {
+		node: node(name),
+		sample: { id: "sample:1", reportedAt: timestampFromMs(at) },
+		top: rows,
+		consumers: rows,
+		totalCount: rows.length,
+	});
 
 function inspectionApi() {
 	return systemApi()
@@ -100,6 +114,42 @@ test("cluster inspection starts across nodes, drills into system pods and sorts 
 	await page.getByRole("textbox", { name: "Search reservations", exact: true }).fill("controller-b");
 	await expect.element(table).not.toMatchTextContent("loco-controller-a");
 	await expect.element(table).toMatchTextContent("loco-controller-b");
+});
+
+test("a search keeps the node's reservations until it answers, and another node never shows them", async () => {
+	const api = inspectionApi();
+	const searched = api.hold<GetNodeAllocationsResponse>();
+	const other = api.hold<GetNodeAllocationsResponse>();
+	api.on(ClusterAdminService, {
+		listClusters: () => ({ clusters: [{ id: clusterId, name: "staging-us-ca-1", region: "us-ca-1" }] }),
+		listClusterNodes: () => ({
+			nodes: [node("node-a"), node("node-b")],
+			totalCount: 2,
+			sample: { id: "sample:1", reportedAt: timestampFromMs(at) },
+		}),
+		getNodeAllocations: async (request) => {
+			if (request.node === "node-b") return await other.response;
+			if (request.query !== "") return await searched.response;
+			return allocations(request.node, consumers);
+		},
+	});
+	await page.viewport(1440, 1000);
+	await renderConsole(<ClusterNodes clusterId={clusterId} />, { api, route: `/system/clusters/${clusterId}` });
+	const table = page.getByRole("table", { name: "Reservations", exact: true });
+	await page.getByRole("row", { name: "Inspect node-a", exact: true }).click();
+	await expect.element(table).toMatchTextContent("loco-system");
+	await page.getByRole("textbox", { name: "Search reservations", exact: true }).fill("obs");
+	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.query).toBe("obs");
+	await expect.element(table).toMatchTextContent("loco-system");
+	searched.release(allocations("node-a", consumers.slice(1)));
+	await expect.element(table).not.toMatchTextContent("loco-system");
+	await expect.element(table).toMatchTextContent("loco-obs");
+
+	await page.getByRole("row", { name: "Inspect node-b", exact: true }).click();
+	await expect.poll(() => api.requests(ClusterAdminService, "getNodeAllocations").at(-1)?.node).toBe("node-b");
+	await expect.element(table).not.toBeInTheDocument();
+	other.release(allocations("node-b", consumers.slice(0, 1)));
+	await expect.element(table).toMatchTextContent("loco-system");
 });
 
 const sharedName = [
