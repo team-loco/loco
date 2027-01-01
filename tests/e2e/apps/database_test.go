@@ -40,9 +40,16 @@ type databaseEngine struct {
 // TestDatabasesKeepWhatAnotherServiceWrites runs before the parallel tests of the suite: the databases reserve
 // more than a quarter of the node.
 func TestDatabasesKeepWhatAnotherServiceWrites(t *testing.T) {
-	t.Run("PostgreSQL", testPostgreSQL)
-	t.Run("Redis", testRedis)
-	t.Run("MongoDB", testMongoDB)
+	before := storedRoom(t)
+	t.Run("engines", func(t *testing.T) {
+		t.Run("PostgreSQL", testPostgreSQL)
+		t.Run("Redis", testRedis)
+		t.Run("MongoDB", testMongoDB)
+	})
+	// The next tests measure and use this room, so it returns before this test ends.
+	for node, room := range before {
+		waitRoom(t, node, room, "once the databases are deleted")
+	}
 }
 
 func testPostgreSQL(t *testing.T) {
@@ -207,11 +214,11 @@ func deleteService(t *testing.T, id string) {
 	}
 }
 
-// idle runs nothing in the image, so a test can run its tools.
+// idle waits for a stop signal in the image, so a test can run its tools.
 func idle(image string, env map[string]string) *deploymentv1.ServiceDeploymentSpec {
 	return &deploymentv1.ServiceDeploymentSpec{
 		Build:   &deploymentv1.BuildSource{Type: imageBuild, Image: image},
-		Command: []string{"sleep", "infinity"}, Env: env,
+		Command: []string{"sh", "-c", `trap "exit 0" TERM; while :; do sleep 1; done`}, Env: env,
 	}
 }
 
