@@ -42,6 +42,8 @@ type Features struct {
 	// Buckets runs the shared object store and makes bucket endpoints under the app domain reachable
 	// from pods and the API.
 	Buckets bool
+	// Volumes runs a storage driver with snapshots and copies volumes to the run's S3 store.
+	Volumes bool
 }
 
 const (

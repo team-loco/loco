@@ -288,6 +288,9 @@ type PlacementStatus struct {
 
 	Job *JobStatus `json:"job,omitempty"`
 
+	// Backups is set for a volume.
+	Backups *VolumeBackupStatus `json:"backups,omitempty"`
+
 	// AppliedSpec digests the inputs and owned objects of the last completed spec reconcile of a service;
 	// while it matches, a reconcile only refreshes status.
 	AppliedSpec string `json:"appliedSpec,omitempty"`

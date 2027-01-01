@@ -205,6 +205,10 @@ func (p *Platform) installWorker(ctx context.Context, images *images, collectors
 		args = append(args, "--values", filepath.Join(p.root, "tests", "e2e", "bucket-values.yaml"),
 			setFlag, "objectStore.existingTLSSecret="+gatewayTLSSecret)
 	}
+	if p.Volumes {
+		args = append(args, "--values", filepath.Join(p.root, "tests", "e2e", "volume-values.yaml"),
+			setFlag, "volumes.backups.endpoint="+p.S3Endpoint)
+	}
 	if p.RegistryToken {
 		args = append(
 			args,

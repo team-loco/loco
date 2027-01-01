@@ -54,6 +54,7 @@ type operatorConfig struct {
 	ObjectStore    controller.ObjectStoreConfig
 	// VolumeStorageClass is empty when the cluster has no storage for volumes.
 	VolumeStorageClass string
+	VolumeBackups      controller.VolumeBackupConfig
 	// Tracing exports the controller's own traces over OTLP.
 	Tracing bool
 	// Metrics exports the controller's own metrics over OTLP.
@@ -75,6 +76,10 @@ func newOperatorConfig() operatorConfig {
 		GRPCPort:         portEnv(envOTelCollectorGRPCPort),
 		HTTPPort:         portEnv(envOTelCollectorHTTPPort),
 	}
+	volumeBackups, err := controller.ParseVolumeBackupConfig(os.Getenv(controller.EnvVolumeBackups))
+	if err != nil {
+		panic(err)
+	}
 	return operatorConfig{
 		LocoNamespace:     os.Getenv(envLocoNamespace),
 		PullSecretName:    os.Getenv(envRegistryPullSecretName),
@@ -85,6 +90,7 @@ func newOperatorConfig() operatorConfig {
 		Telemetry:           telemetry,
 		ObjectStore:         objectStoreConfig(),
 		VolumeStorageClass:  os.Getenv(envVolumeStorageClass),
+		VolumeBackups:       volumeBackups,
 		Tracing:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPTracesEndpoint) != "",
 		Metrics:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPMetricsEndpoint) != "",
 		MinReadySeconds:     secondsEnv(envMinReadySeconds),

@@ -127,6 +127,8 @@ spec:
             - name: LOCO_VOLUME_STORAGE_CLASS
               value: {{ . | quote }}
             {{- end }}
+            - name: LOCO_VOLUME_BACKUPS
+              value: {{ ne .Values.volumes.backups.endpoint "" | quote }}
             - name: LOCO_REGISTRY_AUTH
               value: {{ .Values.registry.auth | quote }}
             - name: LOCO_REGISTRY_CREDENTIAL_CHECK_INTERVAL

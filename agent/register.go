@@ -80,6 +80,7 @@ func (a *Agent) register(ctx context.Context) error {
 
 		Volumes:                a.cfg.VolumeStorageClass != "",
 		VolumeLargestFreeBytes: a.getVolumeRoom(ctx),
+		VolumeBackups:          a.cfg.VolumeBackups,
 	}
 	resp, err := a.announce(ctx, stored, req)
 	if err != nil {

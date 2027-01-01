@@ -114,6 +114,15 @@ tests:
           content: {apiGroups: ["storage.k8s.io"], resources: ["csistoragecapacities"], verbs: ["list"]}
         documentSelector: {path: kind, value: ClusterRole}
         template: templates/agent-rbac.yaml
+  - it: tells the agent the cluster has backup storage
+    set:
+      volumes.storageClassName: disks
+      volumes.backups: {endpoint: "https://s3.example", bucket: copies, secretName: keys, snapshotClassName: snaps}
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_VOLUME_BACKUPS, value: "true"}
   - it: refuses volumes on a cluster that runs only builds
     set:
       volumes.storageClassName: disks

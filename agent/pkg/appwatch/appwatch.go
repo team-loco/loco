@@ -154,6 +154,29 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	return &agentv1.Inventory{Entries: entries}, nil
 }
 
+func volumeBackups(backups *locoControllerV1.VolumeBackupStatus) *deploymentv1.VolumeBackups {
+	report := &deploymentv1.VolumeBackups{}
+	for _, stored := range backups.Copies {
+		report.Backups = append(report.Backups, &deploymentv1.VolumeBackup{
+			Id: stored.ID, CreatedAt: timestamppb.New(stored.Time.Time), SizeBytes: stored.SizeBytes,
+		})
+	}
+	if failure := backups.Failure; failure != nil {
+		report.Failure = &deploymentv1.VolumeBackupFailure{
+			FailedAt: timestamppb.New(failure.Time.Time), Reason: failure.Reason,
+		}
+	}
+	if running := backups.Running; running != nil && copying(running.Phase) {
+		report.RunningSince = timestamppb.New(running.StartedAt.Time)
+	}
+	return report
+}
+
+// copying is whether the running copy has yet to end up in the volume's list.
+func copying(phase locoControllerV1.VolumeCopyPhase) bool {
+	return phase == locoControllerV1.VolumeCopySnapshot || phase == locoControllerV1.VolumeCopyUpload
+}
+
 func envSecretStaged(name string, revision int64, staged map[string]int64) bool {
 	if name == "" {
 		return true
@@ -179,6 +202,9 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 			status.Job.NextRunAt = timestamppb.New(job.NextTick.Time)
 		}
 		w.observeMissed(app)
+	}
+	if backups := app.Status.Backups; backups != nil {
+		status.VolumeBackups = volumeBackups(backups)
 	}
 	if rollout := app.Status.Rollout; rollout != nil {
 		status.DesiredReplicas = rollout.DesiredReplicas

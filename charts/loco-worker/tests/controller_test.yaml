@@ -37,6 +37,45 @@ tests:
           content: {name: LOCO_VOLUME_STORAGE_CLASS, value: disks}
         template: templates/controller/deployment.yaml
 
+  - it: gives the Placement controller the backup storage of volumes and its own image
+    set:
+      volumes.storageClassName: disks
+      volumes.backups: {endpoint: "https://s3.example", bucket: copies, secretName: keys, snapshotClassName: snaps}
+      controller.image.repository: registry.test/controller
+      controller.image.tag: v1
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].env[?(@.name == 'LOCO_VOLUME_BACKUPS')].value
+          pattern: '"bucket":"copies","endpoint":"https://s3.example","image":"registry.test/controller:v1","maxConcurrent":10,"region":"us-east-1"'
+        template: templates/controller/deployment.yaml
+      - equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: baseline
+        documentIndex: 1
+        template: templates/controller/serviceaccount.yaml
+      - equal:
+          path: metadata.namespace
+          value: loco-volume-copies
+        documentIndex: 2
+        template: templates/controller/serviceaccount.yaml
+
+  - it: refuses backup storage without its Secret
+    set:
+      volumes.storageClassName: disks
+      volumes.backups: {endpoint: "https://s3.example", bucket: copies, snapshotClassName: snaps}
+    template: templates/controller/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "volumes.backups.endpoint needs volumes.backups.secretName"
+
+  - it: refuses backups without volumes
+    set:
+      volumes.backups: {endpoint: "https://s3.example", bucket: copies, secretName: keys, snapshotClassName: snaps}
+    template: templates/controller/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "volumes.backups.endpoint needs volumes.storageClassName"
+
   - it: lets the Placement controller manage the run Jobs it starts
     asserts:
       - equal:

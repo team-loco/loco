@@ -11,6 +11,7 @@ import (
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
 	"github.com/go-logr/logr"
+	snapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -50,6 +51,7 @@ var _ = BeforeSuite(func() {
 	Expect(locov1alpha1.AddToScheme(scheme.Scheme)).To(Succeed())
 	Expect(v1Gateway.Install(scheme.Scheme)).To(Succeed())
 	Expect(egv1a1.AddToScheme(scheme.Scheme)).To(Succeed())
+	Expect(snapshotv1.AddToScheme(scheme.Scheme)).To(Succeed())
 
 	// +kubebuilder:scaffold:scheme
 
@@ -61,9 +63,15 @@ var _ = BeforeSuite(func() {
 		moduleDir("github.com/envoyproxy/gateway"), "charts", "gateway-helm", "charts", "crds", "crds", "generated",
 		"gateway.envoyproxy.io_backendtrafficpolicies.yaml",
 	)
+	snapshotCRDs := filepath.Join(
+		moduleDir("github.com/kubernetes-csi/external-snapshotter/client/v8"), "config", "crd",
+	)
 	testEnv = &envtest.Environment{
 		CRDDirectoryPaths: []string{
 			filepath.Join("..", "..", "..", "charts", "loco-worker", "files", "crds"), routeCRD, policyCRD,
+			filepath.Join(snapshotCRDs, "snapshot.storage.k8s.io_volumesnapshotclasses.yaml"),
+			filepath.Join(snapshotCRDs, "snapshot.storage.k8s.io_volumesnapshotcontents.yaml"),
+			filepath.Join(snapshotCRDs, "snapshot.storage.k8s.io_volumesnapshots.yaml"),
 		},
 		ErrorIfCRDPathMissing: true,
 	}

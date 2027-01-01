@@ -11,6 +11,8 @@ import (
 	_ "k8s.io/client-go/plugin/pkg/client/auth"
 
 	egv1a1 "github.com/envoyproxy/gateway/api/v1alpha1"
+	snapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
+	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
@@ -19,6 +21,7 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 
 	"github.com/team-loco/loco/controller/internal/tracing"
+	"github.com/team-loco/loco/controller/internal/volumecopy"
 	"github.com/team-loco/loco/internal/buildinfo"
 	"github.com/team-loco/loco/internal/otelsetup"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -34,6 +37,7 @@ func init() {
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
 	utilruntime.Must(gatewayv1.Install(scheme))
 	utilruntime.Must(egv1a1.AddToScheme(scheme))
+	utilruntime.Must(snapshotv1.AddToScheme(scheme))
 
 	utilruntime.Must(locov1alpha1.AddToScheme(scheme))
 	// +kubebuilder:scaffold:scheme
@@ -42,6 +46,15 @@ func init() {
 var version string
 
 func main() {
+	if len(os.Args) > 2 && os.Args[1] == volumecopy.Command {
+		os.Exit(
+			volumecopy.Main(
+				ctrl.SetupSignalHandler(),
+				volumecopy.Task(os.Args[2]),
+				corev1.TerminationMessagePathDefault,
+			),
+		)
+	}
 	var enableLeaderElection bool
 	var probeAddr string
 	var metricsAddr string
