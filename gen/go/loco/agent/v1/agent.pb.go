@@ -172,8 +172,10 @@ type RegisterRequest struct {
 	// the size of the largest volume that fits on one node right now. Unset when the cluster's storage
 	// driver does not publish its free space.
 	VolumeLargestFreeBytes *int64 `protobuf:"varint,15,opt,name=volume_largest_free_bytes,json=volumeLargestFreeBytes,proto3,oneof" json:"volume_largest_free_bytes,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// the worker chart sets volumes.backups: the region copies its volumes every day.
+	VolumeBackups bool `protobuf:"varint,16,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegisterRequest) Reset() {
@@ -302,6 +304,13 @@ func (x *RegisterRequest) GetVolumeLargestFreeBytes() int64 {
 		return *x.VolumeLargestFreeBytes
 	}
 	return 0
+}
+
+func (x *RegisterRequest) GetVolumeBackups() bool {
+	if x != nil {
+		return x.VolumeBackups
+	}
+	return false
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -973,7 +982,9 @@ type PlacementStatus struct {
 	// set once the controller accepted the observed revision's schedule.
 	Deployed bool `protobuf:"varint,20,opt,name=deployed,proto3" json:"deployed,omitempty"`
 	// Set for a job.
-	Job           *JobPlacementStatus `protobuf:"bytes,21,opt,name=job,proto3" json:"job,omitempty"`
+	Job *JobPlacementStatus `protobuf:"bytes,21,opt,name=job,proto3" json:"job,omitempty"`
+	// Set for a volume once its first copy started or failed.
+	VolumeBackups *v11.VolumeBackups `protobuf:"bytes,22,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1095,6 +1106,13 @@ func (x *PlacementStatus) GetDeployed() bool {
 func (x *PlacementStatus) GetJob() *JobPlacementStatus {
 	if x != nil {
 		return x.Job
+	}
+	return nil
+}
+
+func (x *PlacementStatus) GetVolumeBackups() *v11.VolumeBackups {
+	if x != nil {
+		return x.VolumeBackups
 	}
 	return nil
 }
@@ -2448,8 +2466,10 @@ type Heartbeat struct {
 	Volumes bool `protobuf:"varint,9,opt,name=volumes,proto3" json:"volumes,omitempty"`
 	// see RegisterRequest.volume_largest_free_bytes.
 	VolumeLargestFreeBytes *int64 `protobuf:"varint,10,opt,name=volume_largest_free_bytes,json=volumeLargestFreeBytes,proto3,oneof" json:"volume_largest_free_bytes,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// see RegisterRequest.volume_backups.
+	VolumeBackups bool `protobuf:"varint,11,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Heartbeat) Reset() {
@@ -2550,6 +2570,13 @@ func (x *Heartbeat) GetVolumeLargestFreeBytes() int64 {
 		return *x.VolumeLargestFreeBytes
 	}
 	return 0
+}
+
+func (x *Heartbeat) GetVolumeBackups() bool {
+	if x != nil {
+		return x.VolumeBackups
+	}
+	return false
 }
 
 // AgentCapacity reports cluster resource capacity.
@@ -2868,7 +2895,7 @@ var File_loco_agent_v1_agent_proto protoreflect.FileDescriptor
 
 const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\"\xc9\x05\n" +
+	"\x19loco/agent/v1/agent.proto\x12\rloco.agent.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dloco/cluster/v1/cluster.proto\x1a#loco/deployment/v1/deployment.proto\x1a\x1cloco/deployment/v1/job.proto\x1a\x1floco/deployment/v1/volume.proto\"\xf0\x05\n" +
 	"\x0fRegisterRequest\x12#\n" +
 	"\ragent_version\x18\x01 \x01(\tR\fagentVersion\x128\n" +
 	"\bcapacity\x18\x02 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x12<\n" +
@@ -2890,7 +2917,8 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x15object_store_hostname\x18\r \x01(\tB\n" +
 	"\xbaH\a\xd8\x01\x01r\x02h\x01R\x13objectStoreHostname\x12\x18\n" +
 	"\avolumes\x18\x0e \x01(\bR\avolumes\x12G\n" +
-	"\x19volume_largest_free_bytes\x18\x0f \x01(\x03B\a\xbaH\x04\"\x02(\x00H\x00R\x16volumeLargestFreeBytes\x88\x01\x01B\x1c\n" +
+	"\x19volume_largest_free_bytes\x18\x0f \x01(\x03B\a\xbaH\x04\"\x02(\x00H\x00R\x16volumeLargestFreeBytes\x88\x01\x01\x12%\n" +
+	"\x0evolume_backups\x18\x10 \x01(\bR\rvolumeBackupsB\x1c\n" +
 	"\x1a_volume_largest_free_bytes\"\\\n" +
 	"\n" +
 	"Enrollment\x12&\n" +
@@ -2946,7 +2974,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1a\n" +
-	"\bretrying\x18\x04 \x01(\bR\bretrying\"\xc7\x04\n" +
+	"\bretrying\x18\x04 \x01(\bR\bretrying\"\x91\x05\n" +
 	"\x0fPlacementStatus\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12+\n" +
 	"\x11observed_revision\x18\x02 \x01(\x03R\x10observedRevision\x12%\n" +
@@ -2962,7 +2990,8 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"healthy_at\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\thealthyAt\x128\n" +
 	"\astopped\x18\x11 \x01(\v2\x1e.loco.agent.v1.StoppedRevisionR\astopped\x12\x1a\n" +
 	"\bdeployed\x18\x14 \x01(\bR\bdeployed\x123\n" +
-	"\x03job\x18\x15 \x01(\v2!.loco.agent.v1.JobPlacementStatusR\x03job\"P\n" +
+	"\x03job\x18\x15 \x01(\v2!.loco.agent.v1.JobPlacementStatusR\x03job\x12H\n" +
+	"\x0evolume_backups\x18\x16 \x01(\v2!.loco.deployment.v1.VolumeBackupsR\rvolumeBackups\"P\n" +
 	"\x12JobPlacementStatus\x12:\n" +
 	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tnextRunAt\"\x96\x05\n" +
 	"\fJobRunReport\x12+\n" +
@@ -3086,7 +3115,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\bsequence\x18\r \x01(\x04R\bsequenceB\x12\n" +
 	"\x10_dockerfile_path\"2\n" +
 	"\vCancelBuild\x12#\n" +
-	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\xa6\x04\n" +
+	"\bbuild_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\abuildId\"\xcd\x04\n" +
 	"\tHeartbeat\x128\n" +
 	"\bcapacity\x18\x01 \x01(\v2\x1c.loco.agent.v1.AgentCapacityR\bcapacity\x122\n" +
 	"\x06health\x18\x02 \x01(\v2\x1a.loco.agent.v1.AgentHealthR\x06health\x12<\n" +
@@ -3101,7 +3130,8 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\xbaH\a\xd8\x01\x01r\x02h\x01R\x13objectStoreHostname\x12\x18\n" +
 	"\avolumes\x18\t \x01(\bR\avolumes\x12G\n" +
 	"\x19volume_largest_free_bytes\x18\n" +
-	" \x01(\x03B\a\xbaH\x04\"\x02(\x00H\x00R\x16volumeLargestFreeBytes\x88\x01\x01B\x1c\n" +
+	" \x01(\x03B\a\xbaH\x04\"\x02(\x00H\x00R\x16volumeLargestFreeBytes\x88\x01\x01\x12%\n" +
+	"\x0evolume_backups\x18\v \x01(\bR\rvolumeBackupsB\x1c\n" +
 	"\x1a_volume_largest_free_bytes\"\xb6\x03\n" +
 	"\rAgentCapacity\x120\n" +
 	"\x14cpu_millicores_total\x18\x01 \x01(\x03R\x12cpuMillicoresTotal\x128\n" +
@@ -3198,11 +3228,12 @@ var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(*timestamppb.Timestamp)(nil),      // 36: google.protobuf.Timestamp
 	(*v11.ImageVolumes)(nil),           // 37: loco.deployment.v1.ImageVolumes
 	(*v11.Replica)(nil),                // 38: loco.deployment.v1.Replica
-	(v11.JobRunOutcome)(0),             // 39: loco.deployment.v1.JobRunOutcome
-	(v11.JobRunTrigger)(0),             // 40: loco.deployment.v1.JobRunTrigger
-	(v11.JobMissedReason)(0),           // 41: loco.deployment.v1.JobMissedReason
-	(*v11.ReplicaRestart)(nil),         // 42: loco.deployment.v1.ReplicaRestart
-	(*v11.ProblemFacts)(nil),           // 43: loco.deployment.v1.ProblemFacts
+	(*v11.VolumeBackups)(nil),          // 39: loco.deployment.v1.VolumeBackups
+	(v11.JobRunOutcome)(0),             // 40: loco.deployment.v1.JobRunOutcome
+	(v11.JobRunTrigger)(0),             // 41: loco.deployment.v1.JobRunTrigger
+	(v11.JobMissedReason)(0),           // 42: loco.deployment.v1.JobMissedReason
+	(*v11.ReplicaRestart)(nil),         // 43: loco.deployment.v1.ReplicaRestart
+	(*v11.ProblemFacts)(nil),           // 44: loco.deployment.v1.ProblemFacts
 }
 var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	29, // 0: loco.agent.v1.RegisterRequest.capacity:type_name -> loco.agent.v1.AgentCapacity
@@ -3228,49 +3259,50 @@ var file_loco_agent_v1_agent_proto_depIdxs = []int32{
 	36, // 20: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
 	17, // 21: loco.agent.v1.PlacementStatus.stopped:type_name -> loco.agent.v1.StoppedRevision
 	12, // 22: loco.agent.v1.PlacementStatus.job:type_name -> loco.agent.v1.JobPlacementStatus
-	36, // 23: loco.agent.v1.JobPlacementStatus.next_run_at:type_name -> google.protobuf.Timestamp
-	36, // 24: loco.agent.v1.JobRunReport.scheduled_at:type_name -> google.protobuf.Timestamp
-	39, // 25: loco.agent.v1.JobRunReport.outcome:type_name -> loco.deployment.v1.JobRunOutcome
-	36, // 26: loco.agent.v1.JobRunReport.started_at:type_name -> google.protobuf.Timestamp
-	36, // 27: loco.agent.v1.JobRunReport.finished_at:type_name -> google.protobuf.Timestamp
-	14, // 28: loco.agent.v1.JobRunReport.attempts:type_name -> loco.agent.v1.JobRunAttemptReport
-	40, // 29: loco.agent.v1.JobRunReport.trigger:type_name -> loco.deployment.v1.JobRunTrigger
-	36, // 30: loco.agent.v1.JobRunAttemptReport.started_at:type_name -> google.protobuf.Timestamp
-	36, // 31: loco.agent.v1.JobRunAttemptReport.finished_at:type_name -> google.protobuf.Timestamp
-	16, // 32: loco.agent.v1.JobMissedReport.ticks:type_name -> loco.agent.v1.JobMissedTick
-	36, // 33: loco.agent.v1.JobMissedTick.scheduled_at:type_name -> google.protobuf.Timestamp
-	41, // 34: loco.agent.v1.JobMissedTick.reason:type_name -> loco.deployment.v1.JobMissedReason
-	1,  // 35: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
-	42, // 36: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
-	36, // 37: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
-	36, // 38: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
-	43, // 39: loco.agent.v1.ProblemReport.facts:type_name -> loco.deployment.v1.ProblemFacts
-	23, // 40: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
-	25, // 41: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
-	26, // 42: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
-	27, // 43: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
-	20, // 44: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
-	21, // 45: loco.agent.v1.SyncResponse.job_run_ack:type_name -> loco.agent.v1.JobRunAck
-	22, // 46: loco.agent.v1.SyncResponse.job_missed_ack:type_name -> loco.agent.v1.JobMissedAck
-	32, // 47: loco.agent.v1.KeepWorkspaces.environments:type_name -> loco.agent.v1.KeepWorkspaces.Environment
-	39, // 48: loco.agent.v1.JobRunAck.outcome:type_name -> loco.deployment.v1.JobRunOutcome
-	16, // 49: loco.agent.v1.JobMissedAck.ticks:type_name -> loco.agent.v1.JobMissedTick
-	24, // 50: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
-	33, // 51: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
-	29, // 52: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
-	31, // 53: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
-	34, // 54: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
-	30, // 55: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
-	36, // 56: loco.agent.v1.NodeRoom.ready_since:type_name -> google.protobuf.Timestamp
-	2,  // 57: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
-	5,  // 58: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
-	4,  // 59: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
-	19, // 60: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
-	59, // [59:61] is the sub-list for method output_type
-	57, // [57:59] is the sub-list for method input_type
-	57, // [57:57] is the sub-list for extension type_name
-	57, // [57:57] is the sub-list for extension extendee
-	0,  // [0:57] is the sub-list for field type_name
+	39, // 23: loco.agent.v1.PlacementStatus.volume_backups:type_name -> loco.deployment.v1.VolumeBackups
+	36, // 24: loco.agent.v1.JobPlacementStatus.next_run_at:type_name -> google.protobuf.Timestamp
+	36, // 25: loco.agent.v1.JobRunReport.scheduled_at:type_name -> google.protobuf.Timestamp
+	40, // 26: loco.agent.v1.JobRunReport.outcome:type_name -> loco.deployment.v1.JobRunOutcome
+	36, // 27: loco.agent.v1.JobRunReport.started_at:type_name -> google.protobuf.Timestamp
+	36, // 28: loco.agent.v1.JobRunReport.finished_at:type_name -> google.protobuf.Timestamp
+	14, // 29: loco.agent.v1.JobRunReport.attempts:type_name -> loco.agent.v1.JobRunAttemptReport
+	41, // 30: loco.agent.v1.JobRunReport.trigger:type_name -> loco.deployment.v1.JobRunTrigger
+	36, // 31: loco.agent.v1.JobRunAttemptReport.started_at:type_name -> google.protobuf.Timestamp
+	36, // 32: loco.agent.v1.JobRunAttemptReport.finished_at:type_name -> google.protobuf.Timestamp
+	16, // 33: loco.agent.v1.JobMissedReport.ticks:type_name -> loco.agent.v1.JobMissedTick
+	36, // 34: loco.agent.v1.JobMissedTick.scheduled_at:type_name -> google.protobuf.Timestamp
+	42, // 35: loco.agent.v1.JobMissedTick.reason:type_name -> loco.deployment.v1.JobMissedReason
+	1,  // 36: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
+	43, // 37: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
+	36, // 38: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
+	36, // 39: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
+	44, // 40: loco.agent.v1.ProblemReport.facts:type_name -> loco.deployment.v1.ProblemFacts
+	23, // 41: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
+	25, // 42: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
+	26, // 43: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
+	27, // 44: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
+	20, // 45: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
+	21, // 46: loco.agent.v1.SyncResponse.job_run_ack:type_name -> loco.agent.v1.JobRunAck
+	22, // 47: loco.agent.v1.SyncResponse.job_missed_ack:type_name -> loco.agent.v1.JobMissedAck
+	32, // 48: loco.agent.v1.KeepWorkspaces.environments:type_name -> loco.agent.v1.KeepWorkspaces.Environment
+	40, // 49: loco.agent.v1.JobRunAck.outcome:type_name -> loco.deployment.v1.JobRunOutcome
+	16, // 50: loco.agent.v1.JobMissedAck.ticks:type_name -> loco.agent.v1.JobMissedTick
+	24, // 51: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
+	33, // 52: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
+	29, // 53: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
+	31, // 54: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
+	34, // 55: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
+	30, // 56: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
+	36, // 57: loco.agent.v1.NodeRoom.ready_since:type_name -> google.protobuf.Timestamp
+	2,  // 58: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
+	5,  // 59: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
+	4,  // 60: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
+	19, // 61: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
+	60, // [60:62] is the sub-list for method output_type
+	58, // [58:60] is the sub-list for method input_type
+	58, // [58:58] is the sub-list for extension type_name
+	58, // [58:58] is the sub-list for extension extendee
+	0,  // [0:58] is the sub-list for field type_name
 }
 
 func init() { file_loco_agent_v1_agent_proto_init() }

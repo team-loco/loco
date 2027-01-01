@@ -175,6 +175,21 @@ rules:
         - list
         - watch
     - apiGroups:
+        - snapshot.storage.k8s.io
+      resources:
+        - volumesnapshotclasses
+      verbs:
+        - get
+    - apiGroups:
+        - snapshot.storage.k8s.io
+      resources:
+        - volumesnapshotcontents
+        - volumesnapshots
+      verbs:
+        - create
+        - delete
+        - get
+    - apiGroups:
         - storage.k8s.io
       resources:
         - csistoragecapacities

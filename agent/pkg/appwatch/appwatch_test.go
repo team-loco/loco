@@ -79,6 +79,34 @@ func TestStatusReportsTheRevisionTheControllerObserved(t *testing.T) {
 	}
 }
 
+func TestStatusReportsAVolumesBackups(t *testing.T) {
+	w := newWatcher(nil, testAgentNamespace)
+	at := metav1.NewTime(time.Date(2027, time.January, 4, 3, 30, 0, 0, time.UTC))
+	volume := app("resource-v", "p1", "1")
+	volume.Status.Backups = &locoControllerV1.VolumeBackupStatus{
+		Copies: []locoControllerV1.VolumeCopy{
+			{ID: "older", Time: at, SizeBytes: 1},
+			{ID: "newer", Time: at, SizeBytes: 2},
+		},
+		Failure: &locoControllerV1.VolumeBackupFailure{Time: at, Reason: "full"},
+		Running: &locoControllerV1.RunningVolumeCopy{Phase: locoControllerV1.VolumeCopyUpload, StartedAt: at},
+	}
+	var got []*agentv1.PlacementStatus
+	w.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
+	w.observe(volume)
+	when := timestamppb.New(at.Time)
+	want := &deploymentv1.VolumeBackups{
+		Backups: []*deploymentv1.VolumeBackup{
+			{Id: "older", CreatedAt: when, SizeBytes: 1}, {Id: "newer", CreatedAt: when, SizeBytes: 2},
+		},
+		Failure:      &deploymentv1.VolumeBackupFailure{FailedAt: when, Reason: "full"},
+		RunningSince: when,
+	}
+	if len(got) != 1 || !proto.Equal(got[0].GetVolumeBackups(), want) {
+		t.Fatalf("statuses = %v, want the backups %v", got, want)
+	}
+}
+
 func TestStatusForwardsReadyReplicaChanges(t *testing.T) {
 	w := newWatcher(nil, testAgentNamespace)
 	application := app("resource-a", "p1", "5")

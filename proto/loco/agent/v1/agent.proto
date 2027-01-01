@@ -8,6 +8,7 @@ import "google/protobuf/timestamp.proto";
 import "loco/cluster/v1/cluster.proto";
 import "loco/deployment/v1/deployment.proto";
 import "loco/deployment/v1/job.proto";
+import "loco/deployment/v1/volume.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/agent/v1;agentv1";
 
@@ -56,6 +57,8 @@ message RegisterRequest {
   // the size of the largest volume that fits on one node right now. Unset when the cluster's storage
   // driver does not publish its free space.
   optional int64 volume_largest_free_bytes = 15 [(buf.validate.field).int64.gte = 0];
+  // the worker chart sets volumes.backups: the region copies its volumes every day.
+  bool volume_backups = 16;
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -167,6 +170,8 @@ message PlacementStatus {
   bool deployed = 20;
   // Set for a job.
   JobPlacementStatus job = 21;
+  // Set for a volume once its first copy started or failed.
+  loco.deployment.v1.VolumeBackups volume_backups = 22;
 }
 
 // JobPlacementStatus is the schedule state the controller reports for a job placement.
@@ -418,6 +423,8 @@ message Heartbeat {
   bool volumes = 9;
   // see RegisterRequest.volume_largest_free_bytes.
   optional int64 volume_largest_free_bytes = 10 [(buf.validate.field).int64.gte = 0];
+  // see RegisterRequest.volume_backups.
+  bool volume_backups = 11;
 }
 
 // AgentCapacity reports cluster resource capacity.

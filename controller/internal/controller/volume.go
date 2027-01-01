@@ -200,6 +200,11 @@ func (r *PlacementReconciler) growVolume(
 	size resource.Quantity,
 ) (ctrl.Result, error) {
 	if claim.Spec.Resources.Requests.Storage().Cmp(size) < 0 {
+		if running := runningCopy(app); running != nil && running.Phase != locov1alpha1.VolumeCopyUpload {
+			// Some drivers refuse to grow a disk that has a snapshot.
+			setVolumeReady(app, true)
+			return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
+		}
 		// Kubernetes cannot take a larger request back, and a replica does not start on a disk that fails to
 		// grow on its node.
 		refusal, err := r.growRefusal(ctx, claim, size)

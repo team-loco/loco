@@ -106,6 +106,22 @@ app.kubernetes.io/name: loco-build-controller
 {{ .Values.controller.image.repository }}:{{ .Values.controller.image.tag }}
 {{- end }}
 
+{{/* The controller's volume backup settings as JSON, empty without backup storage. */}}
+{{- define "loco-worker.volumeBackups" -}}
+{{- $backups := .Values.volumes.backups -}}
+{{- if $backups.endpoint -}}
+{{- if not .Values.volumes.storageClassName -}}
+{{- fail "volumes.backups.endpoint needs volumes.storageClassName" -}}
+{{- end -}}
+{{- range list "bucket" "region" "secretName" "snapshotClassName" -}}
+{{- if not (get $backups .) -}}
+{{- fail (printf "volumes.backups.endpoint needs volumes.backups.%s" .) -}}
+{{- end -}}
+{{- end -}}
+{{- merge (dict "image" (include "loco-worker.image" .)) $backups | toJson -}}
+{{- end -}}
+{{- end }}
+
 {{- define "loco-worker.registryAuth" -}}
 {{- if eq .Values.registry.auth "token" -}}
 {{- if .Values.registry.pullSecretName -}}

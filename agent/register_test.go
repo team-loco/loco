@@ -88,7 +88,7 @@ func (f *fakeRegistrar) Register(
 	if req.GetObjectStoreHostname() != testStoreHostname {
 		f.t.Errorf("object store hostname %q, want %s", req.GetObjectStoreHostname(), testStoreHostname)
 	}
-	if !req.GetVolumes() || req.GetVolumeLargestFreeBytes() != testVolumeFreeBytes {
+	if !req.GetVolumes() || !req.GetVolumeBackups() || req.GetVolumeLargestFreeBytes() != testVolumeFreeBytes {
 		f.t.Errorf(
 			"volumes %t with %d bytes free, want %d",
 			req.GetVolumes(),

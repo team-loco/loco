@@ -86,6 +86,7 @@ func testConfig() *Config {
 		ObjectStore:         true,
 		ObjectStoreHostname: testStoreHostname,
 		VolumeStorageClass:  testStorageClass,
+		VolumeBackups:       true,
 	}
 }
 
@@ -125,7 +126,8 @@ func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
 			if got := msg.GetHeartbeat().GetObjectStoreHostname(); got != testStoreHostname {
 				t.Fatalf("sent object store hostname %q, want %s", got, testStoreHostname)
 			}
-			if got := msg.GetHeartbeat(); !got.GetVolumes() || got.GetVolumeLargestFreeBytes() != testVolumeFreeBytes {
+			if got := msg.GetHeartbeat(); !got.GetVolumes() || !got.GetVolumeBackups() ||
+				got.GetVolumeLargestFreeBytes() != testVolumeFreeBytes {
 				t.Fatalf("sent %v, want volumes with %d bytes free", msg, testVolumeFreeBytes)
 			}
 			if !slices.Equal(msg.GetHeartbeat().GetGatewayAddresses(), []string{testGatewayAddress}) {

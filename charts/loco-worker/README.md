@@ -175,6 +175,47 @@ While a replica mounts a volume, the node collector stores two series for it, `k
 
 Each volume attaches to the node of its service, so a cloud's limit on attached disks per node also limits services with volumes per node.
 
+### Volume backups
+
+`volumes.backups` copies every volume once a day to an S3 bucket and keeps the last 7 copies of each. Use a bucket outside the cluster, so the copies survive it. An empty `endpoint`, the default, makes no copies.
+
+```yaml
+volumes:
+  storageClassName: loco-volumes
+  backups:
+    endpoint: https://s3.us-east-1.amazonaws.com
+    bucket: example-volume-backups
+    region: us-east-1
+    secretName: volume-backups
+    snapshotClassName: loco-volumes
+```
+
+Create the Secret in the release's namespace first:
+
+```sh
+kubectl create secret generic volume-backups --namespace loco-system \
+  --from-literal=accessKey=... --from-literal=secretKey=... \
+  --from-literal=encryptionKey="$(openssl rand -hex 32)"
+```
+
+**Keep `encryptionKey` somewhere safe outside the cluster.** Each volume's copies are encrypted with a password made from it. Without it nobody can read any copy, and changing it has the same effect: the existing copies cannot be read, and new ones of the same volumes fail. Loco makes no copy while the Secret lacks it.
+
+The cluster needs:
+
+| Need | Why |
+| --- | --- |
+| The [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) CRDs and snapshot controller | The copy is made from a `VolumeSnapshot`, so the service keeps running. |
+| A `VolumeSnapshotClass` of the volumes' driver with `deletionPolicy: Delete` | With `Retain`, every daily snapshot would stay on the disks. |
+| A driver that makes a volume from a snapshot | OpenEBS LVM does it for thin volumes only (`thinProvision: "yes"`). |
+| User namespaces | The copy's pod reads the files as root of its own user namespace, like every app's pod. |
+| At most the `baseline` Pod Security level on the release's namespace | The copy's container reads files of any user with the `DAC_OVERRIDE` capability. |
+
+A copy is a Job in the release's namespace, never in a customer's. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
+
+`volumes.backups.maxConcurrent` limits the copies that run at once, and a node runs one at a time. A failed copy is tried again after an hour. The volume's status has a reason without your storage's details; the controller's log has them in the line `a volume's copy failed`.
+
+Emptying `endpoint` stops the copies and cleans up the running ones. The copies in the bucket stay.
+
 ## OpenTelemetry collectors
 
 The OpenTelemetry collectors export over OTLP/HTTP to `global.exporter.endpoint`, with persistent local queues while the endpoint is unavailable.

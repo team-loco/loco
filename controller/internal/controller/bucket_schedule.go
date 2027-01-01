@@ -61,7 +61,7 @@ type bucketSync struct {
 }
 
 func (s *bucketSchedule) plan(app *locov1alpha1.Placement, now time.Time) bucketPlan {
-	slot := repairSlot(app.UID, now)
+	slot := latestSlot(app.UID, bucketRepairPeriod, now)
 	plan := bucketPlan{next: slot.Add(bucketRepairPeriod)}
 	s.mu.Lock()
 	if s.started.IsZero() {
@@ -117,12 +117,11 @@ func expiredSince(expiry, since, now time.Time) bool {
 	return expiry.After(since) && !expiry.After(now)
 }
 
-// repairSlot is the latest time at or before now when the bucket's periodic repair falls.
-func repairSlot(uid types.UID, now time.Time) time.Time {
-	period := int64(bucketRepairPeriod)
-	since := (now.UnixNano() - int64(spread(uid, bucketRepairPeriod))) % period
+// latestSlot is the latest time at or before now when uid's turn in each period falls.
+func latestSlot(uid types.UID, period time.Duration, now time.Time) time.Time {
+	since := (now.UnixNano() - int64(spread(uid, period))) % int64(period)
 	if since < 0 {
-		since += period
+		since += int64(period)
 	}
 	return now.Add(-time.Duration(since))
 }

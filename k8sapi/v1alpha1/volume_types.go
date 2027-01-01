@@ -1,7 +1,12 @@
 package v1alpha1
 
+import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
 // ResourceTypeVolume is the Type of a Placement that holds one disk.
 const ResourceTypeVolume = "VOLUME"
+
+// FinalizerVolumeBackups holds a volume Placement until nothing of a running copy is left on the cluster.
+const FinalizerVolumeBackups = "loco.io/volume-backups"
 
 // VolumeSpec is one disk that outlives the service or job that mounts it.
 type VolumeSpec struct {
@@ -45,4 +50,68 @@ func (spec *PlacementSpec) VolumeMount() *VolumeMount {
 	default:
 		return nil
 	}
+}
+
+// VolumeBackupStatus is the copies of a volume in the region's backup storage and the copy being made.
+type VolumeBackupStatus struct {
+	// Copies are the copies that can be restored, oldest first.
+	// +optional
+	// +kubebuilder:validation:MaxItems=7
+	Copies []VolumeCopy `json:"copies,omitempty"`
+
+	// Failure is the last failure since the newest copy.
+	// +optional
+	Failure *VolumeBackupFailure `json:"failure,omitempty"`
+
+	// Running is the copy being made.
+	// +optional
+	Running *RunningVolumeCopy `json:"running,omitempty"`
+}
+
+// VolumeCopy is one copy of a volume.
+type VolumeCopy struct {
+	// +required
+	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:MaxLength=64
+	ID string `json:"id"`
+	// +required
+	Time metav1.Time `json:"time"`
+	// SizeBytes is the size of the files in the copy.
+	// +required
+	// +kubebuilder:validation:Minimum=0
+	SizeBytes int64 `json:"sizeBytes"`
+}
+
+// VolumeBackupFailure is why the last copy failed, in words for the volume's owner.
+type VolumeBackupFailure struct {
+	// +required
+	Time metav1.Time `json:"time"`
+	// +required
+	// +kubebuilder:validation:MaxLength=1024
+	Reason string `json:"reason"`
+}
+
+// VolumeCopyPhase is how far a running copy is. It only moves forward, and the volume grows only while it is
+// Upload, as the other phases can have a snapshot.
+// +kubebuilder:validation:Enum=Snapshot;Upload;Cleanup
+type VolumeCopyPhase string
+
+const (
+	// VolumeCopySnapshot freezes the disk's content and makes a temporary disk from it.
+	VolumeCopySnapshot VolumeCopyPhase = "Snapshot"
+	// VolumeCopyUpload sends the temporary disk's files to the backup storage.
+	VolumeCopyUpload VolumeCopyPhase = "Upload"
+	// VolumeCopyCleanup removes what the copy left on the cluster, after its result is recorded.
+	VolumeCopyCleanup VolumeCopyPhase = "Cleanup"
+)
+
+// RunningVolumeCopy is a copy between its start and the removal of everything it made on the cluster.
+type RunningVolumeCopy struct {
+	// +required
+	Phase VolumeCopyPhase `json:"phase"`
+	// +required
+	StartedAt metav1.Time `json:"startedAt"`
+	// Node is the one node that reaches the volume's disk, empty when several do.
+	// +optional
+	Node string `json:"node,omitempty"`
 }

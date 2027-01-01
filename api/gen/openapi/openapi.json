@@ -14329,6 +14329,11 @@
             "title": "volume_largest_free_bytes",
             "format": "int64",
             "description": "see RegisterRequest.volume_largest_free_bytes.\nint64.gte = 0\n"
+          },
+          "volumeBackups": {
+            "type": "boolean",
+            "title": "volume_backups",
+            "description": "see RegisterRequest.volume_backups."
           }
         },
         "title": "Heartbeat",
@@ -14817,6 +14822,11 @@
             "title": "job",
             "description": "Set for a job.",
             "$ref": "#/components/schemas/loco.agent.v1.JobPlacementStatus"
+          },
+          "volumeBackups": {
+            "title": "volume_backups",
+            "description": "Set for a volume once its first copy started or failed.",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackups"
           }
         },
         "title": "PlacementStatus",
@@ -14943,6 +14953,11 @@
             "title": "volume_largest_free_bytes",
             "format": "int64",
             "description": "the size of the largest volume that fits on one node right now. Unset when the cluster's storage\n driver does not publish its free space.\nint64.gte = 0\n"
+          },
+          "volumeBackups": {
+            "type": "boolean",
+            "title": "volume_backups",
+            "description": "the worker chart sets volumes.backups: the region copies its volumes every day."
           }
         },
         "title": "RegisterRequest",
@@ -20254,6 +20269,81 @@
         "title": "SourceCommit",
         "additionalProperties": false,
         "description": "SourceCommit is client-reported metadata, not a verified source identity."
+      },
+      "loco.deployment.v1.VolumeBackup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id",
+            "maxLength": 64,
+            "minLength": 1
+          },
+          "createdAt": {
+            "title": "created_at",
+            "description": "The moment the files were copied as they were.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "sizeBytes": {
+            "type": "string",
+            "title": "size_bytes",
+            "format": "int64",
+            "description": "The size of the files in the copy.\nint64.gte = 0\n"
+          }
+        },
+        "title": "VolumeBackup",
+        "required": [
+          "createdAt"
+        ],
+        "additionalProperties": false,
+        "description": "VolumeBackup is one copy of a volume's files."
+      },
+      "loco.deployment.v1.VolumeBackupFailure": {
+        "type": "object",
+        "properties": {
+          "failedAt": {
+            "title": "failed_at",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "reason": {
+            "type": "string",
+            "title": "reason",
+            "maxLength": 1024
+          }
+        },
+        "title": "VolumeBackupFailure",
+        "required": [
+          "failedAt"
+        ],
+        "additionalProperties": false,
+        "description": "VolumeBackupFailure is why the last copy failed."
+      },
+      "loco.deployment.v1.VolumeBackups": {
+        "type": "object",
+        "properties": {
+          "backups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackup"
+            },
+            "title": "backups",
+            "maxItems": 7,
+            "description": "The copies that can be restored, oldest first. Loco keeps the last 7."
+          },
+          "failure": {
+            "title": "failure",
+            "description": "The last failure since the newest copy. Loco tries a failed copy again after an hour.",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackupFailure"
+          },
+          "runningSince": {
+            "title": "running_since",
+            "description": "When the copy being made started; unset while none is.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "VolumeBackups",
+        "additionalProperties": false,
+        "description": "VolumeBackups is the daily copies of a volume in its region's backup storage."
       },
       "loco.deployment.v1.VolumeMount": {
         "type": "object",

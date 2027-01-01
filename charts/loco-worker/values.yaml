@@ -394,6 +394,34 @@ controller:
 volumes:
   # @schema maxLength: 253; pattern: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
   storageClassName: ""
+  # A daily copy of every volume in an S3 bucket outside the cluster, which keeps the last 7 copies. An empty
+  # endpoint makes none.
+  # @schema additionalProperties: false
+  backups:
+    # The S3 store's URL, such as https://s3.us-east-1.amazonaws.com.
+    # @schema pattern: ^$|^https?://[^/]+/?$
+    endpoint: ""
+    # @schema maxLength: 63; pattern: ^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$
+    bucket: ""
+    region: us-east-1
+    # A Secret in the release's namespace with accessKey and secretKey, the bucket's S3 keys, and encryptionKey,
+    # a long random text that encrypts every copy. Losing or changing encryptionKey makes every copy unreadable:
+    # keep it somewhere safe outside the cluster.
+    # @schema maxLength: 253; pattern: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+    secretName: ""
+    # A VolumeSnapshotClass of the storage class's driver, with deletionPolicy Delete.
+    # @schema maxLength: 253; pattern: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
+    snapshotClassName: ""
+    # Copies that run at once in the region, at most one on each node. 100,000 volumes at a minute each need 70.
+    # @schema minimum: 1
+    maxConcurrent: 10
+    # One copy's container. Its memory grows with the number of files in the volume.
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        memory: 1Gi
 
 # The cluster's shared S3 store: one RustFS pool that holds every bucket placed on this cluster,
 # served at s3.<global.region>.<apps domain>/<bucket> and <bucket>.s3.<global.region>.<apps domain>, or

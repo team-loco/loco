@@ -3,6 +3,7 @@ syntax = "proto3";
 package loco.deployment.v1;
 
 import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
 
@@ -39,4 +40,32 @@ message VolumeMount {
     gte: 1
     lte: 65535
   }];
+}
+
+// VolumeBackups is the daily copies of a volume in its region's backup storage.
+message VolumeBackups {
+  // The copies that can be restored, oldest first. Loco keeps the last 7.
+  repeated VolumeBackup backups = 1 [(buf.validate.field).repeated.max_items = 7];
+  // The last failure since the newest copy. Loco tries a failed copy again after an hour.
+  VolumeBackupFailure failure = 2;
+  // When the copy being made started; unset while none is.
+  google.protobuf.Timestamp running_since = 3;
+}
+
+// VolumeBackup is one copy of a volume's files.
+message VolumeBackup {
+  string id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+  // The moment the files were copied as they were.
+  google.protobuf.Timestamp created_at = 2 [(buf.validate.field).required = true];
+  // The size of the files in the copy.
+  int64 size_bytes = 3 [(buf.validate.field).int64.gte = 0];
+}
+
+// VolumeBackupFailure is why the last copy failed.
+message VolumeBackupFailure {
+  google.protobuf.Timestamp failed_at = 1 [(buf.validate.field).required = true];
+  string reason = 2 [(buf.validate.field).string.max_len = 1024];
 }

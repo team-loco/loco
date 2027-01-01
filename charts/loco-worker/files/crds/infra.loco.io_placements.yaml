@@ -645,6 +645,71 @@ spec:
                   AppliedSpec digests the inputs and owned objects of the last completed spec reconcile of a service;
                   while it matches, a reconcile only refreshes status.
                 type: string
+              backups:
+                description: Backups is set for a volume.
+                properties:
+                  copies:
+                    description: Copies are the copies that can be restored, oldest
+                      first.
+                    items:
+                      description: VolumeCopy is one copy of a volume.
+                      properties:
+                        id:
+                          maxLength: 64
+                          minLength: 1
+                          type: string
+                        sizeBytes:
+                          description: SizeBytes is the size of the files in the copy.
+                          format: int64
+                          minimum: 0
+                          type: integer
+                        time:
+                          format: date-time
+                          type: string
+                      required:
+                      - id
+                      - sizeBytes
+                      - time
+                      type: object
+                    maxItems: 7
+                    type: array
+                  failure:
+                    description: Failure is the last failure since the newest copy.
+                    properties:
+                      reason:
+                        maxLength: 1024
+                        type: string
+                      time:
+                        format: date-time
+                        type: string
+                    required:
+                    - reason
+                    - time
+                    type: object
+                  running:
+                    description: Running is the copy being made.
+                    properties:
+                      node:
+                        description: Node is the one node that reaches the volume's
+                          disk, empty when several do.
+                        type: string
+                      phase:
+                        description: |-
+                          VolumeCopyPhase is how far a running copy is. It only moves forward, and the volume grows only while it is
+                          Upload, as the other phases can have a snapshot.
+                        enum:
+                        - Snapshot
+                        - Upload
+                        - Cleanup
+                        type: string
+                      startedAt:
+                        format: date-time
+                        type: string
+                    required:
+                    - phase
+                    - startedAt
+                    type: object
+                type: object
               job:
                 description: JobStatus is the controller's schedule cursor and run
                   claim for a job Placement.

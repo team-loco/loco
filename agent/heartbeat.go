@@ -39,6 +39,7 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 
 		Volumes:                a.cfg.VolumeStorageClass != "",
 		VolumeLargestFreeBytes: a.getVolumeRoom(ctx),
+		VolumeBackups:          a.cfg.VolumeBackups,
 	}
 }
 

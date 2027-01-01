@@ -1021,6 +1021,62 @@
     "volumes": {
       "type": "object",
       "properties": {
+        "backups": {
+          "type": "object",
+          "properties": {
+            "bucket": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$",
+              "maxLength": 63
+            },
+            "endpoint": {
+              "type": "string",
+              "pattern": "^$|^https?://[^/]+/?$"
+            },
+            "maxConcurrent": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "region": {
+              "type": "string"
+            },
+            "resources": {
+              "type": "object",
+              "properties": {
+                "limits": {
+                  "type": "object",
+                  "properties": {
+                    "memory": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "requests": {
+                  "type": "object",
+                  "properties": {
+                    "cpu": {
+                      "type": "string"
+                    },
+                    "memory": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            },
+            "secretName": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "maxLength": 253
+            },
+            "snapshotClassName": {
+              "type": "string",
+              "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
+              "maxLength": 253
+            }
+          },
+          "additionalProperties": false
+        },
         "storageClassName": {
           "type": "string",
           "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",

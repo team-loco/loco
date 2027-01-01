@@ -27,6 +27,7 @@ var (
 	errDrainSecondsMissing     = errors.New("the placement reconciler requires " + envDrainSeconds)
 	errHealthyAfterMissing     = errors.New("the placement reconciler requires " + envHealthyAfterSeconds)
 	errNoLocoNamespace         = errors.New("registry secrets require " + envLocoNamespace)
+	errBackupsNoLocoNamespace  = errors.New("volume backups require " + envLocoNamespace)
 	errNoPushSecret            = errors.New("builds require a registry push secret outside registry token mode")
 	errStaticSecretInTokenMode = errors.New(
 		"registry token mode reads the agent's registry Secrets; unset " +
@@ -79,6 +80,9 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 	if (operator.RegistryTokenMode || operator.PullSecretName != "") && operator.LocoNamespace == "" {
 		return reconcilerSetup{}, errNoLocoNamespace
 	}
+	if operator.VolumeBackups.Enabled() && operator.LocoNamespace == "" {
+		return reconcilerSetup{}, errBackupsNoLocoNamespace
+	}
 	cacheOptions := controller.CacheOptions(
 		operator.LocoNamespace,
 		operator.PullSecretName,
@@ -102,7 +106,14 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 
 			VolumeStorageClass: operator.VolumeStorageClass,
 		}
-		return reconciler.SetupWithManager(mgr)
+		if err := reconciler.SetupWithManager(mgr); err != nil {
+			return fmt.Errorf("set up the placement reconciler: %w", err)
+		}
+		backups := &controller.VolumeBackupReconciler{
+			Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
+			LocoNamespace: operator.LocoNamespace, Config: operator.VolumeBackups,
+		}
+		return backups.SetupWithManager(mgr)
 	}
 	return reconcilerSetup{
 		serviceName:      placementServiceName,
