@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"buf.build/go/protovalidate"
@@ -425,6 +426,8 @@ func (ss *syncSession) applyBuildStatus(ctx context.Context, status *agentv1.Bui
 		)
 		return nil, nil
 	}
+	// PostgreSQL text holds no NUL.
+	status.Message = strings.ReplaceAll(status.GetMessage(), "\x00", "")
 	rawID := status.GetBuildId()
 	id, err := uuid.Parse(rawID)
 	if err != nil {

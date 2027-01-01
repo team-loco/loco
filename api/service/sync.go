@@ -16,6 +16,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -27,6 +28,9 @@ import (
 )
 
 var errSyncSuperseded = errors.New("a newer sync stream for this cluster is connected")
+
+// errUnsavableReport marks an agent report that names something its cluster does not have.
+var errUnsavableReport = errors.New("the report cannot be saved")
 
 // syncReportQueue is how many agent reports one sync stream queues; a full queue pauses reading the stream.
 const syncReportQueue = 1024
@@ -500,7 +504,17 @@ func placementMessage(
 	}
 }
 
-// handle records a heartbeat at once and queues every other report.
+// unsavable reports whether saving the same report again fails the same way: it is marked
+// errUnsavableReport, or PostgreSQL refuses a value with a data exception or a check violation.
+func unsavable(err error) bool {
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok {
+		return strings.HasPrefix(pgErr.Code, "22") || pgErr.Code == "23514"
+	}
+	return errors.Is(err, errUnsavableReport)
+}
+
+// handle records a heartbeat at once and queues every other report. A report the API fails to save
+// ends the stream, and the agent sends it again on its next one; an unsavable report is dropped.
 func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) error {
 	if heartbeat := msg.GetHeartbeat(); heartbeat != nil {
 		ss.recordHeartbeat(ctx, heartbeat)
@@ -510,6 +524,11 @@ func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) err
 		ctx, span := ss.server.requestSpan(ctx, ss.clusterID, msg)
 		settle, err := ss.apply(ctx, msg)
 		tracespan.End(span, err)
+		if unsavable(err) {
+			slog.ErrorContext(ctx, "dropping an agent report that cannot be saved",
+				"cluster_id", ss.clusterID, "error", err)
+			return nil, nil
+		}
 		return settle, err
 	})
 }
@@ -535,8 +554,7 @@ func (ss *syncSession) recordHeartbeat(ctx context.Context, heartbeat *agentv1.H
 func (ss *syncSession) apply(ctx context.Context, msg *agentv1.SyncRequest) (settleFunc, error) {
 	switch m := msg.GetMessage().(type) {
 	case *agentv1.SyncRequest_Status:
-		ss.server.recordStatus(ctx, ss.clusterID, ss.generation, m.Status)
-		return nil, nil
+		return nil, ss.server.saveStatus(ctx, ss.clusterID, ss.generation, m.Status)
 	case *agentv1.SyncRequest_InventoryChunk:
 		return ss.applyInventoryChunk(ctx, m.InventoryChunk)
 	case *agentv1.SyncRequest_Applied:
@@ -890,24 +908,20 @@ func (s *AgentServer) recordApplyError(
 	}
 }
 
-func (s *AgentServer) recordStatus(
+// saveStatus saves a placement's status and what it changes about the placement's deployment.
+func (s *AgentServer) saveStatus(
 	ctx context.Context,
 	clusterID uuid.UUID,
 	generation int64,
 	status *agentv1.PlacementStatus,
-) {
+) error {
 	ctx = agentReports(ctx, clusterID)
 	placementID, err := uuid.Parse(status.GetPlacementId())
 	if err != nil {
-		slog.WarnContext(ctx, "ignoring status with invalid placement id",
-			"cluster_id", clusterID,
-			"placement_id", status.GetPlacementId(),
-		)
-		return
+		return fmt.Errorf("%w: reported placement id: %w", errUnsavableReport, err)
 	}
-
 	if !validRolloutReport(ctx, status) {
-		return
+		return nil
 	}
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
@@ -931,7 +945,7 @@ func (s *AgentServer) recordStatus(
 		if status.GetDeploymentId() != "" {
 			id, parseErr := uuid.Parse(status.GetDeploymentId())
 			if parseErr != nil {
-				return fmt.Errorf("reported deployment id: %w", parseErr)
+				return fmt.Errorf("%w: reported deployment id: %w", errUnsavableReport, parseErr)
 			}
 			reportedID = &id
 		}
@@ -966,8 +980,9 @@ func (s *AgentServer) recordStatus(
 		)
 	})
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to record placement status", "placement_id", placementID, "error", err)
+		return fmt.Errorf("record status of placement %s: %w", placementID, err)
 	}
+	return nil
 }
 
 // applyPlacementReport records the rollout a placement's report describes and advances the
