@@ -152,7 +152,6 @@ func NewWriter(ctx context.Context, cfg Config, logger *zap.Logger, meters metri
 		exporterCfg.TracesTableName,
 		exporterCfg.MetricsTables.Gauge.Name,
 		exporterCfg.MetricsTables.Sum.Name,
-		exporterCfg.MetricsTables.Summary.Name,
 		exporterCfg.MetricsTables.Histogram.Name,
 		exporterCfg.MetricsTables.ExponentialHistogram.Name,
 	}

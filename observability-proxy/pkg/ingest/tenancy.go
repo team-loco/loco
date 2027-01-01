@@ -237,21 +237,21 @@ func spansEmptied(resourceSpans ptrace.ResourceSpans, reject rejectFunc) bool {
 }
 
 func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
-	f.stamp(admit(f, metrics.ResourceMetrics(), metricsEmptied), (*ingestv1.Retention).GetMetricDays)
+	f.stamp(admit(f, metrics.ResourceMetrics(), f.metricsEmptied), (*ingestv1.Retention).GetMetricDays)
 }
 
-func metricsEmptied(resourceMetrics pmetric.ResourceMetrics, reject rejectFunc) bool {
+func (f *tenancyFilter) metricsEmptied(resourceMetrics pmetric.ResourceMetrics, reject rejectFunc) bool {
 	resource := resourceMetrics.Resource()
 	resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
 		scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
-			return metricEmptied(resource, metric, reject)
+			return f.metricEmptied(resource, metric, reject)
 		})
 		return scopeMetrics.Metrics().Len() == 0
 	})
 	return resourceMetrics.ScopeMetrics().Len() == 0
 }
 
-func metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject rejectFunc) bool {
+func (f *tenancyFilter) metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject rejectFunc) bool {
 	switch metric.Type() {
 	case pmetric.MetricTypeGauge:
 		points := metric.Gauge().DataPoints()
@@ -272,9 +272,9 @@ func metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject reje
 		})
 		return points.Len() == 0
 	case pmetric.MetricTypeSummary:
-		points := metric.Summary().DataPoints()
-		points.RemoveIf(func(point pmetric.SummaryDataPoint) bool { return reject(resource, point.Timestamp()) })
-		return points.Len() == 0
+		// ClickHouse has no table for summaries.
+		f.counts[rejectSummary] += int64(metric.Summary().DataPoints().Len())
+		return true
 	case pmetric.MetricTypeEmpty:
 		return false
 	default:

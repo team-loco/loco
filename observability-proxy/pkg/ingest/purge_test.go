@@ -86,7 +86,7 @@ func (t tenant) traces(now time.Time) ptrace.Traces {
 	return traces
 }
 
-// metrics holds one data point of every metric type, so each metric table gets a row.
+// metrics holds one data point of every stored metric type, so each metric table gets a row.
 func (t tenant) metrics(now time.Time) pmetric.Metrics {
 	metrics := pmetric.NewMetrics()
 	resourceMetrics := metrics.ResourceMetrics().AppendEmpty()
@@ -105,9 +105,6 @@ func (t tenant) metrics(now time.Time) pmetric.Metrics {
 	exponential := scope.AppendEmpty()
 	exponential.SetName("purge.exponential")
 	exponential.SetEmptyExponentialHistogram().DataPoints().AppendEmpty().SetTimestamp(stamp)
-	summary := scope.AppendEmpty()
-	summary.SetName("purge.summary")
-	summary.SetEmptySummary().DataPoints().AppendEmpty().SetTimestamp(stamp)
 	return metrics
 }
 

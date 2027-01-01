@@ -49,9 +49,7 @@ send_telemetry() {
 			\"dataPoints\": [$point, \"count\": \"1\", \"sum\": 1, \"bucketCounts\": [\"0\", \"1\"], \"explicitBounds\": [1]}]}},
 		{\"name\": \"retention.exponential\", \"exponentialHistogram\": {\"aggregationTemporality\": 2,
 			\"dataPoints\": [$point, \"count\": \"1\", \"sum\": 1, \"scale\": 0, \"zeroCount\": \"0\",
-			\"positive\": {\"offset\": 0, \"bucketCounts\": [\"1\"]}}]}},
-		{\"name\": \"retention.summary\", \"summary\": {
-			\"dataPoints\": [$point, \"count\": \"1\", \"sum\": 1, \"quantileValues\": [{\"quantile\": 0.5, \"value\": 1}]}]}}
+			\"positive\": {\"offset\": 0, \"bucketCounts\": [\"1\"]}}]}}
 		]}]}]}"
 }
 if ! wait_for "Collector accepting OTLP" send_telemetry; then
@@ -59,7 +57,7 @@ if ! wait_for "Collector accepting OTLP" send_telemetry; then
 	exit 1
 fi
 
-otel_tables="otel_logs otel_traces otel_traces_trace_id_ts otel_metrics_gauge otel_metrics_sum otel_metrics_histogram otel_metrics_exponential_histogram otel_metrics_summary"
+otel_tables="otel_logs otel_traces otel_traces_trace_id_ts otel_metrics_gauge otel_metrics_sum otel_metrics_histogram otel_metrics_exponential_histogram"
 # keep in sync with ingesttest.retention, which the fake control plane gives every workspace
 retention_days() {
 	case $1 in

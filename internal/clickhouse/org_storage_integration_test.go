@@ -11,7 +11,7 @@ import (
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
 )
 
-var metricKinds = []string{"gauge", sumMetricType, "histogram", "exponential_histogram", "summary"}
+var metricKinds = []string{"gauge", sumMetricType, "histogram", "exponential_histogram"}
 
 func TestOrgStorageChargesEachOrganizationItsOwnBytes(t *testing.T) {
 	db := clickhousetest.New(t, "loco_obs_org_storage_test_")

@@ -44,7 +44,6 @@ const (
 	sumTable                 = "otel_metrics_sum"
 	histogramTable           = "otel_metrics_histogram"
 	expHistogramTable        = "otel_metrics_exponential_histogram"
-	summaryTable             = "otel_metrics_summary"
 	storageTable             = "otel_storage"
 	temporalityColumn        = "AggregationTemporality"
 	countColumn              = "Count"
@@ -77,8 +76,6 @@ var expectedTables = []string{
 	"otel_metrics_histogram_storage_mv",
 	sumTable,
 	"otel_metrics_sum_storage_mv",
-	summaryTable,
-	"otel_metrics_summary_storage_mv",
 	storageTable,
 	tracesTable,
 	"otel_traces_storage_mv",
@@ -287,8 +284,7 @@ func TestRowsExpireByTheirOwnRetention(t *testing.T) {
 		}
 	}
 	tables := []string{
-		logsTable, tracesTable, traceLookupTable, gaugeTable, sumTable, histogramTable, expHistogramTable, summaryTable,
-		storageTable,
+		logsTable, tracesTable, traceLookupTable, gaugeTable, sumTable, histogramTable, expHistogramTable, storageTable,
 	}
 	for _, table := range tables {
 		name := db.cfg.Database + "." + table
@@ -518,19 +514,6 @@ func exporterInserts() []exporterInsert {
 					},
 					exemplars(now),
 					[]any{testFlags, testValue, testValue, testTemporality},
-				)
-			},
-		},
-		{
-			table: summaryTable,
-			columns: slices.Concat(
-				metricColumns,
-				[]string{countColumn, sumColumn, "ValueAtQuantiles.Quantile", "ValueAtQuantiles.Value", flagsColumn},
-			),
-			row: func(now time.Time, resource map[string]string) []any {
-				return slices.Concat(
-					metricRow(now, resource),
-					[]any{testCount, testValue, []float64{testValue}, []float64{testValue}, testFlags},
 				)
 			},
 		},
