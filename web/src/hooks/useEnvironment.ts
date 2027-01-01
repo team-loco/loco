@@ -94,9 +94,11 @@ export function useSwitchEnvironment(active: Environment | undefined) {
 	};
 }
 
-/** Writes the active environment into the URL once environments load, so every workspace URL names one. */
+/** Writes the active environment into the URL once environments load and remembers it for the workspace. */
 export function useEnvironmentInUrl() {
 	const { active, isLoading, error, refetch } = useEnvironments();
+	const { activeWorkspaceId } = useOrgWorkspace();
+	const [, storeEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");
 	const [env, setEnv] = useQueryState("env");
 	const name = active?.slug;
 	const { pathname } = useLocation();
@@ -111,6 +113,8 @@ export function useEnvironmentInUrl() {
 	useEffect(() => {
 		// The browser is already on another path whose page is still loading; that page writes its own env.
 		if (pathname !== window.location.pathname) return;
-		if (!isLoading && name !== undefined && env !== name) void setEnv(name, { history: "replace" });
-	}, [isLoading, name, env, setEnv, pathname]);
+		if (isLoading || name === undefined) return;
+		if (env !== name) void setEnv(name, { history: "replace" });
+		else if (activeWorkspaceId !== null) storeEnv(name);
+	}, [isLoading, name, env, setEnv, pathname, activeWorkspaceId, storeEnv]);
 }
