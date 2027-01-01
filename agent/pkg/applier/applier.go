@@ -33,9 +33,10 @@ var (
 	ErrStaleRevision     = errors.New("revision is older than the one applied")
 	errNoTypeSpec        = errors.New("env secret needs the spec of the placement's type")
 	ErrPlacementDeleting = errors.New("placement cleanup is still in progress")
-	// ErrPlacementKept is an older copy of a resource that holds data, which only an operator deletes.
-	ErrPlacementKept = errors.New("this region keeps an older copy of this resource with its data; " +
-		"the region's operator must delete that copy first")
+	// ErrPlacementKept is an older copy of a resource that holds data, which goes only when Loco or an operator
+	// deletes it by its own ID.
+	ErrPlacementKept = errors.New("this region still has an older copy of this resource with its data; " +
+		"unless Loco is already deleting that copy, the region's operator must delete it")
 	errNoEnvironmentID = errors.New("placement has no environment id")
 	errNoWorkspaceID   = errors.New("placement has no workspace id")
 

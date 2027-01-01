@@ -12,8 +12,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
-	storagev1 "k8s.io/api/storage/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes/fake"
@@ -80,20 +78,6 @@ func testDomainsWith(t *testing.T, funcs interceptor.Funcs) *domains.Reporter {
 	})
 }
 
-const (
-	testStorageClass    = "disks"
-	testVolumeFreeBytes = int64(5 << 30)
-)
-
-// testVolumeRoom is what a storage driver publishes for a node with testVolumeFreeBytes free.
-func testVolumeRoom() *storagev1.CSIStorageCapacity {
-	return &storagev1.CSIStorageCapacity{
-		Name: "node", Namespace: "storage",
-		StorageClassName: testStorageClass,
-		Capacity:         resource.NewQuantity(testVolumeFreeBytes, resource.BinarySI),
-	}
-}
-
 func testConfig() *Config {
 	return &Config{
 		Role:                clusterv1.ClusterRole_CLUSTER_ROLE_BUILDS,
@@ -106,7 +90,7 @@ func testConfig() *Config {
 }
 
 func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
-	inspector := cluster.NewInspector(fake.NewClientset(testVolumeRoom()), testAgentNamespace, "loco-controller")
+	inspector := volumeInspector(t, fake.NewClientset(testVolumeRoom()), testAgentNamespace, "loco-controller")
 	a := &Agent{
 		inspector:         inspector,
 		domains:           testDomains(t),

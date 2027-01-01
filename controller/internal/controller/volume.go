@@ -12,11 +12,13 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
 	storagev1 "k8s.io/api/storage/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	nodeaffinity "k8s.io/component-helpers/scheduling/corev1"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -33,6 +35,8 @@ const (
 	volumeRetry = time.Minute
 	// volumeCreateTimeout is how long a disk may take to appear before its volume reports a problem.
 	volumeCreateTimeout = 5 * time.Minute
+	// volumeFailureAge is how long a recorded failure counts. Storage drivers retry at least every five minutes.
+	volumeFailureAge = 10 * time.Minute
 
 	claimKind                = "PersistentVolumeClaim"
 	reasonProvisioningFailed = "ProvisioningFailed"
@@ -50,6 +54,7 @@ const (
 	detailVolumeSlow       = "the region's storage has not created the disk yet; Loco keeps waiting"
 	detailVolumeGrowFailed = "the region's storage could not grow the disk to %s" + detailVolumeUnchanged
 	detailVolumeGrowNoRoom = "the node that holds the disk has no room to grow it to %s" + detailVolumeUnchanged
+	detailVolumeGrowNoNode = "the node that holds the disk is gone, so the disk cannot grow to %s" + detailVolumeUnchanged
 	detailVolumeUnchanged  = "; it keeps its current size and its data, and Loco keeps trying"
 )
 
@@ -100,11 +105,16 @@ func (r *PlacementReconciler) ensureVolume(ctx context.Context, app *locov1alpha
 		return r.growVolume(ctx, app, claim, size)
 	}
 
-	class, err := r.volumeClass(ctx)
+	resized := found && claim.Spec.Resources.Requests.Storage().Cmp(size) != 0
+	className := r.VolumeStorageClass
+	if found && !resized {
+		className = ptr.Deref(claim.Spec.StorageClassName, "")
+	}
+	class, err := r.volumeClass(ctx, className)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if found && claim.Spec.Resources.Requests.Storage().Cmp(size) != 0 {
+	if resized {
 		// Kubernetes changes the size of a claim only once it has a disk; this one holds no data.
 		uid, version := claim.UID, claim.ResourceVersion
 		err = r.Delete(ctx, claim, client.Preconditions{UID: &uid, ResourceVersion: &version})
@@ -135,23 +145,22 @@ func volumeHeldData(app *locov1alpha1.Placement) bool {
 	return app.Status.Rollout != nil && app.Status.Rollout.ProvenRevision > 0
 }
 
-// volumeClass reads the class new disks come from and refuses one that is missing or keeps deleted disks.
-func (r *PlacementReconciler) volumeClass(ctx context.Context) (*storagev1.StorageClass, error) {
-	if r.VolumeStorageClass == "" {
+// volumeClass reads a class disks come from and refuses one that is missing or keeps deleted disks.
+func (r *PlacementReconciler) volumeClass(ctx context.Context, name string) (*storagev1.StorageClass, error) {
+	if name == "" {
 		return nil, fmt.Errorf("%w: volumes.storageClassName is empty", errVolumeStorage)
 	}
 	class := &storagev1.StorageClass{}
-	err := r.APIReader.Get(ctx, client.ObjectKey{Name: r.VolumeStorageClass}, class)
+	err := r.APIReader.Get(ctx, client.ObjectKey{Name: name}, class)
 	if apierrors.IsNotFound(err) {
-		return nil, fmt.Errorf("%w: volumes.storageClassName names %q, which the cluster does not have",
-			errVolumeStorage, r.VolumeStorageClass)
+		return nil, fmt.Errorf("%w: its StorageClass %q is missing from the cluster", errVolumeStorage, name)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("get storage class %s: %w", r.VolumeStorageClass, err)
+		return nil, fmt.Errorf("get storage class %s: %w", name, err)
 	}
 	if policy := ptr.Deref(class.ReclaimPolicy, corev1.PersistentVolumeReclaimDelete); policy !=
 		corev1.PersistentVolumeReclaimDelete {
-		return nil, fmt.Errorf("%w: volumes.storageClassName names %q, which needs reclaimPolicy Delete and has %s",
+		return nil, fmt.Errorf("%w: its StorageClass %q needs reclaimPolicy Delete and has %s",
 			errVolumeStorage, class.Name, policy)
 	}
 	return class, nil
@@ -193,12 +202,12 @@ func (r *PlacementReconciler) growVolume(
 	if claim.Spec.Resources.Requests.Storage().Cmp(size) < 0 {
 		// Kubernetes cannot take a larger request back, and a replica does not start on a disk that fails to
 		// grow on its node.
-		fits, err := r.growFits(ctx, claim, size)
+		refusal, err := r.growRefusal(ctx, claim, size)
 		if err != nil {
 			return ctrl.Result{}, err
 		}
-		if !fits {
-			setVolumeProblem(app, fmt.Sprintf(detailVolumeGrowNoRoom, app.Spec.VolumeSpec.Size), true)
+		if refusal != "" {
+			setVolumeProblem(app, fmt.Sprintf(refusal, app.Spec.VolumeSpec.Size), true)
 			return ctrl.Result{RequeueAfter: volumeRetry}, nil
 		}
 		grown, err := r.applyClaim(ctx, app, ptr.Deref(claim.Spec.StorageClassName, ""))
@@ -243,62 +252,136 @@ func (r *PlacementReconciler) growVolume(
 	return ctrl.Result{RequeueAfter: volumeRetry}, nil
 }
 
-// growFits is whether the place that holds the claim's disk has room to grow it to size. A driver that
-// publishes no free space for that place does not stop the grow.
-func (r *PlacementReconciler) growFits(
+// growRefusal is why the claim's disk cannot grow to size now, "" when it can. A driver that publishes no free
+// space for the nodes that reach the disk does not stop the grow.
+func (r *PlacementReconciler) growRefusal(
 	ctx context.Context,
 	claim *corev1.PersistentVolumeClaim,
 	size resource.Quantity,
-) (bool, error) {
+) (string, error) {
+	affinity, err := r.diskAffinity(ctx, claim)
+	if err != nil || affinity == nil {
+		return "", err
+	}
+	places, err := r.placesOf(ctx, affinity)
+	if err != nil {
+		return "", err
+	}
+	if len(places) == 0 {
+		return detailVolumeGrowNoNode, nil
+	}
+	free, err := r.publishedFree(ctx, ptr.Deref(claim.Spec.StorageClassName, ""), places)
+	if err != nil || free == nil {
+		return "", err
+	}
+	needed, err := r.promisedSpace(ctx, claim, affinity)
+	if err != nil {
+		return "", err
+	}
+	// The claim's status has the size the node made; a disk's own capacity counts a grow its node has yet to make.
+	needed.Add(size)
+	needed.Sub(*claim.Status.Capacity.Storage())
+	if free.Cmp(needed) < 0 {
+		return detailVolumeGrowNoRoom, nil
+	}
+	return "", nil
+}
+
+// diskAffinity selects the nodes that reach the claim's disk, nil when the disk names none.
+func (r *PlacementReconciler) diskAffinity(
+	ctx context.Context,
+	claim *corev1.PersistentVolumeClaim,
+) (*corev1.NodeSelector, error) {
 	disk := &corev1.PersistentVolume{}
 	err := r.APIReader.Get(ctx, client.ObjectKey{Name: claim.Spec.VolumeName}, disk)
 	if client.IgnoreNotFound(err) != nil {
-		return false, fmt.Errorf("get disk %s: %w", claim.Spec.VolumeName, err)
+		return nil, fmt.Errorf("get disk %s: %w", claim.Spec.VolumeName, err)
 	}
-	place := diskPlace(disk)
-	if len(place) == 0 {
-		return true, nil
+	if disk.Spec.NodeAffinity == nil {
+		return nil, nil
 	}
+	return disk.Spec.NodeAffinity.Required, nil
+}
+
+// placesOf is the labels of each node the affinity selects.
+func (r *PlacementReconciler) placesOf(ctx context.Context, affinity *corev1.NodeSelector) ([]labels.Set, error) {
+	var nodes corev1.NodeList
+	if err := r.List(ctx, &nodes); err != nil {
+		return nil, fmt.Errorf("list nodes: %w", err)
+	}
+	var places []labels.Set
+	for i := range nodes.Items {
+		matches, err := nodeaffinity.MatchNodeSelectorTerms(&nodes.Items[i], affinity)
+		if err != nil {
+			return nil, fmt.Errorf("read a disk's node affinity: %w", err)
+		}
+		if matches {
+			places = append(places, nodes.Items[i].Labels)
+		}
+	}
+	return places, nil
+}
+
+// publishedFree is the most free space a driver publishes for the class at one of the places, nil when none.
+func (r *PlacementReconciler) publishedFree(
+	ctx context.Context,
+	class string,
+	places []labels.Set,
+) (*resource.Quantity, error) {
 	var published storagev1.CSIStorageCapacityList
-	if err = r.APIReader.List(ctx, &published); err != nil {
-		return false, fmt.Errorf("list storage capacity: %w", err)
+	if err := r.APIReader.List(ctx, &published); err != nil {
+		return nil, fmt.Errorf("list storage capacity: %w", err)
 	}
 	var free *resource.Quantity
 	for i := range published.Items {
 		segment := &published.Items[i]
-		if segment.StorageClassName != disk.Spec.StorageClassName || segment.Capacity == nil {
+		if segment.StorageClassName != class || segment.Capacity == nil {
 			continue
 		}
 		selector, err := metav1.LabelSelectorAsSelector(segment.NodeTopology)
 		if err != nil {
-			return false, fmt.Errorf("read storage capacity %s/%s: %w", segment.Namespace, segment.Name, err)
+			return nil, fmt.Errorf("read storage capacity %s/%s: %w", segment.Namespace, segment.Name, err)
 		}
-		if selector.Matches(place) && (free == nil || segment.Capacity.Cmp(*free) > 0) {
+		if !slices.ContainsFunc(places, func(place labels.Set) bool { return selector.Matches(place) }) {
+			continue
+		}
+		if free == nil || segment.Capacity.Cmp(*free) > 0 {
 			free = segment.Capacity
 		}
 	}
-	if free == nil {
-		return true, nil
-	}
-	added := size.DeepCopy()
-	added.Sub(*claim.Status.Capacity.Storage())
-	return free.Cmp(added) >= 0, nil
+	return free, nil
 }
 
-// diskPlace is the topology of the one node or zone that reaches the disk, empty when there are several.
-func diskPlace(disk *corev1.PersistentVolume) labels.Set {
-	affinity := disk.Spec.NodeAffinity
-	if affinity == nil || affinity.Required == nil || len(affinity.Required.NodeSelectorTerms) != 1 {
-		return nil
+// promisedSpace is what the other disks with the claim's affinity have yet to take for grows already asked for.
+func (r *PlacementReconciler) promisedSpace(
+	ctx context.Context,
+	claim *corev1.PersistentVolumeClaim,
+	affinity *corev1.NodeSelector,
+) (resource.Quantity, error) {
+	var promised resource.Quantity
+	var claims corev1.PersistentVolumeClaimList
+	if err := r.List(ctx, &claims); err != nil {
+		return promised, fmt.Errorf("list claims: %w", err)
 	}
-	place := labels.Set{}
-	for _, expression := range affinity.Required.NodeSelectorTerms[0].MatchExpressions {
-		if expression.Operator != corev1.NodeSelectorOpIn || len(expression.Values) != 1 {
-			return nil
+	for i := range claims.Items {
+		other := &claims.Items[i]
+		if other.UID == claim.UID || other.Status.Phase != corev1.ClaimBound {
+			continue
 		}
-		place[expression.Key] = expression.Values[0]
+		added := other.Spec.Resources.Requests.Storage().DeepCopy()
+		added.Sub(*other.Status.Capacity.Storage())
+		if added.Sign() <= 0 {
+			continue
+		}
+		place, err := r.diskAffinity(ctx, other)
+		if err != nil {
+			return promised, err
+		}
+		if equality.Semantic.DeepEqual(place, affinity) {
+			promised.Add(added)
+		}
 	}
-	return place
+	return promised, nil
 }
 
 // growFailure is what the claim says about a grow that its driver or node failed.
@@ -364,7 +447,8 @@ func (r *PlacementReconciler) observeEmptyClaim(
 	return ctrl.Result{RequeueAfter: volumeRetry}, nil
 }
 
-// claimFailure is the newest message the cluster recorded on the claim under the event reason, "" when none.
+// claimFailure is the newest message the cluster recorded on the claim under the event reason within
+// volumeFailureAge, "" when none.
 func (r *PlacementReconciler) claimFailure(
 	ctx context.Context,
 	claim *corev1.PersistentVolumeClaim,
@@ -383,7 +467,11 @@ func (r *PlacementReconciler) claimFailure(
 		if e.Regarding.UID != claim.UID || e.Reason != reason {
 			continue
 		}
-		if at := eventTime(e); failure == "" || at.After(newest.Time) {
+		at := eventTime(e)
+		if r.Clock.Since(at.Time) > volumeFailureAge {
+			continue
+		}
+		if failure == "" || at.After(newest.Time) {
 			newest, failure = at, e.Note
 		}
 	}
@@ -443,10 +531,12 @@ const (
 )
 
 const (
-	detailVolumeMissing  = "the volume's disk does not exist"
-	detailVolumePending  = "the volume's disk is still being created"
-	detailVolumeInUse    = "waiting for the previous replica to release the volume"
-	detailVolumeNodeRoom = "no node in this region has room for the volume's disk"
+	detailVolumeMissing   = "the volume's disk does not exist"
+	detailVolumePending   = "the volume's disk is still being created"
+	detailVolumeInUse     = "waiting for the previous replica to release the volume"
+	detailVolumeNodeRoom  = "no node in this region has room for the volume's disk"
+	detailVolumeNodeSlots = "the nodes that can run the replica already have as many disks as they can take; " +
+		"the region's operator must free one or add a node"
 	detailVolumeNodeBusy = "the volume's disk is on a node that is full, down or gone; " +
 		"the region's operator must free room on that node or bring it back"
 	detailVolumeNotOnNode = "the volume's disk could not be attached to the replica's node"
@@ -459,6 +549,7 @@ var schedulingVolumeDetails = []struct{ phrase, detail string }{
 	{"unbound immediate PersistentVolumeClaims", detailVolumePending},
 	{"ReadWriteOncePod", detailVolumeInUse},
 	{"did not have enough free storage", detailVolumeNodeRoom},
+	{"node(s) exceed max volume count", detailVolumeNodeSlots},
 	{"didn't match PersistentVolume's node affinity", detailVolumeNodeBusy},
 }
 
