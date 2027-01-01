@@ -157,6 +157,8 @@ type VolumeBackupReconciler struct {
 	Clock         clock.PassiveClock
 
 	admissions copyAdmissions
+	// began is when this controller started, zero in tests that leave it out.
+	began time.Time
 }
 
 // +kubebuilder:rbac:groups=snapshot.storage.k8s.io,resources=volumesnapshots,verbs=get;create;delete
@@ -169,6 +171,7 @@ func (r *VolumeBackupReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if r.Clock == nil {
 		r.Clock = clock.RealClock{}
 	}
+	r.began = r.Clock.Now()
 	if err := indexRunningCopies(context.Background(), mgr.GetFieldIndexer()); err != nil {
 		return err
 	}
@@ -221,7 +224,7 @@ func (r *VolumeBackupReconciler) untilStart(
 	if err != nil || !full {
 		return 0, err
 	}
-	if overdue(app, now) && !saysItWaits(app) {
+	if r.overdue(app, now) && !saysItWaits(app) {
 		return 0, nil
 	}
 	return volumeCopyWait, nil
@@ -289,6 +292,12 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 	if due := nextVolumeCopy(app); due.After(now) {
 		return ctrl.Result{RequeueAfter: due.Sub(now)}, nil
 	}
+	refusal := ""
+	defer func() {
+		if refusal == "" {
+			r.admissions.leave(client.ObjectKeyFromObject(app))
+		}
+	}()
 	source, err := r.sourceDisk(ctx, app)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -297,7 +306,7 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 		next := latestSlot(app.UID, volumeCopyPeriod, now).Add(volumeCopyPeriod)
 		return ctrl.Result{RequeueAfter: next.Sub(now)}, nil
 	}
-	if growing(source.claim) && !overdue(app, now) {
+	if growing(source.claim) && !r.overdue(app, now) {
 		return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
 	}
 	err = r.checkSetup(ctx, source)
@@ -332,7 +341,7 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 		StartedAt: metav1.Time{Time: now}, Node: node,
 	}
 	request := requestCopy(app, node, now)
-	refusal, err := r.admissions.admit(ctx, r.Client, r.Config.MaxConcurrent, request, running, func() error {
+	refusal, err = r.admissions.admit(ctx, r.Client, r.Config.MaxConcurrent, request, running, func() error {
 		return r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) { backups.Running = running })
 	})
 	if err != nil {
@@ -341,7 +350,7 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 	switch {
 	case refusal == "":
 		return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
-	case overdue(app, now) && !saysItWaits(app):
+	case r.overdue(app, now) && !saysItWaits(app):
 		return r.fail(ctx, app, refusal, fmt.Sprintf("the copy was due at %s", request.due))
 	default:
 		return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
@@ -500,24 +509,22 @@ func (r *VolumeBackupReconciler) upload(ctx context.Context, app *locov1alpha1.P
 // failure changes nothing for its owner, and the next copy names them again.
 func (r *VolumeBackupReconciler) prune(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	running := runningCopy(app)
-	run, err := r.runTask(ctx, app, volumecopy.TaskPrune)
-	if err != nil {
-		return ctrl.Result{}, err
-	}
-	if run.result == nil {
-		if r.Clock.Since(running.PhaseAt.Time) <= volumePruneTimeout {
+	result := &volumecopy.Result{Failure: volumecopy.FailureOther, Detail: "the removal reached its time limit"}
+	if r.Clock.Since(running.PhaseAt.Time) <= volumePruneTimeout {
+		run, err := r.runTask(ctx, app, volumecopy.TaskPrune)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if run.result == nil {
 			return ctrl.Result{RequeueAfter: volumeCopyPoll}, nil
 		}
-		run.result = &volumecopy.Result{
-			Failure: volumecopy.FailureOther,
-			Detail:  "it reached its time limit: " + run.detail,
-		}
+		result = run.result
 	}
-	if run.result.Failure != "" {
+	if result.Failure != "" {
 		slog.ErrorContext(ctx, "a volume's old copies could not be removed", "resource", app.Spec.ResourceID,
-			"environment", app.Spec.EnvironmentID, "copies", len(running.Remove), "detail", run.result.Detail)
+			"environment", app.Spec.EnvironmentID, "copies", len(running.Remove), "detail", result.Detail)
 	}
-	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
+	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyCleanup, metav1.Time{
 			Time: r.Clock.Now(),
 		}

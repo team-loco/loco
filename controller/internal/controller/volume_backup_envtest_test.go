@@ -18,6 +18,7 @@ import (
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	testingclock "k8s.io/utils/clock/testing"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -36,6 +37,7 @@ const (
 	testSnapshotHandle = "handle-of-"
 	testBackupNode     = "backup-node"
 	testNewestCopy     = "newest"
+	testMissing        = "not-there"
 	// testBackupNamespace stands in for Loco's namespace, with the operator's Secret.
 	testBackupNamespace = "loco-backups"
 )
@@ -52,6 +54,9 @@ type backupFixture struct {
 	// live is the client the controller reads past its cache with.
 	live   client.Reader
 	config VolumeBackupConfig
+	// began and admissions are what the controller keeps in memory, nothing for one that has just started.
+	began      time.Time
+	admissions map[types.NamespacedName]copyRequest
 }
 
 // newCachedClient reads Placements and nodes the way the controller does, from informers.
@@ -132,7 +137,9 @@ func (f *backupFixture) backUp() ctrl.Result {
 	GinkgoHelper()
 	r := &VolumeBackupReconciler{
 		Client: f.cached, APIReader: f.live, LocoNamespace: testBackupNamespace, Config: f.config, Clock: f.clock,
+		began: f.began,
 	}
+	r.admissions.waiting = f.admissions
 	result, err := r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(f.app)})
 	Expect(err).NotTo(HaveOccurred())
 	err = k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)
@@ -467,13 +474,13 @@ var _ = Describe("Volume backups", Ordered, func() {
 				"backup-other-driver", "other.example", snapshotv1.VolumeSnapshotContentDelete)
 		}),
 		Entry("no snapshot class", "no-class", reasonBackupSetup, func(f *backupFixture) {
-			f.config.SnapshotClassName = "not-there"
+			f.config.SnapshotClassName = testMissing
 		}),
 		Entry(
 			"no secret",
 			"no-secret",
 			reasonBackupSetup,
-			func(f *backupFixture) { f.config.SecretName = "not-there" },
+			func(f *backupFixture) { f.config.SecretName = testMissing },
 		),
 	)
 
@@ -617,6 +624,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		f.reach(locov1alpha1.VolumeCopyPrune)
 		f.backUp()
 		Expect(f.phase()).To(Equal(locov1alpha1.VolumeCopyPrune))
+		f.config.SecretName = testMissing
 		f.clock.SetTime(f.clock.Now().Add(volumePruneTimeout + time.Second))
 		f.backUp()
 		Expect(f.phase()).To(Equal(locov1alpha1.VolumeCopyCleanup))
@@ -717,6 +725,33 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.backups().Failure.Time).To(Equal(failed))
 		f.config.MaxConcurrent = 1
 		f.reach(locov1alpha1.VolumeCopySnapshot)
+	})
+
+	It("counts the wait for a place from the controller's start", func() {
+		f := newBackupFixture(cached, "new-controller")
+		f.config.MaxConcurrent = 0
+		f.clock.SetTime(f.clock.Now().Add(30 * volumeCopyPeriod))
+		f.began = f.clock.Now().Add(-time.Hour)
+		Expect(f.backUp().RequeueAfter).To(Equal(volumeCopyWait))
+		Expect(f.backups().Failure).To(BeNil())
+		f.clock.SetTime(f.began.Add(volumeOverdue + time.Minute))
+		f.backUp()
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupWaited))
+	})
+
+	It("gives up the turn of a volume that cannot be copied", func() {
+		f := newBackupFixture(cached, "lost-turn")
+		publishCapacity(*f.claim().Spec.StorageClassName, testBackupNode, "1Mi")
+		key := client.ObjectKeyFromObject(f.app)
+		f.admissions = map[types.NamespacedName]copyRequest{
+			key: {key: key, node: testBackupNode, at: f.clock.Now()},
+		}
+		f.backUp()
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupNoSpace))
+		next := newBackupFixture(cached, "next-turn")
+		next.admissions = f.admissions
+		next.clock.SetTime(f.clock.Now())
+		next.reach(locov1alpha1.VolumeCopySnapshot)
 	})
 
 	It("says once that a volume waits for a busy server", func() {

@@ -45,15 +45,16 @@ func volumeCopySlot(app *locov1alpha1.Placement, now time.Time) time.Time {
 	return latestSlot(app.UID, volumeCopyPeriod, now).Truncate(time.Second)
 }
 
-// overdue is whether a copy has waited too long since it was due.
-func overdue(app *locov1alpha1.Placement, now time.Time) bool {
-	return now.Sub(nextVolumeCopy(app)) > volumeOverdue
+// overdue is whether a copy has waited too long since it was due and this controller could start it.
+func (r *VolumeBackupReconciler) overdue(app *locov1alpha1.Placement, now time.Time) bool {
+	due := nextVolumeCopy(app)
+	return now.Sub(due) > volumeOverdue && now.Sub(r.began) > volumeOverdue
 }
 
 // saysItWaits is whether the volume already tells its owner that its copy waits for a free place.
 func saysItWaits(app *locov1alpha1.Placement) bool {
-	return app.Status.Backups != nil && app.Status.Backups.Failure != nil &&
-		waitsForPlace(app.Status.Backups.Failure.Reason)
+	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
+	return backups.Failure != nil && waitsForPlace(backups.Failure.Reason)
 }
 
 func waitsForPlace(reason string) bool {
@@ -129,6 +130,13 @@ func (a *copyAdmissions) full(
 	return refusal != "", err
 }
 
+// leave gives up the turn of a copy that stopped waiting for a place.
+func (a *copyAdmissions) leave(key types.NamespacedName) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	delete(a.waiting, key)
+}
+
 // forget drops a copy that has ended or whose volume is gone.
 func (a *copyAdmissions) forget(key types.NamespacedName) {
 	a.mu.Lock()
@@ -137,8 +145,7 @@ func (a *copyAdmissions) forget(key types.NamespacedName) {
 	delete(a.waiting, key)
 }
 
-// refuse is why the copy cannot start, "" when it can. One in cleanup sends nothing, so it holds only its node: a
-// node that is down can keep it there for as long as the node is down.
+// refuse is why the copy cannot start, "" when it can. The copy then keeps its turn until it leaves or stops asking.
 func (a *copyAdmissions) refuse(
 	ctx context.Context,
 	reader client.Reader,
@@ -149,6 +156,24 @@ func (a *copyAdmissions) refuse(
 	if err != nil {
 		return "", err
 	}
+	refusal := a.refusal(copies, limit, request)
+	if refusal != "" {
+		if a.waiting == nil {
+			a.waiting = map[types.NamespacedName]copyRequest{}
+		}
+		a.waiting[request.key] = request
+	}
+	return refusal, nil
+}
+
+// refusal looks at the waiting copies only while there is a place to give, and stops at the one that gets the last.
+// A copy in cleanup sends nothing, so it holds only its node: a node that is down can keep it there for as long as
+// the node is down.
+func (a *copyAdmissions) refusal(
+	copies []*locov1alpha1.RunningVolumeCopy,
+	limit int,
+	request copyRequest,
+) string {
 	active, busy := 0, map[string]bool{}
 	for _, running := range copies {
 		busy[running.Node] = true
@@ -156,32 +181,32 @@ func (a *copyAdmissions) refuse(
 			active++
 		}
 	}
-	// No single node is never busy.
+	// A disk that several nodes reach finds a free one.
 	busy[""] = false
+	if busy[request.node] {
+		return reasonBackupNodeBusy
+	}
+	if active >= limit {
+		return reasonBackupWaited
+	}
 	for key, other := range a.waiting {
 		if request.at.Sub(other.at) > volumeWaitForgotten {
 			delete(a.waiting, key)
 			continue
 		}
-		if other.due.Before(request.due) && !busy[other.node] {
-			busy[other.node] = other.node != ""
-			active++
+		if busy[other.node] || !other.due.Before(request.due) {
+			continue
+		}
+		if other.node != "" && other.node == request.node {
+			return reasonBackupNodeBusy
+		}
+		busy[other.node] = other.node != ""
+		active++
+		if active >= limit {
+			return reasonBackupWaited
 		}
 	}
-	var refusal string
-	switch {
-	case busy[request.node]:
-		refusal = reasonBackupNodeBusy
-	case active >= limit:
-		refusal = reasonBackupWaited
-	default:
-		return "", nil
-	}
-	if a.waiting == nil {
-		a.waiting = map[types.NamespacedName]copyRequest{}
-	}
-	a.waiting[request.key] = request
-	return refusal, nil
+	return ""
 }
 
 // running lists the copies between their start and the end of their cleanup.

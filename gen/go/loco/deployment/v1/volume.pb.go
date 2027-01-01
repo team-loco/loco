@@ -151,7 +151,7 @@ type VolumeBackups struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The copies that can be restored, oldest first. Loco keeps the last 7.
 	Backups []*VolumeBackup `protobuf:"bytes,1,rep,name=backups,proto3" json:"backups,omitempty"`
-	// The last failure since the newest copy. Loco tries a failed copy again after an hour.
+	// The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
 	Failure *VolumeBackupFailure `protobuf:"bytes,2,opt,name=failure,proto3" json:"failure,omitempty"`
 	// When the copy being made started; unset while none is.
 	RunningSince  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=running_since,json=runningSince,proto3" json:"running_since,omitempty"`

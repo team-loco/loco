@@ -46,7 +46,7 @@ message VolumeMount {
 message VolumeBackups {
   // The copies that can be restored, oldest first. Loco keeps the last 7.
   repeated VolumeBackup backups = 1 [(buf.validate.field).repeated.max_items = 7];
-  // The last failure since the newest copy. Loco tries a failed copy again after an hour.
+  // The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
   VolumeBackupFailure failure = 2;
   // When the copy being made started; unset while none is.
   google.protobuf.Timestamp running_since = 3;

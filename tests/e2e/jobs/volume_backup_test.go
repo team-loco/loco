@@ -144,13 +144,7 @@ type backedUpVolume struct {
 func (v *backedUpVolume) deleteForGood(t *testing.T) {
 	t.Helper()
 	p.MustKubectl(t, "-n", v.w.Namespace, "delete", "pod", "writer")
-	for _, skip := range []bool{false, true} {
-		if _, err := p.User.Resource.DeleteVolume(t.Context(), &resourcev1.DeleteVolumeRequest{
-			ResourceId: v.id, EnvironmentId: v.w.EnvironmentID, ConfirmSlug: volumeTestName, SkipRetention: skip,
-		}); err != nil {
-			t.Fatalf("delete the volume, for good %t: %v", skip, err)
-		}
-	}
+	v.w.DeleteVolume(t, v.id, volumeTestName)
 	platform.Eventually(t, volumeCopyTimeout, "the volume to go", func(ctx context.Context) error {
 		left, err := p.Kubectl(ctx, "-n", v.w.Namespace, "get", "placement,pvc", "-o", "name", "--ignore-not-found")
 		if err != nil {

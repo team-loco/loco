@@ -149,7 +149,7 @@ export type VolumeBackups = Message<"loco.deployment.v1.VolumeBackups"> & {
   backups: VolumeBackup[];
 
   /**
-   * The last failure since the newest copy. Loco tries a failed copy again after an hour.
+   * The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */
@@ -177,7 +177,7 @@ export type VolumeBackupsJson = {
   backups?: VolumeBackupJson[];
 
   /**
-   * The last failure since the newest copy. Loco tries a failed copy again after an hour.
+   * The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */

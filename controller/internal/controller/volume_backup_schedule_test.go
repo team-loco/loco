@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -150,6 +151,48 @@ func TestTheCopyThatIsDueLongestGoesFirst(t *testing.T) {
 	}
 	if refusal := mustAdmit(t, &admissions, reader, 1, askFor("latest", "b", 1)); refusal != "" {
 		t.Fatalf("the copy that is due longest has to wait: %q", refusal)
+	}
+}
+
+// runningCopies is a cache that shows the running copies.
+type runningCopies struct {
+	client.Reader
+
+	placements []locov1alpha1.Placement
+}
+
+func (r runningCopies) List(_ context.Context, list client.ObjectList, _ ...client.ListOption) error {
+	list.(*locov1alpha1.PlacementList).Items = r.placements //nolint:errcheck // Only Placements are listed.
+	return nil
+}
+
+// On the first day of backups every volume of the region is due, and each asks four times a minute.
+func BenchmarkAskingAmong100000(b *testing.B) {
+	const volumes, limit = 100_000, 140
+	for name, running := range map[string]int{"full": limit, "one place free": limit - 1} {
+		reader := runningCopies{placements: make([]locov1alpha1.Placement, running)}
+		for i := range reader.placements {
+			app := backedUpVolume(locov1alpha1.VolumeBackupStatus{
+				Running: copyOn(fmt.Sprintf("busy-%d", i), locov1alpha1.VolumeCopyUpload),
+			})
+			app.Name = fmt.Sprintf("running-%d", i)
+			reader.placements[i] = *app
+		}
+		admissions := copyAdmissions{waiting: map[types.NamespacedName]copyRequest{}}
+		requests := make([]copyRequest, volumes)
+		for i := range requests {
+			requests[i] = askFor(fmt.Sprintf("waiting-%d", i), fmt.Sprintf("node-%d", i%limit), i)
+			admissions.waiting[requests[i].key] = requests[i]
+		}
+		b.Run(name, func(b *testing.B) {
+			next := 0
+			for b.Loop() {
+				next = (next + 1) % volumes
+				if _, err := admissions.full(b.Context(), reader, limit, requests[next]); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 
