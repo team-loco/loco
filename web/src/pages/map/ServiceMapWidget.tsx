@@ -179,15 +179,15 @@ function WidgetBody({
 		references: { error: referencesError, retry: refetch },
 		trafficLines: { error: trafficError, retry: refetchTraffic },
 	});
+	const lines = trafficWithVolumes(graph.edges, called);
 	const drawn = drawnMap({
 		resting: layout,
 		held: null,
 		references: graph.edges,
-		traffic: trafficWithVolumes(graph.edges, called),
+		traffic: lines,
 		kind,
 	});
-	const shown: Graph =
-		kind === "variables" ? graph : { nodes: graph.nodes, edges: trafficWithVolumes(graph.edges, called) };
+	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: lines };
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
 		<div ref={seen} className="flex h-full flex-col">

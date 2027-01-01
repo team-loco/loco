@@ -7,9 +7,8 @@ import {
 	type VariableReference,
 } from "@gen/loco/resource/v1/resource_pb";
 
-import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
+import { configuredRegions, resourceConfiguration, storedRegion } from "@/lib/resource-regions";
 import { environmentDomain } from "@/lib/resource-status";
-import { storedRegion } from "@/lib/stored-region";
 import { volumeState } from "@/lib/volume";
 
 import { iconOf, INTERNET, type Boxes } from "./boxes";

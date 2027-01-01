@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { useNow } from "@/hooks/useNow";
 import { formatBinary } from "@/lib/bucket";
-import { limitTone } from "@/lib/limits";
+import { limitTone, limitUsage } from "@/lib/limits";
 import { formatRelative, maybeTsMs } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -40,12 +40,7 @@ export function VolumeUsageSection({ resourceId, environmentId }: { resourceId: 
 		const used = Number(usage.usedBytes);
 		const capacity = Number(usage.capacityBytes);
 		const percent = capacity === 0 ? 0 : Math.min(100, Math.round((used / capacity) * 100));
-		const tone = limitTone({
-			count: used,
-			limit: capacity,
-			noun: "",
-			scope: "",
-		});
+		const tone = limitTone(limitUsage(used, capacity, "", ""));
 		const measuredMs = maybeTsMs(usage.measuredAt);
 		return (
 			<div className="flex flex-col gap-2">

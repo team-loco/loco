@@ -6,11 +6,10 @@ import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceStatus, ResourceType, type Resource, type ResourceFacets } from "@gen/loco/resource/v1/resource_pb";
 
 import { jobSchedule } from "@/lib/job";
-import { storedRegion } from "@/lib/stored-region";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
-import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
+import { configuredRegions, resourceConfiguration, storedRegion } from "@/lib/resource-regions";
 import { environmentDomain, environmentStatus, rolloutState, type Rollout } from "@/lib/resource-status";
 import { pageTokensParser } from "@/lib/paging";
 import { sortParser } from "@/lib/sort-parser";

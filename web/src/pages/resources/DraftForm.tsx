@@ -1,11 +1,14 @@
 import { useState, type ReactNode } from "react";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 
+import { Button } from "@/components/design/Button";
+import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
-import { SheetBody } from "@/components/design/Sheet";
+import { SheetBody, SheetFooter } from "@/components/design/Sheet";
+import { Spinner } from "@/components/design/Spinner";
 import { useStorageCreate } from "@/hooks/useStorageCreate";
 
-import { DraftFooter } from "./DraftFooter";
+import { FooterError } from "./DrawerSection";
 
 type CreateInput = Parameters<ReturnType<typeof useStorageCreate>["create"]>[0];
 
@@ -58,13 +61,21 @@ export function DraftForm({
 				)}
 				{children({ tried, clearError })}
 			</SheetBody>
-			<DraftFooter
-				env={env}
-				name={name}
-				error={(tried ? problem : null) ?? error}
-				pending={isPending}
-				onDiscard={onDiscard}
-			/>
+			<SheetFooter className="flex-wrap items-center">
+				<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-[12.5px] text-fg3 max-sm:basis-full">
+					<span>
+						To <InlineCode>{env.slug}</InlineCode>
+					</span>
+					<FooterError message={(tried ? problem : null) ?? error} />
+				</span>
+				<Button type="button" variant="destructive-outline" disabled={isPending} onClick={onDiscard}>
+					Discard draft
+				</Button>
+				<Button type="submit" className="max-w-full" disabled={isPending}>
+					{isPending && <Spinner aria-hidden />}
+					<span className="truncate">{`Create ${name}`}</span>
+				</Button>
+			</SheetFooter>
 		</form>
 	);
 }
