@@ -58,6 +58,31 @@ test("a draft keeps its chosen region when the regions can't be read", async () 
 	await expect.element(draftRow()).toMatchTextContent("us-va-1");
 });
 
+for (const [when, volumeBackups, sentence] of [
+	["with backups", true, "This region backs up volumes once a day."],
+	["without backups", false, "This region makes no backups, so you have to back the data up yourself."],
+] as const) {
+	test(`the volume form says what a region ${when} does`, async () => {
+		saveDraft("volume", "spare", "us-va-1");
+		const listed = { regions: [{ ...regions(true).regions[0]!, volumeBackups }] };
+		const api = dashboardApi().on(ResourceService, { listRegions: () => listed });
+		await setup("resources", desktop, api, "?env=production&draft=draft-spare");
+		await expect.element(page.getByText(sentence, { exact: true })).toBeVisible();
+	});
+}
+
+test("the volume form says nothing about backups when the regions can't be read", async () => {
+	saveDraft("volume", "spare", "us-va-1");
+	const api = dashboardApi().on(ResourceService, {
+		listRegions: () => {
+			throw new ConnectError("unavailable", Code.Unavailable);
+		},
+	});
+	await setup("resources", desktop, api, "?env=production&draft=draft-spare");
+	await expect.element(page.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
+	await expect.element(page.getByText("backups", { exact: false })).not.toBeInTheDocument();
+});
+
 const noResources = { listWorkspaceResources: () => ({ resources: [], totalCount: 0 }) };
 
 test("a region filter shows the drafts in that region", async () => {

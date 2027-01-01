@@ -4,6 +4,18 @@ import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { UnitInput } from "@/components/design/UnitInput";
 import { largestVolumeGib, sizeLabel, volumeRegionNote } from "@/lib/volume";
 
+/** Whether the chosen region backs its volumes up; nothing for a region that has no volumes. */
+function RegionBackups({ region }: { region: RegionInfo | undefined }) {
+	if (!region?.volumes) return null;
+	return (
+		<span className="text-[12.5px] text-fg3">
+			{region.volumeBackups
+				? "This region backs up volumes once a day."
+				: "This region makes no backups, so you have to back the data up yourself."}
+		</span>
+	);
+}
+
 /** The region of a new volume, as cards; a region that can't take one says why and can't be picked. */
 export function VolumeRegionCards({
 	regions,
@@ -17,33 +29,36 @@ export function VolumeRegionCards({
 	onChange: (region: string) => void;
 }) {
 	return (
-		<RegionCards
-			single
-			aria-label="Region"
-			value={value === "" ? [] : [value]}
-			onValueChange={(next: string[]) => {
-				const [chosen] = next;
-				if (chosen !== undefined) onChange(chosen);
-			}}
-		>
-			{regions.map((info) => {
-				const name = info.region;
-				const note = volumeRegionNote(info);
-				return (
-					<RegionCard
-						key={name}
-						name={name}
-						value={name}
-						aria-label={`Store in ${name}`}
-						health={info}
-						configured={name === value}
-						note={note}
-						noteTone="warn"
-						disabled={disabled || note !== undefined}
-					/>
-				);
-			})}
-		</RegionCards>
+		<div className="flex flex-col gap-1.5">
+			<RegionCards
+				single
+				aria-label="Region"
+				value={value === "" ? [] : [value]}
+				onValueChange={(next: string[]) => {
+					const [chosen] = next;
+					if (chosen !== undefined) onChange(chosen);
+				}}
+			>
+				{regions.map((info) => {
+					const name = info.region;
+					const note = volumeRegionNote(info);
+					return (
+						<RegionCard
+							key={name}
+							name={name}
+							value={name}
+							aria-label={`Store in ${name}`}
+							health={info}
+							configured={name === value}
+							note={note}
+							noteTone="warn"
+							disabled={disabled || note !== undefined}
+						/>
+					);
+				})}
+			</RegionCards>
+			<RegionBackups region={regions.find((info) => info.region === value)} />
+		</div>
 	);
 }
 

@@ -289,6 +289,26 @@ test("a new volume is not offered a region the region list doesn't hold, and the
 	expect(updates(fixture)).toHaveLength(0);
 });
 
+test("a new volume says what the picked region does about backups", async () => {
+	const fixture = attachFixture();
+	const region = { availability: RegionAvailability.AVAILABLE, volumes: true };
+	fixture.api.on(ResourceService, {
+		listRegions: () => ({
+			regions: [
+				{ ...region, region: WEST, volumeBackups: true },
+				{ ...region, region: VOLUME_REGION },
+			],
+		}),
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await page.getByRole("button", { name: `Store in ${VOLUME_REGION}` }).click();
+	await expect.element(page.getByText("This region makes no backups", { exact: false })).toBeVisible();
+	await page.getByRole("button", { name: `Store in ${WEST}` }).click();
+	await expect.element(page.getByText("This region backs up volumes once a day.", { exact: true })).toBeVisible();
+});
+
 test("a new volume where no cluster serves the environment is explained", async () => {
 	const fixture = attachFixture();
 	fixture.api.on(ResourceService, { listRegions: healthy() });
