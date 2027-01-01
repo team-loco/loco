@@ -167,7 +167,7 @@ func TestObservability(t *testing.T) {
 
 	t.Run("cluster metrics reach the API", o.clusterMetrics)
 
-	t.Run("QueryServiceMap returns a failing call between resources", o.serviceMap)
+	t.Run("QueryServiceMap returns a call between resources", o.serviceMap)
 
 	t.Run("reads are isolated between workspaces", o.isolation)
 
@@ -933,7 +933,7 @@ func (o *observed) serviceMap(t *testing.T) {
 		t.Fatalf("GET /call: %d, %v", status, err)
 	}
 	callee := o.w.ResourceID(t, unreadyApp)
-	platform.Eventually(t, telemetryTimeout, "a failing line to "+unreadyApp, func(ctx context.Context) error {
+	platform.Eventually(t, telemetryTimeout, "a line to "+unreadyApp, func(ctx context.Context) error {
 		response, err := o.own.Observability.QueryServiceMap(ctx, &observabilityv1.QueryServiceMapRequest{
 			Scope:     &observabilityv1.Scope{WorkspaceId: o.w.ID, EnvironmentId: o.tenant.EnvironmentID},
 			StartTime: timestamppb.New(started),
@@ -943,8 +943,7 @@ func (o *observed) serviceMap(t *testing.T) {
 			return err
 		}
 		for _, line := range response.GetLines() {
-			if line.GetCallerResourceId() == o.resourceID && line.GetCalleeResourceId() == callee &&
-				line.GetMostlyFailed() {
+			if line.GetCallerResourceId() == o.resourceID && line.GetCalleeResourceId() == callee {
 				return nil
 			}
 		}

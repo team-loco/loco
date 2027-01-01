@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { CARD_SIZE, lineKey, markOf, type Line, type Point } from "./geometry";
+import { CARD_SIZE, lineKey, type Line, type Point } from "./geometry";
 import { crosses, routeLines } from "./route";
 
 const at = new Map<string, Point>(
@@ -146,28 +146,6 @@ test("a call to a box and a call from the same side of it stay apart", () => {
 		],
 	);
 	expect(touch(chained.get("a:m")!, chained.get("m:z")!)).toBe(false);
-});
-
-test("a mark stands on the part of a line no line to another box shares", () => {
-	expect(
-		markOf([
-			{ x: 0, y: 0 },
-			{ x: 100, y: 0 },
-		]),
-	).toBe("50 0");
-	expect(
-		markOf([
-			{ x: 0, y: 0 },
-			{ x: 12, y: 0 },
-		]),
-	).toBe("6 0");
-	const short = [
-		{ x: 0, y: 0 },
-		{ x: 90, y: 0 },
-		{ x: 90, y: 100 },
-		{ x: 102, y: 100 },
-	];
-	expect(markOf(short)).toBe("90 92");
 });
 
 test("a line keeps its distance from the boxes it passes", () => {

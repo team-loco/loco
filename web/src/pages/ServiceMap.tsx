@@ -52,7 +52,6 @@ import { LineToggle } from "@/pages/map/LineToggle";
 import { createDetailsHandle } from "@/pages/map/details-handle";
 import { boxAt } from "@/pages/map/MapBox";
 import { MapCanvas } from "@/pages/map/MapCanvas";
-import { FailingMark } from "@/pages/map/MapLine";
 import { nodeLabel } from "@/pages/map/node-kind";
 import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
@@ -321,16 +320,8 @@ function MapView({
 				)}
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
-				{known && kind === "variables" && <Legend label="Reads variables from" />}
-				{known && kind === "traffic" && (
-					<>
-						<Legend label="Calls" />
-						<Legend label="Most calls failing" failing />
-					</>
-				)}
-				{graph.edges.some((edge) => edge.kind === "variables" && isBad(edge)) && (
-					<Legend label="Can’t resolve in a region" broken />
-				)}
+				{known && <Legend label={kind === "traffic" ? "Calls" : "Reads variables from"} />}
+				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" broken />}
 				{status}
 				{arranging !== undefined && (
 					<>
@@ -353,17 +344,16 @@ function MapView({
 /** What the lines of each kind are counted as. */
 const COUNTED: Record<LineKind, string> = { traffic: "Traffic lines", variables: "References" };
 
-function Legend({ label, broken = false, failing = false }: { label: string; broken?: boolean; failing?: boolean }) {
+function Legend({ label, broken = false }: { label: string; broken?: boolean }) {
 	return (
 		<span className="flex items-center gap-2">
 			<svg width={28} height={16} aria-hidden>
 				<path
 					d="M0 8 H28"
-					stroke={broken || failing ? "var(--err)" : "var(--fg4)"}
+					stroke={broken ? "var(--err)" : "var(--fg4)"}
 					strokeWidth={1.4}
 					strokeDasharray={broken ? "5 4" : undefined}
 				/>
-				{failing && <FailingMark at="14 8" />}
 			</svg>
 			{label}
 		</span>
@@ -434,7 +424,6 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		layout: { error: boxesError, retry: refetchBoxes },
 		jobRuns: { error: jobRunsError, retry: refetch },
 		references: { error: referencesError, retry: refetch },
-		traffic,
 		trafficLines: { error: trafficError, retry: refetchTraffic },
 	});
 	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;

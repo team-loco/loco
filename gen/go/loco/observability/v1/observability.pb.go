@@ -3631,10 +3631,8 @@ type TrafficLine struct {
 	state            protoimpl.MessageState `protogen:"open.v1"`
 	CallerResourceId string                 `protobuf:"bytes,1,opt,name=caller_resource_id,json=callerResourceId,proto3" json:"caller_resource_id,omitempty"`
 	CalleeResourceId string                 `protobuf:"bytes,2,opt,name=callee_resource_id,json=calleeResourceId,proto3" json:"callee_resource_id,omitempty"`
-	// More than half of the calls read failed.
-	MostlyFailed  bool `protobuf:"varint,3,opt,name=mostly_failed,json=mostlyFailed,proto3" json:"mostly_failed,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *TrafficLine) Reset() {
@@ -3679,13 +3677,6 @@ func (x *TrafficLine) GetCalleeResourceId() string {
 		return x.CalleeResourceId
 	}
 	return ""
-}
-
-func (x *TrafficLine) GetMostlyFailed() bool {
-	if x != nil {
-		return x.MostlyFailed
-	}
-	return false
 }
 
 var File_loco_observability_v1_observability_proto protoreflect.FileDescriptor
@@ -4042,11 +4033,10 @@ const file_loco_observability_v1_observability_proto_rawDesc = "" +
 	"\x05lines\x18\x01 \x03(\v2\".loco.observability.v1.TrafficLineR\x05lines\x12B\n" +
 	"\x0fread_start_time\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\rreadStartTime\x12>\n" +
 	"\rread_end_time\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\vreadEndTime\x12(\n" +
-	"\x10too_much_traffic\x18\x04 \x01(\bR\x0etooMuchTraffic\"\x8e\x01\n" +
+	"\x10too_much_traffic\x18\x04 \x01(\bR\x0etooMuchTraffic\"i\n" +
 	"\vTrafficLine\x12,\n" +
 	"\x12caller_resource_id\x18\x01 \x01(\tR\x10callerResourceId\x12,\n" +
-	"\x12callee_resource_id\x18\x02 \x01(\tR\x10calleeResourceId\x12#\n" +
-	"\rmostly_failed\x18\x03 \x01(\bR\fmostlyFailed*m\n" +
+	"\x12callee_resource_id\x18\x02 \x01(\tR\x10calleeResourceId*m\n" +
 	"\x0eLogBucketGroup\x12 \n" +
 	"\x1cLOG_BUCKET_GROUP_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16LOG_BUCKET_GROUP_LEVEL\x10\x01\x12\x1d\n" +

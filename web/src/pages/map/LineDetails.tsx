@@ -15,8 +15,7 @@ export function LineDetails({ caller, target, edge }: { caller: string; target: 
 
 /** What is wrong with a line, and what it stands for when that is more than its two ends. */
 export function LineNote({ line, target }: { line: MapEdge; target: string }) {
-	if (line.kind === "traffic")
-		return line.failing && <span className="text-[12px] text-bad-fg">Most calls failing</span>;
+	if (line.kind === "traffic") return null;
 	return (
 		<>
 			<ReferenceList references={line.references} />

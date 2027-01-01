@@ -43,14 +43,12 @@ export interface VariableEdge extends Ends {
 /** A line from a caller, a resource or the internet, to a resource it was seen calling. */
 export interface TrafficEdge extends Ends {
 	kind: "traffic";
-	/** More than half of the calls failed. */
-	failing: boolean;
 }
 
 export type MapEdge = VariableEdge | TrafficEdge;
 
 /** Whether something is wrong along a line, which draws it red. */
-export const isBad = (edge: MapEdge) => (edge.kind === "traffic" ? edge.failing : edge.unresolved.length > 0);
+export const isBad = (edge: MapEdge) => edge.kind === "variables" && edge.unresolved.length > 0;
 
 export interface Graph<E extends MapEdge = MapEdge> {
 	nodes: MapNode[];

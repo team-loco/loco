@@ -16,46 +16,25 @@ const START = Date.parse("2026-12-28T10:00:00Z");
 const END = Date.parse("2026-12-28T10:30:00Z");
 const DAY_MS = 86_400_000;
 
-const read = (calls: { caller?: string; callee?: string; mostlyFailed?: boolean }[] = []) => ({
-	lines: calls.map(({ caller = WEB.id, callee = API.id, mostlyFailed = false }) => ({
-		callerResourceId: caller,
-		calleeResourceId: callee,
-		mostlyFailed,
-	})),
+const READ = {
+	lines: [{ callerResourceId: WEB.id, calleeResourceId: API.id }],
 	readStartTime: timestampFromMs(START),
 	readEndTime: timestampFromMs(END),
-});
+};
 
 const PUBLIC_WEB = service("web", ["us-ca-1"]);
 PUBLIC_WEB.domains = [create(ResourceDomainSchema, { environmentId: "env-1", domain: "web.example.test" })];
 
-/** The API with `web` public, answering `requests` to it, `errors` of them failed. */
-function publicApi(requests: number, errors: number, map = read([{}])) {
-	return mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, {
-		queryServiceMap: () => map,
-		queryMetrics: ({ params }) => ({
-			series: [
-				{
-					resourceId: PUBLIC_WEB.id,
-					points: [
-						{
-							timestamp: timestampFromMs(START),
-							value: params?.metricName === "cluster.upstream_rq_xx" ? errors : requests,
-						},
-					],
-				},
-			],
-		}),
-	});
-}
+/** The API with `web` public. */
+const publicApi = () =>
+	mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, { queryServiceMap: () => READ });
 
-const trafficApi = (map = read([{}])) => mapApi().on(ObservabilityService, { queryServiceMap: () => map });
+const trafficApi = () => mapApi().on(ObservabilityService, { queryServiceMap: () => READ });
 
 const showLines = async (name: "Traffic" | "Variables") => {
 	await page.getByRole("group", { name: "Lines" }).getByRole("button", { name, exact: true }).click();
 };
 const line = (name: string) => page.getByRole("button", { name, exact: true });
-const marks = () => document.querySelectorAll('[role="region"] [data-mark="failing"]').length;
 
 test("the traffic map draws the calls seen and names the period read", async () => {
 	const api = trafficApi();
@@ -66,48 +45,25 @@ test("the traffic map draws the calls seen and names the period read", async () 
 		.toBeVisible();
 	expect(lines("traffic")).toBe(1);
 	expect(lines("reference")).toBe(0);
-	expect(marks()).toBe(0);
 	const [request] = api.requests(ObservabilityService, "queryServiceMap");
 	expect(request!.scope?.environmentId).toBe("env-1");
 	// A caller who reads the workspace names no resource.
 	expect(request!.scope?.resourceIds).toEqual([]);
 	expect(Number(request!.endTime!.seconds - request!.startTime!.seconds)).toBe(DAY_MS / 1000);
-	// No resource is public, so there is no Internet and nothing to ask about it.
+	// No resource is public, so there is no Internet.
 	await expect.element(page.getByRole("group", { name: "Internet" })).not.toBeInTheDocument();
-	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(0);
 });
 
-test("a mostly failing line is marked and named, not only coloured", async () => {
-	await setup("map", desktop, trafficApi(read([{ mostlyFailed: true }])), TRAFFIC);
-	await expect.element(line("web calls api, most calls failing")).toBeInTheDocument();
-	expect(lines("failing")).toBe(1);
-	expect(marks()).toBe(1);
+test("a box's details list whom it calls and who calls it", async () => {
+	await setup("map", desktop, trafficApi(), TRAFFIC);
+	await expect.element(line("web calls api")).toBeInTheDocument();
 	await box("web").click();
 	const calls = page.getByRole("region", { name: "Calls", exact: true });
 	await expect.element(calls.getByRole("button", { name: "api" })).toBeVisible();
-	await expect.element(calls.getByText("Most calls failing")).toBeVisible();
 	await expect.element(page.getByRole("region", { name: "Called by" }).getByText("None seen")).toBeVisible();
 });
 
-test.each([
-	[100, 2, "Internet calls web"],
-	[100, 51, "Internet calls web, most calls failing"],
-])("%i public requests with %i failed draw the line from the Internet", async (requests, errors, name) => {
-	const api = publicApi(requests, errors);
-	await setup("map", desktop, api, TRAFFIC);
-	await expect.element(line(name)).toBeInTheDocument();
-	await expect.element(page.getByRole("group", { name: "Internet" })).toBeVisible();
-	const asked = api.requests(ObservabilityService, "queryMetrics");
-	expect(asked.map((q) => [q.params?.metricName, q.params?.aggregation, q.scope?.resourceIds])).toEqual([
-		["cluster.upstream_rq_completed", "increase", [WEB.id]],
-		["cluster.upstream_rq_xx", "increase", [WEB.id]],
-	]);
-	// The requests are counted over the period the traces were read.
-	expect(Number(asked[0]!.params!.startTime!.seconds)).toBe(START / 1000);
-	expect(Number(asked[0]!.params!.endTime!.seconds)).toBe(END / 1000);
-});
-
-test("with no traces or requests the Internet calls the public service and not the private one", async () => {
+test("with no traces the Internet calls the public service and not the private one", async () => {
 	const api = mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, {
 		queryServiceMap: () => ({ lines: [] }),
 	});
@@ -116,28 +72,6 @@ test("with no traces or requests the Internet calls the public service and not t
 	await expect.element(page.getByRole("group", { name: "Internet" })).toBeVisible();
 	expect(lines("traffic")).toBe(1);
 	await expect.element(line("Internet calls api")).not.toBeInTheDocument();
-});
-
-test("with no read period the Internet still calls the public service", async () => {
-	const api = mapApi("PUBLIC_URL", [PUBLIC_WEB, API]).on(ObservabilityService, {
-		queryServiceMap: () => ({ lines: [{ callerResourceId: WEB.id, calleeResourceId: API.id }] }),
-	});
-	await setup("map", desktop, api, TRAFFIC);
-	await expect.element(line("Internet calls web")).toBeInTheDocument();
-	expect(api.requests(ObservabilityService, "queryMetrics")).toHaveLength(0);
-});
-
-test("a failed count of the public requests keeps the calls between resources", async () => {
-	const api = publicApi(10, 0).on(ObservabilityService, {
-		queryMetrics: () => {
-			throw new ConnectError("clickhouse offline", Code.Internal);
-		},
-	});
-	await setup("map", desktop, api, TRAFFIC);
-	await expect.element(line("web calls api")).toBeInTheDocument();
-	await expect.element(page.getByRole("alert").getByText("Couldn’t load the calls from the internet")).toBeVisible();
-	await expect.element(line("Internet calls web")).toBeInTheDocument();
-	expect(marks()).toBe(0);
 });
 
 const corners = (...elements: Element[]) =>
@@ -161,7 +95,7 @@ test("changing the lines moves neither a box nor the toggle", async () => {
 });
 
 test("the Internet's box is on the traffic map alone", async () => {
-	await setup("map", desktop, publicApi(10, 0), TRAFFIC);
+	await setup("map", desktop, publicApi(), TRAFFIC);
 	const internet = page.getByRole("group", { name: "Internet" });
 	await expect.element(internet).toBeVisible();
 	const at = corners(toggle());
@@ -172,7 +106,7 @@ test("the Internet's box is on the traffic map alone", async () => {
 });
 
 test("dropping the leftmost box leaves the others where they are", async () => {
-	await setup("map", desktop, publicApi(10, 0), TRAFFIC);
+	await setup("map", desktop, publicApi(), TRAFFIC);
 	await expect.element(line("Internet calls web")).toBeInTheDocument();
 	const api = corners(box("api").element());
 	const web = corners(box("web").element());
@@ -247,7 +181,7 @@ test("a failed read of the traffic is an error that can be retried", async () =>
 		mapApi().on(ObservabilityService, {
 			queryServiceMap: () => {
 				if (fail) throw new ConnectError("clickhouse offline", Code.Internal);
-				return read([{}]);
+				return READ;
 			},
 		}),
 		TRAFFIC,
@@ -277,7 +211,7 @@ test("someone who reads only the resources sees the calls between them", async (
 test("a read that names resources stops at 100 and says how many it covers", async () => {
 	const many = Array.from({ length: 101 }, (_, i) => service(`r${String(i).padStart(3, "0")}`, ["us-ca-1"]));
 	const api = mapApi("PUBLIC_URL", many)
-		.on(ObservabilityService, { queryServiceMap: () => read() })
+		.on(ObservabilityService, { queryServiceMap: () => ({ ...READ, lines: [] }) })
 		.on(TokenService, {
 			getScopes: () => ({
 				scopes: many.map((r) => ({ entityType: EntityType.RESOURCE, entityId: r.id, scope: Scope.READ })),
@@ -297,7 +231,7 @@ test("the lines stand while a changed set of resources is read", async () => {
 			queryServiceMap: async () => {
 				reads += 1;
 				if (reads > 1) await new Promise(() => {});
-				return read([{}]);
+				return READ;
 			},
 		});
 	const { queryClient } = await setup("map", desktop, api, TRAFFIC);
@@ -330,7 +264,7 @@ test("another environment never shows the lines of the one left", async () => {
 		.on(ObservabilityService, {
 			queryServiceMap: async ({ scope }) => {
 				if (scope?.environmentId === "env-2") await new Promise(() => {});
-				return read([{}]);
+				return READ;
 			},
 		});
 	await setup("map", desktop, api, TRAFFIC);

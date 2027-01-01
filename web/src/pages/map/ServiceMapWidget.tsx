@@ -182,7 +182,6 @@ function WidgetBody({
 		layout: { error: boxesError, retry: refetchBoxes },
 		jobRuns: { error: jobRunsError, retry: refetch },
 		references: { error: referencesError, retry: refetch },
-		traffic,
 		trafficLines: { error: trafficError, retry: refetchTraffic },
 	});
 	const drawn = drawnMap({

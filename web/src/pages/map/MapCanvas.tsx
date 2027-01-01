@@ -8,7 +8,7 @@ import type { LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import type { DetailsHandle } from "./details-handle";
-import { lineKey, markOf, pathOf, type MapLayout } from "./geometry";
+import { lineKey, pathOf, type MapLayout } from "./geometry";
 import { INTERNET, isBad, type Graph, type MapEdge, type MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
 import { Guides } from "./Guides";
@@ -187,7 +187,6 @@ export function MapCanvas({
 									lineKey={key}
 									edge={edge}
 									path={pathOf(line)}
-									mark={markOf(line)}
 									from={nameOf(edge.from)}
 									to={nameOf(edge.to)}
 									details={popover}
