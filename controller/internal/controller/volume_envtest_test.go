@@ -542,24 +542,45 @@ var _ = Describe("Volume placements", func() {
 })
 
 // volumeApp is a service that mounts a volume, at revision 1.
+
+// testVolumeID is the volume that volumeApp mounts.
+const testVolumeID = "disk"
+
 func volumeApp(name string) *locov1alpha1.Placement {
 	GinkgoHelper()
 	app := isolationTestPlacement("ws-"+name, name)
 	app.Spec.ServiceSpec.Routing = nil
 	app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "1"}
 	app.Spec.ServiceSpec.Volume = &locov1alpha1.VolumeMount{
-		VolumeID: "disk", Path: testVolumePath, User: new(testVolumeUser),
+		VolumeID: testVolumeID, Path: testVolumePath, User: new(testVolumeUser),
 	}
 	Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
+	volume := &locov1alpha1.Placement{
+		Name: locov1alpha1.PlacementName(testVolumeID), Namespace: app.Namespace,
+		Spec: locov1alpha1.PlacementSpec{
+			PlacementID:     "p-disk-" + name,
+			Type:            locov1alpha1.ResourceTypeVolume,
+			Region:          testRegion,
+			ResourceID:      testVolumeID,
+			Slug:            testVolumeID,
+			OrganizationID:  testOrganizationID,
+			WorkspaceID:     app.Spec.WorkspaceID,
+			EnvironmentID:   app.Spec.EnvironmentID,
+			EnvironmentName: testEnvironmentName,
+			DeploymentID:    "d-disk-" + name,
+			VolumeSpec:      &locov1alpha1.VolumeSpec{Size: testVolumeSize},
+		},
+	}
+	Expect(k8sClient.Create(ctx, volume)).To(Succeed())
 	return app
 }
 
 func expectVolumeMounted(template *corev1.PodTemplateSpec) {
 	GinkgoHelper()
-	Expect(template.Labels).To(HaveKeyWithValue(locolabels.LabelVolumeID, "disk"))
+	Expect(template.Labels).To(HaveKeyWithValue(locolabels.LabelVolumeID, testVolumeID))
 	pod := template.Spec
 	Expect(pod.Volumes).To(HaveLen(1))
-	Expect(pod.Volumes[0].PersistentVolumeClaim.ClaimName).To(Equal(locov1alpha1.VolumeClaimName("disk")))
+	Expect(pod.Volumes[0].PersistentVolumeClaim.ClaimName).To(Equal(locov1alpha1.VolumeClaimName(testVolumeID)))
 	mounts := pod.Containers[0].VolumeMounts
 	Expect(mounts).To(HaveLen(1))
 	Expect(mounts[0].MountPath).To(Equal(testVolumePath))
@@ -635,7 +656,7 @@ var _ = Describe("Workloads with a volume", func() {
 	It("mounts the volume into a job's runs", func() {
 		f := newJobFixture("volume", "*/5 * * * *")
 		f.app.Spec.JobSpec.Volume = &locov1alpha1.VolumeMount{
-			VolumeID: "disk", Path: testVolumePath, User: new(testVolumeUser),
+			VolumeID: testVolumeID, Path: testVolumePath, User: new(testVolumeUser),
 		}
 		job, err := f.r.desiredRunJob(
 			f.app,
