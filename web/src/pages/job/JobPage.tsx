@@ -309,10 +309,12 @@ export function JobPage({
 									{paused ? "Resume schedule" : "Pause schedule"}
 								</DropdownMenuItem>
 							)}
-							<DropdownMenuItem disabled={environmentId === undefined} onClick={changeSchedule}>
-								<CalendarIcon className="text-fg3" />
-								Change schedule
-							</DropdownMenuItem>
+							{resource.partial === undefined && (
+								<DropdownMenuItem disabled={environmentId === undefined} onClick={changeSchedule}>
+									<CalendarIcon className="text-fg3" />
+									Change schedule
+								</DropdownMenuItem>
+							)}
 							<DropdownMenuItem disabled={logsLink(null) === undefined} render={<Link to={logsLink(null) ?? ""} />}>
 								<ScrollTextIcon className="text-fg3" />
 								Logs
@@ -447,7 +449,7 @@ export function JobPage({
 								last={last}
 								upcoming={upcoming}
 								nowMs={nowMs}
-								onChange={changeSchedule}
+								onChange={resource.partial === undefined ? changeSchedule : undefined}
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 							<JobRegions
