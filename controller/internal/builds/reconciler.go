@@ -80,6 +80,8 @@ type buildResult struct {
 	ImageDigest string   `json:"imageDigest"`
 	CacheDigest string   `json:"cacheDigest"`
 	Cmd         []string `json:"cmd"`
+	// Volumes is nil when the builder reports none of the image's VOLUME folders, not even an empty list.
+	Volumes []string `json:"volumes"`
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,namespace=loco-builds,resources=builds,verbs=get;list;watch
@@ -255,6 +257,10 @@ func (r *Reconciler) completeBuild(
 	build.Status.CacheDigest = result.CacheDigest
 	if railpackBuild(build) {
 		build.Status.StartCommand = railpackStartCommand(result.Cmd)
+	}
+	// Postgres cannot store a path with a NUL byte.
+	if result.Volumes != nil && !strings.Contains(strings.Join(result.Volumes, "/"), "\x00") {
+		build.Status.ImageVolumes = &locov1alpha1.ImageVolumes{Paths: result.Volumes}
 	}
 	finishBuild(build, locov1alpha1.BuildPhaseSucceeded, buildMessageSucceeded)
 	return ctrl.Result{}, nil

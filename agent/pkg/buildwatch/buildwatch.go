@@ -19,6 +19,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	"github.com/team-loco/loco/agent/pkg/registrycred"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/internal/contextcause"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -343,6 +344,9 @@ func statusOf(build *locoControllerV1.Build) (*agentv1.BuildStatus, bool) {
 		status.ImageDigest = build.Status.ImageDigest
 		status.CacheDigest = build.Status.CacheDigest
 		status.StartCommand = build.Status.StartCommand
+		if volumes := build.Status.ImageVolumes; volumes != nil {
+			status.ImageVolumes = &deploymentv1.ImageVolumes{Paths: volumes.Paths}
+		}
 	}
 	return status, true
 }

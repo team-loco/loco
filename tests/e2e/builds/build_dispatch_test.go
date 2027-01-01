@@ -21,6 +21,8 @@ import (
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
+const dockerfileBuild = "dockerfile"
+
 const (
 	agentBuildTimeout = time.Minute
 	rolloutTimeout    = 4 * time.Minute
@@ -297,7 +299,7 @@ func createDeployment(
 		EnvironmentId: w.EnvironmentID,
 		Spec: &deploymentv1.DeploymentSpec{
 			Spec: &deploymentv1.DeploymentSpec_Service{Service: &deploymentv1.ServiceDeploymentSpec{
-				Build: &deploymentv1.BuildSource{Type: "dockerfile", BuildId: new(buildID)},
+				Build: &deploymentv1.BuildSource{Type: dockerfileBuild, BuildId: new(buildID)},
 				Port:  new(int32(8080)),
 			}},
 		},
@@ -314,10 +316,15 @@ func deployAndWait(t *testing.T, w *platform.Workspace, resourceID, buildID, sec
 	if err != nil {
 		t.Fatalf("deploy build %s: %v", buildID, err)
 	}
-	platform.Eventually(t, rolloutTimeout, "build "+buildID+" to roll out", func(ctx context.Context) error {
+	waitDeploymentRunning(t, created.GetDeploymentId(), "build "+buildID+" to roll out")
+}
+
+func waitDeploymentRunning(t *testing.T, deploymentID, what string) {
+	t.Helper()
+	platform.Eventually(t, rolloutTimeout, what, func(ctx context.Context) error {
 		response, err := p.User.Deployment.GetDeployment(
 			ctx,
-			&deploymentv1.GetDeploymentRequest{DeploymentId: created.GetDeploymentId()},
+			&deploymentv1.GetDeploymentRequest{DeploymentId: deploymentID},
 		)
 		if err != nil {
 			return err

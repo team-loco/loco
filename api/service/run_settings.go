@@ -200,7 +200,8 @@ func snapshotRun(snapshot proto.Message) *resourcev1.RunSettings {
 }
 
 // storedBuild is a pinned image as run settings store it, without the entrypoint and cmd its pin
-// read from the image config, which the next pin reads again.
+// read from the image config, which the next pin reads again. It keeps the image's volumes, which the
+// check of a mount needs where the stored image runs without another pin.
 func storedBuild(pinned *deploymentv1.BuildSource) *deploymentv1.BuildSource {
 	if pinned == nil {
 		return nil

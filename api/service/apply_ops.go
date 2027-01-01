@@ -510,13 +510,15 @@ func deploymentCreatedEvent(
 	}
 }
 
+// currentBuild is the image a deployment of the state runs. A region edit runs the one of its live version,
+// with what the image config declares.
 func (a *applier) currentBuild(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
 	state configplan.State,
 ) (*deploymentv1.BuildSource, error) {
-	if state.Image != "" {
+	if state.Image != "" && !a.scaling {
 		return &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: state.Image}, nil
 	}
 	source := a.builds[res.Slug]
@@ -534,6 +536,9 @@ func (a *applier) currentBuild(
 			}
 			source = &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: new(latest.ID.String())}
 		}
+	}
+	if state.Image != "" {
+		return source, nil
 	}
 	return pinDockerfileBuild(ctx, qtx, res.ID, source, a.defaults.TargetPlatform)
 }

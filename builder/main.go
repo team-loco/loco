@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"os/signal"
+	"slices"
 	"syscall"
 	"time"
 
@@ -32,6 +34,8 @@ type result struct {
 	CacheDigest string `json:"cacheDigest,omitempty"`
 	// Cmd is the CMD of the pushed image.
 	Cmd []string `json:"cmd,omitempty"`
+	// Volumes are the folders the image declares with VOLUME, null when they do not fit the message.
+	Volumes []string `json:"volumes"`
 }
 
 var version string
@@ -116,7 +120,11 @@ func push(ctx context.Context, cfg pushConfig) error {
 		return err
 	}
 	slog.InfoContext(ctx, "image pushed", "ref", cfg.ImageRef, "digest", imageDigest.String())
-	out := result{ImageDigest: imageDigest.String(), Cmd: imageConfig.Cmd}
+	out := result{
+		ImageDigest: imageDigest.String(),
+		Cmd:         imageConfig.Cmd,
+		Volumes:     declaredVolumes(imageConfig.Volumes),
+	}
 
 	if cfg.CacheRef != "" {
 		cacheDigest, cacheErr := pushCache(ctx, client, cfg.CacheDir, cfg.CacheRef, cfg.MaxCacheBytes)
@@ -136,12 +144,25 @@ func push(ctx context.Context, cfg pushConfig) error {
 	return nil
 }
 
-// encodeResult leaves out a CMD that does not fit the termination message.
+// declaredVolumes are the sorted folders of an image config's volumes, empty and not nil when it has none.
+func declaredVolumes(volumes map[string]struct{}) []string {
+	folders := slices.AppendSeq([]string{}, maps.Keys(volumes))
+	slices.Sort(folders)
+	return folders
+}
+
+// encodeResult leaves out a CMD, then the volumes, when they do not fit the termination message.
 func encodeResult(ctx context.Context, out result) ([]byte, error) {
 	encoded, err := json.Marshal(out)
 	if err == nil && len(encoded) > maxTerminationMessage {
 		slog.WarnContext(ctx, "image CMD is too long to report", "bytes", len(encoded), "limit", maxTerminationMessage)
 		out.Cmd = nil
+		encoded, err = json.Marshal(out)
+	}
+	if err == nil && len(encoded) > maxTerminationMessage {
+		slog.WarnContext(ctx, "image volumes are too long to report", "bytes", len(encoded),
+			"limit", maxTerminationMessage)
+		out.Volumes = nil
 		encoded, err = json.Marshal(out)
 	}
 	if err != nil {

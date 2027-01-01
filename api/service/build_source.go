@@ -228,6 +228,7 @@ func pinPublicImage(
 		Image:      pinned,
 		Entrypoint: result.Entrypoint,
 		Cmd:        result.Cmd,
+		Volumes:    &deploymentv1.ImageVolumes{Paths: result.Volumes},
 	}, result.Port, nil
 }
 

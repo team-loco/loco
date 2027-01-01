@@ -65,8 +65,17 @@ func updateAs(
 	t *testing.T, f *deployFixture, req *resourcev1.UpdateResourceRequest, extra ...genDb.EntityScope,
 ) error {
 	t.Helper()
-	deployments := NewDeploymentServer(f.pool, f.queries,
-		&fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd}, testRegistryHost,
+	resolver := &fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd}
+	return updateResolving(t, f, resolver, req, extra...)
+}
+
+// updateResolving is updateAs with the registry answering through resolver.
+func updateResolving(
+	t *testing.T, f *deployFixture, resolver ImageResolver, req *resourcev1.UpdateResourceRequest,
+	extra ...genDb.EntityScope,
+) error {
+	t.Helper()
+	deployments := NewDeploymentServer(f.pool, f.queries, resolver, testRegistryHost,
 		testServiceDefaults(), testClusterSilentAfter, testMaxPlacementBytes, limits.Defaults(), nil)
 	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter,
 		limits.Defaults(), nil, nil, nil, deployments)
@@ -529,19 +538,32 @@ func TestReapplyingTheCanceledFileRunsItAgain(t *testing.T) {
 
 func TestSavingUnchangedRunSettingsDeploysNothing(t *testing.T) {
 	t.Parallel()
-	f := newDeployFixture(t)
-	seedDeployment(t, f, sameRegionSpec)
-	deployEnv(t, f, deployedValue)
-	f.finishRollouts(t)
-	before, revision := f.count(t, resourceDeploymentsQuery), runRevision(t, f)
-	if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: deployedValue})); err != nil {
-		t.Fatal(err)
-	}
-	if after := f.count(t, resourceDeploymentsQuery); after != before {
-		t.Fatalf("deployments %d -> %d after saving what is stored, want none", before, after)
-	}
-	if after := runRevision(t, f); after != revision {
-		t.Fatalf("run revision %d -> %d, want unchanged", revision, after)
+	const dropVolumes = "UPDATE resource_environments SET run = run #- '{build,volumes}' WHERE resource_id = $1"
+	for name, recorded := range map[string]bool{
+		"stored with the image's volumes": true, "stored without the image's volumes": false,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeployFixture(t)
+			seedDeployment(t, f, sameRegionSpec)
+			deployEnv(t, f, deployedValue)
+			f.finishRollouts(t)
+			if !recorded {
+				if _, err := f.pool.Exec(t.Context(), dropVolumes, f.resourceID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, revision := f.count(t, resourceDeploymentsQuery), runRevision(t, f)
+			if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: deployedValue})); err != nil {
+				t.Fatal(err)
+			}
+			if after := f.count(t, resourceDeploymentsQuery); after != before {
+				t.Errorf("deployments %d -> %d after saving what is stored, want none", before, after)
+			}
+			if after := runRevision(t, f); after != revision {
+				t.Errorf("run revision %d -> %d, want unchanged", revision, after)
+			}
+		})
 	}
 }
 

@@ -356,6 +356,7 @@ SET status = sqlc.arg(status),
     image_digest = sqlc.narg(image_digest),
     cache_digest = sqlc.narg(cache_digest),
     start_command = sqlc.narg(start_command),
+    image_volumes = sqlc.narg(image_volumes),
     message = sqlc.arg(message),
     finished_at = NOW()
 WHERE id = sqlc.arg(id)

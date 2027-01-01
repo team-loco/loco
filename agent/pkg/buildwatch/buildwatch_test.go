@@ -316,6 +316,7 @@ func TestStatusIsForwardedWhenItChanges(t *testing.T) {
 	succeeded.Status.ImageDigest = testDigest
 	succeeded.Status.CacheDigest = testCache
 	succeeded.Status.StartCommand = new("npm start")
+	succeeded.Status.ImageVolumes = &locoControllerV1.ImageVolumes{}
 	finished := metav1.NewTime(time.Date(2026, 10, 6, 12, 0, 0, 0, time.UTC))
 	succeeded.Status.FinishedAt = &finished
 	w.observe(succeeded)
@@ -327,6 +328,9 @@ func TestStatusIsForwardedWhenItChanges(t *testing.T) {
 	}
 	if got[2].GetStartCommand() != "npm start" {
 		t.Fatalf("start command = %q, want npm start", got[2].GetStartCommand())
+	}
+	if got[2].GetImageVolumes() == nil {
+		t.Fatal("an image that declares no volumes reads as one whose volumes are not recorded")
 	}
 	if !got[2].GetFinishedAt().AsTime().Equal(finished.Time) {
 		t.Fatalf("success finished at %v, want %s", got[2].GetFinishedAt(), finished.Time)

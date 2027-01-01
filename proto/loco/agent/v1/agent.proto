@@ -134,6 +134,9 @@ message BuildStatus {
   google.protobuf.Timestamp finished_at = 8;
   // The start command of a succeeded Railpack build; see Build.start_command.
   optional string start_command = 9 [(buf.validate.field).string.max_len = 4096];
+  // The folders the image of a succeeded build declares with VOLUME. Unset when the builder did not
+  // report them.
+  optional loco.deployment.v1.ImageVolumes image_volumes = 10;
 }
 
 message Applied {

@@ -19,9 +19,13 @@ import (
 // volumeTimeout covers the time an old replica may take to stop and release the disk.
 const volumeTimeout = 4 * time.Minute
 
+// volumeFolder is where the tests mount a volume.
+const volumeFolder = "/data"
+
 // volumeApp is a service and the volume a test attaches to it.
 type volumeApp struct {
 	w         *platform.Workspace
+	image     string
 	serviceID string
 	volumeID  string
 }
@@ -31,19 +35,10 @@ type volumeApp struct {
 // a permanent delete.
 func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	t.Parallel()
-	const app, volume, file = "volume-app", "files", "/data/kept"
-	a := volumeApp{w: p.NewTenant(t)}
-	a.volumeID = a.create(t, volume, resourcev1.ResourceType_RESOURCE_TYPE_VOLUME, &resourcev1.ResourceSpec{
-		Spec: &resourcev1.ResourceSpec_Volume{Volume: &deploymentv1.VolumeSpec{Region: p.Region, SizeGib: 1}},
-	})
-	a.serviceID = a.create(t, app, resourcev1.ResourceType_RESOURCE_TYPE_SERVICE, &resourcev1.ResourceSpec{
-		Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
-			Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
-			Regions: map[string]*resourcev1.RegionTarget{p.Region: {Enabled: true, MinReplicas: 1, MaxReplicas: 1}},
-		}},
-	})
+	const app, volume, file = "volume-app", "files", volumeFolder + "/kept"
+	a := newVolumeApp(t, app, volume, p.PublicImage)
 
-	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: "/data", User: new(int64(101))})
+	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: volumeFolder, User: new(int64(101))})
 	a.deploy(t)
 	a.exec(t, "cp", "/etc/hostname", file)
 	written := a.exec(t, "cat", file)
@@ -76,12 +71,12 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		t.Fatalf("%s after the resize = %q, want %q", file, kept, written)
 	}
 
-	if _, err := a.deleteVolume(t, volume, false); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+	if _, err := a.deleteVolume(t, volume); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("delete a volume in use = %v, want FAILED_PRECONDITION", err)
 	}
 	a.saveRun(t, nil)
 	a.waitFree(t)
-	deleted, err := a.deleteVolume(t, volume, false)
+	deleted, err := a.deleteVolume(t, volume)
 	if err != nil || deleted.GetDeleteAfter() == nil {
 		t.Fatalf("delete the detached volume = %v, %v, want the time its disk goes", deleted, err)
 	}
@@ -90,16 +85,12 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("restore the volume: %v", err)
 	}
-	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: "/data", User: new(int64(101))})
+	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: volumeFolder, User: new(int64(101))})
 	a.waitFile(t, file, written)
 
 	a.saveRun(t, nil)
 	a.waitFree(t)
-	for _, forGood := range []bool{false, true} {
-		if _, err = a.deleteVolume(t, volume, forGood); err != nil {
-			t.Fatalf("delete the volume, for good %t: %v", forGood, err)
-		}
-	}
+	a.w.DeleteVolume(t, a.volumeID, volume)
 	platform.Eventually(t, volumeTimeout, "the disk to go", func(ctx context.Context) error {
 		var claims corev1.PersistentVolumeClaimList
 		if listErr := p.Get(ctx, &claims, "-n", a.w.Namespace, "persistentvolumeclaims"); listErr != nil {
@@ -112,6 +103,51 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		}
 		return nil
 	})
+}
+
+// TestAVolumeAboveAFolderTheImageKeepsIsRefused uses an image that declares a folder with VOLUME: a mount above
+// the folder is refused, and a mount at it keeps its files.
+func TestAVolumeAboveAFolderTheImageKeepsIsRefused(t *testing.T) {
+	t.Parallel()
+	const volume, file = "image-files", platform.VolumeImageFolder + "/kept"
+	a := newVolumeApp(t, "volume-image", volume, p.VolumeImage)
+	mount := &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: volumeFolder, User: new(int64(101))}
+	err := a.trySaveRun(t, mount)
+	if connect.CodeOf(err) != connect.CodeInvalidArgument ||
+		!strings.Contains(err.Error(), platform.VolumeImageFolder) {
+		t.Fatalf(
+			"mount above the image's folder = %v, want INVALID_ARGUMENT that names %s",
+			err,
+			platform.VolumeImageFolder,
+		)
+	}
+	mount.Path = platform.VolumeImageFolder
+	a.saveRun(t, mount)
+	a.deploy(t)
+	a.exec(t, "cp", "/etc/hostname", file)
+	written := a.exec(t, "cat", file)
+	p.MustKubectl(t, "-n", a.w.Namespace, "delete", "pod", a.exec(t, "hostname"))
+	a.waitFile(t, file, written)
+
+	a.saveRun(t, nil)
+	a.waitFree(t)
+	a.w.DeleteVolume(t, a.volumeID, volume)
+}
+
+// newVolumeApp creates a volume and a service that runs the image in a new tenant.
+func newVolumeApp(t *testing.T, app, volume, image string) *volumeApp {
+	t.Helper()
+	a := &volumeApp{w: p.NewTenant(t), image: image}
+	a.volumeID = a.create(t, volume, resourcev1.ResourceType_RESOURCE_TYPE_VOLUME, &resourcev1.ResourceSpec{
+		Spec: &resourcev1.ResourceSpec_Volume{Volume: &deploymentv1.VolumeSpec{Region: p.Region, SizeGib: 1}},
+	})
+	a.serviceID = a.create(t, app, resourcev1.ResourceType_RESOURCE_TYPE_SERVICE, &resourcev1.ResourceSpec{
+		Spec: &resourcev1.ResourceSpec_Service{Service: &resourcev1.ServiceSpec{
+			Routing: &resourcev1.RoutingConfig{Port: new(int32(8080))},
+			Regions: map[string]*resourcev1.RegionTarget{p.Region: {Enabled: true, MinReplicas: 1, MaxReplicas: 1}},
+		}},
+	})
+	return a
 }
 
 func (a *volumeApp) create(
@@ -130,15 +166,21 @@ func (a *volumeApp) create(
 // saveRun saves the service's run settings with the volume, nil for none.
 func (a *volumeApp) saveRun(t *testing.T, mount *deploymentv1.VolumeMount) {
 	t.Helper()
-	if _, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
+	if err := a.trySaveRun(t, mount); err != nil {
+		t.Fatalf("save run settings: %v", err)
+	}
+}
+
+func (a *volumeApp) trySaveRun(t *testing.T, mount *deploymentv1.VolumeMount) error {
+	t.Helper()
+	_, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
 		ResourceId: a.serviceID, EnvironmentId: a.w.EnvironmentID,
 		RunRevision: environmentConfiguration(t, a.serviceID, a.w.EnvironmentID).GetRunRevision(),
 		Run: &resourcev1.RunSettings{
-			Build: &deploymentv1.BuildSource{Type: imageBuild, Image: p.PublicImage}, Volume: mount,
+			Build: &deploymentv1.BuildSource{Type: imageBuild, Image: a.image}, Volume: mount,
 		},
-	}); err != nil {
-		t.Fatalf("save run settings: %v", err)
-	}
+	})
+	return err
 }
 
 // deploy deploys the service and waits until the new version runs. The service's status reads healthy
@@ -189,12 +231,10 @@ func (a *volumeApp) waitFree(t *testing.T) {
 	})
 }
 
-func (a *volumeApp) deleteVolume(
-	t *testing.T, name string, forGood bool,
-) (*resourcev1.DeleteVolumeResponse, error) {
+func (a *volumeApp) deleteVolume(t *testing.T, name string) (*resourcev1.DeleteVolumeResponse, error) {
 	t.Helper()
 	return p.User.Resource.DeleteVolume(t.Context(), &resourcev1.DeleteVolumeRequest{
-		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, ConfirmSlug: name, SkipRetention: forGood,
+		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, ConfirmSlug: name,
 	})
 }
 

@@ -33,6 +33,7 @@ type fakeResolver struct {
 	digest          string
 	entrypoint, cmd []string
 	port            int32
+	volumes         []string
 	err             error
 	mu              sync.Mutex
 	calls           []string
@@ -42,7 +43,9 @@ func (f *fakeResolver) Resolve(_ context.Context, ref name.Reference) (imagereso
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, ref.Name())
-	return imageresolver.Result{Digest: f.digest, Entrypoint: f.entrypoint, Cmd: f.cmd, Port: f.port}, f.err
+	return imageresolver.Result{
+		Digest: f.digest, Entrypoint: f.entrypoint, Cmd: f.cmd, Port: f.port, Volumes: f.volumes,
+	}, f.err
 }
 
 func connectCode(t *testing.T, err error) connect.Code {

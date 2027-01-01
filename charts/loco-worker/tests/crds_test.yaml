@@ -42,6 +42,15 @@ tests:
     asserts:
       - hasDocuments: {count: 2}
 
+  - it: takes the folders a built image declares with VOLUME
+    documentSelector:
+      path: metadata.name
+      value: builds.infra.loco.io
+    asserts:
+      - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.imageVolumes.properties.paths
+          value: {type: array, items: {type: string}}
+
   - it: installs no CRD with crds.enabled false
     set:
       crds.enabled: false

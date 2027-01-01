@@ -510,7 +510,20 @@ func TestResolveCommandDefaults(t *testing.T) {
 		configs               []v1.Config
 		wantCommand, wantArgs []string
 		wantPort              int32
+		wantVolumes           []string
 	}{
+		{
+			name:        "volumes of one variant",
+			configs:     []v1.Config{{}, {Volumes: map[string]struct{}{"/data": {}}}, {}},
+			wantVolumes: []string{"/data"},
+		},
+		{
+			name: "volumes differ",
+			configs: []v1.Config{
+				{Volumes: map[string]struct{}{"/data/db": {}}}, {Volumes: map[string]struct{}{"/data/configdb": {}}},
+			},
+			wantVolumes: []string{"/data/configdb", "/data/db"},
+		},
 		{name: "port", configs: []v1.Config{{ExposedPorts: web}}, wantPort: 8080},
 		{name: "ports agree", configs: []v1.Config{{ExposedPorts: web}, {ExposedPorts: web}}, wantPort: 8080},
 		{
@@ -588,6 +601,9 @@ func TestResolveCommandDefaults(t *testing.T) {
 				}
 				if got.Port != tt.wantPort {
 					t.Fatalf("port = %d, want %d", got.Port, tt.wantPort)
+				}
+				if !slices.Equal(got.Volumes, tt.wantVolumes) {
+					t.Fatalf("volumes = %q, want %q", got.Volumes, tt.wantVolumes)
 				}
 			})
 		}

@@ -38,6 +38,8 @@ type Result struct {
 	Cmd        []string
 	// Port is the lowest TCP port the image exposes, or 0.
 	Port int32
+	// Volumes are the folders a variant of the image declares with VOLUME, in order.
+	Volumes []string
 }
 
 type Resolver struct {
@@ -100,6 +102,7 @@ func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, err
 		Entrypoint: config.Entrypoint,
 		Cmd:        config.Cmd,
 		Port:       exposedport.FromImage(config.ExposedPorts),
+		Volumes:    slices.Sorted(maps.Keys(config.Volumes)),
 	}, nil
 }
 
@@ -141,7 +144,8 @@ func checkSize(img v1.Image, limit int64) error {
 	return nil
 }
 
-// Check every eligible variant and keep only the command and port defaults they share.
+// Check every eligible variant and keep only the command and port defaults they share, and every folder
+// one of them declares with VOLUME.
 func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Platform) (v1.Config, error) {
 	manifest, err := index.IndexManifest()
 	if err != nil {
@@ -149,6 +153,7 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 	}
 	found := false
 	var shared v1.Config
+	volumes := map[string]struct{}{}
 	for _, m := range manifest.Manifests {
 		if m.Platform != nil && (m.Platform.OS != "linux" || m.Platform.Architecture != platform.Architecture()) {
 			continue
@@ -173,6 +178,7 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 		if err != nil {
 			return v1.Config{}, err
 		}
+		maps.Copy(volumes, config.Volumes)
 		if !found {
 			shared = config
 		} else {
@@ -191,6 +197,7 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 	if !found {
 		return v1.Config{}, fmt.Errorf("%w: %s", ErrPlatformUnsupported, platform)
 	}
+	shared.Volumes = volumes
 	return shared, nil
 }
 

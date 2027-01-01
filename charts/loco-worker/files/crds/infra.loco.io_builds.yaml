@@ -123,6 +123,15 @@ spec:
                 type: string
               imageDigest:
                 type: string
+              imageVolumes:
+                description: ImageVolumes are the folders the image declares with
+                  VOLUME; nil when the builder did not report them.
+                properties:
+                  paths:
+                    items:
+                      type: string
+                    type: array
+                type: object
               message:
                 type: string
               phase:

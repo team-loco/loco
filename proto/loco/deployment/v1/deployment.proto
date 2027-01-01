@@ -37,7 +37,7 @@ enum PlacementStatus {
   reserved 5;
   reserved "PLACEMENT_STATUS_CRASHED";
   // Runs nothing of this version: its build or apply failed, or the controller stopped it. The
-  // placement's problem reason says why: build_failed, apply_failed, image_pull_failed,
+  // placement's problem reason says why: build_failed, apply_failed, image_pull_failed, config_error,
   // restarts_exhausted or deploy_timeout.
   PLACEMENT_STATUS_FAILED = 6;
   PLACEMENT_STATUS_CANCELED = 7;
@@ -117,6 +117,16 @@ message BuildSource {
   repeated string entrypoint = 4;
   // The API sets this from the image config.
   repeated string cmd = 5;
+  // The API sets this from the image config of a public image. Unset for a built image, whose build
+  // records it.
+  optional ImageVolumes volumes = 6;
+}
+
+// ImageVolumes are the folders an image declares with VOLUME. Each gets a disk that goes with the
+// replica, also inside the folder of a mounted volume. An unset message means they are not recorded; an
+// empty one that the image declares none.
+message ImageVolumes {
+  repeated string paths = 1;
 }
 
 // ObservabilityConfig controls automatic application SDK environment configuration and trace sampling.

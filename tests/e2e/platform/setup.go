@@ -471,6 +471,9 @@ func (p *Platform) startTokenRegistry(ctx context.Context) error {
 	return p.connectRegistry(ctx)
 }
 
+// VolumeImageFolder is the folder VolumeImage declares with VOLUME.
+const VolumeImageFolder = "/data/db"
+
 // setupPublicImages mirrors the node platform's image of the public fixture image, with a crashing
 // and a worker variant, and of the base images of the source-build fixtures, into the run's
 // anonymous registry, and points BuildKit at it for their registries.
@@ -515,6 +518,10 @@ exec nginx -c /tmp/e2e-nginx.conf -g 'daemon off;'`,
 		if err = mirrorImage(ctx, source, destination, target, cmd); err != nil {
 			return err
 		}
+	}
+	p.VolumeImage = host + "/public-image:e2e-volume"
+	if err = mirrorImage(ctx, source, p.VolumeImage, target, nil, VolumeImageFolder); err != nil {
+		return err
 	}
 	if p.Buckets {
 		p.AWSCLIImage = host + "/aws-cli:e2e"
