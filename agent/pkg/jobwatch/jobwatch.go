@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
 	"slices"
 	"strings"
 	"sync"
@@ -19,7 +18,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/selection"
-	"k8s.io/apimachinery/pkg/util/wait"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -156,22 +154,22 @@ func (w *Watcher) Acknowledge(ack *agentv1.JobRunAck) {
 // Run applies acks as they arrive until ctx ends. It retries the ones it could not apply, doubling the
 // delay from firstRetryDelay up to maxRetryDelay; a new ack starts the delays over.
 func (w *Watcher) Run(ctx context.Context, maxRetryDelay time.Duration) {
-	delays := wait.Backoff{Duration: firstRetryDelay, Factor: 2, Steps: math.MaxInt32, Cap: maxRetryDelay}
-	backoff := delays
+	delay := firstRetryDelay
 	var retry <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-w.wake:
-			backoff = delays
+			delay = firstRetryDelay
 		case <-retry:
 		}
 		w.releaseAcked(ctx)
 		w.clearMissed(ctx)
 		retry = nil
 		if w.pending() {
-			retry = time.After(backoff.Step())
+			retry = time.After(delay)
+			delay = min(2*delay, maxRetryDelay)
 		}
 	}
 }
