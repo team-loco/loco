@@ -558,7 +558,6 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 								environmentId={environmentId}
 								stored={configuration?.run?.build}
 								deployments={deployments}
-								logsHref={obsLink("logs")}
 								buildLogsHref={buildLogsHref}
 								regions={regions}
 								canWrite={canWrite}

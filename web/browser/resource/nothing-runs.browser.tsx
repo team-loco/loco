@@ -12,6 +12,9 @@ import { DIGEST, WEST, renderResource, settingsFixture } from "../settings/setti
 
 const OVERVIEW = "/org/org-1/wks/ws-1/resource/res-1?env=production";
 const IMAGE = `registry.example.com/echo:1@${DIGEST}`;
+const BUILD_STARTED = Date.UTC(2026, 0, 2, 3, 4);
+
+const BUILD_FAILED = "The build failed. Check the build logs for details.";
 
 interface Past {
 	status: DeploymentStatus;
@@ -43,25 +46,24 @@ function idleFixture({
 			status,
 			createdAt: timestampFromMs(Date.now() - (index + 1) * 3_600_000),
 			spec: { spec: { case: "service", value: { build: source } } },
+			// A failed build and a canceled or removed deployment leave no live placement.
 			placements: [
 				{
 					region: WEST,
 					live: false,
-					...(status === DeploymentStatus.FAILED
-						? {
-								problem:
-									buildFailed === true
-										? { reason: "build_failed", message: "The build failed." }
-										: { reason: "image_pull", message: "The image could not be pulled." },
-							}
-						: {}),
+					...(buildFailed === true ? { problem: { reason: "build_failed", message: BUILD_FAILED } } : {}),
 				},
 			],
 		}),
 	);
 	fixture.api.on(BuildService, {
 		getBuild: () => ({
-			build: create(BuildSchema, { id: "build-1", status: build ?? BuildStatus.SUCCEEDED }),
+			build: create(BuildSchema, {
+				id: "build-1",
+				status: build ?? BuildStatus.SUCCEEDED,
+				createdAt: timestampFromMs(BUILD_STARTED),
+				finishedAt: timestampFromMs(BUILD_STARTED + 60_000),
+			}),
 		}),
 		createGitHubBuild: () => ({ build: create(BuildSchema, { id: "build-2", gitCommit: "abc1234def" }) }),
 		listBuilds: () => ({}),
@@ -107,11 +109,14 @@ test("a first deployment whose build failed rebuilds from the repository", async
 	});
 	await renderResource(fixture, { route: OVERVIEW });
 
-	await expect.poll(card).toBe("The first deployment failedThe build failed.View build logsDeploy latest");
+	await expect.poll(card).toBe(`The first deployment failed${BUILD_FAILED}View build logsDeploy latest`);
 	await expect.element(badge()).toBeVisible();
+	const link = page.getByRole("link", { name: /^View build logs/ });
 	await expect
-		.element(page.getByRole("link", { name: /^View build logs/ }))
-		.toHaveAttribute("href", "/org/org-1/wks/ws-1/observability?view=logs&range=24h&q=build:build-1");
+		.poll(() => link.element().getAttribute("href"))
+		.toBe(
+			`/org/org-1/wks/ws-1/observability?view=logs&from=${BUILD_STARTED - 300_000}&to=${BUILD_STARTED + 360_000}&q=build:build-1`,
+		);
 	await expect.element(button("Deploy")).not.toBeInTheDocument();
 	await button("Deploy latest").last().click();
 	await expect.poll(() => fixture.api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
@@ -132,21 +137,30 @@ test("a failed build of uploaded source offers no button", async () => {
 
 	await expect
 		.poll(card)
-		.toBe("The first deployment failedThe build failed.Run loco deploy to try again.View build logs");
+		.toBe(`The first deployment failed${BUILD_FAILED}Run loco deploy to try again.View build logs`);
 	await expect.element(button("Deploy")).not.toBeInTheDocument();
 	await expect.element(button("Deploy latest")).not.toBeInTheDocument();
 });
 
-test("a later failure says the last deployment failed, and deploys the stored image again", async () => {
+test("a later failed build says the last deployment failed", async () => {
 	await renderResource(
 		idleFixture({
-			past: [{ status: DeploymentStatus.FAILED }, { status: DeploymentStatus.CANCELED }],
-			stored: "image",
+			past: [{ status: DeploymentStatus.FAILED, buildFailed: true }, { status: DeploymentStatus.CANCELED }],
+			stored: "build",
+			build: BuildStatus.FAILED,
 		}),
 		{ route: OVERVIEW },
 	);
 
-	await expect.poll(card).toBe("The last deployment failedThe image could not be pulled.View logsDeploy");
+	await expect.poll(card).toBe(`The last deployment failed${BUILD_FAILED}Run loco deploy to try again.View build logs`);
+});
+
+test("a service whose deployments were removed is not running, and deploys the stored image", async () => {
+	await renderResource(idleFixture({ past: [{ status: DeploymentStatus.CANCELED }], stored: "image" }), {
+		route: OVERVIEW,
+	});
+
+	await expect.poll(card).toBe("Not runningDeploy it here, or run loco deploy.Deploy");
 });
 
 test("a canceled deployment of a canceled build offers no deploy of it", async () => {
@@ -155,7 +169,7 @@ test("a canceled deployment of a canceled build offers no deploy of it", async (
 		{ route: OVERVIEW },
 	);
 
-	await expect.poll(card).toBe("Not deployed yetRun loco deploy to deploy it.");
+	await expect.poll(card).toBe("Not runningRun loco deploy to deploy it.");
 });
 
 test("a stored build that succeeded deploys from the card", async () => {
@@ -163,17 +177,6 @@ test("a stored build that succeeded deploys from the card", async () => {
 
 	await expect.element(button("Deploy")).toBeEnabled();
 });
-
-for (const [status, word] of [
-	[DeploymentStatus.BUILDING, "building"],
-	[DeploymentStatus.DEPLOYING, "deploying"],
-] as const)
-	test(`a first deployment that is ${word} is not called undeployed and offers no deploy`, async () => {
-		await renderResource(idleFixture({ past: [{ status }], stored: "image" }), { route: OVERVIEW });
-
-		await expect.poll(card).toBe(`The first deployment is ${word}Follow it under Deployments below.`);
-		await expect.element(button("Deploy")).not.toBeInTheDocument();
-	});
 
 test("a build that cannot be read offers no deploy and says why", async () => {
 	const fixture = idleFixture({ stored: "build" });

@@ -2,7 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
-import { DeploymentSchema, DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import {
 	RegionAvailability,
 	RegionTargetSchema,
@@ -138,23 +138,6 @@ test("a service that runs nowhere deploys its stored settings once, from its emp
 	expect(request).toMatchObject({ resourceId: "res-1", environmentId: "env-1" });
 	expect(request?.spec).toBeUndefined();
 	expect(request?.idempotencyKey).not.toBe("");
-});
-
-test("a first rollout on its way offers no second deploy", async () => {
-	const { fixture } = storedFixture();
-	fixture.state.deployments = [
-		create(DeploymentSchema, {
-			id: "dep-first",
-			resourceId: "res-1",
-			environmentId: "env-1",
-			status: DeploymentStatus.BUILDING,
-			placements: [{ region: WEST, live: false }],
-		}),
-	];
-	await renderResource(fixture, { route: OVERVIEW });
-
-	await expect.element(page.getByText("The first deployment is building", { exact: true })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Deploy", exact: true })).not.toBeInTheDocument();
 });
 
 test("a read-only viewer gets no deploy of the stored settings", async () => {
