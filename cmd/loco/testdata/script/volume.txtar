@@ -3,7 +3,7 @@ exec loco volume list
 stdout '^No volumes in production\.$'
 
 ! exec loco volume create pgdata --region us-ca-1
-stderr '(?i)required flag\(s\) "size" not set'
+stderr '(?i)at least one of the flags in the group \[size from-backup\] is required'
 ! exec loco volume create pgdata --region us-ca-1 --size 1.5Gi
 stderr '(?i)invalid --size "1\.5Gi": must be a whole number of gibibytes, such as 10Gi'
 ! fakeapi called CreateResource

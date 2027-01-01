@@ -144,6 +144,8 @@ type fakePlatform struct {
 	job         fakeJob
 	bucket      fakeBucket
 	volumeUsage []*resourcev1.VolumeUsage
+	// volumeBackups is what ListVolumeBackups answers by resource ID.
+	volumeBackups map[string]*resourcev1.ListVolumeBackupsResponse
 	// listedDeployments are the deployments the deployment list and get commands read, in the
 	// list summary's shape: the build identity in Build and no Spec.
 	listedDeployments []*deploymentv1.Deployment
