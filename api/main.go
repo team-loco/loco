@@ -653,7 +653,7 @@ func newDeps(
 		),
 		registry:      registryServiceHandler,
 		plan:          plan,
-		environment:   service.NewEnvironmentServer(pool, queries, secretKeyProvider, ac.CountLimits, purges),
+		environment:   service.NewEnvironmentServer(pool, queries, secretKeyProvider, ac.CountLimits, purges, placer),
 		secret:        secrets,
 		preview:       preview,
 		database:      service.NewDatabaseServer(pool, resource, deployment, secrets),

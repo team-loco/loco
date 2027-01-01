@@ -363,7 +363,7 @@ func TestDeletingAPreviewDeletesTheRunSettingsSavedThere(t *testing.T) {
 	if err := saveRun(t, f, preview, imageRun(map[string]string{buildModeKey: releaseMode})); err != nil {
 		t.Fatalf("save run settings in the preview: %v", err)
 	}
-	server := NewEnvironmentServer(f.pool, f.queries, nil, limits.Defaults(), nil)
+	server := NewEnvironmentServer(f.pool, f.queries, nil, limits.Defaults(), nil, nil)
 	if _, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
 		EnvironmentId: preview.String(),
 	}); err != nil {

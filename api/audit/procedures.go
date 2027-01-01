@@ -96,7 +96,11 @@ var declared = map[string][]string{
 	domainv1connect.DomainServiceDeleteResourceDomainProcedure: {DomainDeleted},
 
 	environmentv1connect.EnvironmentServiceCreateEnvironmentProcedure: {EnvironmentCreated, SecretSet},
-	environmentv1connect.EnvironmentServiceAddResourceProcedure:       {ResourceUpdated, SecretSet},
+	environmentv1connect.EnvironmentServiceAddResourceProcedure: {
+		ResourceUpdated,
+		SecretSet,
+		DeploymentRequested,
+	},
 	environmentv1connect.EnvironmentServiceUpdateEnvironmentProcedure: {EnvironmentUpdated},
 	environmentv1connect.EnvironmentServiceDeleteEnvironmentProcedure: {EnvironmentDeleted},
 
@@ -113,7 +117,8 @@ var declared = map[string][]string{
 	orgv1connect.OrgServiceRevokeInvitationProcedure:    {InvitationRevoked},
 	orgv1connect.OrgServiceResendInvitationProcedure:    {InvitationResent},
 
-	planv1connect.PlanServiceApplyProcedure: applyActions,
+	// Applying a file without a volume it had deletes the volume.
+	planv1connect.PlanServiceApplyProcedure: append([]string{VolumeDeleteScheduled, VolumeDeleted}, applyActions...),
 
 	// A bucket or volume is placed as it is created.
 	resourcev1connect.ResourceServiceCreateResourceProcedure: {ResourceCreated, DeploymentRequested},

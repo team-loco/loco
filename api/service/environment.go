@@ -65,19 +65,22 @@ type EnvironmentServer struct {
 	provider secretkeys.Provider
 	counts   *configv1.CountLimits
 	purges   *purge.Queue
+	placer   *StoragePlacer
 }
 
 // NewEnvironmentServer creates a new EnvironmentServer instance; provider wraps the data keys of
-// the secrets a copy between environments re-encrypts.
+// the secrets a copy between environments re-encrypts, and placer creates the volume of an added service.
 func NewEnvironmentServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
 	provider secretkeys.Provider,
 	counts *configv1.CountLimits,
 	purges *purge.Queue,
+	placer *StoragePlacer,
 ) *EnvironmentServer {
 	return &EnvironmentServer{
 		db: db, queries: queries, authz: authz.New(queries), provider: provider, counts: counts, purges: purges,
+		placer: placer,
 	}
 }
 

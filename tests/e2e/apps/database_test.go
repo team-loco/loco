@@ -103,8 +103,22 @@ func testRedis(t *testing.T) {
 	if out := outsider.exec(t, "sh", "-c", ping); strings.Contains(out, "NOAUTH") {
 		t.Errorf("a service of another environment reached the database: %q", out)
 	}
+
+	if _, err = p.User.Environment.AddResource(t.Context(), &environmentv1.AddResourceRequest{
+		EnvironmentId: other.EnvironmentID, ResourceId: d.server.serviceID, SourceEnvironmentId: w.EnvironmentID,
+	}); err != nil {
+		t.Fatalf("add the database to the other environment: %v", err)
+	}
+	added := &volumeApp{w: &other, serviceID: d.server.serviceID, volumeID: d.server.volumeID}
+	added.deploy(t)
+	added.waitOutput(t, `redis-cli --no-auth-warning -u "$REDIS_URL" DBSIZE`, "0")
+	if mounts := added.exec(t, "grep", "-c", " "+d.folder+" ", "/proc/mounts"); mounts != "1" {
+		t.Errorf("%s is mounted %s times in the other environment, want its volume there", d.folder, mounts)
+	}
+	d.client.waitOutput(t, d.read, "kept")
 	d.deleteServices(t)
 	d.deleteVolume(t)
+	other.DeleteVolume(t, added.volumeID, databaseName+"-data")
 }
 
 func testMongoDB(t *testing.T) {

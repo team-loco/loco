@@ -3833,7 +3833,7 @@
           "loco.database.v1.DatabaseService"
         ],
         "summary": "CreateDatabase creates a running database in one environment: a service named name that runs the\n engine with one replica and no domain, a volume named \u003cslug\u003e-data that holds its files, and a secret\n named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services\n connect with ${{ \u003cslug\u003e.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it\n fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION\n when the region's cluster has no storage or no room for the volume, and with UNAVAILABLE when the registry\n of the engine's image does not answer. Deleting the service keeps the volume and the secret.",
-        "description": "The environments of a workspace share their names: a database of one environment takes its name in all of\n them. Do not add its service to another environment with EnvironmentService.AddResource: the service comes\n without its volume, and its data goes with its replica.",
+        "description": "The environments of a workspace share their names: a database of one environment takes its name in all of\n them. EnvironmentService.AddResource adds its service to another environment, with an empty volume of its own.",
         "operationId": "loco.database.v1.DatabaseService.CreateDatabase",
         "parameters": [
           {
@@ -4868,7 +4868,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "AddResource",
-        "description": "AddResource gives a service or job settings in an environment it has none in, copied from\n another environment of its workspace: its regions, sizing, routing, health check, failure\n policy, job schedule, image, variables, command, args and GitHub source, and the secrets its\n variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource\n and on the workspace.",
+        "description": "AddResource gives a service or job settings in an environment it has none in, copied from\n another environment of its workspace: its regions, sizing, routing, health check, failure\n policy, job schedule, image, variables, command, args and GitHub source, and the secrets its\n variables there read that the environment lacks. A volume it mounts there is mounted here too: the\n one the environment already has, with its files, or a new empty one of the same region and size. It\n fails with FAILED_PRECONDITION when the region has no storage or no room for the volume, and when the\n volume the environment has is being deleted, in use or in another region than the service or job runs in.\n It fails with RESOURCE_EXHAUSTED when the organization's volume storage limit has no room. It\n deploys nothing and copies no domain. It needs write on the resource and on the workspace.",
         "operationId": "loco.environment.v1.EnvironmentService.AddResource",
         "parameters": [
           {
@@ -21065,7 +21065,7 @@
             ],
             "title": "source_environment_id",
             "format": "uuid",
-            "description": "An environment of the workspace to copy from: every service and job with settings there gets\n them in the new environment, as AddResource copies them, in the same transaction. Buckets are\n not copied."
+            "description": "An environment of the workspace to copy from: every service and job with settings there gets\n them in the new environment, as AddResource copies them, in the same transaction. Buckets and\n volumes are not copied, and a service or job comes without its volume."
           }
         },
         "title": "CreateEnvironmentRequest",

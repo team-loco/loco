@@ -14,8 +14,7 @@ import { DatabaseService } from "./database_pb";
  * of the engine's image does not answer. Deleting the service keeps the volume and the secret.
  *
  * The environments of a workspace share their names: a database of one environment takes its name in all of
- * them. Do not add its service to another environment with EnvironmentService.AddResource: the service comes
- * without its volume, and its data goes with its replica.
+ * them. EnvironmentService.AddResource adds its service to another environment, with an empty volume of its own.
  *
  * @generated from rpc loco.database.v1.DatabaseService.CreateDatabase
  */

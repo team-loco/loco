@@ -49,7 +49,7 @@ If one of the three names is taken, or the region has no room, it creates nothin
 
 In the dashboard, choose **New resource**, then **New database** or **New cache**, and enter a name. A database starts on PostgreSQL and a cache on Redis. In the draft you can pick another engine, the region and the disk size, then create it. Afterwards, **Connect** on the service's page shows the reference to set as a variable of another service or job.
 
-- **Names.** The environments of a workspace share their names. After `orders-db` exists in production, creating `orders-db` in staging is refused, so give the staging database another name. Adding the production service to staging, or copying the environment, brings the service [without its volume](#environments-and-previews): the database then starts empty, and loses its data whenever its replica is replaced.
+- **Names.** The environments of a workspace share their names. After `orders-db` exists in production, creating `orders-db` in staging is refused, so give the staging database another name or [add the existing one](#environments-and-previews) to staging. An added database starts empty and has the password of the environment it comes from. To give it its own, set the secret, such as `ORDERS_DB_PASSWORD`, in staging before you add it.
 - **Updates.** A database keeps the exact image it was created with. To update it, save the image of the same major version, such as `postgres:18`, in the service's settings and deploy the service. Another major version cannot read the files: move the data with a dump.
 - **Memory.** Redis refuses writes once its data takes 192 MB of its 256 MiB. When you raise the memory of its service, raise `--maxmemory` in its `args` to about three quarters of the new memory. MongoDB sizes its cache by the memory of its service.
 - **Backups.** Loco [backs up](#backups) a database's volume once a day in a region with backup storage. Dump the data yourself in any other region, or when losing up to a day of changes is too much.
@@ -179,7 +179,7 @@ A volume's backups can be restored when its disk or its whole cluster is lost, a
 
 ## Environments and previews
 
-A volume belongs to one environment. Applying the same file to another environment creates a separate, empty volume there, and `environments.<name>.size` gives it another size. Copying an environment or a service copies no volume: the copy of the service has none.
+A volume belongs to one environment. Applying the same file to another environment creates a separate, empty volume there, and `environments.<name>.size` gives it another size. [Adding a service or job](../deployment/environments.md#copy-settings-from-another-environment) to another environment also creates a separate, empty volume there, in the same region and of the same size. If that environment still has the volume from before, the service gets it back with its files. Copying a whole environment creates no volumes: a service with a volume comes without it, so its files are lost when its replica is replaced, until you attach a volume.
 
 Each [preview environment](../deployment/previews.md) gets its own empty volume at the declared size. Nothing keeps its files for 48 hours: they are deleted when the preview ends, or when the file no longer declares the volume and no version runs with it.
 

@@ -137,8 +137,12 @@ type EnvironmentServiceClient interface {
 	// AddResource gives a service or job settings in an environment it has none in, copied from
 	// another environment of its workspace: its regions, sizing, routing, health check, failure
 	// policy, job schedule, image, variables, command, args and GitHub source, and the secrets its
-	// variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
-	// and on the workspace.
+	// variables there read that the environment lacks. A volume it mounts there is mounted here too: the
+	// one the environment already has, with its files, or a new empty one of the same region and size. It
+	// fails with FAILED_PRECONDITION when the region has no storage or no room for the volume, and when the
+	// volume the environment has is being deleted, in use or in another region than the service or job runs in.
+	// It fails with RESOURCE_EXHAUSTED when the organization's volume storage limit has no room. It
+	// deploys nothing and copies no domain. It needs write on the resource and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 	// ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
 	// map, and the saved place of its Internet box. A caller who cannot list the workspace gets the
@@ -182,8 +186,12 @@ type EnvironmentServiceHandler interface {
 	// AddResource gives a service or job settings in an environment it has none in, copied from
 	// another environment of its workspace: its regions, sizing, routing, health check, failure
 	// policy, job schedule, image, variables, command, args and GitHub source, and the secrets its
-	// variables there read that the environment lacks. It deploys nothing and copies no domain. It needs write on the resource
-	// and on the workspace.
+	// variables there read that the environment lacks. A volume it mounts there is mounted here too: the
+	// one the environment already has, with its files, or a new empty one of the same region and size. It
+	// fails with FAILED_PRECONDITION when the region has no storage or no room for the volume, and when the
+	// volume the environment has is being deleted, in use or in another region than the service or job runs in.
+	// It fails with RESOURCE_EXHAUSTED when the organization's volume storage limit has no room. It
+	// deploys nothing and copies no domain. It needs write on the resource and on the workspace.
 	AddResource(context.Context, *v1.AddResourceRequest) (*v1.AddResourceResponse, error)
 	// ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
 	// map, and the saved place of its Internet box. A caller who cannot list the workspace gets the
