@@ -372,7 +372,7 @@ func listSyncPlacements(
 	for _, row := range rows {
 		placement := row.Placement
 		if !placement.DesiredDeleted && (row.Suspended || row.OrgStorageFull) {
-			limited, limitErr := limitPlacement(placement, row.Suspended, row.OrgStorageFull)
+			limited, limitErr := limitPlacement(placement, row.Suspended)
 			if limitErr != nil {
 				slog.ErrorContext(ctx, "placement not sent", "placement_id", placement.ID, "error", limitErr)
 				continue
@@ -385,9 +385,9 @@ func listSyncPlacements(
 }
 
 // limitPlacement is the placement a cluster gets while its organization is suspended or over its bucket
-// storage limit. A suspension deletes a placement that holds no data. The bucket's flags ride on delivery,
-// so a placement written before or after the organization's state changed carries the current one.
-func limitPlacement(placement genDb.Placement, suspended, storageFull bool) (genDb.Placement, error) {
+// storage limit. A suspension deletes a placement that holds no data and stops a bucket's expiry. The limits
+// ride on delivery, so a placement written before or after the organization's state changed carries them.
+func limitPlacement(placement genDb.Placement, suspended bool) (genDb.Placement, error) {
 	payload, err := decodePlacement(placement)
 	if err != nil {
 		return placement, err
@@ -398,8 +398,10 @@ func limitPlacement(placement genDb.Placement, suspended, storageFull bool) (gen
 		return placement, nil
 	}
 	if bucket := payload.AppSpec.BucketSpec; bucket != nil {
-		bucket.OrgSuspended = suspended
-		bucket.OrgStorageFull = storageFull
+		bucket.WritesPaused = true
+		if suspended {
+			bucket.ExpiryRules = nil
+		}
 	}
 	placement.DesiredSpec, err = json.Marshal(payload)
 	if err != nil {

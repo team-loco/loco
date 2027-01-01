@@ -413,10 +413,10 @@ var _ = Describe("Bucket placements", func() {
 })
 
 var _ = Describe("Bucket organization storage limit", func() {
-	// setOrgStorageFull delivers the organization's decision as the API does: in a new revision of the spec.
-	setOrgStorageFull := func(f *bucketFixture, full bool, revision string) {
+	// pauseWrites delivers the organization's decision as the API does: in a new revision of the spec.
+	pauseWrites := func(f *bucketFixture, full bool, revision string) {
 		GinkgoHelper()
-		f.app.Spec.BucketSpec.OrgStorageFull = full
+		f.app.Spec.BucketSpec.WritesPaused = full
 		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = revision
 		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 		_, err := f.reconcile()
@@ -429,7 +429,7 @@ var _ = Describe("Bucket organization storage limit", func() {
 		Expect(err).NotTo(HaveOccurred())
 		bucket := f.app.Spec.BucketSpec.BucketName
 
-		setOrgStorageFull(f, true, "2")
+		pauseWrites(f, true, "2")
 		Expect(f.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(pausedPolicy(bucket)))
 		rollout := f.app.Status.Rollout
 		Expect(rollout.DeployedRevision).To(BeEquivalentTo(2))
@@ -438,7 +438,7 @@ var _ = Describe("Bucket organization storage limit", func() {
 		Expect(rollout.Available).To(BeTrue(), "reads and deletes still work")
 		Expect(f.app.Status.ReadyReplicas).To(BeEquivalentTo(1))
 
-		setOrgStorageFull(f, false, "3")
+		pauseWrites(f, false, "3")
 		Expect(f.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(bucketPolicy(bucket)))
 		Expect(f.app.Status.Rollout.Problem).To(BeNil())
 	})
@@ -450,7 +450,7 @@ var _ = Describe("Bucket organization storage limit", func() {
 		bucket := f.app.Spec.BucketSpec.BucketName
 		f.fake.putBucket(bucket, testOtherOwner, 1)
 		f.fake.takeCalls()
-		setOrgStorageFull(f, true, "2")
+		pauseWrites(f, true, "2")
 		Expect(f.fake.takeCalls()).NotTo(ContainElement("PUT set-user-or-group-policy"))
 		Expect(f.fake.state().groups[bucketPolicy(bucket)].policy).To(Equal(bucketPolicy(bucket)))
 		Expect(f.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemConfigError))
@@ -462,7 +462,7 @@ var _ = Describe("Bucket organization storage limit", func() {
 		Expect(err).NotTo(HaveOccurred())
 		bucket := f.app.Spec.BucketSpec.BucketName
 		f.fake.setFailing("PUT set-user-or-group-policy", true)
-		setOrgStorageFull(f, true, "2")
+		pauseWrites(f, true, "2")
 		Expect(f.app.Status.Rollout.Problem.Reason).To(Equal(locov1alpha1.ProblemReconcileFailed))
 
 		f.fake.setFailing("PUT set-user-or-group-policy", false)

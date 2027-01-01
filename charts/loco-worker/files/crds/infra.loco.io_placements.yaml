@@ -162,15 +162,10 @@ spec:
                     x-kubernetes-list-map-keys:
                     - prefix
                     x-kubernetes-list-type: map
-                  orgStorageFull:
+                  writesPaused:
                     description: |-
-                      OrgStorageFull pauses the bucket's writes: every bucket of its organization together stores the
-                      organization's bucket storage limit or more. Reads, lists and deletes still work.
-                    type: boolean
-                  orgSuspended:
-                    description: |-
-                      OrgSuspended pauses the bucket's writes and its expiry rules while its organization is suspended.
-                      Reads, lists and deletes still work.
+                      WritesPaused leaves the bucket's keys able to read, list and delete only. The control plane sets it
+                      while the bucket's organization is suspended or stores its bucket storage limit or more.
                     type: boolean
                 required:
                 - bucketName

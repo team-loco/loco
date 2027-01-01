@@ -1483,7 +1483,7 @@ func TestAFullOrganizationsBucketPlacementsCarryThePause(t *testing.T) {
 		}
 		return payload.AppSpec.BucketSpec
 	}
-	if sent().OrgStorageFull {
+	if sent().WritesPaused {
 		t.Fatal("a bucket of an organization never counted was sent paused")
 	}
 	if _, err := b.pool.Exec(t.Context(), `
@@ -1491,10 +1491,10 @@ INSERT INTO org_bucket_storage (org_id, used_bytes, uncounted_buckets, writes_pa
 SELECT w.org_id, 1, 0, true FROM workspaces w WHERE w.id = $1`, b.workspaceID(t)); err != nil {
 		t.Fatal(err)
 	}
-	if got := sent(); !got.OrgStorageFull || got.BucketName != b.name {
+	if got := sent(); !got.WritesPaused || got.BucketName != b.name {
 		t.Fatalf("sent %+v, want the bucket paused for its organization", got)
 	}
-	if stored := b.placedBucket(t, b.bucketID); stored.OrgStorageFull {
+	if stored := b.placedBucket(t, b.bucketID); stored.WritesPaused {
 		t.Fatal("the pause was written into the stored placement, which a redeploy would then keep")
 	}
 }

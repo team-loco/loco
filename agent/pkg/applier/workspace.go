@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -45,7 +44,7 @@ func (a *Applier) KeepWorkspaces(ctx context.Context, keep *agentv1.KeepWorkspac
 	if err := a.placements.List(ctx, cached); err != nil {
 		return fmt.Errorf("list Placements for workspace teardown: %w", err)
 	}
-	errs := a.deletePlacements(ctx, prunedPlacements(ctx, cached.Items, keep))
+	errs := a.prunePlacements(ctx, cached.Items, keep)
 	unreferenced := unreferencedSecrets(secrets.Items, cached.Items)
 	dropped := droppedNamespaces(namespaces.Items, keep.GetEnvironments(), cached.Items)
 	if len(unreferenced) > 0 || len(dropped) > 0 {
@@ -78,50 +77,35 @@ type environment struct {
 	environmentID string
 }
 
-// prunedPlacements returns the Placements keep asks to delete. It logs the orphans that hold data and
-// leaves them in place: a control plane restored from a backup lists none written after it.
-func prunedPlacements(
+// prunePlacements deletes the Placements keep names. It logs the orphans that hold data and leaves them
+// in place: a control plane restored from a backup lists none written after it.
+func (a *Applier) prunePlacements(
 	ctx context.Context,
 	apps []locov1alpha1.Placement,
 	keep *agentv1.KeepWorkspaces,
-) []*locov1alpha1.Placement {
-	orphans, failedDeletes := keep.GetOrphanPlacementIds(), keep.GetFailedDeletePlacementIds()
-	named := make(map[string]bool, len(orphans)+len(failedDeletes))
-	for _, id := range slices.Concat(orphans, failedDeletes) {
-		named[id] = true
+) []error {
+	// deletedByAPI holds each named placement and whether the control plane deleted it.
+	deletedByAPI := make(map[string]bool)
+	for _, id := range keep.GetOrphanPlacementIds() {
+		deletedByAPI[id] = false
 	}
-	deletable := make(map[string]bool, len(failedDeletes))
-	for _, id := range failedDeletes {
-		deletable[id] = true
+	for _, id := range keep.GetFailedDeletePlacementIds() {
+		deletedByAPI[id] = true
 	}
-	var pruned []*locov1alpha1.Placement
+	var errs []error
 	var kept []string
+	deleted, held := 0, 0
 	for idx := range apps {
 		app := &apps[idx]
 		placementID, _, placed := app.Placement()
-		if !placed || !named[placementID] || !app.DeletionTimestamp.IsZero() {
+		byAPI, named := deletedByAPI[placementID]
+		if !placed || !named || !app.DeletionTimestamp.IsZero() {
 			continue
 		}
-		if app.Spec.HoldsData() && !deletable[placementID] {
+		if app.Spec.HoldsData() && !byAPI {
 			kept = append(kept, client.ObjectKeyFromObject(app).String())
 			continue
 		}
-		pruned = append(pruned, app)
-	}
-	if len(kept) > 0 {
-		slog.WarnContext(ctx, "kept Placements that hold data and that the control plane does not list; "+
-			"delete each one by hand to delete its data",
-			"count", len(kept),
-			"placements", kept[:min(len(kept), maxLoggedPlacements)],
-		)
-	}
-	return pruned
-}
-
-func (a *Applier) deletePlacements(ctx context.Context, apps []*locov1alpha1.Placement) []error {
-	var errs []error
-	deleted, held := 0, 0
-	for _, app := range apps {
 		if deleted == maxPruneDeletes {
 			held++
 			continue
@@ -133,6 +117,13 @@ func (a *Applier) deletePlacements(ctx context.Context, apps []*locov1alpha1.Pla
 		} else if !apierrors.IsNotFound(err) {
 			errs = append(errs, fmt.Errorf("prune Placement %s: %w", app.Name, err))
 		}
+	}
+	if len(kept) > 0 {
+		slog.WarnContext(ctx, "kept Placements that hold data and that the control plane does not list; "+
+			"delete each one by hand to delete its data",
+			"count", len(kept),
+			"placements", kept[:min(len(kept), maxLoggedPlacements)],
+		)
 	}
 	warnHeldBack(ctx, "Placements", deleted, held)
 	return errs
