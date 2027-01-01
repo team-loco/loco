@@ -116,11 +116,7 @@ func (s pgAuthStore) Start(ctx context.Context, ttl time.Duration, entries ...st
 }
 
 func (s pgAuthStore) Take(ctx context.Context, key string) (authEntry, error) {
-	return takeAuthState(ctx, s.queries, key)
-}
-
-func takeAuthState(ctx context.Context, q genDb.Querier, key string) (authEntry, error) {
-	row, err := q.TakeAuthState(ctx, key)
+	row, err := s.queries.TakeAuthState(ctx, key)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return authEntry{}, errAuthStateNotFound
 	}

@@ -489,7 +489,7 @@ func (s *AuthServer) redeemDevice(
 	var tokens *authv1.CLITokens
 	var refused error
 	err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if _, err := takeAuthState(ctx, qtx, key); err != nil {
+		if _, err := (pgAuthStore{queries: qtx}).Take(ctx, key); err != nil {
 			return err
 		}
 		var err error
