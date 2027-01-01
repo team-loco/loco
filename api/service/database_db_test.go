@@ -79,7 +79,7 @@ func TestCreateDatabaseDeploysEachEngineWithItsVolumeAndPassword(t *testing.T) {
 			size: "1 x 500m and 1Gi",
 			env: map[string]string{
 				"POSTGRES_PASSWORD": password,
-				"DATABASE_URL":      "postgresql://postgres:" + password + "@" + host + "/postgres",
+				databaseURLName:     "postgresql://postgres:" + password + "@" + host + "/postgres",
 			},
 			imageVolumes: []string{"/var/lib/postgresql"},
 		},
@@ -245,6 +245,14 @@ func TestARefusedDatabaseLeavesNothing(t *testing.T) {
 		"the slug leaves no room for the volume's": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = strings.Repeat("d", 59) },
 			code:   connect.CodeInvalidArgument, detail: "58 characters",
+		},
+		"the slug starts with a digit": {
+			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = "1db" },
+			code:   connect.CodeInvalidArgument, detail: "starting with a letter",
+		},
+		"the secret's name is kept for buckets": {
+			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = "loco-bucket-files" },
+			code:   connect.CodeInvalidArgument, detail: "loco-bucket-",
 		},
 		"no such region": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Region = "nowhere" },

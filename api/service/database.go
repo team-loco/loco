@@ -33,6 +33,10 @@ var (
 		connect.CodeInvalidArgument,
 		"a database's slug must be at most 58 characters, which leaves room for its volume's",
 	)
+	errDatabaseBucketName = rpcerr.NewCoded(
+		connect.CodeInvalidArgument,
+		"a database's slug cannot start with loco-bucket-, because its secret would have a name kept for buckets",
+	)
 	errDatabaseSecret = rpcerr.NewCoded(
 		connect.CodeAlreadyExists,
 		"the environment already has the secret that would hold the password; delete it or choose another name",
@@ -97,6 +101,9 @@ func (s *DatabaseServer) CreateDatabase(
 		return nil, err
 	}
 	d.secret = strings.ToUpper(strings.ReplaceAll(d.service.slug, "-", "_")) + databaseSecretSuffix
+	if strings.HasPrefix(d.secret, bucketSecretPrefix) {
+		return nil, errDatabaseBucketName
+	}
 	d.image, err = pinBuildSource(
 		ctx,
 		s.deployments.queries,
