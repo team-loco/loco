@@ -133,8 +133,11 @@ func renderBucketStatus(stdout io.Writer, name string, resource *resourcev1.Reso
 			if message := region.GetMessage(); message != "" {
 				lines = append(lines, "Message: "+message)
 			}
+			if detail := region.GetDetail(); detail != "" {
+				lines = append(lines, "Detail:  "+detail)
+			}
 		}
-		if _, err := lipgloss.Fprintln(stdout, tableMargin.Render(strings.Join(lines, "\n"))); err != nil {
+		if err := printLines(stdout, lines); err != nil {
 			return err
 		}
 	}

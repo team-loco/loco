@@ -24,6 +24,10 @@ exec loco resource status pgdata
 stdout 'Used: +unavailable'
 stdout 'Used by: +postgres'
 stderr '^Warning: the used space of volumes is unavailable: '
+fakeapi volume-problem pgdata 'The volume has a problem.' 'the disk is gone'
+exec loco resource status pgdata
+stdout 'Message: +The volume has a problem\.'
+stdout 'Detail: +the disk is gone'
 exec loco volume delete pgdata --yes
 exec loco resource status pgdata
 stdout 'production  Being deleted'

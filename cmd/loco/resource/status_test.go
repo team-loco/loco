@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	domainv1 "github.com/team-loco/loco/gen/go/loco/domain/v1"
@@ -168,6 +169,30 @@ func TestReplicaStateLabelCountsRestartsAgainstTheOnFailureBudget(t *testing.T) 
 		restarting.FailurePolicy = tt.policy
 		if got := replicaStateLabel(restarting); got != tt.want {
 			t.Errorf("%s label = %q, want %q", tt.policy.GetRestartPolicy(), got, tt.want)
+		}
+	}
+}
+
+func TestStatusShowsTheCauseOfAProblem(t *testing.T) {
+	message, cause := "A replica keeps restarting. Check its logs.", "a disk is full"
+	regions := []*resourcev1.RegionStatus{{Region: statusTestRegion, Message: &message, Detail: cause}}
+	resource := &resourcev1.Resource{
+		EnvironmentStatuses: []*resourcev1.EnvironmentStatus{{Regions: regions}},
+	}
+	var service, bucket bytes.Buffer
+	if err := renderStatusView(&service, "web", resource); err != nil {
+		t.Fatal(err)
+	}
+	if err := renderBucketStatus(&bucket, "web", resource); err != nil {
+		t.Fatal(err)
+	}
+	job := jobRegionRows(regions, time.Now())[0]
+	for kind, view := range map[string]string{
+		"service": service.String(), "bucket": bucket.String(), "job": job[len(job)-1],
+	} {
+		_, below, found := strings.Cut(view, message)
+		if !found || !strings.Contains(below, cause) {
+			t.Errorf("the %s's status has no cause below the message:\n%s", kind, view)
 		}
 	}
 }

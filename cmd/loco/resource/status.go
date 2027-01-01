@@ -132,7 +132,7 @@ func renderEnvironmentStatus(
 			statusLabel(region.GetStatus()),
 			ready,
 			placementLabel(region.GetPlacementStatus()),
-			region.GetMessage(),
+			regionMessage(region),
 		})
 	}
 	if err := printTable(stdout, []string{headerRegion, "STATUS", "READY", "DEPLOYMENT", "MESSAGE"}, rows); err != nil {
@@ -144,6 +144,14 @@ func renderEnvironmentStatus(
 		}
 	}
 	return nil
+}
+
+// regionMessage is the region's message with the cause of its problem on the line below.
+func regionMessage(region *resourcev1.RegionStatus) string {
+	if region.GetDetail() == "" {
+		return region.GetMessage()
+	}
+	return region.GetMessage() + "\n" + region.GetDetail()
 }
 
 func renderEnvironmentHeading(stdout io.Writer, environment *resourcev1.EnvironmentStatus, now time.Time) error {
@@ -247,6 +255,16 @@ func printTable(stdout io.Writer, headers []string, rows [][]string) error {
 		t.Width(max(1, width-tableMargin.GetHorizontalFrameSize())).FitContent()
 	}
 	_, err := lipgloss.Fprintln(stdout, tableMargin.Render(t.String()))
+	return err
+}
+
+// printLines prints the lines, wrapped to the terminal's width.
+func printLines(stdout io.Writer, lines []string) error {
+	text := strings.Join(lines, "\n")
+	if width := ui.TerminalWidth(stdout); width > 0 {
+		text = lipgloss.Wrap(text, max(1, width-tableMargin.GetHorizontalFrameSize()), "")
+	}
+	_, err := lipgloss.Fprintln(stdout, tableMargin.Render(text))
 	return err
 }
 
