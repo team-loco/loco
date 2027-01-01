@@ -2,6 +2,7 @@ package rpc_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -18,6 +19,7 @@ const testRequestID = "req-123"
 type recordingConfigServer struct {
 	configv1connect.UnimplementedConfigServiceHandler
 	requestID string
+	err       error
 }
 
 func (s *recordingConfigServer) GetConfig(
@@ -26,7 +28,8 @@ func (s *recordingConfigServer) GetConfig(
 ) (*configv1.GetConfigResponse, error) {
 	info, _ := connect.CallInfoForServerContext(ctx)
 	s.requestID = info.RequestHeader().Get(rpc.RequestIDHeader)
-	return &configv1.GetConfigResponse{}, nil
+	info.ResponseHeader().Set(rpc.RequestIDHeader, testRequestID)
+	return &configv1.GetConfigResponse{}, s.err
 }
 
 func TestCallForwardsContextRequestID(t *testing.T) {
@@ -45,5 +48,37 @@ func TestCallForwardsContextRequestID(t *testing.T) {
 	}
 	if recorder.requestID != testRequestID {
 		t.Fatalf("server saw request ID %q, want %q", recorder.requestID, testRequestID)
+	}
+}
+
+func TestOnlyACallTheAPIDidNotAnswerIsUnreachable(t *testing.T) {
+	server := connect.NewServer()
+	configv1connect.RegisterConfigServiceHandler(server, &recordingConfigServer{
+		err: connect.NewError(connect.CodeUnavailable, "the log store is down"),
+	})
+	api := http.NewServeMux()
+	connecthttp.Mount(api, server)
+	proxy := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "no healthy upstream", http.StatusServiceUnavailable)
+	})
+	dropped := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) })
+	for name, test := range map[string]struct {
+		handler     http.Handler
+		unreachable bool
+	}{
+		"the API answers that something is down": {api, false},
+		"a proxy answers for the API":            {proxy, true},
+		"the connection drops":                   {dropped, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			srv := httptest.NewServer(test.handler)
+			t.Cleanup(srv.Close)
+			clients := rpc.NewHTTPClients(srv.Client(), srv.URL, "")
+			_, err := clients.Config.GetConfig(t.Context(), &configv1.GetConfigRequest{})
+			if connect.CodeOf(err) != connect.CodeUnavailable ||
+				errors.Is(err, rpc.ErrUnreachable) != test.unreachable {
+				t.Fatalf("GetConfig = %v, want unavailable with ErrUnreachable %t", err, test.unreachable)
+			}
+		})
 	}
 }

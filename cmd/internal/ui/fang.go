@@ -11,6 +11,8 @@ import (
 	"charm.land/fang/v2"
 	"charm.land/lipgloss/v2"
 	"connectrpc.com/connect/v2"
+
+	"github.com/team-loco/loco/internal/rpc"
 )
 
 func ColorScheme() fang.ColorSchemeFunc {
@@ -63,7 +65,7 @@ func displayError(err error) error {
 	if message == "" {
 		message = connectErr.Code().String()
 	}
-	if connectErr.Code() == connect.CodeUnavailable {
+	if errors.Is(connectErr, rpc.ErrUnreachable) {
 		message = "could not reach the Loco API: " + message
 	}
 	text := strings.Replace(err.Error(), connectErr.Error(), message, 1)

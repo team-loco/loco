@@ -10,10 +10,12 @@ import (
 	"charm.land/fang/v2"
 	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
+
+	"github.com/team-loco/loco/internal/rpc"
 )
 
 func TestDisplayErrorUsesTheConnectMessage(t *testing.T) {
-	unavailable := connect.NewError(connect.CodeUnavailable, "connection refused")
+	unavailable := connect.NewError(connect.CodeUnavailable, "the log store is down")
 	denied := connect.NewError(connect.CodePermissionDenied, "not a system admin")
 	cases := []struct {
 		name string
@@ -22,8 +24,16 @@ func TestDisplayErrorUsesTheConnectMessage(t *testing.T) {
 	}{
 		{name: "plain error", err: errors.New("boom"), want: "boom"},
 		{
-			name: "unavailable",
+			name: "the API answers unavailable",
 			err:  fmt.Errorf("list: %w", unavailable),
+			want: "list: the log store is down",
+		},
+		{
+			name: "no answer",
+			err: fmt.Errorf(
+				"list: %w",
+				connect.NewError(connect.CodeUnavailable, "connection refused").WithCause(rpc.ErrUnreachable),
+			),
 			want: "list: could not reach the Loco API: connection refused",
 		},
 		{name: "denied", err: denied, want: "not a system admin"},
