@@ -232,8 +232,10 @@ func volumeHolder(users []genDb.ListVolumeUsersRow, volumeID, except uuid.UUID) 
 
 // attachedTo reports whether the service or job has the volume.
 func attachedTo(users []genDb.ListVolumeUsersRow, volumeID, resourceID uuid.UUID) bool {
-	holder := volumeHolder(users, volumeID, uuid.Nil)
-	return holder != nil && holder.Attached && holder.ID == resourceID
+	return slices.ContainsFunc(users, func(user genDb.ListVolumeUsersRow) bool {
+		attached := user.Attached && user.VolumeID == volumeID
+		return attached && user.ID == resourceID
+	})
 }
 
 // attachRefusal is why another service or job cannot have the holder's volume, nil without a holder.

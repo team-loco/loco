@@ -42,7 +42,8 @@ func validate(file *File) error {
 	case !IsDNSLabel(file.Partial):
 		errs = append(errs, &FieldError{Path: keyPartial, Err: ErrInvalidName})
 	}
-	if file.Services == nil && file.Jobs == nil && file.Buckets == nil && file.Volumes == nil {
+	sections := []bool{file.Services != nil, file.Jobs != nil, file.Buckets != nil, file.Volumes != nil}
+	if !slices.Contains(sections, true) {
 		path := keyServices + ", " + keyJobs + ", " + keyBuckets + " or " + keyVolumes
 		errs = append(errs, &FieldError{Path: path, Err: ErrNothingDeclared})
 	}
