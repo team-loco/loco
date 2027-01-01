@@ -2,18 +2,18 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
-	"maps"
 	"path"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
-	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/configplan"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
 // volumePathField is the field of a refused mount.
@@ -62,8 +62,7 @@ func imageVolumesRefusal(
 	return "", nil
 }
 
-// imageFolders are the folders the image declares with VOLUME, nil without a record of them. finished is
-// false while its build runs.
+// imageFolders are the folders the image declares with VOLUME, nil without a record. An unfinished build has none yet.
 func imageFolders(
 	ctx context.Context, q genDb.Querier, build *deploymentv1.BuildSource,
 ) (volumes *deploymentv1.ImageVolumes, finished bool, err error) {
@@ -75,6 +74,9 @@ func imageFolders(
 		return nil, false, fmt.Errorf("parse build id: %w", err)
 	}
 	row, err := q.GetBuildByID(ctx, buildID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, true, nil
+	}
 	if err != nil {
 		return nil, false, fmt.Errorf("get build %s: %w", buildID, err)
 	}
@@ -84,26 +86,19 @@ func imageFolders(
 	return volumes, buildStatusFinished(row.Status), nil
 }
 
-// saveWarnings are the folder warnings of a save that changed the image or the mount.
-func saveWarnings(
-	ctx context.Context, q genDb.Querier, changes map[string]audit.Change,
-	image *deploymentv1.BuildSource, mount *deploymentv1.VolumeMount,
-) ([]string, error) {
-	changed := slices.ContainsFunc(slices.Collect(maps.Keys(changes)), func(field string) bool {
-		return configplan.ChangesImageOrMount(field) && changes[field].Before != changes[field].After
-	})
-	if image == nil || mount == nil || !changed {
+// runWarnings are the folder warnings of the run settings stored for a service or job.
+func runWarnings(ctx context.Context, q genDb.Querier, run *resourcev1.RunSettings) ([]string, error) {
+	if run.GetVolume() == nil {
 		return nil, nil
 	}
-	volumes, _, err := imageFolders(ctx, q, image)
+	volumes, _, err := imageFolders(ctx, q, run.GetBuild())
 	if err != nil {
 		return nil, err
 	}
-	return folderWarnings(mount.GetPath(), volumes.GetPaths()), nil
+	return folderWarnings(run.GetVolume().GetPath(), volumes.GetPaths()), nil
 }
 
-// folderWarnings names each folder the image declares with VOLUME whose files the volume at mount does not
-// keep. A volume at one of the folders is where the image wants it, and gets none.
+// folderWarnings names each declared folder the volume at mount does not keep; a mount at one of them gets none.
 func folderWarnings(mount string, declared []string) []string {
 	mount = cleanFolder(mount)
 	folders := make([]string, 0, len(declared))
@@ -117,15 +112,17 @@ func folderWarnings(mount string, declared []string) []string {
 	}
 	warnings := make([]string, 0, len(folders))
 	for _, folder := range folders {
-		where := "which is outside the volume at " + mount + ". Files"
+		where := "which is outside the volume at %q. Files"
 		if holdsFolder(folder, mount) {
-			where = "and the volume at " + mount + " is only a part of it. All other files"
+			where = "and the volume at %q is only a part of it. All other files"
+		} else if holdsFolder(mount, folder) {
+			where = "which gets a disk of its own inside the volume at %q. Files"
 		}
 		warning := fmt.Sprintf(
-			"The image stores files in %s, %s in %s are deleted with the replica.", folder, where, folder,
+			"The image stores files in %q, "+where+" in %q are deleted with the replica.", folder, mount, folder,
 		)
 		if len(folders) == 1 {
-			warning += fmt.Sprintf(" Mount the volume at %s to keep them.", folder)
+			warning += fmt.Sprintf(" If your data is there, mount the volume at %q.", folder)
 		}
 		warnings = append(warnings, warning)
 	}

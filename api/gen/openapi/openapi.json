@@ -27498,6 +27498,14 @@
             "title": "volume",
             "description": "Set for a volume.",
             "$ref": "#/components/schemas/loco.resource.v1.VolumeState"
+          },
+          "volumeWarnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "volume_warnings",
+            "description": "volume_warnings say, as full sentences, which files of the image in run its volume does not keep.\n They stay until the settings are right. GetResource returns them; ListWorkspaceResources leaves them out."
           }
         },
         "title": "ResourceEnvironment",
@@ -28481,14 +28489,6 @@
           "resourceId": {
             "type": "string",
             "title": "resource_id"
-          },
-          "warnings": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "title": "warnings",
-            "description": "warnings say which files of the saved image the saved volume does not keep."
           }
         },
         "title": "UpdateResourceResponse",

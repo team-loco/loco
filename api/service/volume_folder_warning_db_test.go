@@ -2,10 +2,13 @@ package service
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
@@ -23,8 +26,11 @@ func TestAVolumeBesideTheFoldersOfAnImageIsWarnedAbout(t *testing.T) {
 	t.Parallel()
 	mongo := []string{testMongoConfig, testMongoData}
 	outside := func(folder, mount string) string {
-		return "The image stores files in " + folder + ", which is outside the volume at " + mount +
-			". Files in " + folder + " are deleted with the replica."
+		return fmt.Sprintf("The image stores files in %q, which is outside the volume at %q. "+
+			"Files in %q are deleted with the replica.", folder, mount, folder)
+	}
+	advice := func(folder string) string {
+		return fmt.Sprintf(" If your data is there, mount the volume at %q.", folder)
 	}
 	for name, test := range map[string]struct {
 		mount    string
@@ -34,14 +40,20 @@ func TestAVolumeBesideTheFoldersOfAnImageIsWarnedAbout(t *testing.T) {
 		"postgres 17 at its folder": {testDataFolder, []string{testDataFolder}, nil},
 		"postgres 17 elsewhere": {
 			testOtherFolder, []string{testDataFolder},
-			[]string{outside(testDataFolder, testOtherFolder) + " Mount the volume at " + testDataFolder + " to keep them."},
+			[]string{outside(testDataFolder, testOtherFolder) + advice(testDataFolder)},
 		},
 		"postgres 18 at its folder": {testVolumePath, []string{testVolumePath}, nil},
 		"postgres 18 at the folder of 17": {
 			testDataFolder, []string{testVolumePath},
-			[]string{"The image stores files in " + testVolumePath + ", and the volume at " + testDataFolder +
-				" is only a part of it. All other files in " + testVolumePath + " are deleted with the replica." +
-				" Mount the volume at " + testVolumePath + " to keep them."},
+			[]string{fmt.Sprintf("The image stores files in %q, and the volume at %q is only a part of it. "+
+				"All other files in %q are deleted with the replica.", testVolumePath, testDataFolder, testVolumePath) +
+				advice(testVolumePath)},
+		},
+		"postgres 17 at the folder above": {
+			testVolumePath, []string{testDataFolder},
+			[]string{fmt.Sprintf("The image stores files in %q, which gets a disk of its own inside the volume at %q. "+
+				"Files in %q are deleted with the replica.", testDataFolder, testVolumePath, testDataFolder) +
+				advice(testDataFolder)},
 		},
 		"redis 8 declares none":        {testOtherFolder, nil, nil},
 		"mongo 8 at its data":          {testMongoData, mongo, nil},
@@ -57,46 +69,106 @@ func TestAVolumeBesideTheFoldersOfAnImageIsWarnedAbout(t *testing.T) {
 	}
 }
 
-func TestASaveWarnsOfFoldersWhenItChangesTheImageOrTheMount(t *testing.T) {
+// warnings are the volume warnings GetResource returns for the fixture's service, one per line.
+func (f *volumeFixture) warnings(t *testing.T) string {
+	t.Helper()
+	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter,
+		limits.Defaults(), nil, nil, nil, nil)
+	got, err := server.GetResource(f.as(t, genDb.ScopeRead), &resourcev1.GetResourceRequest{
+		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.resourceID.String()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warnings []string
+	for _, environment := range got.GetResource().GetEnvironments() {
+		if environment.GetEnvironmentId() == f.envID.String() {
+			warnings = append(warnings, environment.GetVolumeWarnings()...)
+		}
+	}
+	return strings.Join(warnings, "\n")
+}
+
+func TestAResourceWarnsOfFoldersUntilItsVolumeIsAtOne(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
 	f.exec(t, "UPDATE resource_environments SET spec = $2 WHERE resource_id = $1", f.resourceID, sameRegionSpec)
-	builds := buildFixtureFor(t, f.deployFixture)
-	builtID := builds.queued(t)
-	built := &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &builtID}
-	folders := &deploymentv1.ImageVolumes{Paths: []string{"/built"}}
-	if err := builds.reportImage(builds.row(t, builtID), folders); err != nil {
-		t.Fatal(err)
-	}
-	postgres17 := &fakeResolver{digest: testDigest, volumes: []string{testDataFolder}}
-	save := func(build *deploymentv1.BuildSource, path string, env map[string]string) string {
+	wantNamed := func(step, folder string) {
 		t.Helper()
-		run := imageRun(env)
-		run.Build, run.Volume = build, f.mountAt(path)
-		saved, err := saveResolving(t, f.deployFixture, postgres17, &resourcev1.UpdateResourceRequest{
-			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Run: run,
-			RunRevision: runRevision(t, f.deployFixture),
-		}, f.volumeScope())
+		got := f.warnings(t)
+		if folder == "" && got != "" {
+			t.Errorf("%s: warnings = %q, want none", step, got)
+		}
+		if !strings.Contains(got, folder) {
+			t.Errorf("%s: warnings = %q, want them to name %s", step, got, folder)
+		}
+	}
+	save := func(path string) {
+		t.Helper()
+		run := imageRun(nil)
+		run.Volume = f.mountAt(path)
+		_, err := saveResolving(
+			t,
+			f.deployFixture,
+			&fakeResolver{digest: testDigest, volumes: []string{testDataFolder}},
+			&resourcev1.UpdateResourceRequest{
+				ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Run: run,
+				RunRevision: runRevision(t, f.deployFixture),
+			},
+			f.volumeScope(),
+		)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return strings.Join(saved.GetWarnings(), "\n")
 	}
-	public := imageRun(nil).GetBuild()
-	if got := save(public, testOtherFolder, nil); !strings.Contains(got, testDataFolder) {
-		t.Errorf("attach outside the image's folder warns %q, want it to name %s", got, testDataFolder)
+	save(testOtherFolder)
+	wantNamed("a save beside the image's folder", testDataFolder)
+	save(testDataFolder)
+	wantNamed("a save at the image's folder", "")
+
+	if err := f.deployImage(t, nil, testMySQLData); err != nil {
+		t.Fatal(err)
 	}
-	if got := save(nil, testOtherFolder, map[string]string{"LEVEL": editedLogLevel}); got != "" {
-		t.Errorf("a new variable warns %q, want nothing", got)
+	wantNamed("a deploy of another image", testMySQLData)
+	if err := f.deployImage(t, f.mountAt(testMySQLData), testMySQLData); err != nil {
+		t.Fatal(err)
 	}
-	if got := save(nil, "/other", nil); !strings.Contains(got, testDataFolder) {
-		t.Errorf("another path for the stored image warns %q, want it to name %s", got, testDataFolder)
+	wantNamed("a deploy at the image's folder", "")
+	f.finishRollouts(t)
+
+	builds := buildFixtureFor(t, f.deployFixture)
+	buildID := builds.queued(t)
+	service := imageService()
+	service.Build = &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID}
+	if _, err := deployServiceIn(t, f.deployFixture, service, f.envID); err != nil {
+		t.Fatal(err)
 	}
-	if got := save(built, "/other", nil); !strings.Contains(got, "/built") {
-		t.Errorf("a built image warns %q, want it to name /built", got)
+	wantNamed("a build that runs", "")
+	folders := &deploymentv1.ImageVolumes{Paths: []string{testDataFolder}}
+	if err := builds.reportImage(builds.row(t, buildID), folders); err != nil {
+		t.Fatal(err)
 	}
-	if got := save(public, testDataFolder, nil); got != "" {
-		t.Errorf("the volume at the image's folder warns %q, want nothing", got)
+	wantNamed("a finished build", testDataFolder)
+	service.Volume = f.mountAt(testDataFolder)
+	if _, err := deployResolving(t, f.deployFixture, &fakeResolver{}, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+	}, f.volumeScope()); err != nil {
+		t.Fatal(err)
+	}
+	wantNamed("the built image with the volume at its folder", "")
+	f.finishRollouts(t)
+}
+
+func TestAResourceIsReadAfterItsBuildIsPruned(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.runWithVolume(t)
+	f.exec(t, `UPDATE resource_environments
+SET run = jsonb_set(run, '{build}', jsonb_build_object('type', 'dockerfile', 'buildId', gen_random_uuid()))
+WHERE resource_id = $1`, f.resourceID)
+	if got := f.warnings(t); got != "" {
+		t.Errorf("warnings = %q, want none without a record of the folders", got)
 	}
 }
 
@@ -130,5 +202,40 @@ func TestAPlanWarnsOfFoldersWhenItChangesTheImageOrTheMount(t *testing.T) {
 	}
 	if op := operation(t, planned(strings.ReplaceAll(beside, "nginx:1.27", "nginx:1.28")), fileDatabase); !warns(op) {
 		t.Errorf("another image warns %q, want it to name %s", op.GetWarnings(), testDataFolder)
+	}
+}
+
+func TestAPlanWarnsOfTheFoldersOfAFinishedBuild(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	built := func(extra string) string {
+		service := volumeService(applyWorker, extra)
+		return volumeFile(
+			testVolumeSize,
+			strings.Replace(service, "image: nginx:1.27", "dockerfile: "+applyBuildDockerfile, 1),
+		)
+	}
+	if _, err := applyProvision(t, f.deployFixture, built(""), []string{applyWorker}, nil); err != nil {
+		t.Fatal(err)
+	}
+	buildID := f.addSucceededBuild(t, applyWorker, applyBuildDockerfile, defaultBuildContext)
+	f.exec(t, "UPDATE builds SET image_volumes = ARRAY[$2] WHERE id = $1", buildID, testDataFolder)
+	builds := map[string]string{applyWorker: buildID.String()}
+	if _, err := applyBuilds(t, f.deployFixture, built(""), builds); err != nil {
+		t.Fatal(err)
+	}
+	planned, err := planIn(
+		t,
+		f.deployFixture,
+		f.envID,
+		built("volume: { name: pgdata, path: /files }"),
+		f.workspaceReadScopes(t),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(operation(t, planned, applyWorker).GetWarnings(), "\n")
+	if !strings.Contains(got, testDataFolder) {
+		t.Errorf("a volume beside the folder of the build warns %q, want it to name %s", got, testDataFolder)
 	}
 }

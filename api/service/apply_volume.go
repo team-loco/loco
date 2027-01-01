@@ -165,16 +165,37 @@ func imageMountErrors(
 }
 
 // warnOfFolders adds the folder warnings of each operation that changes the image or the mount.
-func warnOfFolders(operations []configplan.Operation) {
+func warnOfFolders(
+	ctx context.Context, q genDb.Querier, operations []configplan.Operation, live liveEnvironment,
+) error {
 	for i, op := range operations {
 		changed := func(change configplan.Change) bool { return configplan.ChangesImageOrMount(change.Path) }
 		if op.Desired.Mount == nil || !slices.ContainsFunc(op.Changes, changed) {
 			continue
 		}
-		operations[i].Warnings = slices.Concat(
-			op.Warnings, folderWarnings(op.Desired.Mount.Path, op.Desired.ImageVolumes),
-		)
+		folders := op.Desired.ImageVolumes
+		if op.Desired.Image == "" {
+			var err error
+			if folders, err = builtFolders(ctx, q, live.configurations[live.resources[op.Service].ID]); err != nil {
+				return err
+			}
+		}
+		operations[i].Warnings = slices.Concat(op.Warnings, folderWarnings(op.Desired.Mount.Path, folders))
 	}
+	return nil
+}
+
+// builtFolders are the folders the stored build of a service or job declares with VOLUME, nil without a build.
+func builtFolders(ctx context.Context, q genDb.Querier, config genDb.ResourceEnvironment) ([]string, error) {
+	if config.Run == nil {
+		return nil, nil
+	}
+	run, err := decodeRun(config.Run)
+	if err != nil || run.GetBuild().GetBuildId() == "" {
+		return nil, err
+	}
+	volumes, _, err := imageFolders(ctx, q, run.GetBuild())
+	return volumes.GetPaths(), err
 }
 
 // volumeUseErrors reports each operation that gives a service or job a volume, or deletes one, while another

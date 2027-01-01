@@ -211,5 +211,6 @@ func RedeploysNothing(path string) bool {
 
 // ChangesImageOrMount reports whether a change at path is one of the image or of the volume's mount.
 func ChangesImageOrMount(path string) bool {
-	return path == pathImage || path == PathVolume || strings.HasPrefix(path, PathVolume+".")
+	field, _, _ := strings.Cut(path, ".")
+	return field == pathImage || field == PathVolume
 }

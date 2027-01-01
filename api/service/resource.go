@@ -443,6 +443,12 @@ func (s *ResourceServer) GetResource(
 	if err != nil {
 		return nil, err
 	}
+	for _, environment := range resource.GetEnvironments() {
+		environment.VolumeWarnings, err = runWarnings(ctx, s.queries, environment.GetRun())
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &resourcev1.GetResourceResponse{Resource: resource}, nil
 }
 
@@ -519,7 +525,6 @@ func (s *ResourceServer) UpdateResource(
 		}
 	}
 	metadataChanged := req.Name != nil || req.Description != nil || req.Slug != nil
-	var warnings []string
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		environmentID, lockErr := lockResourceUpdate(ctx, qtx, resourceID, req, metadataChanged)
 		if lockErr != nil {
@@ -551,10 +556,6 @@ func (s *ResourceServer) UpdateResource(
 				return updateErr
 			}
 			maps.Copy(changes, deployChanges)
-			warnings, updateErr = saveWarnings(ctx, qtx, deployChanges, pinned, req.GetRun().GetVolume())
-			if updateErr != nil {
-				return updateErr
-			}
 		}
 		if policy := req.GetFailurePolicy(); policy != nil {
 			policyChanges, updateErr := updateFailurePolicy(ctx, qtx, resource, environmentID, policy)
@@ -589,7 +590,7 @@ func (s *ResourceServer) UpdateResource(
 		return nil, err
 	}
 
-	return &resourcev1.UpdateResourceResponse{ResourceId: req.GetResourceId(), Warnings: warnings}, nil
+	return &resourcev1.UpdateResourceResponse{ResourceId: req.GetResourceId()}, nil
 }
 
 // updateDeploySettings saves the job settings, regions or run settings a request sets and refuses a

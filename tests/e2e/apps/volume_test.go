@@ -150,7 +150,7 @@ func TestLocoYAMLKeepsADroppedVolumesFiles(t *testing.T) {
 }
 
 // TestAVolumeAboveAFolderTheImageKeepsIsRefused uses an image that declares a folder with VOLUME: a mount above
-// the folder is refused, and a mount at it keeps its files.
+// the folder is refused, one beside it is warned about, and a mount at it keeps its files.
 func TestAVolumeAboveAFolderTheImageKeepsIsRefused(t *testing.T) {
 	t.Parallel()
 	const volume, file = "image-files", platform.VolumeImageFolder + "/kept"
@@ -165,8 +165,16 @@ func TestAVolumeAboveAFolderTheImageKeepsIsRefused(t *testing.T) {
 			platform.VolumeImageFolder,
 		)
 	}
+	mount.Path = "/beside"
+	a.saveRun(t, mount)
+	if got := strings.Join(a.volumeWarnings(t), "\n"); !strings.Contains(got, platform.VolumeImageFolder) {
+		t.Errorf("a mount beside the image's folder warns %q, want it to name %s", got, platform.VolumeImageFolder)
+	}
 	mount.Path = platform.VolumeImageFolder
 	a.saveRun(t, mount)
+	if got := a.volumeWarnings(t); len(got) != 0 {
+		t.Errorf("a mount at the image's folder warns %q, want nothing", got)
+	}
 	a.deploy(t)
 	a.exec(t, "cp", "/etc/hostname", file)
 	written := a.exec(t, "cat", file)
@@ -281,6 +289,12 @@ func (a *volumeApp) saveRun(t *testing.T, mount *deploymentv1.VolumeMount) {
 	if err := a.trySaveRun(t, mount); err != nil {
 		t.Fatalf("save run settings: %v", err)
 	}
+}
+
+// volumeWarnings are the warnings about the folders of the service's image.
+func (a *volumeApp) volumeWarnings(t *testing.T) []string {
+	t.Helper()
+	return environmentConfiguration(t, a.serviceID, a.w.EnvironmentID).GetVolumeWarnings()
 }
 
 func (a *volumeApp) trySaveRun(t *testing.T, mount *deploymentv1.VolumeMount) error {
