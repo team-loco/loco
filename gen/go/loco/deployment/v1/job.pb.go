@@ -403,7 +403,7 @@ type JobRunAttempt struct {
 	FinishedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=finished_at,json=finishedAt,proto3,oneof" json:"finished_at,omitempty"`
 	// Unset while the pod runs or when it ended without its container exiting.
 	ExitCode *int32 `protobuf:"varint,4,opt,name=exit_code,json=exitCode,proto3,oneof" json:"exit_code,omitempty"`
-	// The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
+	// The pod's own reason, such as Evicted, else its container's, such as Completed, Error or OOMKilled.
 	Reason        string `protobuf:"bytes,5,opt,name=reason,proto3" json:"reason,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

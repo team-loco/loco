@@ -27,6 +27,7 @@ import { logLevel } from "@/pages/observability/query";
 import { OutcomeBadge } from "./OutcomeBadge";
 import {
 	attemptDurationMs,
+	attemptEndReason,
 	attemptOutcome,
 	isActiveOutcome,
 	logWindow,
@@ -220,7 +221,7 @@ function RunBody({
 				) : (
 					<ul
 						aria-label="Attempts"
-						className="m-0 flex list-none flex-col overflow-hidden rounded-[10px] border border-line p-0"
+						className="m-0 grid list-none grid-cols-[28px_minmax(max-content,1fr)_auto_minmax(0,auto)_minmax(72px,auto)] gap-x-3 overflow-hidden rounded-[10px] border border-line p-0"
 					>
 						{run.attempts.map((a, i) => {
 							const took = attemptDurationMs(a, run, nowMs);
@@ -228,7 +229,7 @@ function RunBody({
 							return (
 								<li
 									key={a.podName}
-									className="grid grid-cols-[28px_minmax(0,1fr)_auto_72px] items-center gap-x-3 border-b border-line px-3 py-2 text-[12.5px] last:border-b-0"
+									className="col-span-full grid grid-cols-subgrid items-center border-b border-line px-3 py-2 text-[12.5px] last:border-b-0"
 								>
 									<span className="font-mono text-fg3">#{i + 1}</span>
 									<span>
@@ -237,6 +238,7 @@ function RunBody({
 									<span className="font-mono text-[12px] text-fg2">
 										{took === undefined ? "" : formatDuration(took, { seconds: true })}
 									</span>
+									<span className="text-right text-fg3">{attemptEndReason(a)}</span>
 									<span className={cn("text-right font-mono text-[12px]", failedExit ? "text-bad-fg" : "text-fg3")}>
 										{a.exitCode === undefined ? "—" : `exit ${a.exitCode.toString()}`}
 									</span>
@@ -289,7 +291,7 @@ function RunBody({
 	);
 }
 
-/** One run of a job: its facts, attempts with exit codes and the logs of each attempt. */
+/** One run of a job: its facts, attempts with how they ended and the logs of each attempt. */
 export function JobRunSheet({
 	runId,
 	runIds,

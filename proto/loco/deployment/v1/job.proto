@@ -84,7 +84,7 @@ message JobRunAttempt {
   optional google.protobuf.Timestamp finished_at = 3;
   // Unset while the pod runs or when it ended without its container exiting.
   optional int32 exit_code = 4;
-  // The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
+  // The pod's own reason, such as Evicted, else its container's, such as Completed, Error or OOMKilled.
   string reason = 5;
 }
 
