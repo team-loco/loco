@@ -340,7 +340,7 @@ func defaultOrgName(user genDb.User) string {
 	return name + "'s Org"
 }
 
-// UpdateOrg updates an organization
+// UpdateOrg renames an organization. It succeeds without an audit record when the name stays the same.
 func (s *OrgServer) UpdateOrg(
 	ctx context.Context,
 	req *orgv1.UpdateOrgRequest,
@@ -353,8 +353,6 @@ func (s *OrgServer) UpdateOrg(
 		return nil, err
 	}
 
-	rename := req.Name != nil
-
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		org, loadErr := qtx.LockOrgForUpdate(ctx, orgID)
 		if errors.Is(loadErr, pgx.ErrNoRows) {
@@ -363,25 +361,18 @@ func (s *OrgServer) UpdateOrg(
 		if loadErr != nil {
 			return fmt.Errorf("get organization: %w", loadErr)
 		}
-		var changes map[string]audit.Change
-		if rename {
-			_, updateErr := qtx.UpdateOrgName(ctx, genDb.UpdateOrgNameParams{
-				ID:   orgID,
-				Name: req.GetName(),
-			})
-			if errors.Is(updateErr, pgx.ErrNoRows) {
-				return ErrOrgNotFound
-			}
-			if updateErr != nil {
-				return fmt.Errorf("rename organization: %w", updateErr)
-			}
-			changes = map[string]audit.Change{events.FieldName: {Before: org.Name, After: req.GetName()}}
+		if req.Name == nil || req.GetName() == org.Name {
+			return nil
+		}
+		_, updateErr := qtx.UpdateOrgName(ctx, genDb.UpdateOrgNameParams{ID: orgID, Name: req.GetName()})
+		if updateErr != nil {
+			return fmt.Errorf("rename organization: %w", updateErr)
 		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:    audit.OrgUpdated,
 			OrgID:   new(orgID),
 			Target:  audit.Target{Type: events.SubjectOrg, ID: new(orgID), Name: org.Name},
-			Changes: changes,
+			Changes: map[string]audit.Change{events.FieldName: {Before: org.Name, After: req.GetName()}},
 		})
 	})
 	if err != nil {

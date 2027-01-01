@@ -232,6 +232,13 @@ func TestOptionalOrganizationOmittedFieldsRequireExistingRow(t *testing.T) {
 	if before.Name != after.Name {
 		t.Fatalf("omitted name mutated organization: %q -> %q", before.Name, after.Name)
 	}
+	same := &orgv1.UpdateOrgRequest{OrgId: id.String(), Name: new(before.Name)}
+	if _, updateErr := server.UpdateOrg(ctx, same); updateErr != nil {
+		t.Fatal(updateErr)
+	}
+	if got := optionalAuditCount(t, f); got != auditBefore {
+		t.Fatalf("updates that change nothing wrote %d audit records", got-auditBefore)
+	}
 }
 
 func TestOptionalNameOnlyUpdatesPreserveDescriptionsAndOmittedRequests(t *testing.T) {
