@@ -6,7 +6,9 @@ import { useState, type SubmitEvent } from "react";
 import { useQueryState } from "nuqs";
 
 import { approveDeviceLogin, getDeviceLogin } from "@gen/loco/auth/v1/auth-AuthService_connectquery";
+import type { GetDeviceLoginResponse } from "@gen/loco/auth/v1/auth_pb";
 
+import { useAuth } from "@/auth/AuthProvider";
 import { Button } from "@/components/design/Button";
 import { FailedReads } from "@/components/design/FailedReads";
 import { Field } from "@/components/design/Field";
@@ -22,22 +24,15 @@ import { TerminalCode } from "./TerminalCode";
 
 const USER_CODE_LENGTH = 8;
 
-function DeviceDetails({ userCode }: { userCode: string }) {
+function DeviceDetails({ device }: { device: GetDeviceLoginResponse }) {
 	const pref = useTimePreferences();
-	const code = userCode.replace(/[^a-z0-9]/gi, "");
-	const device = useQuery(getDeviceLogin, { userCode }, { enabled: code.length === USER_CODE_LENGTH, retry: false });
-	const error = useHeldRead(device);
-	if (device.data === undefined) {
-		const reason = error?.code === Code.NotFound ? { detail: getErrorMessage(error) } : {};
-		return <FailedReads failures={[{ what: "the device’s details", error, retry: device.refetch }]} {...reason} />;
-	}
-	const { label, system, version } = describeDevice(device.data.userAgent, device.data.ipAddress);
-	const requested = maybeTsMs(device.data.requestedAt);
+	const { label, system, version } = describeDevice(device.userAgent, device.ipAddress);
+	const requested = maybeTsMs(device.requestedAt);
 	const rows = [
 		["Device", label],
 		["System", system],
 		["Version", version],
-		["IP address", device.data.ipAddress],
+		["IP address", device.ipAddress],
 		[
 			"Requested",
 			requested === undefined ? "" : `${formatMonthDayYear(requested, pref)}, ${formatHourMinute(requested, pref)}`,
@@ -61,6 +56,10 @@ function DeviceDetails({ userCode }: { userCode: string }) {
 export function CliDevice() {
 	const [linkedCode] = useQueryState("code");
 	const [userCode, setUserCode] = useState(linkedCode ?? "");
+	const { user } = useAuth();
+	const complete = userCode.replace(/[^a-z0-9]/gi, "").length === USER_CODE_LENGTH;
+	const device = useQuery(getDeviceLogin, { userCode }, { enabled: user !== null && complete, retry: false });
+	const loadError = useHeldRead(device);
 	const approve = useMutation(approveDeviceLogin);
 
 	const submit = (event: SubmitEvent<HTMLFormElement>) => {
@@ -68,7 +67,9 @@ export function CliDevice() {
 		approve.mutate({ userCode });
 	};
 
-	const errorText = approve.error !== null ? getErrorMessage(approve.error, "Could not sign in the device") : undefined;
+	const codeError = approve.error ?? (loadError?.code === Code.NotFound ? loadError : null);
+	const unknownCode = codeError?.code === Code.NotFound;
+	const errorText = codeError !== null ? getErrorMessage(codeError, "Could not sign in the device") : undefined;
 
 	if (approve.isSuccess) {
 		return (
@@ -112,8 +113,16 @@ export function CliDevice() {
 							)}
 						</TerminalCode>
 					)}
-					<DeviceDetails userCode={userCode} />
-					<Button type="submit" size="xl" className="w-full" disabled={approve.isPending || userCode.trim() === ""}>
+					{device.data !== undefined && <DeviceDetails device={device.data} />}
+					{device.data === undefined && !unknownCode && (
+						<FailedReads failures={[{ what: "the device’s details", error: loadError, retry: device.refetch }]} />
+					)}
+					<Button
+						type="submit"
+						size="xl"
+						className="w-full"
+						disabled={approve.isPending || unknownCode || userCode.trim() === ""}
+					>
 						{approve.isPending && <Spinner className="size-4" />}
 						Approve
 					</Button>

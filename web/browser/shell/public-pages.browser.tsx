@@ -180,18 +180,32 @@ test("editing an invalid device code clears the approval error", async () => {
 	await expect.element(page.getByText("That code is invalid or has expired.", { exact: true })).not.toBeInTheDocument();
 });
 
-test("a linked device code that expired says so", async () => {
+test.each(["linked", "typed"])("a %s device code that expired says so once and cannot be approved", async (entry) => {
 	const api = new FakeApi()
 		.on(UserService, {
 			whoAmI: () => ({ user: { id: "owner", email: "owner@acme.test" } }),
 		})
 		.on(AuthService, {
-			getDeviceLogin: () => {
-				throw new ConnectError("That code is invalid or has expired.", Code.NotFound);
+			getDeviceLogin: ({ userCode }) => {
+				if (userCode === "ABCD-EFGH") throw new ConnectError("That code is invalid or has expired.", Code.NotFound);
+				return { ipAddress: "203.0.113.7" };
 			},
 		});
-	await renderPublic(<CliDevice />, api, "/cli/device?code=ABCD-EFGH");
-	await expect.element(page.getByText("That code is invalid or has expired.", { exact: true })).toBeVisible();
+	await renderPublic(<CliDevice />, api, entry === "linked" ? "/cli/device?code=ABCD-EFGH" : "/cli/device");
+	const code = page.getByRole("textbox", { name: "Device code" });
+	if (entry === "typed") await code.fill("ABCD-EFGH");
+	const expired = page.getByText("That code is invalid or has expired.");
+	await expect.element(expired).toBeVisible();
+	expect(expired.elements()).toHaveLength(1);
+	await expect.element(page.getByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+	const approve = page.getByRole("button", { name: "Approve", exact: true });
+	await expect.element(approve).toBeDisabled();
+	if (entry === "typed") {
+		await code.fill("JKLM-NPQR");
+		await expect.element(page.getByText("203.0.113.7", { exact: true })).toBeVisible();
+		await expect.element(expired).not.toBeInTheDocument();
+		await expect.element(approve).toBeEnabled();
+	}
 });
 
 test("device details that fail to load say so and load on retry", async () => {
@@ -208,6 +222,7 @@ test("device details that fail to load say so and load on retry", async () => {
 		});
 	await renderPublic(<CliDevice />, api, "/cli/device?code=ABCD-EFGH");
 	await expect.element(page.getByText("Couldn’t load the device’s details", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("button", { name: "Approve", exact: true })).toBeEnabled();
 	fail = false;
 	await page.getByRole("button", { name: "Retry" }).click();
 	await expect.element(page.getByText("203.0.113.7", { exact: true })).toBeVisible();
