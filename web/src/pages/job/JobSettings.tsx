@@ -598,7 +598,7 @@ export function JobSettingsView({
 						<LimitFields
 							value={form}
 							errors={errors}
-							defaultTimeout={defaults.jobDefaults?.timeoutSeconds}
+							defaultTimeout={jobDefaults?.timeoutSeconds}
 							disabled={disabled}
 							onChange={patch}
 						/>

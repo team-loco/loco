@@ -229,6 +229,7 @@ async function renderJobSettings(
 		regions: Object.fromEntries(
 			Object.keys(configured.value.regions).map((region) => [region, { cpu: "100m", memory: "128Mi" }]),
 		),
+		timeoutSeconds: 1800,
 	});
 	let takeOver = () => {};
 	function Page() {
@@ -319,7 +320,21 @@ test("an unset time limit shows empty and stays unset when another setting is sa
 	await zone().fill("Europe/Berlin");
 	await saveAndSettle(api);
 	await expect.poll(() => api.requests(ResourceService, "updateResource")).toHaveLength(1);
-	expect(api.requests(ResourceService, "updateResource")[0]?.job?.timeoutSeconds).toBeUndefined();
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(update?.job?.timeZone).toBe("Europe/Berlin");
+	expect(update?.job?.timeoutSeconds).toBeUndefined();
+});
+
+test("clearing a set time limit saves the job without one", async () => {
+	const { api } = await renderJobSettings(jobResource({}));
+	const limit = page.getByRole("textbox", { name: "Time limit (seconds)", exact: true });
+	await expect.element(limit).toHaveValue("3600");
+	await limit.fill("");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(update?.job?.schedule).toBe("0 9 * * *");
+	expect(update?.job?.timeoutSeconds).toBeUndefined();
 });
 
 test("clearing the time zone saves the job in UTC and the deployment sends no zone", async () => {
