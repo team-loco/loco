@@ -42,6 +42,10 @@ func cmdFakeVolume(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 		platform.volumeUsage = append(platform.volumeUsage, &resourcev1.VolumeUsage{
 			ResourceId: volume.GetId(), UsedBytes: used, MeasuredAt: fakeVolumeTime,
 		})
+	case "volume-problem":
+		requireArgs(ts, neg, args, 4, "fakeapi volume-problem <name> <message> <detail>")
+		volume := platform.resourceBySlug(args[1])
+		volume.EnvironmentStatuses[0].Regions = []*resourcev1.RegionStatus{{Message: &args[2], Detail: args[3]}}
 	default:
 		return false
 	}

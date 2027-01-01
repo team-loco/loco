@@ -10,6 +10,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"charm.land/lipgloss/v2/table"
 	"github.com/spf13/cobra"
+	"github.com/team-loco/loco/cmd/internal/problemfacts"
 	"github.com/team-loco/loco/cmd/internal/ui"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -132,7 +133,7 @@ func renderEnvironmentStatus(
 			statusLabel(region.GetStatus()),
 			ready,
 			placementLabel(region.GetPlacementStatus()),
-			region.GetMessage(),
+			regionMessage(region),
 		})
 	}
 	if err := printTable(stdout, []string{headerRegion, "STATUS", "READY", "DEPLOYMENT", "MESSAGE"}, rows); err != nil {
@@ -144,6 +145,11 @@ func renderEnvironmentStatus(
 		}
 	}
 	return nil
+}
+
+// regionMessage is the message of the region's problem with its cause and numbers, empty without a problem.
+func regionMessage(region *resourcev1.RegionStatus) string {
+	return problemfacts.Line(region.GetMessage(), region.GetDetail(), problemfacts.Of(region.GetFacts()))
 }
 
 func renderEnvironmentHeading(stdout io.Writer, environment *resourcev1.EnvironmentStatus, now time.Time) error {
@@ -248,6 +254,24 @@ func printTable(stdout io.Writer, headers []string, rows [][]string) error {
 	}
 	_, err := lipgloss.Fprintln(stdout, tableMargin.Render(t.String()))
 	return err
+}
+
+// factIndent is the left margin of a resource's facts.
+const factIndent = "  "
+
+// printFacts prints one fact per line. The terminal wraps a long one, which can still be copied whole.
+func printFacts(stdout io.Writer, facts []string) error {
+	lines := strings.ReplaceAll(strings.Join(facts, "\n"), "\n", "\n"+factIndent)
+	_, err := lipgloss.Fprintln(stdout, factIndent+lines+"\n")
+	return err
+}
+
+// wrapFact is label and text, wrapped between words at the terminal's width and indented below the text.
+func wrapFact(stdout io.Writer, label, text string) string {
+	if width := ui.TerminalWidth(stdout); width > 0 {
+		text = lipgloss.Wrap(text, max(1, width-len(factIndent)-len(label)), "")
+	}
+	return label + strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", len(label)))
 }
 
 // age is a duration in its largest whole unit, such as 45s, 12m, 3h or 2d.

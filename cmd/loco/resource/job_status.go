@@ -109,7 +109,7 @@ func jobRegionRows(regions []*resourcev1.RegionStatus, now time.Time) [][]string
 			active = run.GetId() + " (" + runDuration(run.GetStartedAt(), nil, now) + ")"
 		}
 		rows = append(rows, []string{
-			region.GetRegion(), statusLabel(region.GetStatus()), next, last, active, region.GetMessage(),
+			region.GetRegion(), statusLabel(region.GetStatus()), next, last, active, regionMessage(region),
 		})
 	}
 	return rows

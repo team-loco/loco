@@ -130,11 +130,11 @@ func renderBucketStatus(stdout io.Writer, name string, resource *resourcev1.Reso
 			"CORS:    " + corsLabel(spec.GetCorsRules()),
 		}
 		for _, region := range environment.GetRegions() {
-			if message := region.GetMessage(); message != "" {
-				lines = append(lines, "Message: "+message)
+			if message := regionMessage(region); message != "" {
+				lines = append(lines, wrapFact(stdout, "Message: ", message))
 			}
 		}
-		if _, err := lipgloss.Fprintln(stdout, tableMargin.Render(strings.Join(lines, "\n"))); err != nil {
+		if err := printFacts(stdout, lines); err != nil {
 			return err
 		}
 	}
