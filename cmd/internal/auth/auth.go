@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -43,7 +44,36 @@ func ResolveLogin(cmd *cobra.Command) (Login, error) {
 	if err != nil {
 		return Login{}, err
 	}
-	return Login{Clients: rpc.ForHost(apiHost, locoToken.Token)}, nil
+	login := &storedLogin{host: apiHost, store: store, token: locoToken}
+	return Login{Clients: rpc.ForLogin(apiHost, login.accessToken)}, nil
+}
+
+// storedLogin is the login in the token store, for a command that can outlive its access token.
+type storedLogin struct {
+	host  string
+	store keychain.TokenStore
+
+	mu    sync.Mutex
+	token *keychain.UserToken
+}
+
+// accessToken is an rpc.TokenSource. It reads the store again for an expiring or refused token, and finds
+// there the token of another command that renewed the login.
+func (l *storedLogin) accessToken(ctx context.Context, refused string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if expiresSoon(l.token) || l.token.Token == refused {
+		token, err := FreshToken(ctx, l.host, l.store)
+		if err != nil {
+			return "", err
+		}
+		l.token = token
+	}
+	return l.token.Token, nil
+}
+
+func expiresSoon(token *keychain.UserToken) bool {
+	return token.ExpiresAt.Before(time.Now().Add(refreshWindow))
 }
 
 func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) (*keychain.UserToken, error) {
@@ -66,8 +96,7 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 		)
 	}
 
-	refreshBy := time.Now().Add(refreshWindow)
-	if !locoToken.ExpiresAt.Before(refreshBy) {
+	if !expiresSoon(locoToken) {
 		return locoToken, nil
 	}
 

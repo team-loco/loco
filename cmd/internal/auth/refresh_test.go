@@ -46,7 +46,7 @@ func TestFreshTokenUsesTheTokensAConcurrentRefreshStored(t *testing.T) {
 	api := httptest.NewServer(mux)
 	t.Cleanup(api.Close)
 	store.token = &keychain.UserToken{
-		Host: api.URL, Token: "old", RefreshToken: "old-refresh", ExpiresAt: time.Now().Add(-time.Minute),
+		Host: api.URL, Token: startToken, RefreshToken: "old-refresh", ExpiresAt: time.Now().Add(-time.Minute),
 	}
 
 	got, err := FreshToken(t.Context(), api.URL, store)
