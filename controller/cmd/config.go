@@ -26,6 +26,7 @@ const (
 	envObjectStoreEndpoint    = "LOCO_OBJECT_STORE_ENDPOINT"
 	envObjectStoreRootSecret  = "LOCO_OBJECT_STORE_ROOT_SECRET" //nolint:gosec // The name of a Secret.
 	envObjectStoreRegion      = "LOCO_OBJECT_STORE_REGION"
+	envVolumeStorageClass     = "LOCO_VOLUME_STORAGE_CLASS"
 	envOTLPEndpoint           = "OTEL_EXPORTER_OTLP_ENDPOINT"
 	envOTLPTracesEndpoint     = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
 	envOTLPMetricsEndpoint    = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
@@ -51,6 +52,8 @@ type operatorConfig struct {
 	RawBuildConfig string
 	Telemetry      controller.TelemetryConfig
 	ObjectStore    controller.ObjectStoreConfig
+	// VolumeStorageClass is empty when the cluster has no storage for volumes.
+	VolumeStorageClass string
 	// Tracing exports the controller's own traces over OTLP.
 	Tracing bool
 	// Metrics exports the controller's own metrics over OTLP.
@@ -81,6 +84,7 @@ func newOperatorConfig() operatorConfig {
 		RawBuildConfig:      os.Getenv(builds.EnvConfig),
 		Telemetry:           telemetry,
 		ObjectStore:         objectStoreConfig(),
+		VolumeStorageClass:  os.Getenv(envVolumeStorageClass),
 		Tracing:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPTracesEndpoint) != "",
 		Metrics:             os.Getenv(envOTLPEndpoint) != "" || os.Getenv(envOTLPMetricsEndpoint) != "",
 		MinReadySeconds:     secondsEnv(envMinReadySeconds),

@@ -34,6 +34,8 @@
 {{/* Existing stdout files must not outrun the initial pod identity lookup. */}}
 {{- $_ := set $metadata "wait_for_metadata" true -}}
 {{- $_ := set $metadata.extract "labels" (append $metadata.extract.labels (dict "from" "pod" "key" "loco.io/platform-log-owner" "tag_name" "loco.platform.log.owner")) -}}
+{{/* The volume a replica mounts, for transform/volumes. transform/workload_logs deletes every k8s.pod. attribute of a log. */}}
+{{- $_ := set $metadata.extract "labels" (append $metadata.extract.labels (dict "from" "pod" "key" "loco.io/volume-id" "tag_name" "k8s.pod.volume.id")) -}}
 {{- $_ := set $config.processors "filter/control_plane_logs" (dict "error_mode" "propagate" "log_conditions" (list "resource.attributes[\"loco.platform.log.owner\"] == \"control-plane\"")) -}}
 {{- $processors := list -}}
 {{- range $config.service.pipelines.logs.processors -}}
@@ -105,7 +107,7 @@
 {{- end -}}
 {{- $pattern := printf "^(%s)$" (join "|" $namespaces) -}}
 {{- $filter := printf "resource.attributes[\"k8s.namespace.name\"] != nil and not IsMatch(resource.attributes[\"k8s.namespace.name\"], %s)" ($pattern | toJson) -}}
-{{- $_ := set $config.processors "filter/platform" (dict "error_mode" "propagate" "metric_conditions" (list $filter) "log_conditions" (list "resource.attributes[\"k8s.namespace.name\"] == nil" $filter)) -}}
+{{- $_ := set $config.processors "filter/platform" (dict "error_mode" "propagate" "metric_conditions" (list $filter "IsMatch(metric.name, \"^k8s\\\\.volume\\\\.\")") "log_conditions" (list "resource.attributes[\"k8s.namespace.name\"] == nil" $filter)) -}}
 {{- $platformLabel := dict "from" "pod" "key" "app.kubernetes.io/name" "tag_name" "loco.platform.service.name" -}}
 {{- $podIdentity := "k8s_attributes/platform" -}}
 {{- $receivers := list "k8s_cluster" -}}

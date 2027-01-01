@@ -120,6 +120,13 @@ spec:
             - name: LOCO_OBJECT_STORE_HOSTNAME
               value: {{ .Values.objectStore.hostname | quote }}
             {{- end }}
+            {{- with .Values.volumes.storageClassName }}
+            {{- if not (include "loco-worker.runsApps" $) }}
+            {{- fail "volumes.storageClassName needs cluster.role apps or all: the Placement controller creates the volumes" }}
+            {{- end }}
+            - name: LOCO_VOLUME_STORAGE_CLASS
+              value: {{ . | quote }}
+            {{- end }}
             - name: LOCO_REGISTRY_AUTH
               value: {{ .Values.registry.auth | quote }}
             - name: LOCO_REGISTRY_CREDENTIAL_CHECK_INTERVAL

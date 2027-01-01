@@ -77,6 +77,9 @@ func (a *Agent) register(ctx context.Context) error {
 		ObjectStoreHostname: a.cfg.ObjectStoreHostname,
 		GatewayAddresses:    gateway.Addresses,
 		GatewayUnread:       !read,
+
+		Volumes:                a.cfg.VolumeStorageClass != "",
+		VolumeLargestFreeBytes: a.getVolumeRoom(ctx),
 	}
 	resp, err := a.announce(ctx, stored, req)
 	if err != nil {

@@ -287,6 +287,16 @@ Behind Cloudflare, which rewrites some requests after the client signed them:
 - Add a Cache Rule that bypasses the cache for the hostname. Without it Cloudflare can turn the first `HEAD` request of a file with a cacheable extension, such as `.pdf` or `.jpg`, into a `GET`, and the store refuses the changed request with `SignatureDoesNotMatch`. Loco sends a `HEAD` before it makes a link to an object.
 - The gateway restores the `Accept-Encoding` header that S3 SDKs sign. rclone signs another value for downloads, so give it `--s3-use-accept-encoding-gzip=false`.
 
+### Volumes
+
+Volumes are off by default. Set `volumes.storageClassName` in the worker values to a StorageClass of the worker cluster to offer them in its region. The class needs `reclaimPolicy: Delete`, `allowVolumeExpansion: true` and `volumeBindingMode: WaitForFirstConsumer`. Check the class before you set it:
+
+```sh
+kubectl get storageclass
+```
+
+A missing class, or one with `reclaimPolicy: Retain`, creates no disks: each new volume reports the class as its problem until you fix the value. Emptying the value stops new volumes only. The volumes that exist keep their disks and keep working.
+
 ### Configure certificate solvers
 
 Both charts create a Let's Encrypt ACME ClusterIssuer by default and fail to render until `certManager.issuer.solvers` holds cert-manager's [solver list](https://cert-manager.io/docs/configuration/acme/#solvers). Loco assumes no DNS provider. The worker Certificate covers wildcard names, which ACME issues only through DNS-01, so configure a DNS-01 solver for your DNS provider. The starter values set `solvers: []`, and both charts refuse to render until you replace it with your provider's solver, as in this Cloudflare example:

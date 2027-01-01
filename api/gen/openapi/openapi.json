@@ -14117,6 +14117,20 @@
             ],
             "title": "object_store_hostname",
             "description": "the worker chart's objectStore.hostname; see RegisterRequest.object_store_hostname."
+          },
+          "volumes": {
+            "type": "boolean",
+            "title": "volumes",
+            "description": "the worker chart sets volumes.storageClassName; see RegisterRequest.volumes."
+          },
+          "volumeLargestFreeBytes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "volume_largest_free_bytes",
+            "format": "int64",
+            "description": "see RegisterRequest.volume_largest_free_bytes.\nint64.gte = 0\n"
           }
         },
         "title": "Heartbeat",
@@ -14717,6 +14731,20 @@
             ],
             "title": "object_store_hostname",
             "description": "the worker chart's objectStore.hostname: the one hostname that serves the cluster's buckets, path-style.\n Empty serves them under s3.\u003cregion\u003e. of each app domain."
+          },
+          "volumes": {
+            "type": "boolean",
+            "title": "volumes",
+            "description": "the worker chart sets volumes.storageClassName: the cluster has storage for volumes."
+          },
+          "volumeLargestFreeBytes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "volume_largest_free_bytes",
+            "format": "int64",
+            "description": "the size of the largest volume that fits on one node right now. Unset when the cluster's storage\n driver does not publish its free space.\nint64.gte = 0\n"
           }
         },
         "title": "RegisterRequest",

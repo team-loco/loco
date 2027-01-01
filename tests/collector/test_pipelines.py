@@ -380,7 +380,10 @@ def test_tenancy_comes_from_pod_resource_labels(worker_relays):
         }
         expected = TENANT_LABELS | BUILD_LABELS | RUN_LABELS | GATEWAY_LABELS
         if label == "node-collector-agent k8s_attributes/pod_uid":
-            expected |= {"loco.io/platform-log-owner": "loco.platform.log.owner"}
+            expected |= {
+                "loco.io/platform-log-owner": "loco.platform.log.owner",
+                "loco.io/volume-id": "k8s.pod.volume.id",
+            }
         assert labels == expected, label
 
 

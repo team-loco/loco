@@ -205,7 +205,7 @@ func TestTransientErrorsAreRetriedAndReportedOnce(t *testing.T) {
 	resource := schema.GroupResource{Group: testGroup, Resource: testResource}
 	timeout := apierrors.NewServerTimeout(resource, "patch", 1)
 	ka := newKubeApplier(t)
-	ka.errs = []error{timeout, applier.ErrPlacementDeleting}
+	ka.errs = []error{timeout, applier.ErrPlacementDeleting, applier.ErrPlacementKept}
 	r := newReports()
 	rec := New(ka.Applier, r.report, testConfig(1))
 	rec.Submit(work(t, 1))

@@ -69,6 +69,7 @@ const (
 	// bucketWorkers stays under RustFS's 8 concurrent bucket mutations. Four repaired 34.7 buckets
 	// a second against RustFS 1.0.7; 100,000 buckets over bucketRepairPeriod need 4.6.
 	bucketWorkers = 4
+	volumeWorkers = 4
 
 	reconcileSpan       = "placement.reconcile"
 	namespaceSpan       = "placement.namespace"
@@ -125,8 +126,10 @@ type PlacementReconciler struct {
 	Clock clock.PassiveClock
 
 	ObjectStore ObjectStoreConfig
-	bucketSyncs bucketSchedule
-	bucketNames bucketNameLocks
+	// VolumeStorageClass is the class new volumes' disks come from; empty when the cluster has none.
+	VolumeStorageClass string
+	bucketSyncs        bucketSchedule
+	bucketNames        bucketNameLocks
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=placements,verbs=get;list;watch;create;update;patch;delete
@@ -147,6 +150,10 @@ type PlacementReconciler struct {
 // +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;create;list;watch;patch;update;delete
 // +kubebuilder:rbac:groups=core,resources=nodes,verbs=get;list;watch
 // +kubebuilder:rbac:groups=networking.k8s.io,resources=servicecidrs,verbs=get;list;watch
+// +kubebuilder:rbac:groups=core,resources=persistentvolumeclaims,verbs=get;create;list;watch;patch;delete
+// +kubebuilder:rbac:groups=core,resources=persistentvolumes,verbs=get
+// +kubebuilder:rbac:groups=storage.k8s.io,resources=storageclasses,verbs=get
+// +kubebuilder:rbac:groups=storage.k8s.io,resources=csistoragecapacities,verbs=list
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -261,6 +268,9 @@ func (r *PlacementReconciler) reconcileWorkload(
 ) (ctrl.Result, error) {
 	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
 		return r.reconcileBucket(ctx, app)
+	}
+	if app.Spec.Type == locov1alpha1.ResourceTypeVolume {
+		return r.reconcileVolume(ctx, app)
 	}
 	if app.Spec.Type == locov1alpha1.ResourceTypeJob {
 		envSecret, err := r.preparePods(ctx, app)
@@ -852,7 +862,8 @@ func desiredDeployment(
 	template := podTemplate(app, namespace, envSecret, telemetry, &service.Resources.ContainerResources,
 		corev1.RestartPolicyAlways)
 	listen(&template.Spec.Containers[0], service.Deployment)
-	if service.Deployment.Port != nil {
+	// A volume's service has no other replica to take traffic, so draining would only lengthen the gap.
+	if service.Deployment.Port != nil && service.Volume == nil {
 		drain := int64(drainSeconds)
 		hook := corev1ac.LifecycleHandler().WithSleep(corev1ac.SleepAction().WithSeconds(drain))
 		template.Spec.Containers[0].WithLifecycle(corev1ac.Lifecycle().WithPreStop(hook))
@@ -861,17 +872,9 @@ func desiredDeployment(
 
 	selectorLabels := map[string]string{labelApp: name}
 	selector := metav1ac.LabelSelector().WithMatchLabels(selectorLabels)
-	surge := intstr.FromString(strconv.Itoa(locov1alpha1.RolloutSurgePercent) + "%")
-	// No old replica stops before a new one is available, so a rollout that never
-	// becomes ready leaves the previous version serving at full capacity.
-	unavailable := intstr.FromInt32(0)
-	rollingUpdate := appsv1ac.RollingUpdateDeployment().WithMaxSurge(surge).WithMaxUnavailable(unavailable)
-	strategy := appsv1ac.DeploymentStrategy().
-		WithType(appsv1.RollingUpdateDeploymentStrategyType).
-		WithRollingUpdate(rollingUpdate)
 	deploymentSpec := appsv1ac.DeploymentSpec().
 		WithSelector(selector).
-		WithStrategy(strategy).
+		WithStrategy(deploymentStrategy(service)).
 		WithMinReadySeconds(minReadySeconds).
 		WithTemplate(template)
 
@@ -884,6 +887,21 @@ func desiredDeployment(
 		WithLabels(labels).
 		WithOwnerReferences(placementOwner(app)).
 		WithSpec(deploymentSpec)
+}
+
+// deploymentStrategy stops the old replica first for a service with a volume, which one pod mounts at a time.
+func deploymentStrategy(service *locov1alpha1.ServiceSpec) *appsv1ac.DeploymentStrategyApplyConfiguration {
+	if service.Volume != nil {
+		return appsv1ac.DeploymentStrategy().WithType(appsv1.RecreateDeploymentStrategyType)
+	}
+	surge := intstr.FromString(strconv.Itoa(locov1alpha1.RolloutSurgePercent) + "%")
+	// No old replica stops before a new one is available, so a rollout that never
+	// becomes ready leaves the previous version serving at full capacity.
+	unavailable := intstr.FromInt32(0)
+	rollingUpdate := appsv1ac.RollingUpdateDeployment().WithMaxSurge(surge).WithMaxUnavailable(unavailable)
+	return appsv1ac.DeploymentStrategy().
+		WithType(appsv1.RollingUpdateDeploymentStrategyType).
+		WithRollingUpdate(rollingUpdate)
 }
 
 // podTemplate is the pod every resource type runs: the container, its env and the pod's security.
@@ -937,10 +955,12 @@ func podTemplate(
 			corev1.LabelArchStable: strings.TrimPrefix(workload.Platform, "linux/"),
 		}).
 		WithContainers(container)
-	return corev1ac.PodTemplateSpec().
+	template := corev1ac.PodTemplateSpec().
 		WithLabels(podLabels).
 		WithAnnotations(podAnnotations).
 		WithSpec(podSpec)
+	mountVolume(template, app.Spec.VolumeMount())
+	return template
 }
 
 // listen opens the service port and its probes. A service without a port is a worker that never
@@ -995,6 +1015,10 @@ func (r *PlacementReconciler) ensureDeployment(
 		stoppedSets, previous, err = r.stoppedReplicaSets(ctx, namespace, name, stopped, proven)
 		if err != nil {
 			return nil, err
+		}
+		if app.Spec.ServiceSpec.Volume != nil {
+			// The failed version may have changed the data, so the one before it must not start on it.
+			previous = nil
 		}
 		kept = keepsRunning(app, stopped, previous)
 		if kept {
@@ -1154,10 +1178,14 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		predicate.GenerationChangedPredicate{},
 		predicate.AnnotationChangedPredicate{},
 	)
-	isBucket := predicate.NewPredicateFuncs(func(obj client.Object) bool {
-		app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The predicate takes Placements only.
-		return app.Spec.Type == locov1alpha1.ResourceTypeBucket
-	})
+	hasType := func(resourceType string) predicate.Predicate {
+		return predicate.NewPredicateFuncs(func(obj client.Object) bool {
+			app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The predicate takes Placements only.
+			return app.Spec.Type == resourceType
+		})
+	}
+	isBucket, isVolume := hasType(locov1alpha1.ResourceTypeBucket), hasType(locov1alpha1.ResourceTypeVolume)
+	hasOwnQueue := predicate.Or(isBucket, isVolume)
 	placementPredicates := builder.WithPredicates(placementChanged)
 	placementHandler := handler.EnqueueRequestsFromMapFunc(placementForObject)
 	// Gateways report attachment and acceptance in status. Only desired route changes need repair.
@@ -1177,7 +1205,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	)
 
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
-		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, predicate.Not(isBucket))).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, predicate.Not(hasOwnQueue))).
 		Watches(&appsv1.Deployment{}, placementHandler).
 		Watches(&batchv1.Job{}, placementHandler).
 		Watches(&appsv1.ReplicaSet{}, placementHandler, placementPredicates).
@@ -1202,7 +1230,17 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err != nil {
 		return err
 	}
-	// Buckets have their own queue and workers, so a hung pool never delays an app's reconcile.
+	// Buckets and volumes have their own queues and workers, so a hung pool or many volumes never delay an
+	// app's reconcile.
+	err = ctrl.NewControllerManagedBy(mgr).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isVolume)).
+		Watches(&corev1.PersistentVolumeClaim{}, placementHandler).
+		WithOptions(crcontroller.Options{MaxConcurrentReconciles: volumeWorkers}).
+		Named("volume-placement").
+		Complete(r)
+	if err != nil {
+		return err
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isBucket)).
 		WithOptions(crcontroller.Options{MaxConcurrentReconciles: bucketWorkers}).

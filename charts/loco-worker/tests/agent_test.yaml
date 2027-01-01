@@ -101,6 +101,27 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_OBJECT_STORE_HOSTNAME, value: s3-us-ny-1.apps.test}
+  - it: tells the agent the storage class of volumes and lets it read that class's free space
+    set:
+      volumes.storageClassName: disks
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_VOLUME_STORAGE_CLASS, value: disks}
+        template: templates/agent-deployment.yaml
+      - contains:
+          path: rules
+          content: {apiGroups: ["storage.k8s.io"], resources: ["csistoragecapacities"], verbs: ["list"]}
+        documentSelector: {path: kind, value: ClusterRole}
+        template: templates/agent-rbac.yaml
+  - it: refuses volumes on a cluster that runs only builds
+    set:
+      volumes.storageClassName: disks
+      cluster.role: builds
+    template: templates/agent-deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: "volumes.storageClassName needs cluster.role apps or all"
   - it: reports no hostname for an object store that does not run
     set:
       objectStore.hostname: s3-us-ny-1.apps.test

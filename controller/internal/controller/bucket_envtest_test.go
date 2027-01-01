@@ -522,12 +522,12 @@ var _ = Describe("Bucket Placement", func() {
 		withDisk := bucket("bucket-disk")
 		withDisk.Spec.Disk = testDisk
 		Expect(ensureTestNamespace(ctx, k8sClient, withDisk)).To(Succeed())
-		Expect(k8sClient.Create(ctx, withDisk)).To(MatchError(ContainSubstring("a bucket takes no disk")))
+		Expect(k8sClient.Create(ctx, withDisk)).To(MatchError(ContainSubstring("every other type takes none")))
 
 		diskless := isolationTestPlacement("bucket-disk", "service-diskless")
 		diskless.Spec.Disk = ""
 		Expect(ensureTestNamespace(ctx, k8sClient, diskless)).To(Succeed())
-		Expect(k8sClient.Create(ctx, diskless)).To(MatchError(ContainSubstring("every other type needs one")))
+		Expect(k8sClient.Create(ctx, diskless)).To(MatchError(ContainSubstring("a service or job needs a disk")))
 	})
 })
 

@@ -94,11 +94,11 @@ func (r *PlacementReconciler) reconcileBucket(ctx context.Context, app *locov1al
 		serving := servesCurrentRevision(app)
 		setPlacementProblem(app, locov1alpha1.ProblemReconcileFailed, fmt.Sprintf("failed to set up bucket: %v", err))
 		// A bucket that serves this revision keeps serving it while a repair fails.
-		setBucketReady(app, serving)
+		setStorageReady(app, serving)
 		return ctrl.Result{RequeueAfter: bucketRetry}, nil
 	}
 	r.bucketSyncs.record(app, now, keys.previousExpiry)
-	markBucketReady(app, now)
+	markStorageReady(app, now)
 	return ctrl.Result{RequeueAfter: r.bucketSyncs.plan(app, now).next.Sub(now)}, nil
 }
 
@@ -222,8 +222,8 @@ func (r *PlacementReconciler) deleteBucket(ctx context.Context, app *locov1alpha
 	return err
 }
 
-// markBucketReady records that the pool holds the revision the spec names.
-func markBucketReady(app *locov1alpha1.Placement, now time.Time) {
+// markStorageReady records that a bucket or volume is as the revision the spec names asks.
+func markStorageReady(app *locov1alpha1.Placement, now time.Time) {
 	if app.Status.Rollout == nil {
 		app.Status.Rollout = &locov1alpha1.RolloutStatus{}
 	}
@@ -234,12 +234,12 @@ func markBucketReady(app *locov1alpha1.Placement, now time.Time) {
 	rollout.Healthy = true
 	rollout.DeployedRevision = app.Status.ObservedPlacementRevision
 	rollout.Problem = nil
-	setBucketReady(app, true)
+	setStorageReady(app, true)
 }
 
-// setBucketReady reports the bucket as one replica, ready when the pool serves it, as the agent
+// setStorageReady reports a bucket or volume as one replica, ready when it is usable, as the agent
 // and API read every placement's readiness.
-func setBucketReady(app *locov1alpha1.Placement, ready bool) {
+func setStorageReady(app *locov1alpha1.Placement, ready bool) {
 	app.Status.Rollout.DesiredReplicas = 1
 	app.Status.Rollout.Available = ready
 	app.Status.ReadyReplicas = 0

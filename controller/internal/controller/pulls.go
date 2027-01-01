@@ -37,6 +37,19 @@ const (
 // reasonSandboxFailed is the event the kubelet records each time a pod's sandbox does not start.
 const reasonSandboxFailed = "FailedCreatePodSandBox"
 
+const (
+	reasonAttachFailed = "FailedAttachVolume"
+	reasonMountFailed  = "FailedMount"
+)
+
+// startFailures says why a pod has no sandbox, by the event its node recorded. A pod whose volume is not
+// attached or mounted has none either.
+var startFailures = map[string]string{
+	reasonSandboxFailed: detailNodeCannotStart,
+	reasonAttachFailed:  detailVolumeNotOnNode,
+	reasonMountFailed:   detailVolumeNotOnNode,
+}
+
 // maxSandboxNoteBytes bounds the text of a cached sandbox failure; the kubelet sends any length.
 const maxSandboxNoteBytes = 256
 
@@ -50,6 +63,8 @@ type podEvent struct {
 	readinessFailure  string
 	readinessFailedAt metav1.Time
 	sandboxFailedAt   metav1.Time
+	// startFailure is the newest sandbox failure, from startFailures.
+	startFailure string
 }
 
 type podEventKind int
@@ -74,7 +89,7 @@ func kindOfPodEvent(e *eventsv1.Event) podEventKind {
 		return podEventLivenessKill
 	case e.Reason == reasonUnhealthy && strings.HasPrefix(e.Note, kubeletReadinessFailed):
 		return podEventReadinessFailure
-	case e.Reason == reasonSandboxFailed:
+	case startFailures[e.Reason] != "":
 		return podEventSandboxFailure
 	default:
 		return podEventIgnored
@@ -93,7 +108,7 @@ func trimPodEvent(obj any) (any, error) {
 		return trimmed, nil
 	}
 	trimmed.CreationTimestamp, trimmed.Reason, trimmed.Note = e.CreationTimestamp, e.Reason, e.Note
-	if e.Reason == reasonSandboxFailed {
+	if kindOfPodEvent(e) == podEventSandboxFailure {
 		// The clone frees the rest of the text.
 		trimmed.Note = strings.Clone(clip.Bytes(e.Note, maxSandboxNoteBytes))
 	}
@@ -155,7 +170,7 @@ func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj clie
 	case kind == podEventReadinessFailure && at.After(recorded.readinessFailedAt.Time):
 		recorded.readinessFailure, recorded.readinessFailedAt = e.Note, at
 	case kind == podEventSandboxFailure && at.After(recorded.sandboxFailedAt.Time):
-		recorded.sandboxFailedAt = at
+		recorded.sandboxFailedAt, recorded.startFailure = at, startFailures[e.Reason]
 		slog.WarnContext(ctx, "node could not start a replica", "pod", key, "node", pod.Spec.NodeName, "error", e.Note)
 	case kind == podEventPull && at.After(recorded.pulledAt.Time):
 		recorded.pull, recorded.pulledAt = e.Reason, at

@@ -185,3 +185,24 @@ func TestDeletingPlacementIsReadOnce(t *testing.T) {
 		t.Fatalf("deleting Placement reads = %d, want one", reads)
 	}
 }
+
+func TestAKeptVolumeBlocksANewPlacementOfItsResourceUntilItIsDeleted(t *testing.T) {
+	requested := placement(t, "restored", 1)
+	kept := appliedApplication(1, false)
+	kept.Spec.PlacementID = "kept"
+	kept.Annotations[loco.KeyPlacementID] = "kept"
+	kept.Spec.Type = loco.ResourceTypeVolume
+	a, writes := newRecordingApplier(t, kept)
+	if err := a.ApplyPlacement(t.Context(), requested); !errors.Is(err, ErrPlacementKept) {
+		t.Fatalf("apply over a kept volume = %v, want it blocked", err)
+	}
+	if len(writes.writes) != 0 {
+		t.Fatalf("apply over a kept volume wrote %v", writes.writes)
+	}
+	if err := a.client.Delete(t.Context(), kept); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.ApplyPlacement(t.Context(), requested); err != nil {
+		t.Fatalf("apply after the operator deleted the kept volume = %v", err)
+	}
+}

@@ -3,7 +3,6 @@ package controller
 import (
 	"cmp"
 	"context"
-	"slices"
 	"sort"
 	"time"
 
@@ -171,6 +170,9 @@ func (r *PlacementReconciler) observeReplicas(
 	if placed {
 		observeDeadline(rollout, previous, revision, settled, app.Spec.ServiceSpec.DeployTimeoutSeconds, now)
 	}
+	if app.Spec.ServiceSpec.Volume != nil {
+		noteNothingServes(rollout, previous, revision)
+	}
 	if stopped := cmp.Or(rollout.Stopped, exhausted); stopped != nil {
 		rollout.Problem = &locov1alpha1.Problem{
 			Reason:  stopped.Reason,
@@ -198,6 +200,29 @@ func (r *PlacementReconciler) observeReplicas(
 	}
 	app.Status.Rollout = rollout
 	return r.nextObservation(app, current, now), nil
+}
+
+// noteNothingServes says what a stopped version of a service with a volume leaves behind: its old replica
+// stopped first, to release the volume.
+func noteNothingServes(rollout, previous *locov1alpha1.RolloutStatus, revision int64) {
+	replaced := previous.DeployedRevision != 0 && previous.DeployedRevision != revision
+	stoppedNow := rollout.Stopped != nil && previous.Stopped == nil
+	if replaced && stoppedNow {
+		rollout.Stopped.Detail = clip.Bytes(rollout.Stopped.Detail, 1024-len(detailNothingServes)) + detailNothingServes
+	}
+}
+
+// startProblem is why a replica of the revision never started on its node, nil when none reports it.
+func startProblem(replicas []locov1alpha1.ReplicaStatus, revision int64) *locov1alpha1.Problem {
+	for _, replica := range replicas {
+		if replica.PlacementRevision != revision {
+			continue
+		}
+		if replica.Detail == detailNodeCannotStart || replica.Detail == detailVolumeNotOnNode {
+			return &locov1alpha1.Problem{Detail: replica.Detail}
+		}
+	}
+	return nil
 }
 
 // keepsServing is whether a deployed, available revision still has the ready replicas its desired count needs.
@@ -290,10 +315,8 @@ func observeDeadline(
 		return
 	}
 	problem := rollout.Problem
-	if problem == nil && slices.ContainsFunc(rollout.Replicas, func(replica locov1alpha1.ReplicaStatus) bool {
-		return replica.PlacementRevision == revision && replica.Detail == detailNodeCannotStart
-	}) {
-		problem = &locov1alpha1.Problem{Detail: detailNodeCannotStart}
+	if problem == nil {
+		problem = startProblem(rollout.Replicas, revision)
 	}
 	rollout.Stopped = timedOutRevision(revision, timeoutSeconds, problem, now)
 	rollout.Available = false
@@ -362,7 +385,7 @@ func replicaProblemCause(
 	if reason == locov1alpha1.ProblemUnschedulable {
 		for _, condition := range pod.Status.Conditions {
 			if condition.Type == corev1.PodScheduled {
-				return condition.Message, locov1alpha1.ProblemFacts{}
+				return schedulingDetail(condition.Message), locov1alpha1.ProblemFacts{}
 			}
 		}
 	}

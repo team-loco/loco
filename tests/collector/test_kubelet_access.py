@@ -17,8 +17,8 @@ KUBELET_RESOURCES = {"stats": "nodes/stats"}
 
 
 @contextmanager
-def fake_kubelet(directory):
-    """Serve a node's stats summary and pod list over TLS; yields the paths requested."""
+def fake_kubelet(directory, pods=()):
+    """Serve a node's stats summary, with the pods' stats, and an empty pod list over TLS; yields the paths requested."""
     requested = set()
     summary = {
         "node": {
@@ -35,7 +35,7 @@ def fake_kubelet(directory):
                 "workingSetBytes": 1048576,
             },
         },
-        "pods": [],
+        "pods": list(pods),
     }
 
     class Kubelet(BaseHTTPRequestHandler):

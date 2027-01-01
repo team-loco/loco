@@ -22,7 +22,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
 
-	"github.com/team-loco/loco/agent/pkg/cluster"
 	"github.com/team-loco/loco/agent/pkg/identity"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
@@ -88,6 +87,14 @@ func (f *fakeRegistrar) Register(
 	}
 	if req.GetObjectStoreHostname() != testStoreHostname {
 		f.t.Errorf("object store hostname %q, want %s", req.GetObjectStoreHostname(), testStoreHostname)
+	}
+	if !req.GetVolumes() || req.GetVolumeLargestFreeBytes() != testVolumeFreeBytes {
+		f.t.Errorf(
+			"volumes %t with %d bytes free, want %d",
+			req.GetVolumes(),
+			req.GetVolumeLargestFreeBytes(),
+			testVolumeFreeBytes,
+		)
 	}
 	if !slices.Equal(req.GetGatewayAddresses(), []string{testGatewayAddress}) {
 		f.t.Errorf("gateway addresses %v, want [%s]", req.GetGatewayAddresses(), testGatewayAddress)
@@ -163,7 +170,8 @@ func newTestRegistrar(t *testing.T) (*fakeRegistrar, *fake.Clientset, func(joinT
 	kube := fake.NewClientset(&corev1.Namespace{
 		Name: metav1.NamespaceSystem,
 		UID:  types.UID(registrar.clusterKey),
-	})
+	}, testVolumeRoom())
+	inspector := volumeInspector(t, kube, metav1.NamespaceDefault, "")
 	server := connect.NewServer()
 	agentv1connect.RegisterAgentServiceHandler(server, registrar)
 	transport := connectinprocess.New(server)
@@ -173,7 +181,7 @@ func newTestRegistrar(t *testing.T) (*fakeRegistrar, *fake.Clientset, func(joinT
 		return &Agent{
 			cfg:         registeringConfig(joinToken),
 			client:      agentv1connect.NewAgentServiceClient(connectClient),
-			inspector:   cluster.NewInspector(kube, metav1.NamespaceDefault, ""),
+			inspector:   inspector,
 			identities:  identity.NewStore(kube, metav1.NamespaceDefault, t.Name()),
 			credentials: credentials,
 			domains:     testDomains(t),

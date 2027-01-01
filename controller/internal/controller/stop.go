@@ -110,6 +110,9 @@ func deployTimeout(seconds int32) string {
 	return fmt.Sprintf("%d s", seconds)
 }
 
+// detailNothingServes ends the detail of a stopped version whose service has a volume.
+const detailNothingServes = "; nothing is serving, because the previous version stopped to release the volume"
+
 const annotationDeploymentRevision = "deployment.kubernetes.io/revision"
 
 // stoppedReplicaSets lists the Deployment's ReplicaSets of the stopped revision and the one that

@@ -3,6 +3,7 @@ package v1alpha1
 import (
 	"errors"
 	"fmt"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -40,8 +41,14 @@ var (
 	errCPUMissing             = errors.New("cpu must be set")
 	errMemoryMissing          = errors.New("memory must be set")
 	errDiskNotPositive        = errors.New("disk must be a positive quantity")
-	errGraceNegative          = errors.New("healthCheck.startupGracePeriod cannot be negative")
-	errRoutingWithoutPort     = errors.New(
+	errVolumeSize             = errors.New("volumeSpec.size must be a positive quantity")
+	errVolumeIDMissing        = errors.New("volume.volumeId must be set")
+	errVolumePath             = errors.New(
+		`volume.path must be an absolute path below "/" without ":", ".." or a trailing "/"`,
+	)
+	errVolumeReplicas     = errors.New("a service with a volume runs one replica without autoscaling")
+	errGraceNegative      = errors.New("healthCheck.startupGracePeriod cannot be negative")
+	errRoutingWithoutPort = errors.New(
 		"routing needs deployment.port: a service without a port receives no traffic",
 	)
 	errHealthWithoutPort = errors.New("healthCheck needs port: the HTTP check probes the service port")
@@ -88,6 +95,12 @@ const (
 	maxBucketExpiryDays   = 9999
 )
 
+// Bounds of a VolumeMount's user; a pod's user namespace maps 65536 users.
+const (
+	MinVolumeUser = 1
+	MaxVolumeUser = 65535
+)
+
 // Bounds of a RestartPolicySpec and a deploy timeout.
 const (
 	MinRestarts             = 1
@@ -126,7 +139,7 @@ func (spec *PlacementSpec) Validate() error {
 	if err := spec.validateTypeSpec(); err != nil {
 		return err
 	}
-	if spec.Type != ResourceTypeBucket {
+	if spec.Type == ResourceTypeService || spec.Type == ResourceTypeJob {
 		if err := ValidateDisk(spec.Disk); err != nil {
 			return err
 		}
@@ -138,6 +151,8 @@ func (spec *PlacementSpec) Validate() error {
 		return spec.JobSpec.Validate()
 	case ResourceTypeBucket:
 		return spec.BucketSpec.Validate()
+	case ResourceTypeVolume:
+		return spec.VolumeSpec.Validate()
 	default:
 		return fmt.Errorf("unknown resource type: %s", spec.Type)
 	}
@@ -153,6 +168,7 @@ func (spec *PlacementSpec) validateTypeSpec() error {
 		{ResourceTypeService, "serviceSpec", spec.ServiceSpec != nil},
 		{ResourceTypeJob, "jobSpec", spec.JobSpec != nil},
 		{ResourceTypeBucket, "bucketSpec", spec.BucketSpec != nil},
+		{ResourceTypeVolume, "volumeSpec", spec.VolumeSpec != nil},
 	}
 	for _, typeSpec := range specs {
 		own := typeSpec.resourceType == spec.Type
@@ -195,6 +211,36 @@ func (spec *BucketSpec) Validate() error {
 	return nil
 }
 
+// Validate checks a volume's size.
+func (spec *VolumeSpec) Validate() error {
+	size, err := resource.ParseQuantity(spec.Size)
+	if err != nil || size.Sign() <= 0 {
+		return fmt.Errorf("%w, got %q", errVolumeSize, spec.Size)
+	}
+	return nil
+}
+
+// Validate checks which volume a service or job mounts, where, and the user it runs as.
+func (mount *VolumeMount) Validate() error {
+	if mount.VolumeID == "" {
+		return errVolumeIDMissing
+	}
+	clean := path.Clean("/"+mount.Path) == mount.Path
+	if !clean || mount.Path == "/" {
+		return fmt.Errorf("%w, got %q", errVolumePath, mount.Path)
+	}
+	if strings.Contains(mount.Path, ":") {
+		return fmt.Errorf("%w, got %q", errVolumePath, mount.Path)
+	}
+	if mount.User == nil {
+		return nil
+	}
+	if *mount.User < MinVolumeUser || *mount.User > MaxVolumeUser {
+		return fmt.Errorf("volume.user must be between %d and %d, got %d", MinVolumeUser, MaxVolumeUser, *mount.User)
+	}
+	return nil
+}
+
 // Validate checks a job spec's container, resources, schedule and run limits.
 func (spec *JobSpec) Validate() error {
 	if err := validateContainerSpec(&spec.Container); err != nil {
@@ -202,6 +248,11 @@ func (spec *JobSpec) Validate() error {
 	}
 	if err := spec.Resources.Validate(); err != nil {
 		return fmt.Errorf("invalid resources: %w", err)
+	}
+	if spec.Volume != nil {
+		if err := spec.Volume.Validate(); err != nil {
+			return err
+		}
 	}
 	if err := validateScheduleTimeZone(spec.TimeZone); err != nil {
 		return err
@@ -254,6 +305,15 @@ func validateServiceSpec(spec *ServiceSpec) error {
 	}
 	if err := spec.Resources.Validate(); err != nil {
 		return fmt.Errorf("invalid resources: %w", err)
+	}
+
+	if spec.Volume != nil {
+		if spec.Resources.Scalers.Enabled || spec.Resources.Replicas.Max != 1 {
+			return errVolumeReplicas
+		}
+		if err := spec.Volume.Validate(); err != nil {
+			return err
+		}
 	}
 
 	if spec.Routing != nil {

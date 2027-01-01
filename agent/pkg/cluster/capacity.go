@@ -248,6 +248,7 @@ type capacityRecord struct {
 	platform    string
 	node        string
 	acceptsPods bool
+	labels      map[string]string
 	readySince  time.Time
 	// pod identifies an assigned, non-terminal pod for the reservation export.
 	pod *capacityPod
@@ -374,7 +375,7 @@ func capacityContribution(obj any) (*capacityObject, error) {
 		metadata = metav1.ObjectMeta{Name: obj.Name, UID: obj.UID, ResourceVersion: obj.ResourceVersion}
 		record.amount = capacityAmount{cpu: obj.Status.Allocatable.Cpu().MilliValue(),
 			memory: obj.Status.Allocatable.Memory().Value(), pods: obj.Status.Allocatable.Pods().Value()}
-		record.acceptsPods = acceptsPods(obj)
+		record.acceptsPods, record.labels = acceptsPods(obj), obj.Labels
 		for _, condition := range obj.Status.Conditions {
 			if condition.Type == corev1.NodeReady {
 				record.readySince = condition.LastTransitionTime.Time
