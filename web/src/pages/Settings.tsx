@@ -88,7 +88,8 @@ export function Settings() {
 	const wsDirty =
 		wsDraft !== null &&
 		currentWs !== undefined &&
-		(wsDraft.name !== currentWs.name || wsDraft.desc !== currentWs.description);
+		((wsDraft.name ?? currentWs.name) !== currentWs.name ||
+			(wsDraft.description ?? currentWs.description) !== currentWs.description);
 	const orgDirty = orgDraft !== null && org !== undefined && orgDraft.name !== org.name;
 	const accountDirty = drafts.account !== null && user !== null && drafts.account !== user.name;
 	const anyDirty = wsDirty || orgDirty || accountDirty;

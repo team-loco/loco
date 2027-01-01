@@ -37,9 +37,10 @@ import { formatDate, maybeTsMs } from "@/lib/time";
 const MAX_NAME = 63;
 const MAX_DESCRIPTION = 256;
 
+/** The fields the person edited. */
 export interface WorkspaceDraft {
-	name: string;
-	desc: string;
+	name?: string;
+	description?: string;
 }
 
 export function WorkspaceTab({
@@ -75,9 +76,9 @@ export function WorkspaceTab({
 	if (isLoading && error === null) return <SettingsSkeleton />;
 	if (!ws) return <ErrorState error={error} what="settings" rpc={getWorkspace} onRetry={refetch} />;
 
-	const current: WorkspaceDraft = draft ?? { name: ws.name, desc: ws.description };
+	const current = { name: ws.name, description: ws.description, ...draft };
 	const nameT = current.name.trim();
-	const dirty = current.name !== ws.name || current.desc !== ws.description;
+	const dirty = current.name !== ws.name || current.description !== ws.description;
 	const nameErr = nameT === "" || nameT.length > MAX_NAME ? `Use 1–${MAX_NAME.toString()} characters.` : null;
 	const shownErr = dirty ? nameErr : null;
 	const creator = users.find((u) => u.id === ws.createdBy);
@@ -105,7 +106,11 @@ export function WorkspaceTab({
 	const save = () => {
 		if (nameErr !== null || update.isPending) return;
 		update.mutate(
-			{ workspaceId: ws.id, name: nameT, description: current.desc },
+			{
+				workspaceId: ws.id,
+				...(draft?.name === undefined ? {} : { name: nameT }),
+				...(draft?.description === undefined ? {} : { description: draft.description }),
+			},
 			{
 				onSuccess: () => {
 					onDraft(null);
@@ -155,19 +160,22 @@ export function WorkspaceTab({
 							aria-invalid={shownErr !== null}
 							className="h-9 font-mono text-[13.5px]"
 							onChange={(e) => {
-								onDraft({ ...current, name: e.target.value });
+								onDraft({ ...draft, name: e.target.value });
 							}}
 						/>
 					</Field>
-					<Field label="Description" hint={`${charCount(current.desc).toString()} / ${MAX_DESCRIPTION.toString()}`}>
+					<Field
+						label="Description"
+						hint={`${charCount(current.description).toString()} / ${MAX_DESCRIPTION.toString()}`}
+					>
 						<Textarea
 							rows={2}
-							value={current.desc}
+							value={current.description}
 							placeholder="What runs in this workspace"
 							disabled={!canWrite}
 							className="text-[13.5px]"
 							onChange={(e) => {
-								onDraft({ ...current, desc: clampChars(e.target.value, MAX_DESCRIPTION) });
+								onDraft({ ...draft, description: clampChars(e.target.value, MAX_DESCRIPTION) });
 							}}
 						/>
 					</Field>
