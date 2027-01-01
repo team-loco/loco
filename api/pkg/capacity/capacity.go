@@ -24,11 +24,15 @@ type Replica struct {
 	Memory int64
 }
 
-// Hold is room the API admitted that the latest report does not show yet: Count replicas of a size.
+// Hold is room the API admitted that the latest report does not show yet: Count replicas of a size, or,
+// with a Node, what one replica takes there beyond the replica it replaces. Deployment is the version it
+// was admitted for.
 // CanceledBy names the service whose next deploy to the region cancels the hold's placement, and is
 // empty when none does.
 type Hold struct {
+	Deployment string
 	Platform   string
+	Node       string
 	Replica    Replica
 	Count      int64
 	CanceledBy string
@@ -43,9 +47,9 @@ type Room struct {
 }
 
 // Fits returns how many replicas of size, which must be above zero, fit on the nodes of the
-// platform. Each held replica
-// first takes room on the node with the most CPU free that still fits it, as the scheduler
-// spreads replicas over the least allocated nodes; a held replica that fits nowhere takes none.
+// platform. Each hold on a node first takes its room there. Then each other held replica takes room on
+// the node with the most CPU free that still fits it, as the scheduler spreads replicas over the least
+// allocated nodes; a held replica that fits nowhere takes none.
 func (r Room) Fits(platform string, size Replica) int64 {
 	var fits int64
 	for _, node := range r.free() {
@@ -69,6 +73,16 @@ func (r Room) FitsInPlace(platform, name string, more Replica) bool {
 func (r Room) free() []Node {
 	nodes := slices.Clone(r.Nodes)
 	for _, hold := range r.Holds {
+		i := slices.IndexFunc(nodes, func(node Node) bool { return node.Name == hold.Node })
+		if hold.Node != "" && i >= 0 {
+			nodes[i].CPU = max(nodes[i].CPU-hold.Replica.CPU, 0)
+			nodes[i].Memory = max(nodes[i].Memory-hold.Replica.Memory, 0)
+		}
+	}
+	for _, hold := range r.Holds {
+		if hold.Node != "" {
+			continue
+		}
 		for range hold.Count {
 			if best := roomiest(nodes, hold.Platform, hold.Replica); best >= 0 {
 				nodes[best].CPU -= hold.Replica.CPU
@@ -80,9 +94,9 @@ func (r Room) free() []Node {
 	return nodes
 }
 
-// Hold returns the room with count more replicas of size held on the platform.
-func (r Room) Hold(platform string, size Replica, count int64) Room {
-	r.Holds = append(slices.Clone(r.Holds), Hold{Platform: platform, Replica: size, Count: count})
+// Hold returns the room with one more hold.
+func (r Room) Hold(hold Hold) Room {
+	r.Holds = append(slices.Clone(r.Holds), hold)
 	return r
 }
 

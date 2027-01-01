@@ -26,12 +26,6 @@ import (
 
 var errNoRoom = rpcerr.NewCoded(connect.CodeFailedPrecondition, "not enough free room")
 
-// admission is the replicas one region admits to its cluster's free room, and the size of each.
-type admission struct {
-	replicas int64
-	size     capacity.Replica
-}
-
 // regionDemand is what one region of a deployment of a resource environment asks of its cluster:
 // replicas of a size on the platform, autoscaled or not, beside the placements the environment
 // runs.
@@ -52,10 +46,10 @@ type regionDemand struct {
 }
 
 // admit checks room for the rollout from the requested or ready count, or the desired count when autoscaled.
-func (d regionDemand) admit(room capacity.Room) (admission, error) {
+func (d regionDemand) admit(room capacity.Room) (capacity.Hold, error) {
 	size, err := replicaSize(d.cpu, d.memory)
 	if err != nil {
-		return admission{}, err
+		return capacity.Hold{}, err
 	}
 	replicas, running, current := d.replicas, false, int32(0)
 	for _, placed := range d.running {
@@ -69,49 +63,60 @@ func (d regionDemand) admit(room capacity.Room) (admission, error) {
 	if d.autoscaled {
 		replicas = max(replicas, current)
 	}
-	room = room.Without(d.service)
-	added := capacity.Added(replicas, running, current, locoControllerV1.RolloutSurgePercent)
 	if running && d.replaced != nil {
 		return d.admitInPlace(room, size)
 	}
+	room = room.Without(d.service)
+	added := capacity.Added(replicas, running, current, locoControllerV1.RolloutSurgePercent)
 	if added == 0 {
-		return admission{size: size}, nil
+		return capacity.Hold{}, nil
 	}
 	if !room.Reported {
-		return admission{}, errNoRoom.Detail(
+		return capacity.Hold{}, errNoRoom.Detail(
 			"%s has not reported its free room yet, so it has room for none of the %d replicas "+
 				"the deployment starts at once, %s CPU and %s memory each",
 			d.region, added, d.cpu, d.memory)
 	}
 	if fits := room.Fits(d.platform, size); fits < added {
-		return admission{}, errNoRoom.Detail(
+		return capacity.Hold{}, errNoRoom.Detail(
 			"%s has room right now for %d of the %d replicas the deployment starts at once, %s CPU and %s memory each",
 			d.region, fits, added, d.cpu, d.memory)
 	}
-	return admission{replicas: added, size: size}, nil
+	return capacity.Hold{Platform: d.platform, Replica: size, Count: added}, nil
 }
 
-// runningReplica is the size of the replica a service runs and its node, empty while none is reported.
+// runningReplica is the version and size of the replica a service runs and its node, empty while none is reported.
 type runningReplica struct {
-	size capacity.Replica
-	node string
+	deployment string
+	size       capacity.Replica
+	node       string
 }
 
 // admitInPlace checks that the node of the replaced replica has room for what the new one takes beyond
-// it, and admits that much.
-func (d regionDemand) admitInPlace(room capacity.Room, size capacity.Replica) (admission, error) {
+// it, and admits that much. A hold of the replaced replica that this deploy cancels goes into the new one.
+func (d regionDemand) admitInPlace(room capacity.Room, size capacity.Replica) (capacity.Hold, error) {
+	reported := d.replaced.size
+	room.Holds = slices.DeleteFunc(slices.Clone(room.Holds), func(hold capacity.Hold) bool {
+		if hold.Deployment != d.replaced.deployment || hold.CanceledBy != d.service {
+			return false
+		}
+		reported.CPU -= hold.Replica.CPU
+		reported.Memory -= hold.Replica.Memory
+		return true
+	})
+	room = room.Without(d.service)
 	more := capacity.Replica{
-		CPU: max(size.CPU-d.replaced.size.CPU, 0), Memory: max(size.Memory-d.replaced.size.Memory, 0),
+		CPU: max(size.CPU-reported.CPU, 0), Memory: max(size.Memory-reported.Memory, 0),
 	}
 	if more == (capacity.Replica{}) {
-		return admission{size: size}, nil
+		return capacity.Hold{}, nil
 	}
 	if !room.Reported || !room.FitsInPlace(d.platform, d.replaced.node, more) {
-		return admission{}, errNoRoom.Detail(
+		return capacity.Hold{}, errNoRoom.Detail(
 			"%s has no room right now to grow the replica with the volume to %s CPU and %s memory",
 			d.region, d.cpu, d.memory)
 	}
-	return admission{replicas: 1, size: more}, nil
+	return capacity.Hold{Platform: d.platform, Node: d.replaced.node, Replica: more, Count: 1}, nil
 }
 
 // replacedReplica is the replica a deployment of a service with a volume stops before it starts its own,
@@ -135,7 +140,7 @@ func replacedReplica(
 	if err != nil {
 		return nil, err
 	}
-	return &runningReplica{size: size, node: replica.Node}, nil
+	return &runningReplica{deployment: replica.DeploymentID.String(), size: size, node: replica.Node}, nil
 }
 
 // serviceKey names a resource environment as ListClusterCapacityHolds does.
@@ -179,7 +184,9 @@ func clusterRoom(ctx context.Context, q genDb.Querier, clusterID uuid.UUID) (cap
 	}
 	for _, hold := range holds {
 		room.Holds = append(room.Holds, capacity.Hold{
+			Deployment: hold.DeploymentID.String(),
 			Platform:   hold.Platform,
+			Node:       hold.Node,
 			Replica:    capacity.Replica{CPU: hold.AdmittedCpuMillicores, Memory: hold.AdmittedMemoryBytes},
 			Count:      int64(hold.AdmittedReplicas),
 			CanceledBy: hold.CanceledBy,
@@ -191,8 +198,8 @@ func clusterRoom(ctx context.Context, q genDb.Querier, clusterID uuid.UUID) (cap
 // admitDeployment locks the free room of each target cluster, in cluster order, and admits the
 // deployment's replicas to it. The rollback a cancel starts admits nothing: it restores what its
 // regions ran before the canceled deployment, whose room is already taken.
-func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (map[uuid.UUID]admission, error) {
-	admitted := make(map[uuid.UUID]admission, len(d.targets))
+func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (map[uuid.UUID]capacity.Hold, error) {
+	admitted := make(map[uuid.UUID]capacity.Hold, len(d.targets))
 	// A bucket's pod size is a setting of its worker cluster, which the API does not size, and a volume
 	// runs nothing.
 	if d.restores || d.storage != nil {
@@ -288,7 +295,7 @@ func roomErrors(
 				errs = append(errs, configplan.Error{Service: op.Service, Path: "regions." + region, Err: admitErr})
 				continue
 			}
-			rooms[cluster.ID] = room.Without(demand.service).Hold(string(platform), admitted.size, admitted.replicas)
+			rooms[cluster.ID] = room.Without(demand.service).Hold(admitted)
 		}
 	}
 	return errs, nil

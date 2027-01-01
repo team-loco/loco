@@ -11,6 +11,7 @@ import (
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	"github.com/team-loco/loco/api/pkg/capacity"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -342,45 +343,66 @@ func TestRedeployOfAServiceWithAVolumeNeedsNoSpareRoom(t *testing.T) {
 	}
 }
 
+// deployCPU deploys the fixture's service with the volume and the CPU.
+func (f *volumeFixture) deployCPU(t *testing.T, cpu string) error {
+	t.Helper()
+	service := imageService()
+	service.Volume = f.mount()
+	service.Regions = map[string]*deploymentv1.RegionDeploymentTarget{testRegion: {Cpu: &cpu}}
+	_, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+	}, f.volumeScope())
+	return err
+}
+
+// reportReplica reports the one replica of the placed version on node b.
+func (f *volumeFixture) reportReplica(t *testing.T, state locoControllerV1.ReplicaState) {
+	t.Helper()
+	id, serving := f.placement(t, f.clusterID).DeploymentID.String(), state == locoControllerV1.ReplicaServing
+	status := &agentv1.PlacementStatus{
+		DeploymentId: id, Available: serving, Healthy: serving, Deployed: serving, DesiredReplicas: 1,
+		Replicas: []*deploymentv1.Replica{{
+			Name: "replica", Node: "b", State: string(state), DeploymentId: id, Ready: serving,
+		}},
+	}
+	if serving {
+		status.ReadyReplicas = 1
+	}
+	f.reportStatus(t, status)
+}
+
+// wantNodeRoom checks the CPU that is free on node b, in millicores.
+func (f *volumeFixture) wantNodeRoom(t *testing.T, want int64) {
+	t.Helper()
+	room, err := clusterRoom(t.Context(), f.queries, f.clusterID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fits := func(cpu int64) bool { return room.FitsInPlace(testPlatform, "b", capacity.Replica{CPU: cpu}) }
+	if !fits(want) || fits(want+1) {
+		t.Errorf("room = %+v, want %dm free on node b", room, want)
+	}
+}
+
 func TestAServiceWithAVolumeGrowsOnlyIntoRoomOnItsNode(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
 	seedDeployment(t, f.deployFixture, sameRegionSpec)
-	deployCPU := func(cpu string) error {
-		service := imageService()
-		service.Volume = f.mount()
-		service.Regions = map[string]*deploymentv1.RegionDeploymentTarget{testRegion: {Cpu: &cpu}}
-		_, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
-			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
-			Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
-		}, f.volumeScope())
-		return err
-	}
-	if err := deployCPU("200m"); err != nil {
+	if err := f.deployCPU(t, "200m"); err != nil {
 		t.Fatal(err)
 	}
-	first := f.placement(t, f.clusterID).DeploymentID.String()
-	f.reportStatus(t, &agentv1.PlacementStatus{
-		DeploymentId: first, Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1, DesiredReplicas: 1,
-		Replicas: []*deploymentv1.Replica{
-			{
-				Name:         "replica",
-				Node:         "b",
-				State:        string(locoControllerV1.ReplicaServing),
-				DeploymentId: first,
-				Ready:        true,
-			},
-		},
-	})
+	f.reportReplica(t, locoControllerV1.ReplicaServing)
 	f.reportRoom(t, 1000, 100)
-	if err := deployCPU("400m"); !errors.Is(err, errNoRoom) {
+	if err := f.deployCPU(t, "400m"); !errors.Is(err, errNoRoom) {
 		t.Errorf("grow past the room on the volume's node = %v, want %v", err, errNoRoom)
 	}
-	if err := deployCPU("300m"); err != nil {
+	if err := f.deployCPU(t, "300m"); err != nil {
 		t.Errorf("grow into the room the old replica leaves: %v", err)
 	}
+	f.wantNodeRoom(t, 0)
 	f.reportRoom(t, 1000, 50)
-	if err := deployCPU("300m"); !errors.Is(err, errNoRoom) {
+	if err := f.deployCPU(t, "300m"); !errors.Is(err, errNoRoom) {
 		t.Errorf("ask again for a size that never ran = %v, want %v", err, errNoRoom)
 	}
 
@@ -392,12 +414,43 @@ func TestAServiceWithAVolumeGrowsOnlyIntoRoomOnItsNode(t *testing.T) {
 		}},
 	})
 	f.reportRoom(t, 250)
-	if err := deployCPU("300m"); !errors.Is(err, errNoRoom) {
+	if err := f.deployCPU(t, "300m"); !errors.Is(err, errNoRoom) {
 		t.Errorf("replace a replica without a node = %v, want %v", err, errNoRoom)
 	}
 	f.reportRoom(t, 300)
-	if err := deployCPU("300m"); err != nil {
+	if err := f.deployCPU(t, "300m"); err != nil {
 		t.Errorf("replace a replica without a node where the whole size fits: %v", err)
+	}
+}
+
+func TestGrowingAgainBeforeANodeReportHoldsTheWholeDifference(t *testing.T) {
+	t.Parallel()
+	for name, state := range map[string]locoControllerV1.ReplicaState{
+		"before the replica starts": locoControllerV1.ReplicaPulling,
+		"once the replica serves":   locoControllerV1.ReplicaServing,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			seedDeployment(t, f.deployFixture, sameRegionSpec)
+			if err := f.deployCPU(t, "200m"); err != nil {
+				t.Fatal(err)
+			}
+			f.reportReplica(t, locoControllerV1.ReplicaServing)
+			f.reportRoom(t, 1000, 400)
+			if err := f.deployCPU(t, "300m"); err != nil {
+				t.Fatal(err)
+			}
+			f.wantNodeRoom(t, 300)
+			f.reportReplica(t, state)
+			if err := f.deployCPU(t, "601m"); !errors.Is(err, errNoRoom) {
+				t.Errorf("grow past the node = %v, want %v", err, errNoRoom)
+			}
+			if err := f.deployCPU(t, "400m"); err != nil {
+				t.Fatal(err)
+			}
+			f.wantNodeRoom(t, 200)
+		})
 	}
 }
 

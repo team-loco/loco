@@ -50,7 +50,7 @@ func TestFitsCountsReplicasPerNode(t *testing.T) {
 
 func TestHoldLeavesTheRoomItCameFromUnchanged(t *testing.T) {
 	room := Room{Nodes: []Node{{Platform: amd64, CPU: 1000, Memory: 1 << 30, Pods: 10}}}
-	held := room.Hold(amd64, Replica{CPU: 500, Memory: 1 << 20}, 1)
+	held := room.Hold(Hold{Platform: amd64, Replica: Replica{CPU: 500, Memory: 1 << 20}, Count: 1})
 	if room.Fits(amd64, Replica{CPU: 500, Memory: 1 << 20}) != 2 ||
 		held.Fits(amd64, Replica{CPU: 500, Memory: 1 << 20}) != 1 {
 		t.Fatalf("room fits %d and held room %d, want 2 and 1",
@@ -135,5 +135,32 @@ func TestFitsInPlaceLooksOnlyAtTheReplicasNode(t *testing.T) {
 		if got := room.FitsInPlace(amd64, test.node, test.more); got != test.want {
 			t.Errorf("%s = %t, want %t", name, got, test.want)
 		}
+	}
+}
+
+func TestAHoldOnANodeTakesRoomOnlyThere(t *testing.T) {
+	const grown = "grown"
+	size := Replica{CPU: 100, Memory: 100}
+	room := Room{Nodes: []Node{
+		{Name: "roomy", Platform: amd64, CPU: 1000, Memory: 1000, Pods: 5},
+		{Name: grown, Platform: amd64, CPU: 100, Memory: 100},
+	}}.Hold(Hold{Platform: amd64, Node: grown, Replica: size, Count: 1})
+	if room.FitsInPlace(amd64, grown, Replica{CPU: 1}) {
+		t.Error("the node has room that is held")
+	}
+	if got := room.Fits(amd64, size); got != 5 {
+		t.Errorf("Fits = %d, want the roomy node's 5", got)
+	}
+}
+
+func TestAHoldOnANodeComesBeforeOneThatFloats(t *testing.T) {
+	size := Replica{CPU: 150, Memory: 1}
+	room := Room{Nodes: []Node{
+		{Name: "first", Platform: amd64, CPU: 200, Memory: 10, Pods: 5},
+		{Name: "second", Platform: amd64, CPU: 150, Memory: 10, Pods: 5},
+	}}.Hold(Hold{Platform: amd64, Replica: size, Count: 1}).
+		Hold(Hold{Platform: amd64, Node: "first", Replica: size, Count: 1})
+	if got := room.Fits(amd64, size); got != 0 {
+		t.Errorf("Fits = %d, want 0 with both nodes held", got)
 	}
 }

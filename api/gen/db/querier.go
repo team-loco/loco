@@ -281,7 +281,7 @@ type Querier interface {
 	// reads each one.
 	GetResourceStoredEnv(ctx context.Context, arg GetResourceStoredEnvParams) ([][]byte, error)
 	GetResourceWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
-	// The size of the replica a service runs on the cluster and its node: of the reported one that holds a
+	// The version and size of the replica a service runs on the cluster and its node: of the reported one that holds a
 	// node, a ready one first, or while none is reported of the newest version that started there, without a
 	// node. No row when the reported replicas hold no node.
 	GetRunningReplica(ctx context.Context, arg GetRunningReplicaParams) (GetRunningReplicaRow, error)

@@ -179,9 +179,10 @@ func createDeployment(
 		}
 		if err := qtx.AdmitPlacement(ctx, genDb.AdmitPlacementParams{
 			DeploymentID: deploymentID, ClusterID: target.clusterID,
-			AdmittedReplicas:      int32(admitted[target.clusterID].replicas),
-			AdmittedCpuMillicores: admitted[target.clusterID].size.CPU,
-			AdmittedMemoryBytes:   admitted[target.clusterID].size.Memory,
+			AdmittedReplicas:      int32(admitted[target.clusterID].Count),
+			AdmittedCpuMillicores: admitted[target.clusterID].Replica.CPU,
+			AdmittedMemoryBytes:   admitted[target.clusterID].Replica.Memory,
+			AdmittedNode:          admitted[target.clusterID].Node,
 		}); err != nil {
 			return uuid.Nil, fmt.Errorf("admit placement: %w", err)
 		}
