@@ -4,6 +4,7 @@ import { Values } from "@/components/design/Values";
 import { formatDateTime, formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 
+import { ReasonTooltip } from "@/components/design/ReasonTooltip";
 import { OutcomeBadge } from "./OutcomeBadge";
 import { runDurationMs } from "./runs";
 import type { RegionJob } from "./state";
@@ -55,24 +56,29 @@ export function JobRegions({
 								{last === undefined ? (
 									<span className="text-fg3">No finished run</span>
 								) : (
-									<button
-										type="button"
-										className="flex min-w-0 items-center gap-2 text-left"
-										onClick={() => {
-											onOpenRun(last.id);
-										}}
-									>
-										<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
-										<Values
-											facts={[
-												...(lastEnd === undefined ? [] : [formatRelative(lastEnd, nowMs, { past: true })]),
-												...(lastDuration === undefined
-													? []
-													: [`took ${formatDuration(lastDuration, { seconds: true })}`]),
-											]}
-											className="text-fg3"
-										/>
-									</button>
+									<ReasonTooltip
+										reason={last.message}
+										trigger={
+											<button
+												type="button"
+												className="flex min-w-0 items-center gap-2 text-left"
+												onClick={() => {
+													onOpenRun(last.id);
+												}}
+											>
+												<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
+												<Values
+													facts={[
+														...(lastEnd === undefined ? [] : [formatRelative(lastEnd, nowMs, { past: true })]),
+														...(lastDuration === undefined
+															? []
+															: [`took ${formatDuration(lastDuration, { seconds: true })}`]),
+													]}
+													className="text-fg3"
+												/>
+											</button>
+										}
+									/>
 								)}
 							</span>
 						</li>

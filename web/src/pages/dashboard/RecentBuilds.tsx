@@ -16,7 +16,7 @@ import { useNow } from "@/hooks/useNow";
 import { shortSha } from "@/lib/github-source";
 import { resourcePath } from "@/lib/routes";
 import { formatDuration, maybeTsMs } from "@/lib/time";
-import { buildStageNote, buildStatusStyle, buildTookMs, isBuildFinished } from "@/pages/resource/builds";
+import { buildMessage, buildStageNote, buildStatusStyle, buildTookMs, isBuildFinished } from "@/pages/resource/builds";
 
 import { useSelection } from "./useSelections";
 import { MAX_ROWS, type DashboardScope } from "./widgets";
@@ -68,7 +68,7 @@ function columns(nowMs: number): DataColumn<Build>[] {
 				const stage = buildStageNote(build);
 				return (
 					<span className="flex min-w-0 flex-col items-start gap-0.5">
-						<StatusBadge {...buildStatusStyle(build.status, build.sourceType)} />
+						<StatusBadge {...buildStatusStyle(build.status, build.sourceType)} reason={buildMessage(build)} />
 						{stage !== "" && <CellText text={stage} className="max-w-full text-[12px] text-fg3" />}
 					</span>
 				);

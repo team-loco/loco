@@ -10,6 +10,7 @@ import { runsInSeveralRegions } from "@/lib/job-form";
 import { formatDuration, formatRelative, maybeTsMs } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 
+import { ReasonTooltip } from "@/components/design/ReasonTooltip";
 import { OutcomeBadge } from "./OutcomeBadge";
 import { runDurationMs, weekdayDateTime } from "./runs";
 
@@ -107,29 +108,34 @@ export function JobSchedule({
 						)}
 					</div>
 					{last !== undefined && (
-						<button
-							type="button"
-							data-slot="job-last-run"
-							className="flex min-w-[220px] cursor-pointer flex-col items-start gap-1.5 rounded-lg border-0 bg-background px-3.5 py-3 text-left shadow-[inset_0_0_0_1px_var(--line)] hover:shadow-[inset_0_0_0_1px_var(--line2)]"
-							onClick={() => {
-								onOpenRun(last.id);
-							}}
-						>
-							<Label>Last run</Label>
-							<span className="flex items-center gap-2.5">
-								<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
-								{lastDuration !== undefined && (
-									<span className="font-mono text-[13px] text-fg2">
-										{formatDuration(lastDuration, { seconds: true })}
+						<ReasonTooltip
+							reason={last.message}
+							trigger={
+								<button
+									type="button"
+									data-slot="job-last-run"
+									className="flex min-w-[220px] cursor-pointer flex-col items-start gap-1.5 rounded-lg border-0 bg-background px-3.5 py-3 text-left shadow-[inset_0_0_0_1px_var(--line)] hover:shadow-[inset_0_0_0_1px_var(--line2)]"
+									onClick={() => {
+										onOpenRun(last.id);
+									}}
+								>
+									<Label>Last run</Label>
+									<span className="flex items-center gap-2.5">
+										<OutcomeBadge outcome={last.outcome} attempts={last.attemptCount} />
+										{lastDuration !== undefined && (
+											<span className="font-mono text-[13px] text-fg2">
+												{formatDuration(lastDuration, { seconds: true })}
+											</span>
+										)}
 									</span>
-								)}
-							</span>
-							{lastEnd !== undefined && (
-								<span className="text-[12.5px] text-fg3">
-									{when(lastEnd)}, {formatRelative(lastEnd, nowMs, { precise: true, past: true })}
-								</span>
-							)}
-						</button>
+									{lastEnd !== undefined && (
+										<span className="text-[12.5px] text-fg3">
+											{when(lastEnd)}, {formatRelative(lastEnd, nowMs, { precise: true, past: true })}
+										</span>
+									)}
+								</button>
+							}
+						/>
 					)}
 				</div>
 				<dl className="m-0 mt-auto flex flex-wrap gap-x-8 gap-y-2 border-t border-line pt-4 text-[13px]">

@@ -371,7 +371,9 @@ function buildColumns(
 			size: 140,
 			minSize: 90,
 			enableHiding: false,
-			cell: ({ row: { original: build } }) => <StatusBadge {...buildStatusStyle(build.status, build.sourceType)} />,
+			cell: ({ row: { original: build } }) => (
+				<StatusBadge {...buildStatusStyle(build.status, build.sourceType)} reason={buildMessage(build)} />
+			),
 		},
 		{
 			id: "build",

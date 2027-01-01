@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import type { Rollout } from "@/lib/resource-status";
 import { cn } from "@/lib/utils";
 
+import { ReasonTooltip } from "./ReasonTooltip";
 import type { Glyph } from "./StatusGlyph";
 
 export interface StatusStyle {
@@ -79,12 +80,19 @@ const TONE_CLASS: Record<Tone, string> = {
 	done: "[--tn:var(--fg)] bg-foreground/7 text-fg2 shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--ok)_35%,var(--line2))]",
 };
 
-export function StatusBadge({ glyph, label, className }: StatusStyle & { className?: string | undefined }) {
+/** A badge with a `reason` takes keyboard focus and shows the reason on hover and focus. */
+export function StatusBadge({
+	glyph,
+	label,
+	reason = "",
+	className,
+}: StatusStyle & { reason?: string | undefined; className?: string | undefined }) {
 	const tone = TONE[glyph];
-	return (
+	const badge = (
 		<Badge
 			variant="outline"
 			data-status-badge={tone}
+			tabIndex={reason === "" ? undefined : 0}
 			className={cn(
 				"h-5 justify-start gap-0 rounded-[5px] border-0 bg-[color-mix(in_oklch,var(--tn)_13%,transparent)] px-[7px] py-0 text-[12px] font-medium text-[color:color-mix(in_oklch,var(--tn)_72%,var(--fg))]",
 				TONE_CLASS[tone],
@@ -94,6 +102,7 @@ export function StatusBadge({ glyph, label, className }: StatusStyle & { classNa
 			{label}
 		</Badge>
 	);
+	return <ReasonTooltip reason={reason} trigger={badge} />;
 }
 
 export function ResourceStatusBadge({ status }: { status: ResourceStatus | undefined }) {
@@ -110,9 +119,11 @@ const SUPERSEDED: StatusStyle = { label: "Completed", glyph: "done" };
 export function DeploymentStatusBadge({
 	phase,
 	superseded = false,
+	reason,
 }: {
 	phase: DeploymentStatus | undefined;
 	superseded?: boolean;
+	reason?: string;
 }) {
-	return <StatusBadge {...(superseded ? SUPERSEDED : deploymentPhaseStyle(phase))} />;
+	return <StatusBadge {...(superseded ? SUPERSEDED : deploymentPhaseStyle(phase))} reason={reason} />;
 }

@@ -19,6 +19,7 @@ import {
 	ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
+import { JobRunOutcome } from "@gen/loco/deployment/v1/job_pb";
 import { page } from "vitest/browser";
 
 import { progressFixture, REGION, renderProgress } from "../deployments/progress-fixture";
@@ -70,6 +71,16 @@ test("a job whose build failed says why", async () => {
 	const alert = panel("Deploy failed").getByRole("alert");
 	await expect.element(alert).toMatchTextContent("Build failed");
 	await expect.element(alert).toMatchTextContent("The Dockerfile has no FROM line. Nothing was deployed.");
+});
+
+test("a failed run's status in the runs table shows why on hover", async () => {
+	const f = jobFixture(DeploymentStatus.RUNNING);
+	f.api.on(ResourceService, {
+		listJobRuns: () => ({ runs: [{ id: "run-1", outcome: JobRunOutcome.FAILED, message: "Out of memory" }] }),
+	});
+	await renderProgress(f);
+	await page.getByRole("table").getByText("Failed", { exact: true }).hover();
+	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Out of memory");
 });
 
 test("a job's deploy step counts no replicas", async () => {

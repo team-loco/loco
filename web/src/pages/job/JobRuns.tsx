@@ -58,7 +58,9 @@ function columns(nowMs: number, pref: TimePreferences): DataColumn<JobRun>[] {
 			header: "Status",
 			size: 120,
 			meta: { fit: true },
-			cell: ({ row }) => <OutcomeBadge outcome={row.original.outcome} attempts={row.original.attemptCount} />,
+			cell: ({ row: { original: run } }) => (
+				<OutcomeBadge outcome={run.outcome} attempts={run.attemptCount} reason={run.message} />
+			),
 		},
 		{
 			id: "region",

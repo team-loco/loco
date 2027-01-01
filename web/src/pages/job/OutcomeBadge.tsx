@@ -16,7 +16,15 @@ const OUTCOMES: Partial<Record<JobRunOutcome, StatusStyle>> = {
 };
 
 /** A run's result; a run that succeeded after more than one attempt says so. */
-export function OutcomeBadge({ outcome, attempts = 1 }: { outcome: JobRunOutcome; attempts?: number }) {
+export function OutcomeBadge({
+	outcome,
+	attempts = 1,
+	reason,
+}: {
+	outcome: JobRunOutcome;
+	attempts?: number;
+	reason?: string;
+}) {
 	const retried = outcome === JobRunOutcome.SUCCEEDED && attempts > 1;
-	return <StatusBadge {...(retried ? RETRIED : (OUTCOMES[outcome] ?? UNKNOWN))} />;
+	return <StatusBadge {...(retried ? RETRIED : (OUTCOMES[outcome] ?? UNKNOWN))} reason={reason} />;
 }
