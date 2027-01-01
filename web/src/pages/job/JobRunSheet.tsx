@@ -20,22 +20,13 @@ import { replicaOf } from "@/lib/replica";
 import { formatClock, formatDateTime, formatDuration, maybeTsMs, msToTimestamp } from "@/lib/time";
 import { useJobTimePreferences } from "./useJobTime";
 import { ImageRef } from "@/components/design/ImageRef";
-import { cn, formatShortId } from "@/lib/utils";
+import { formatShortId } from "@/lib/utils";
 import { LevelBadge } from "@/pages/observability/format";
 import { logLevel } from "@/pages/observability/query";
 
+import { AttemptsTable } from "./AttemptsTable";
 import { OutcomeBadge } from "./OutcomeBadge";
-import {
-	attemptDurationMs,
-	attemptEndReason,
-	attemptOutcome,
-	isActiveOutcome,
-	logWindow,
-	missedReasonLabel,
-	runDurationMs,
-	triggerLabel,
-	weekdayDateTime,
-} from "./runs";
+import { isActiveOutcome, logWindow, missedReasonLabel, runDurationMs, triggerLabel, weekdayDateTime } from "./runs";
 
 const ACTIVE_RUN_POLL_MS = 5_000;
 const LOG_LINES = 200;
@@ -214,38 +205,12 @@ function RunBody({
 					Cancel run
 				</Button>
 			)}
-			<section className="flex flex-col gap-3">
+			<section className="flex min-w-0 shrink-0 flex-col gap-3 [--card-bg:var(--bg)]">
 				<h3 className="m-0 text-[13px] font-normal text-fg3">Attempts</h3>
 				{run.attempts.length === 0 ? (
 					<span className="text-[13px] text-fg3">No attempt has started for this run.</span>
 				) : (
-					<ul
-						aria-label="Attempts"
-						className="m-0 grid list-none grid-cols-[28px_minmax(max-content,1fr)_auto_minmax(0,auto)_minmax(72px,auto)] gap-x-3 overflow-hidden rounded-[10px] border border-line p-0"
-					>
-						{run.attempts.map((a, i) => {
-							const took = attemptDurationMs(a, run, nowMs);
-							const failedExit = a.exitCode !== undefined && a.exitCode !== 0;
-							return (
-								<li
-									key={a.podName}
-									className="col-span-full grid grid-cols-subgrid items-center border-b border-line px-3 py-2 text-[12.5px] last:border-b-0"
-								>
-									<span className="font-mono text-fg3">#{i + 1}</span>
-									<span>
-										<OutcomeBadge outcome={attemptOutcome(a)} />
-									</span>
-									<span className="font-mono text-[12px] text-fg2">
-										{took === undefined ? "" : formatDuration(took, { seconds: true })}
-									</span>
-									<span className="text-right text-fg3">{attemptEndReason(a)}</span>
-									<span className={cn("text-right font-mono text-[12px]", failedExit ? "text-bad-fg" : "text-fg3")}>
-										{a.exitCode === undefined ? "—" : `exit ${a.exitCode.toString()}`}
-									</span>
-								</li>
-							);
-						})}
-					</ul>
+					<AttemptsTable run={run} nowMs={nowMs} />
 				)}
 			</section>
 			{attempt !== undefined && (
