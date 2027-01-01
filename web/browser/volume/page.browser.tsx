@@ -104,6 +104,8 @@ test("a preview's volume is not promised back after a delete", async () => {
 test("a volume still held by an older version says to wait, not to detach", async () => {
 	await renderResource(volumeFixture({ usedBy: true, detached: true }), { route: ROUTE });
 	await expect.element(page.getByText("still runs a version that uses this volume", { exact: false })).toBeVisible();
+	const steps = "To free it, deploy a version that starts or delete the service.";
+	await expect.element(page.getByText(steps, { exact: false })).toBeVisible();
 	await expect.element(page.getByText("detach it in the settings", { exact: false })).not.toBeInTheDocument();
 });
 
