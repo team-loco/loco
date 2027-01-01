@@ -13536,6 +13536,17 @@
             ],
             "title": "target_id",
             "description": "Only records about the target with this ID."
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and after_cursor."
+          },
+          "includeFollowCursor": {
+            "type": "boolean",
+            "title": "include_follow_cursor",
+            "description": "Sets follow_cursor in the response. A request with follow_cursor always gets one."
           }
         },
         "title": "ListAuditRequest",
@@ -13567,6 +13578,21 @@
             "type": "string",
             "title": "stream_cursor",
             "description": "Publication boundary captured before reading history. Resume StreamAudit or count arrivals\n with after_cursor from here."
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "description": "Send it back as follow_cursor for the records saved after this response was read. A record saved while the\n response was read may be in both."
+          },
+          "reload": {
+            "type": "boolean",
+            "title": "reload",
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n records again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More records were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListAuditResponse",
@@ -13703,6 +13729,17 @@
             ],
             "title": "deployment_id",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token, after_cursor and include_facets."
+          },
+          "includeFollowCursor": {
+            "type": "boolean",
+            "title": "include_follow_cursor",
+            "description": "Sets follow_cursor in the response. A request with follow_cursor always gets one."
           }
         },
         "title": "ListEventsRequest",
@@ -13737,6 +13774,21 @@
           "streamCursor": {
             "type": "string",
             "title": "stream_cursor"
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "description": "Send it back as follow_cursor for the events saved after this response was read. An event saved while the\n response was read may be in both."
+          },
+          "reload": {
+            "type": "boolean",
+            "title": "reload",
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n events again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More events were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListEventsResponse",
@@ -16244,6 +16296,17 @@
             ],
             "title": "target_id",
             "description": "Only records about the target with this ID."
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and after_cursor."
+          },
+          "includeFollowCursor": {
+            "type": "boolean",
+            "title": "include_follow_cursor",
+            "description": "Sets follow_cursor in the response. A request with follow_cursor always gets one."
           }
         },
         "title": "ListAuditRequest",
@@ -16275,6 +16338,21 @@
             "type": "string",
             "title": "stream_cursor",
             "description": "Publication boundary captured before reading history. Resume StreamAudit or count arrivals\n with after_cursor from here."
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "description": "Send it back as follow_cursor for the records saved after this response was read. A record saved while the\n response was read may be in both."
+          },
+          "reload": {
+            "type": "boolean",
+            "title": "reload",
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n records again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More records were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListAuditResponse",
@@ -21981,6 +22059,17 @@
             ],
             "title": "deployment_id",
             "description": "Only events of this deployment. Authorized by the scope the other fields name."
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token, after_cursor and include_facets."
+          },
+          "includeFollowCursor": {
+            "type": "boolean",
+            "title": "include_follow_cursor",
+            "description": "Sets follow_cursor in the response. A request with follow_cursor always gets one."
           }
         },
         "title": "ListEventsRequest",
@@ -22020,6 +22109,21 @@
             "type": "string",
             "title": "stream_cursor",
             "description": "Publication boundary captured before reading history. Resume StreamEvents or count arrivals\n with after_cursor from here; transactions published after this boundary cannot be skipped."
+          },
+          "followCursor": {
+            "type": "string",
+            "title": "follow_cursor",
+            "description": "Send it back as follow_cursor for the events saved after this response was read. An event saved while the\n response was read may be in both."
+          },
+          "reload": {
+            "type": "boolean",
+            "title": "reload",
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n events again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More events were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListEventsResponse",

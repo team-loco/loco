@@ -49,6 +49,7 @@ FROM audit_matching(
     sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
+WHERE sqlc.narg('seqs')::bigint[] IS NULL OR a.seq = ANY(sqlc.narg('seqs')::bigint[])
 ORDER BY a.seq DESC
 LIMIT sqlc.arg('row_limit');
 
@@ -63,6 +64,7 @@ FROM audit_matching(
     sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
+WHERE sqlc.narg('seqs')::bigint[] IS NULL OR a.seq = ANY(sqlc.narg('seqs')::bigint[])
 ORDER BY a.stream_position
 LIMIT sqlc.arg('row_limit');
 
@@ -75,7 +77,8 @@ SELECT count(*) FROM (
     sqlc.narg('actor_id')::uuid, sqlc.narg('actor_type')::text, sqlc.narg('start_time')::timestamptz,
     sqlc.narg('end_time')::timestamptz, sqlc.narg('before_seq')::bigint, sqlc.narg('after_position')::bigint,
     sqlc.narg('request_id')::text, sqlc.narg('target_id')::uuid
-)
+) a
+    WHERE sqlc.narg('seqs')::bigint[] IS NULL OR a.seq = ANY(sqlc.narg('seqs')::bigint[])
     LIMIT sqlc.arg('row_limit')
 ) capped;
 

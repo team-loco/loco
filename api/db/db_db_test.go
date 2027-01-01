@@ -43,23 +43,41 @@ func newTestPool(t *testing.T, databaseURL string, meters metric.MeterProvider) 
 	return pool
 }
 
-func TestPoolSetsTheStatementTimeout(t *testing.T) {
+func TestPoolsSetTheirTimeouts(t *testing.T) {
 	t.Parallel()
 	databaseURL := os.Getenv("LOCO_TEST_DATABASE_URL")
 	if databaseURL == "" {
 		t.Skip("LOCO_TEST_DATABASE_URL not set")
 	}
+	pool := newTestPool(t, databaseURL, noop.NewMeterProvider())
 	var timeout string
-	if err := newTestPool(
-		t,
-		databaseURL,
-		noop.NewMeterProvider(),
-	).QueryRow(t.Context(), "SHOW statement_timeout").
-		Scan(&timeout); err != nil {
+	if err := pool.QueryRow(t.Context(), "SHOW statement_timeout").Scan(&timeout); err != nil {
 		t.Fatal(err)
 	}
 	if timeout != "1500ms" {
 		t.Fatalf("statement_timeout = %q, want 1500ms", timeout)
+	}
+	wantTransactionTimeout(t, pool, "1min")
+	config, err := pgx.ParseConfig(databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := NewSessionPool(t.Context(), config, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(sessions.Close)
+	wantTransactionTimeout(t, sessions, "0")
+}
+
+func wantTransactionTimeout(t *testing.T, pool *pgxpool.Pool, want string) {
+	t.Helper()
+	var got string
+	if err := pool.QueryRow(t.Context(), "SHOW transaction_timeout").Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("transaction_timeout = %q, want %q", got, want)
 	}
 }
 
@@ -227,6 +245,8 @@ func TestTransactionPool(t *testing.T) {
 			t.Fatalf("direct session inherited the pooled timeout: %v", err)
 		}
 	}
+	wantTransactionTimeout(t, queryPool, "1min")
+	wantTransactionTimeout(t, sessions, "0")
 	changed, err := NewPool(t.Context(), Config{
 		URL: databaseURL, PoolAddress: address, MaxConns: 1, StatementTimeout: 2 * time.Second,
 	}, noop.NewMeterProvider())

@@ -49,21 +49,23 @@ func (s *AuditAdminServer) ListAudit(
 	req *adminv1.ListAuditRequest,
 ) (*adminv1.ListAuditResponse, error) {
 	scoped := &auditv1.ListAuditRequest{
-		OrgId:             req.GetOrgId(),
-		WorkspaceId:       req.GetWorkspaceId(),
-		ResourceId:        req.GetResourceId(),
-		EnvironmentId:     req.GetEnvironmentId(),
-		StartTime:         req.GetStartTime(),
-		EndTime:           req.GetEndTime(),
-		Actions:           req.GetActions(),
-		ActorId:           req.GetActorId(),
-		ActorType:         req.GetActorType(),
-		RequestId:         req.GetRequestId(),
-		TargetId:          req.GetTargetId(),
-		PageSize:          req.GetPageSize(),
-		PageToken:         req.GetPageToken(),
-		AfterCursor:       req.GetAfterCursor(),
-		IncludeTotalCount: req.GetIncludeTotalCount(),
+		OrgId:               req.GetOrgId(),
+		WorkspaceId:         req.GetWorkspaceId(),
+		ResourceId:          req.GetResourceId(),
+		EnvironmentId:       req.GetEnvironmentId(),
+		StartTime:           req.GetStartTime(),
+		EndTime:             req.GetEndTime(),
+		Actions:             req.GetActions(),
+		ActorId:             req.GetActorId(),
+		ActorType:           req.GetActorType(),
+		RequestId:           req.GetRequestId(),
+		TargetId:            req.GetTargetId(),
+		PageSize:            req.GetPageSize(),
+		PageToken:           req.GetPageToken(),
+		AfterCursor:         req.GetAfterCursor(),
+		IncludeTotalCount:   req.GetIncludeTotalCount(),
+		FollowCursor:        req.GetFollowCursor(),
+		IncludeFollowCursor: req.GetIncludeFollowCursor(),
 	}
 	query, err := s.query(ctx, scoped, req.GetInstallationOnly())
 	if err != nil {
@@ -78,6 +80,9 @@ func (s *AuditAdminServer) ListAudit(
 		NextPageToken: page.GetNextPageToken(),
 		TotalCount:    page.GetTotalCount(),
 		StreamCursor:  page.GetStreamCursor(),
+		FollowCursor:  page.GetFollowCursor(),
+		Reload:        page.GetReload(),
+		More:          page.GetMore(),
 	}, nil
 }
 

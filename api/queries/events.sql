@@ -85,6 +85,7 @@ LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+WHERE sqlc.narg('seqs')::bigint[] IS NULL OR e.seq = ANY(sqlc.narg('seqs')::bigint[])
 ORDER BY e.seq DESC
 LIMIT sqlc.arg('row_limit');
 
@@ -106,6 +107,7 @@ LEFT JOIN resources r ON r.id = e.resource_id
 LEFT JOIN builds sb ON e.subject_type = 'build' AND sb.id = e.subject_id
 LEFT JOIN deployments sd ON e.subject_type = 'deployment' AND sd.id = e.subject_id
 LEFT JOIN audit_principals ip ON ip.id = COALESCE(sb.requested_by_audit_id, sd.requested_by_audit_id)
+WHERE sqlc.narg('seqs')::bigint[] IS NULL OR e.seq = ANY(sqlc.narg('seqs')::bigint[])
 ORDER BY e.stream_position
 LIMIT sqlc.arg('row_limit');
 
@@ -121,6 +123,7 @@ SELECT count(*) FROM (
     sqlc.arg('severities')::text[], sqlc.arg('regions')::text[], sqlc.arg('reasons')::text[],
     sqlc.arg('producers')::text[], sqlc.arg('resources')::text[],
     sqlc.narg('request_id')::text) e
+    WHERE sqlc.narg('seqs')::bigint[] IS NULL OR e.seq = ANY(sqlc.narg('seqs')::bigint[])
     LIMIT sqlc.arg('row_limit')
 ) capped;
 

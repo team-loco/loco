@@ -17,6 +17,7 @@ import (
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
+	"github.com/team-loco/loco/api/follow"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/tracing"
@@ -27,6 +28,7 @@ import (
 const auditStreamPollSpan = "audit.stream.poll"
 
 type AuditServer struct {
+	db       genDb.DBTX
 	queries  genDb.Querier
 	authz    *authz.Authorizer
 	notifier *pgnotify.Notifier
@@ -34,9 +36,9 @@ type AuditServer struct {
 }
 
 // NewAuditServer streams audit records as notifier wakes it, and polls at the notifier's interval.
-func NewAuditServer(queries genDb.Querier, notifier *pgnotify.Notifier) *AuditServer {
+func NewAuditServer(db genDb.DBTX, queries genDb.Querier, notifier *pgnotify.Notifier) *AuditServer {
 	return &AuditServer{
-		queries: queries, authz: authz.New(queries), notifier: notifier, poll: notifier.PollInterval(),
+		db: db, queries: queries, authz: authz.New(queries), notifier: notifier, poll: notifier.PollInterval(),
 	}
 }
 
@@ -71,6 +73,18 @@ func (s *AuditServer) listAudit(
 	if pageSize == 0 {
 		pageSize = defaultEventPage
 	}
+	if req.GetFollowCursor() != "" {
+		return s.newAuditRecords(ctx, req, query, pageSize)
+	}
+	followCursor := ""
+	// Read before the page: a record saved between the two reads is in both, never in neither.
+	if req.GetIncludeFollowCursor() {
+		cursor, startErr := follow.Start(ctx, s.db, query.Follow())
+		if startErr != nil {
+			return nil, fmt.Errorf("start following audit records: %w", startErr)
+		}
+		followCursor = cursor.Encode()
+	}
 	position, err := s.queries.GetEventStreamPosition(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read stream publication boundary: %w", err)
@@ -92,11 +106,46 @@ func (s *AuditServer) listAudit(
 		Records:      auditRecords(rows),
 		TotalCount:   total,
 		StreamCursor: eventPosition(position).encode(),
+		FollowCursor: followCursor,
 	}
 	if len(response.GetRecords()) > int(pageSize) {
 		response.Records = response.GetRecords()[:pageSize]
 		last := response.GetRecords()[len(response.GetRecords())-1]
 		response.NextPageToken = eventPosition(last.GetSeq()).encode()
+	}
+	return response, nil
+}
+
+// newAuditRecords lists the records query selects among those saved since req's follow_cursor.
+func (s *AuditServer) newAuditRecords(
+	ctx context.Context,
+	req *auditv1.ListAuditRequest,
+	query audit.Query,
+	pageSize int32,
+) (*auditv1.ListAuditResponse, error) {
+	next, err := checkNew(ctx, s.db, req, query.Follow(), pageSize)
+	if err != nil {
+		return nil, err
+	}
+	response := &auditv1.ListAuditResponse{FollowCursor: next.Cursor.Encode(), Reload: next.Reload, More: next.More}
+	if len(next.Seqs) == 0 {
+		return response, nil
+	}
+	query.Seqs, query.Limit = next.Seqs[:min(len(next.Seqs), int(pageSize))], pageSize
+	// A cached plan reads the scope's history for a handful of seqs.
+	queries := genDb.New(plannedPerCall{s.db})
+	rows, err := audit.List(ctx, queries, query)
+	if err != nil {
+		return nil, fmt.Errorf("list new audit records: %w", err)
+	}
+	response.Records = auditRecords(rows)
+	response.TotalCount, err = totalCount(ctx, req.GetIncludeTotalCount(),
+		func(ctx context.Context, limit int32) (int64, error) {
+			query.Seqs, query.Limit = next.Seqs, limit
+			return audit.Count(ctx, queries, query)
+		})
+	if err != nil {
+		return nil, fmt.Errorf("count new audit records: %w", err)
 	}
 	return response, nil
 }

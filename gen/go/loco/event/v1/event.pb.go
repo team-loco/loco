@@ -453,9 +453,15 @@ type ListEventsRequest struct {
 	// Only published events after this StreamEvents cursor, for counting new arrivals.
 	AfterCursor string `protobuf:"bytes,20,opt,name=after_cursor,json=afterCursor,proto3" json:"after_cursor,omitempty"`
 	// Only events of this deployment. Authorized by the scope the other fields name.
-	DeploymentId  string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DeploymentId string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
+	// follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
+	// Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
+	// Excludes page_token, after_cursor and include_facets.
+	FollowCursor string `protobuf:"bytes,22,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
+	// Sets follow_cursor in the response. A request with follow_cursor always gets one.
+	IncludeFollowCursor bool `protobuf:"varint,23,opt,name=include_follow_cursor,json=includeFollowCursor,proto3" json:"include_follow_cursor,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *ListEventsRequest) Reset() {
@@ -600,6 +606,20 @@ func (x *ListEventsRequest) GetDeploymentId() string {
 	return ""
 }
 
+func (x *ListEventsRequest) GetFollowCursor() string {
+	if x != nil {
+		return x.FollowCursor
+	}
+	return ""
+}
+
+func (x *ListEventsRequest) GetIncludeFollowCursor() bool {
+	if x != nil {
+		return x.IncludeFollowCursor
+	}
+	return false
+}
+
 // EventFacet counts the events per value of one key.
 type EventFacet struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -720,7 +740,15 @@ type ListEventsResponse struct {
 	Facets []*EventFacet `protobuf:"bytes,4,rep,name=facets,proto3" json:"facets,omitempty"`
 	// Publication boundary captured before reading history. Resume StreamEvents or count arrivals
 	// with after_cursor from here; transactions published after this boundary cannot be skipped.
-	StreamCursor  string `protobuf:"bytes,5,opt,name=stream_cursor,json=streamCursor,proto3" json:"stream_cursor,omitempty"`
+	StreamCursor string `protobuf:"bytes,5,opt,name=stream_cursor,json=streamCursor,proto3" json:"stream_cursor,omitempty"`
+	// Send it back as follow_cursor for the events saved after this response was read. An event saved while the
+	// response was read may be in both.
+	FollowCursor string `protobuf:"bytes,6,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
+	// follow_cursor in the request does not name what this client has, because the database failed over: list the
+	// events again.
+	Reload bool `protobuf:"varint,7,opt,name=reload,proto3" json:"reload,omitempty"`
+	// More events were saved than this response covers, whether or not any matched the filter: check again now.
+	More          bool `protobuf:"varint,8,opt,name=more,proto3" json:"more,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -788,6 +816,27 @@ func (x *ListEventsResponse) GetStreamCursor() string {
 		return x.StreamCursor
 	}
 	return ""
+}
+
+func (x *ListEventsResponse) GetFollowCursor() string {
+	if x != nil {
+		return x.FollowCursor
+	}
+	return ""
+}
+
+func (x *ListEventsResponse) GetReload() bool {
+	if x != nil {
+		return x.Reload
+	}
+	return false
+}
+
+func (x *ListEventsResponse) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
 }
 
 type StreamEventsRequest struct {
@@ -1025,7 +1074,7 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\tproducers\x18\x05 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tproducers\x12&\n" +
 	"\tresources\x18\x06 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\tresources\x12'\n" +
 	"\n" +
-	"request_id\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\"\x9b\x06\n" +
+	"request_id\x18\a \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\"\xff\x06\n" +
 	"\x11ListEventsRequest\x12E\n" +
 	"\x06org_id\x18\x01 \x01(\tB.\xbaH+r)Z$00000000-0000-0000-0000-000000000000\xb0\x01\x01R\x05orgId\x12&\n" +
 	"\n" +
@@ -1046,21 +1095,26 @@ const file_loco_event_v1_event_proto_rawDesc = "" +
 	"\x12readable_resources\x18\x11 \x01(\bR\x11readableResources\x122\n" +
 	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12*\n" +
 	"\fafter_cursor\x18\x14 \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\x120\n" +
-	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\"V\n" +
+	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\x12.\n" +
+	"\rfollow_cursor\x18\x16 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x04R\ffollowCursor\x122\n" +
+	"\x15include_follow_cursor\x18\x17 \x01(\bR\x13includeFollowCursor\"V\n" +
 	"\n" +
 	"EventFacet\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x126\n" +
 	"\x06values\x18\x02 \x03(\v2\x1e.loco.event.v1.EventFacetValueR\x06values\"=\n" +
 	"\x0fEventFacetValue\x12\x14\n" +
 	"\x05value\x18\x01 \x01(\tR\x05value\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\xe3\x01\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\xb4\x02\n" +
 	"\x12ListEventsResponse\x12,\n" +
 	"\x06events\x18\x01 \x03(\v2\x14.loco.event.v1.EventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
 	"\vtotal_count\x18\x03 \x01(\x05R\n" +
 	"totalCount\x121\n" +
 	"\x06facets\x18\x04 \x03(\v2\x19.loco.event.v1.EventFacetR\x06facets\x12#\n" +
-	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\"\xc4\x04\n" +
+	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\x12#\n" +
+	"\rfollow_cursor\x18\x06 \x01(\tR\ffollowCursor\x12\x16\n" +
+	"\x06reload\x18\a \x01(\bR\x06reload\x12\x12\n" +
+	"\x04more\x18\b \x01(\bR\x04more\"\xc4\x04\n" +
 	"\x13StreamEventsRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\x1f\n" +
 	"\x06org_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\x05orgId\x12.\n" +

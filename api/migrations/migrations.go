@@ -28,8 +28,9 @@ func Up(ctx context.Context, databaseURL string) error {
 	if err != nil {
 		return fmt.Errorf("open database: %w", err)
 	}
-	// Migrations must not inherit the role's ordinary query timeout.
+	// Migrations must not inherit the role's ordinary timeouts.
 	cfg.RuntimeParams["statement_timeout"] = "0"
+	cfg.RuntimeParams["transaction_timeout"] = "0"
 	db := stdlib.OpenDB(*cfg)
 	defer db.Close()
 

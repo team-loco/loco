@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/team-loco/loco/api/follow"
 	genDb "github.com/team-loco/loco/api/gen/db"
 )
 
@@ -28,6 +29,8 @@ type Query struct {
 	BeforeSeq     int64
 	AfterPosition *int64
 	Stream        bool
+	// Seqs, when set, keeps the records with these seqs.
+	Seqs []int64
 	// Actions, when set, keeps records of these actions.
 	Actions []string
 	Limit   int32
@@ -66,12 +69,22 @@ func Count(ctx context.Context, queries genDb.Querier, q Query) (int64, error) {
 	return queries.CountAuditRecords(ctx, genDb.CountAuditRecordsParams(q.params()))
 }
 
+// Follow is q's scope for package follow. It leaves out q's conditions that are not an organization, workspace,
+// environment or resource.
+func (q Query) Follow() follow.Scope {
+	return follow.Scope{
+		Table: follow.AuditLog, OrgID: q.OrgID, InstallationOnly: q.InstallationOnly, WorkspaceID: q.WorkspaceID,
+		ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID,
+	}
+}
+
 // params are the arguments the audit queries share; each query converts them to its own parameter type.
 func (q Query) params() genDb.ListAuditRecordsParams {
 	params := genDb.ListAuditRecordsParams{
 		InstallationOnly: q.InstallationOnly, Actions: q.Actions, WorkspaceID: q.WorkspaceID,
 		ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID, ActorID: q.ActorID,
-		TargetID: q.TargetID, StartTime: q.Start, EndTime: q.End, AfterPosition: q.AfterPosition, RowLimit: q.Limit,
+		TargetID: q.TargetID, StartTime: q.Start, EndTime: q.End, AfterPosition: q.AfterPosition, Seqs: q.Seqs,
+		RowLimit: q.Limit,
 	}
 	if q.OrgID != uuid.Nil {
 		params.OrgID = &q.OrgID

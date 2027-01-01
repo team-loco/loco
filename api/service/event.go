@@ -21,6 +21,7 @@ import (
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
+	"github.com/team-loco/loco/api/follow"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/pkg/tracing"
@@ -145,6 +146,8 @@ type eventReadRequest interface {
 	GetPageSize() int32
 	GetIncludeTotalCount() bool
 	GetIncludeFacets() bool
+	GetFollowCursor() string
+	GetIncludeFollowCursor() bool
 }
 
 func (s *eventReader) listPage(
@@ -159,6 +162,18 @@ func (s *eventReader) listPage(
 	pageSize := req.GetPageSize()
 	if pageSize == 0 {
 		pageSize = defaultEventPage
+	}
+	if req.GetFollowCursor() != "" {
+		return s.newEvents(ctx, req, query, pageSize)
+	}
+	followCursor := ""
+	// Read before the page: an event saved between the two reads is in both, never in neither.
+	if req.GetIncludeFollowCursor() {
+		cursor, startErr := follow.Start(ctx, s.db, query.Follow())
+		if startErr != nil {
+			return nil, fmt.Errorf("start following events: %w", startErr)
+		}
+		followCursor = cursor.Encode()
 	}
 	position, err := s.queries.GetEventStreamPosition(ctx)
 	if err != nil {
@@ -182,6 +197,7 @@ func (s *eventReader) listPage(
 		Events:       rows,
 		TotalCount:   total,
 		StreamCursor: eventPosition(position).encode(),
+		FollowCursor: followCursor,
 	}
 	if req.GetIncludeFacets() {
 		faceted := query
@@ -193,6 +209,45 @@ func (s *eventReader) listPage(
 	if len(rows) > int(pageSize) {
 		response.Events = rows[:pageSize]
 		response.NextPageToken = eventPosition(response.GetEvents()[len(response.GetEvents())-1].GetSeq()).encode()
+	}
+	return response, nil
+}
+
+// newEvents lists the events query selects among those saved since req's follow_cursor.
+func (s *eventReader) newEvents(
+	ctx context.Context,
+	req eventReadRequest,
+	query events.Query,
+	pageSize int32,
+) (*eventv1.ListEventsResponse, error) {
+	if req.GetIncludeFacets() {
+		return nil, fieldError("include_facets", "set include_facets or follow_cursor, not both", "")
+	}
+	next, err := checkNew(ctx, s.db, req, query.Follow(), pageSize)
+	if err != nil {
+		return nil, err
+	}
+	response := &eventv1.ListEventsResponse{FollowCursor: next.Cursor.Encode(), Reload: next.Reload, More: next.More}
+	if len(next.Seqs) == 0 {
+		return response, nil
+	}
+	query.Seqs, query.Limit = next.Seqs[:min(len(next.Seqs), int(pageSize))], pageSize
+	// A cached plan reads the scope's history for a handful of seqs.
+	db := plannedPerCall{s.db}
+	rows, err := events.List(ctx, db, query)
+	if err != nil {
+		return nil, fmt.Errorf("list new events: %w", err)
+	}
+	if response.Events, err = entriesProto(rows); err != nil {
+		return nil, err
+	}
+	response.TotalCount, err = totalCount(ctx, req.GetIncludeTotalCount(),
+		func(ctx context.Context, limit int32) (int64, error) {
+			query.Seqs, query.Limit = next.Seqs, limit
+			return events.Count(ctx, db, query)
+		})
+	if err != nil {
+		return nil, fmt.Errorf("count new events: %w", err)
 	}
 	return response, nil
 }

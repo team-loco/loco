@@ -58,7 +58,7 @@ func TestRewrapEnvironmentKeysActsOnTheNamedEnvironmentOnly(t *testing.T) {
 	if res.GetRewrapped() != 1 || res.GetSkipped() != 0 {
 		t.Fatalf("rewrap = %+v, want one rewrapped", res)
 	}
-	auditServer := NewAuditServer(f.queries, idleNotifier())
+	auditServer := NewAuditServer(f.pool, f.queries, idleNotifier())
 	response, err := auditServer.ListAudit(systemAdminContext(t), &auditv1.ListAuditRequest{
 		OrgId: f.orgID.String(), WorkspaceId: f.workspaceID.String(), EnvironmentId: f.environmentID.String(),
 		Actions: []string{audit.SecretKeyRewrapped},

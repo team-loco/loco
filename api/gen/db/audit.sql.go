@@ -21,8 +21,9 @@ SELECT count(*) FROM (
     $7::uuid, $8::text, $9::timestamptz,
     $10::timestamptz, $11::bigint, $12::bigint,
     $13::text, $14::uuid
-)
-    LIMIT $15
+) a
+    WHERE $15::bigint[] IS NULL OR a.seq = ANY($15::bigint[])
+    LIMIT $16
 ) capped
 `
 
@@ -41,6 +42,7 @@ type CountAuditRecordsParams struct {
 	AfterPosition    *int64     `json:"afterPosition"`
 	RequestID        *string    `json:"requestId"`
 	TargetID         *uuid.UUID `json:"targetId"`
+	Seqs             []int64    `json:"seqs"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
@@ -61,6 +63,7 @@ func (q *Queries) CountAuditRecords(ctx context.Context, arg CountAuditRecordsPa
 		arg.AfterPosition,
 		arg.RequestID,
 		arg.TargetID,
+		arg.Seqs,
 		arg.RowLimit,
 	)
 	var count int64
@@ -293,8 +296,9 @@ FROM audit_matching(
     $13::text, $14::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
+WHERE $15::bigint[] IS NULL OR a.seq = ANY($15::bigint[])
 ORDER BY a.seq DESC
-LIMIT $15
+LIMIT $16
 `
 
 type ListAuditRecordsParams struct {
@@ -312,6 +316,7 @@ type ListAuditRecordsParams struct {
 	AfterPosition    *int64     `json:"afterPosition"`
 	RequestID        *string    `json:"requestId"`
 	TargetID         *uuid.UUID `json:"targetId"`
+	Seqs             []int64    `json:"seqs"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
@@ -368,6 +373,7 @@ func (q *Queries) ListAuditRecords(ctx context.Context, arg ListAuditRecordsPara
 		arg.AfterPosition,
 		arg.RequestID,
 		arg.TargetID,
+		arg.Seqs,
 		arg.RowLimit,
 	)
 	if err != nil {
@@ -445,8 +451,9 @@ FROM audit_matching(
     $13::text, $14::uuid
 ) a
 LEFT JOIN organizations o ON o.id = a.org_id
+WHERE $15::bigint[] IS NULL OR a.seq = ANY($15::bigint[])
 ORDER BY a.stream_position
-LIMIT $15
+LIMIT $16
 `
 
 type StreamAuditRecordsParams struct {
@@ -464,6 +471,7 @@ type StreamAuditRecordsParams struct {
 	AfterPosition    *int64     `json:"afterPosition"`
 	RequestID        *string    `json:"requestId"`
 	TargetID         *uuid.UUID `json:"targetId"`
+	Seqs             []int64    `json:"seqs"`
 	RowLimit         int32      `json:"rowLimit"`
 }
 
@@ -519,6 +527,7 @@ func (q *Queries) StreamAuditRecords(ctx context.Context, arg StreamAuditRecords
 		arg.AfterPosition,
 		arg.RequestID,
 		arg.TargetID,
+		arg.Seqs,
 		arg.RowLimit,
 	)
 	if err != nil {
