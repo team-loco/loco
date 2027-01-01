@@ -180,6 +180,40 @@ test("editing an invalid device code clears the approval error", async () => {
 	await expect.element(page.getByText("That code is invalid or has expired.", { exact: true })).not.toBeInTheDocument();
 });
 
+test("a linked device code that expired says so", async () => {
+	const api = new FakeApi()
+		.on(UserService, {
+			whoAmI: () => ({ user: { id: "owner", email: "owner@acme.test" } }),
+		})
+		.on(AuthService, {
+			getDeviceLogin: () => {
+				throw new ConnectError("That code is invalid or has expired.", Code.NotFound);
+			},
+		});
+	await renderPublic(<CliDevice />, api, "/cli/device?code=ABCD-EFGH");
+	await expect.element(page.getByText("That code is invalid or has expired.", { exact: true })).toBeVisible();
+});
+
+test("device details that fail to load say so and load on retry", async () => {
+	let fail = true;
+	const api = new FakeApi()
+		.on(UserService, {
+			whoAmI: () => ({ user: { id: "owner", email: "owner@acme.test" } }),
+		})
+		.on(AuthService, {
+			getDeviceLogin: () => {
+				if (fail) throw new ConnectError("The sign-in service is not responding.", Code.Unavailable);
+				return { ipAddress: "203.0.113.7" };
+			},
+		});
+	await renderPublic(<CliDevice />, api, "/cli/device?code=ABCD-EFGH");
+	await expect.element(page.getByText("Couldn’t load the device’s details", { exact: true })).toBeVisible();
+	fail = false;
+	await page.getByRole("button", { name: "Retry" }).click();
+	await expect.element(page.getByText("203.0.113.7", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+});
+
 function reduceMotion() {
 	const matchMedia = window.matchMedia.bind(window);
 	const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => {

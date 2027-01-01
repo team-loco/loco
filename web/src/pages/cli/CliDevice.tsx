@@ -1,5 +1,6 @@
 import { InlineCode } from "@/components/design/InlineCode";
 import { Spinner } from "@/components/design/Spinner";
+import { Code } from "@connectrpc/connect";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { useState, type SubmitEvent } from "react";
 import { useQueryState } from "nuqs";
@@ -7,8 +8,10 @@ import { useQueryState } from "nuqs";
 import { approveDeviceLogin, getDeviceLogin } from "@gen/loco/auth/v1/auth-AuthService_connectquery";
 
 import { Button } from "@/components/design/Button";
+import { FailedReads } from "@/components/design/FailedReads";
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { getErrorMessage } from "@/lib/error-handler";
 import { formatHourMinute, formatMonthDayYear, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
@@ -23,7 +26,11 @@ function DeviceDetails({ userCode }: { userCode: string }) {
 	const pref = useTimePreferences();
 	const code = userCode.replace(/[^a-z0-9]/gi, "");
 	const device = useQuery(getDeviceLogin, { userCode }, { enabled: code.length === USER_CODE_LENGTH, retry: false });
-	if (device.data === undefined) return null;
+	const error = useHeldRead(device);
+	if (device.data === undefined) {
+		const reason = error?.code === Code.NotFound ? { detail: getErrorMessage(error) } : {};
+		return <FailedReads failures={[{ what: "the device’s details", error, retry: device.refetch }]} {...reason} />;
+	}
 	const { label, system, version } = describeDevice(device.data.userAgent, device.data.ipAddress);
 	const requested = maybeTsMs(device.data.requestedAt);
 	const rows = [
