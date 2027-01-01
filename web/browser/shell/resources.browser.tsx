@@ -3,6 +3,7 @@ import { EnvironmentKind, EnvironmentService } from "@gen/loco/environment/v1/en
 import { ResourceOrder, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { loadPage } from "@/lib/lazy-pages";
 import { showTitlesAsTooltips } from "@/lib/title-tooltip";
 import { AppRoutes } from "@/App";
 import { AuthProvider } from "@/auth/AuthProvider";
@@ -141,6 +142,7 @@ test("a failed environment list is asked for once, and again on the next page", 
 	await page.viewport(1280, 900);
 	localStorage.setItem("loco:active-org:v1", orgId);
 	localStorage.setItem("loco:active-workspace:v1", workspaceId);
+	await loadPage("Secrets");
 	const { router } = await renderApp(
 		<AuthProvider>
 			<ThemeProvider>
@@ -155,8 +157,8 @@ test("a failed environment list is asked for once, and again on the next page", 
 	expect(api.requests(EnvironmentService, "listEnvironments")).toHaveLength(1);
 	down = false;
 	await router.navigate(`${base}/secrets`);
-	await expect.poll(() => api.requests(EnvironmentService, "listEnvironments")).toHaveLength(2);
 	await expect.element(page.getByRole("heading", { level: 1, name: "Secrets" })).toBeVisible();
+	await expect.poll(() => api.requests(EnvironmentService, "listEnvironments")).toHaveLength(2);
 	expect(router.state.location.pathname).toBe(`${base}/secrets`);
 });
 
