@@ -48,6 +48,8 @@ import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
 import { withCode } from "@/components/design/InlineCode";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
+import { NO_REDEPLOY } from "@/pages/resource/useSaveSettings";
+import { refreshVariables } from "@/pages/resource/variables";
 import { SourceSection } from "@/pages/resource/SourceSection";
 import { LimitFields, RegionFields, SizeFields } from "@/pages/resources/JobSettingsFields";
 
@@ -105,11 +107,15 @@ function sizesOf(config: JobSpec | undefined, version: JobDeploymentSpec | undef
 	return Object.fromEntries(entries);
 }
 
+/** What the next run takes besides its image. */
+type Container = Partial<Pick<JobDeploymentSpec, "command" | "args" | "env">>;
+
 /** What the form shows before any edit: the configuration, else the version running. */
 function baseline(
 	resource: Resource,
 	config: JobSpec | undefined,
 	version: JobDeploymentSpec | undefined,
+	container: Container | undefined,
 	image: string,
 ): JobSettingsForm {
 	const sizes = sizesOf(config, version);
@@ -127,11 +133,11 @@ function baseline(
 		regions,
 		cpu: size?.cpu ?? "",
 		memory: size?.memory ?? "",
-		command: version?.command ?? [],
-		args: version?.args ?? [],
+		command: container?.command ?? [],
+		args: container?.args ?? [],
 		retries: (config?.retries ?? version?.retries ?? 0).toString(),
 		timeoutSeconds: (config?.timeoutSeconds ?? version?.timeoutSeconds ?? 0).toString(),
-		vars: varRows(version?.env ?? {}),
+		vars: varRows(container?.env ?? {}),
 	};
 }
 
@@ -154,7 +160,10 @@ function sourceHint(fromRepository: boolean, build: BuildSource | undefined, ima
 	return withCode`Runs still use the image ${image} until a build of the repository is deployed, such as with Deploy latest under Deployments.`;
 }
 
-/** The settings of a job; schedule, size and region changes save to its configuration, and a changed image, command or variable deploys a new version. */
+/**
+ * The settings of a job. Schedule, size and region changes save to its configuration. A changed image,
+ * command or variable deploys a new version; where nothing runs, a command or variable is only stored.
+ */
 export function JobSettingsView({
 	resource,
 	environmentId,
@@ -194,7 +203,14 @@ export function JobSettingsView({
 	const regionsQuery = useQuery(listRegions, { environmentId });
 	const update = useMutation(updateResource);
 	const deploy = useKeyedDeployment();
-	const base = baseline(resource, config, version, image);
+	const configuration = resourceConfiguration(resource, environmentId);
+	const nothingRuns = !(environmentStatus(resource, environmentId)?.regions ?? []).some((r) => r.deploymentId !== "");
+	// Where nothing runs, the newest version can differ from what is stored for the next one.
+	const storedEnvQuery = useQuery(getResourceEnv, { resourceId: resource.id, environmentId }, { enabled: nothingRuns });
+	const container: Container | undefined = nothingRuns
+		? { ...configuration?.run, env: storedEnvQuery.data?.env ?? {} }
+		: version;
+	const base = baseline(resource, config, version, container, image);
 	const { form: edited, edits, from, patch, drop, clear, changed, yieldConflicts } = useFieldEdits(base, SECTIONS);
 	const [generation, setGeneration] = useState(0);
 	const [saving, setSaving] = useState(false);
@@ -237,8 +253,8 @@ export function JobSettingsView({
 	if (taken.problem !== null) blocked = `${taken.problem}.`;
 	else if (nameEdited && !taken.ready) blocked = "Resource names must load before saving.";
 	else if (problems.some(Boolean)) blocked = "Fix the highlighted fields first.";
-	// Variables and the command are saved by deploying a build, which a job that never deployed has not got.
-	const needsBuild = build === undefined && !imageEdited;
+	// Variables and the command of a running job are saved by deploying its build.
+	const needsBuild = build === undefined && !imageEdited && !nothingRuns;
 	if (needsBuild && (containerChanges.length > 0 || varsChanged)) {
 		blocked = imageEditable
 			? "Enter an image to deploy these changes."
@@ -246,6 +262,7 @@ export function JobSettingsView({
 	}
 	const defaults = configQuery.data;
 	const configError = useHeldRead(configQuery);
+	const storedEnvError = useHeldRead(storedEnvQuery);
 	const regions = regionsQuery.data?.regions ?? [];
 	const regionsError = useHeldRead(regionsQuery);
 	const regionsFailed = regionsError !== null && ConnectError.from(regionsError).code !== Code.PermissionDenied;
@@ -257,8 +274,14 @@ export function JobSettingsView({
 	if (configError !== null) {
 		return <ErrorState error={configError} what="the settings" rpc={getConfig} onRetry={configQuery.refetch} />;
 	}
+	if (storedEnvError !== null) {
+		return (
+			<ErrorState error={storedEnvError} what="the variables" rpc={getResourceEnv} onRetry={storedEnvQuery.refetch} />
+		);
+	}
 	const regionsLoading = regionsQuery.isPending && regionsError === null;
-	if (defaults === undefined || regionsLoading) {
+	const storedEnvLoading = nothingRuns && storedEnvQuery.data === undefined;
+	if (defaults === undefined || regionsLoading || storedEnvLoading) {
 		return (
 			<div role="status" aria-label="Loading settings" className="flex flex-col gap-3">
 				<Skeleton className="h-14 w-full" />
@@ -267,7 +290,6 @@ export function JobSettingsView({
 		);
 	}
 
-	const configuration = resourceConfiguration(resource, environmentId);
 	// The one deployment live in every region of the form, or "" where they differ or a region runs none.
 	const liveDeployment = (read: Resource | undefined) => {
 		const live = read === undefined ? [] : (environmentStatus(read, environmentId)?.regions ?? []);
@@ -302,6 +324,8 @@ export function JobSettingsView({
 		setSaving(true);
 		setError(null);
 		const containerChanged = containerChanges.length > 0 || varsChanged;
+		const storesContainer = containerChanged && nothingRuns && !imageEdited;
+		const renamed = nameEdited ? form.name.trim() : resource.name;
 		let updated = false;
 		try {
 			const settingsChanged = settingsChanges.length > 0;
@@ -336,10 +360,31 @@ export function JobSettingsView({
 				await onSaved();
 				drop(["name", "description", ...SETTINGS_KEYS]);
 			}
-			if (containerChanged) {
-				// Saved settings roll out as a new version of the job, which the deployment then edits.
-				if (updated) editing = await readUnchanged();
-				const fresh = await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId });
+			// Saved settings roll out as a new version of the job, which the deployment then edits.
+			if (containerChanged && updated) editing = await readUnchanged();
+			const readEnv = async () =>
+				mergeVars(
+					(await callUnaryMethod(transport, getResourceEnv, { resourceId: resource.id, environmentId })).env,
+					from.vars,
+					form.vars,
+				);
+			if (storesContainer) {
+				try {
+					await update.mutateAsync({
+						resourceId: resource.id,
+						environmentId,
+						runRevision: configuration?.runRevision ?? 0n,
+						run: { env: await readEnv(), command: form.command, args: form.args },
+					});
+				} catch (err) {
+					// A refusal for another reason, such as an unknown secret, passes this and shows as it is.
+					if (isRevisionConflict(err)) await readUnchanged(editing);
+					throw err;
+				}
+				await refreshVariables(queryClient, resource.id, environmentId);
+				await onSaved();
+			} else if (containerChanged) {
+				const vars = await readEnv();
 				const nextBuild =
 					imageEdited || build === undefined
 						? {
@@ -363,7 +408,7 @@ export function JobSettingsView({
 								case: "job",
 								value: {
 									build: nextBuild,
-									env: mergeVars(fresh.env, from.vars, form.vars),
+									env: vars,
 									command: form.command,
 									args: form.args,
 								},
@@ -377,14 +422,20 @@ export function JobSettingsView({
 				}
 				await onSaved();
 			}
-			toast.success("Saved");
+			if (storesContainer) toast.success(withCode`Saved ${renamed}`, { description: NO_REDEPLOY });
+			else toast.success("Saved");
 			clear();
 		} catch (err) {
-			if (isRevisionConflict(err)) await onSaved();
+			if (isRevisionConflict(err)) {
+				if (nothingRuns) await refreshVariables(queryClient, resource.id, environmentId);
+				await onSaved();
+			}
 			const message = getErrorMessage(err, "Couldn't save the settings");
-			setError(
-				updated && containerChanged ? `The settings saved, but the new version did not deploy. ${message}` : message,
-			);
+			const stored = [containerChanges.length > 0 ? "start command" : "", varsChanged ? "variables" : ""];
+			const unsaved = storesContainer
+				? `the ${stored.filter(Boolean).join(" and ")} did not`
+				: "the new version did not deploy";
+			setError(updated && containerChanged ? `The settings saved, but ${unsaved}. ${message}` : message);
 		} finally {
 			setSaving(false);
 		}

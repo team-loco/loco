@@ -59,6 +59,9 @@ const CONTAINER_KEYS = ["image", "command", "args"] as const;
 /** The draft fields the stored run settings carry. */
 const RUN_KEYS = ["added", "env", "removedEnv", ...CONTAINER_KEYS] as const;
 
+/** What a save that rolls nothing out reports. */
+export const NO_REDEPLOY = "No redeploy needed.";
+
 /** What a save works from, read when it starts. */
 export interface SaveRequest {
 	resource: Resource;
@@ -333,7 +336,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			targets !== undefined && runs ? regionChanges(draft, base) : { rolling: deployedRegions, stopping: [] };
 		const message =
 			rolling.length + stopping.length === 0 ? (
-				"No redeploy needed."
+				NO_REDEPLOY
 			) : (
 				<>
 					{rolling.length > 0 && (
