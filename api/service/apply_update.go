@@ -27,7 +27,7 @@ func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.
 	if op.Desired.Stores() {
 		return a.updateStorage(ctx, qtx, res, op)
 	}
-	if stopsService(op) {
+	if op.Disabled {
 		return a.stop(ctx, qtx, res, op)
 	}
 	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
@@ -142,7 +142,7 @@ func declaresRun(op configplan.Operation) bool {
 	if op.Kind != configplan.KindCreate && op.Kind != configplan.KindUpdate {
 		return false
 	}
-	return !op.Desired.Stores() && !stopsService(op)
+	return !op.Desired.Stores() && !op.Disabled
 }
 
 // changesPause reports whether the operation pauses or resumes a job, which its placements
@@ -166,18 +166,24 @@ func updatedSpec(current *resourcev1.ServiceSpec, desired configplan.State) *res
 	return spec
 }
 
-func stopsService(op configplan.Operation) bool {
-	for _, change := range op.Changes {
-		if change.Path == pathEnabled && change.After == "false" {
-			return true
-		}
-	}
-	return false
-}
-
+// stop removes a service or job the file turns off from its clusters, and takes the volume the operation
+// leaves out of its settings.
 func (a *applier) stop(ctx context.Context, qtx *genDb.Queries, res genDb.Resource, op configplan.Operation) error {
 	if stopErr := a.stopRemovedRegions(ctx, qtx, res, nil); stopErr != nil {
 		return stopErr
+	}
+	if op.LeavesVolume {
+		run, err := storedRun(ctx, qtx, res.ID, a.env.ID)
+		if err != nil {
+			return err
+		}
+		run.Volume = nil
+		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, run); err != nil {
+			return err
+		}
+		if err = bumpEnvironmentRevision(ctx, qtx, a.env.ID); err != nil {
+			return err
+		}
 	}
 	return audit.Record(ctx, qtx, audit.Action{
 		Name:          audit.ResourceUpdated,

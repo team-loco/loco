@@ -1,6 +1,7 @@
 package configplan
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,8 @@ import (
 const (
 	dataVolume   = "pgdata"
 	tenGibibytes = "10Gi"
+	otherVolume  = "other"
+	volumeFolder = "/data"
 )
 
 func volumeInput(region, size string, disk *Disk) Input {
@@ -71,8 +74,8 @@ func TestAVolumeChangesOnlyByGrowing(t *testing.T) {
 
 func TestDroppingAVolumeNamesWhenItsFilesGo(t *testing.T) {
 	for name, test := range map[string]struct{ preview, want string }{
-		"standard environment": {want: "after 48 hours; until then, loco volume restore pgdata keeps them"},
-		"preview":              {preview: "pr-7", want: "at once; they cannot be recovered"},
+		"standard environment": {want: "after 48 hours, once no version runs with it"},
+		"preview":              {preview: "pr-7", want: "once no version runs with it; they cannot be recovered"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			in := volumeInput(testRegion, tenGibibytes, &Disk{})
@@ -93,7 +96,7 @@ func TestDroppingAVolumeNamesWhenItsFilesGo(t *testing.T) {
 func TestOnlyAnUpdateThatRestartsAVolumesUserWarnsOfAnOutage(t *testing.T) {
 	mounted := func(name string) State {
 		return State{
-			Image: testPinned, Mount: &locofile.VolumeMount{Name: name, Path: "/data"},
+			Image: testPinned, Mount: &locofile.VolumeMount{Name: name, Path: volumeFolder},
 			Regions: map[string]Region{testRegion: {CPU: testCPU, Memory: testMemory, MinReplicas: 1, MaxReplicas: 1}},
 		}
 	}
@@ -110,7 +113,7 @@ func TestOnlyAnUpdateThatRestartsAVolumesUserWarnsOfAnOutage(t *testing.T) {
 	}{
 		"another port":          {desired: anotherPort, want: "the service is down in between"},
 		"a service that stands": {desired: anotherPort, stopped: true},
-		"another volume":        {desired: mounted("other"), want: "the files stay on the volume pgdata"},
+		"another volume":        {desired: mounted(otherVolume), want: "does not get the files of pgdata"},
 		"no volume":             {desired: change(func(s *State) { s.Mount = nil }), want: "detaches the volume pgdata"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -128,4 +131,66 @@ func TestOnlyAnUpdateThatRestartsAVolumesUserWarnsOfAnOutage(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTurningAServiceOffDetachesAVolumeTheFileDoesNotGiveIt(t *testing.T) {
+	const service, job = resourcev1.ResourceType_RESOURCE_TYPE_SERVICE, resourcev1.ResourceType_RESOURCE_TYPE_JOB
+	mount := &locofile.VolumeMount{Name: dataVolume, Path: volumeFolder}
+	detached := []Change{{Path: "volume.name", Before: dataVolume}, {Path: "volume.path", Before: volumeFolder}}
+	stopped := append([]Change{disabledChange}, detached...)
+	for name, test := range map[string]struct {
+		file      Disabled
+		running   bool
+		unmanaged bool
+		kind      Kind
+		changes   []Change
+	}{
+		"off, volume dropped":          {kind: KindUpdate, changes: detached},
+		"off, volume kept":             {file: Disabled{Mount: mount}},
+		"off and outside the file":     {unmanaged: true},
+		"running, volume dropped":      {running: true, kind: KindUpdate, changes: stopped},
+		"running and outside the file": {running: true, unmanaged: true, kind: KindImport, changes: stopped},
+		"running, volume kept": {
+			file: Disabled{Mount: mount}, running: true, kind: KindUpdate, changes: []Change{disabledChange},
+		},
+		"off, another volume": {
+			file: Disabled{Mount: &locofile.VolumeMount{Name: otherVolume}},
+			kind: KindUpdate, changes: detached,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			in := input(nil, volumeServiceState(mount, test.running, test.unmanaged))
+			test.file.Type = service
+			in.Disabled = map[string]Disabled{workerService: test.file}
+			plan := compute(t, in)
+			if test.changes == nil {
+				if len(plan.Operations) != 0 {
+					t.Errorf("operations = %+v, want none", plan.Operations)
+				}
+				return
+			}
+			op := onlyOperation(t, plan)
+			if op.Kind != test.kind || !op.Destructive || !slices.Equal(op.Changes, test.changes) {
+				t.Errorf("operation = %+v, want a destructive %v with %v", op, test.kind, test.changes)
+			}
+		})
+	}
+	in := input(nil, volumeServiceState(mount, false, false))
+	in.Disabled = map[string]Disabled{workerService: {Type: job}}
+	onlyError(t, compute(t, in), ErrKindChanged)
+}
+
+// volumeServiceState is a service with the volume.
+func volumeServiceState(mount *locofile.VolumeMount, running, unmanaged bool) Service {
+	service := Service{
+		Name: workerService, Type: resourcev1.ResourceType_RESOURCE_TYPE_SERVICE, Partial: testPartial,
+		State: State{Image: testPinned, Mount: mount},
+	}
+	if running {
+		service.RunningRegions = []string{testRegion}
+	}
+	if unmanaged {
+		service.Partial = ""
+	}
+	return service
 }

@@ -19,6 +19,7 @@ const (
 	keyJobs         = "jobs"
 	keyBuckets      = "buckets"
 	keyVolumes      = "volumes"
+	keyVolume       = "volume"
 	keyPreviews     = "previews"
 	keyEnvironments = "environments"
 	keyEnabled      = "enabled"

@@ -87,10 +87,11 @@ func settleVolume(
 		}
 		return nil
 	}
-	if based := d.req.GetBaseDeploymentId() != ""; based && requested != nil && !proto.Equal(requested, attached) {
+	changes := requested != nil && !proto.Equal(requested, attached)
+	if changes && d.req.GetBaseDeploymentId() != "" {
 		return errVolumeBase
 	}
-	if requested != nil && d.resource.Partial != nil && !proto.Equal(requested, attached) {
+	if changes && d.resource.Partial != nil {
 		return errVolumeManaged
 	}
 	if requested != nil || d.setsRun {
@@ -193,16 +194,66 @@ func syncVolumeMount(
 		return errVolumeMissing
 	}
 	// AttachVolume holds the volume's lock, so no other service or job takes it after this read.
-	users, err := qtx.ListVolumeUsers(ctx, []uuid.UUID{volumeID})
+	holder, err := findVolumeHolder(ctx, qtx, volumeID, environmentID, resourceID)
 	if err != nil {
-		return fmt.Errorf("list volume users: %w", err)
+		return err
 	}
-	for _, user := range users {
-		if user.EnvironmentID == environmentID && user.ID != resourceID {
-			return errVolumeHeld.Detail("%s runs with it", user.Slug)
-		}
+	return attachRefusal(holder)
+}
+
+// findVolumeHolder is volumeHolder for one environment's volume as the database has it.
+func findVolumeHolder(
+	ctx context.Context, q genDb.Querier, volumeID, environmentID, except uuid.UUID,
+) (*genDb.ListVolumeUsersRow, error) {
+	users, err := q.ListVolumeUsers(ctx, []uuid.UUID{volumeID})
+	if err != nil {
+		return nil, fmt.Errorf("list volume users: %w", err)
 	}
-	return nil
+	return volumeHolder(slices.DeleteFunc(users, func(user genDb.ListVolumeUsersRow) bool {
+		return user.EnvironmentID != environmentID
+	}), volumeID, except), nil
+}
+
+// volumeHolder is the service or job other than except that has the volume or whose older version still runs
+// with it, nil for none. users are of one environment, the one that has the volume first.
+func volumeHolder(users []genDb.ListVolumeUsersRow, volumeID, except uuid.UUID) *genDb.ListVolumeUsersRow {
+	index := slices.IndexFunc(users, func(user genDb.ListVolumeUsersRow) bool {
+		return user.VolumeID == volumeID && user.ID != except
+	})
+	if index < 0 {
+		return nil
+	}
+	return &users[index]
+}
+
+// attachedTo reports whether the service or job has the volume.
+func attachedTo(users []genDb.ListVolumeUsersRow, volumeID, resourceID uuid.UUID) bool {
+	holder := volumeHolder(users, volumeID, uuid.Nil)
+	return holder != nil && holder.Attached && holder.ID == resourceID
+}
+
+// attachRefusal is why another service or job cannot have the holder's volume, nil without a holder.
+func attachRefusal(holder *genDb.ListVolumeUsersRow) error {
+	switch {
+	case holder == nil:
+		return nil
+	case holder.Attached:
+		return errVolumeTaken.Detail("%s has it", holder.Slug)
+	default:
+		return errVolumeHeld.Detail("%s runs with it", holder.Slug)
+	}
+}
+
+// deleteRefusal is why the holder's volume cannot be deleted, nil without a holder.
+func deleteRefusal(holder *genDb.ListVolumeUsersRow, volume string) error {
+	switch {
+	case holder == nil:
+		return nil
+	case holder.Attached:
+		return errVolumeInUse.Detail("%s uses %s", holder.Slug, volume)
+	default:
+		return errVolumeHeld.Detail("%s runs with %s", holder.Slug, volume)
+	}
 }
 
 // attachedVolume is the volume attached to the resource in the environment, nil for none.

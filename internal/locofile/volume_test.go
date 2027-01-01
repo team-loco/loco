@@ -93,3 +93,26 @@ func TestParseRejectsVolumes(t *testing.T) {
 		})
 	}
 }
+
+func TestDisabledVolumeFollowsTheOverride(t *testing.T) {
+	const off = "{ enabled: false }"
+	mount := &VolumeMount{Name: "pgdata", Path: "/var/lib/postgresql", User: new(int64(999))}
+	for name, test := range map[string]struct {
+		override string
+		want     *VolumeMount
+	}{
+		"the volume of the service": {off, mount},
+		"no volume":                 {"{ enabled: false, volume: null }", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			file, err := Parse(
+				[]byte(strings.Replace(volumeFile, "\n        volume: { user: 1000 }", " "+test.override, 1)),
+			)
+			require.NoError(t, err)
+			require.Equal(t, []string{"postgres"}, Disabled(file, testJobStaging))
+			got, err := DisabledVolume(file, "postgres", testJobStaging)
+			require.NoError(t, err)
+			assert.Equal(t, test.want, got)
+		})
+	}
+}

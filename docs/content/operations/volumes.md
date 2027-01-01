@@ -95,13 +95,13 @@ The passwords above are [secrets](variables.md); store them with `loco secret se
 
 - **One user.** A volume belongs to one service or job at a time, and a service or job has at most one volume. Attaching needs write access to both.
 - **One replica in one region.** A service with a volume runs exactly one replica, without autoscaling, in the volume's region. A plan, deploy or scale that asks for more is refused.
-- **A short outage on each deploy.** Loco stops the running version before it starts the new one, because two versions writing the same files would damage them. The service is down in between, and the plan warns about it. If the new version fails to start, the service stays down until a working version is deployed.
+- **A short outage on each deploy.** Loco stops the running version before it starts the new one, because two versions writing the same files would damage them. The service is down in between, and the plan warns about it. `loco deploy` also warns when it only builds new code. If the new version fails to start, the service stays down until a working version is deployed.
 - **Time to stop.** The old version gets [120 seconds](applications.md) to write its data out.
 - **Rollbacks leave the files alone.** A rollback brings back the image and settings of an earlier version, and the files stay as they are. Loco refuses a rollback to a version that ran without the volume, or with another one.
 
 An image can declare folders with `VOLUME` in its Dockerfile, and each of those gets a disk that is deleted with its replica. Loco refuses a `path` that contains such a folder, because the files in it would be lost, and names the folder to mount instead.
 
-To give a volume to another service, detach it first and deploy; the volume is free once the version that used it has stopped. To move it with `loco.yaml`, apply the file without the mount, then apply it with the mount on the other service. A plan that deletes the first service can attach its volume to another one in the same apply.
+To give a volume to another service, detach it first and deploy; the volume is free once the version that used it has stopped. To move it with `loco.yaml`, apply the file without the mount, then apply it with the mount on the other service. When the file replaces the service, renaming it for example, one apply deletes the old service and attaches its volume to the new one. Other environments keep their services and volumes until the file is applied there.
 
 ## Make a volume larger
 
@@ -133,7 +133,7 @@ loco volume restore pgdata
 
 Loco refuses to delete a volume that a service or job uses. It keeps the files of a deleted volume for 48 hours, and restoring the volume brings them back; attach it again to use it. After 48 hours the files are deleted and cannot be recovered. To delete them sooner, run `loco volume delete pgdata --now` on the deleted volume.
 
-Removing a volume from `loco.yaml` plans the same delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. Remove the mount from its service in the same change. Declaring the volume again within the 48 hours is an error until you restore it.
+Removing a volume from `loco.yaml` plans the same delete, which `loco infra apply` and `loco deploy` carry out only with `--confirm-destructive`. Remove the mount from its service in the same change. The running version keeps the volume until the version without it starts, and Loco deletes the files only after that, even when it takes longer than 48 hours because a build fails. Declaring the volume again within the 48 hours is an error until you restore it.
 
 An environment, workspace or organization that holds a volume cannot be deleted, and the error names each one. That includes deleted volumes that can still be restored: delete each with `--now` first.
 
@@ -141,7 +141,7 @@ An environment, workspace or organization that holds a volume cannot be deleted,
 
 A volume belongs to one environment. Applying the same file to another environment creates a separate, empty volume there, and `environments.<name>.size` gives it another size. Copying an environment or a service copies no volume: the copy of the service has none.
 
-Each [preview environment](../deployment/previews.md) gets its own empty volume at the declared size. It is deleted at once, with its files, when the file no longer declares it or the preview ends.
+Each [preview environment](../deployment/previews.md) gets its own empty volume at the declared size. Nothing keeps its files for 48 hours: they are deleted when the preview ends, or when the file no longer declares the volume and no version runs with it.
 
 ## Limits
 

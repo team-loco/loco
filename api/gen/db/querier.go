@@ -527,7 +527,8 @@ type Querier interface {
 	// The services and jobs that hold each volume: attached is true for the one whose settings name it, and
 	// false for one whose older version may still run with it. That is the newest version placed with the
 	// volume since the cluster last confirmed a removal, until a later version has started there, and any
-	// version that an unfinished job run executes or the cluster still has a Job of.
+	// version that an unfinished job run executes or the cluster still has a Job of. One that is removed from the
+	// environment holds nothing: its cluster stops it, as it does a deleted one.
 	ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)

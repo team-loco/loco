@@ -1,0 +1,244 @@
+package service
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
+)
+
+// sweepDue makes the volume due for its deletion and runs a sweep.
+func (f *volumeFixture) sweepDue(t *testing.T) {
+	t.Helper()
+	f.exec(t, "UPDATE resource_environments SET volume_delete_after = now() - interval '1 hour' "+
+		"WHERE resource_id = $1 AND volume_delete_after IS NOT NULL", f.volumeID)
+	if err := NewVolumeSweeper(f.pool, nil).Run(t.Context()); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+}
+
+// disks is the number of disks that the clusters keep for the volume.
+func (f *volumeFixture) disks(t *testing.T) int {
+	t.Helper()
+	var count int
+	if err := f.pool.QueryRow(
+		t.Context(), "SELECT count(*) FROM placements WHERE resource_id = $1 AND NOT desired_deleted", f.volumeID,
+	).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+// wantDiskUntilStopped checks that a sweep keeps the disk of a dropped volume while the older version of the
+// service runs with it, and deletes it once stop has run the version without the volume.
+func (f *volumeFixture) wantDiskUntilStopped(t *testing.T, stop func()) {
+	t.Helper()
+	settings := f.environment(t).GetVolume()
+	if settings.GetDeleteAfter() == nil || !settings.GetUsedBy().GetDetached() {
+		t.Errorf("volume = %v, want it deleted later and still used by the older version", settings)
+	}
+	f.sweepDue(t)
+	if f.disks(t) != 1 {
+		t.Fatal("the sweep deleted the files a running version uses")
+	}
+	stop()
+	f.finishRollouts(t)
+	f.sweepDue(t)
+	if f.disks(t) != 0 {
+		t.Error("the volume is still there after the version that used it stopped")
+	}
+}
+
+func TestADroppedVolumeOutlivesAFailedBuildOfTheVersionWithoutIt(t *testing.T) {
+	t.Parallel()
+	repo := newRepoPlanFixture(t)
+	f := &volumeFixture{bucketFixture: bucketFixtureFor(t, repo.deployFixture)}
+	repo.server.placer = newPlanServer(f.deployFixture).placer
+	f.exec(t, "UPDATE clusters SET volumes = true")
+	builds := buildFixtureFor(t, f.deployFixture)
+	service := strings.Replace(volumeService(applyWorker, fileMount), "image: nginx:1.27", "repo: "+acmeRepo, 1)
+	apply := func(file string) string {
+		applied := repo.apply(t, file, &planv1.ApplyRequest{
+			RepositoryBuilds: []string{applyWorker},
+		})
+		buildID := applied.GetBuilds()[0].GetBuildId()
+		// The download of the repository sends the build to its cluster.
+		f.exec(t, "UPDATE builds SET status = 'queued', cluster_id = $2 WHERE id = $1", buildID, f.clusterID)
+		return buildID
+	}
+	builds.succeed(t, apply(volumeFile(testVolumeSize, service)))
+	volume, _ := f.resourceByName(t, testVolumeSlug)
+	f.volumeID = volume.ID
+	f.finishRollouts(t)
+
+	dropped := volumeFile(0, strings.Replace(service, "    "+fileMount+"\n", "", 1))
+	builds.report(t, apply(dropped), agentv1.BuildPhase_BUILD_PHASE_FAILED)
+	f.wantDiskUntilStopped(t, func() { builds.succeed(t, apply(dropped)) })
+}
+
+func TestAVolumeLeftByAServiceThatWaitsForABuildKeepsItsFiles(t *testing.T) {
+	t.Parallel()
+	for name, test := range map[string]struct {
+		rename, preview bool
+	}{
+		"dropped": {}, "replaced": {rename: true}, "dropped in a preview": {preview: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeApplyFixture(t)
+			if test.preview {
+				f.envID = f.addPreview(t, f.envID, "pr-7", time.Now().Add(time.Hour))
+			}
+			service := strings.Replace(
+				volumeService(applyWorker, fileMount), "image: nginx:1.27", "dockerfile: "+applyBuildDockerfile, 1,
+			)
+			file := volumeFile(testVolumeSize, service)
+			if _, err := applyProvision(t, f.deployFixture, file, []string{applyWorker}, nil); err != nil {
+				t.Fatalf("provision: %v", err)
+			}
+			deploy := func(file, dockerfile string) {
+				buildID := f.addSucceededBuild(t, applyWorker, dockerfile, defaultBuildContext)
+				f.exec(t, "UPDATE builds SET image_volumes = '{}' WHERE id = $1", buildID)
+				if _, err := applyBuilds(
+					t, f.deployFixture, file, map[string]string{applyWorker: buildID.String()},
+				); err != nil {
+					t.Fatalf("apply the build: %v", err)
+				}
+			}
+			deploy(file, applyBuildDockerfile)
+			volume, _ := f.resourceByName(t, testVolumeSlug)
+			f.volumeID = volume.ID
+			f.finishRollouts(t)
+
+			left := volumeFile(0, strings.Replace(service, "    "+fileMount+"\n", "", 1))
+			if test.rename {
+				left = strings.ReplaceAll(file, testVolumeSlug, "data")
+			}
+			const nextDockerfile = "build/Next"
+			left = strings.Replace(left, applyBuildDockerfile, nextDockerfile, 1)
+			if _, err := f.tryApply(t, left, f.envID); err != nil {
+				t.Fatalf("leave the volume: %v", err)
+			}
+			if user := f.attachedTo(t); user != "" {
+				t.Errorf("the volume is attached to %q", user)
+			}
+			f.wantDiskUntilStopped(t, func() { deploy(left, nextDockerfile) })
+		})
+	}
+}
+
+func TestApplyGivesAVolumeToTheServiceThatReplacesItsUserInOneEnvironment(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	staging := f.addEnvironment(t, "staging")
+	before := volumeFile(testVolumeSize, volumeService("z", fileMount))
+	f.apply(t, before)
+	if _, err := f.tryApply(t, before, staging); err != nil {
+		t.Fatalf("apply in staging: %v", err)
+	}
+	f.finishRollouts(t)
+
+	f.apply(t, volumeFile(testVolumeSize, volumeService("a", fileMount)))
+	var users []string
+	rows, err := f.queries.ListVolumeUsers(t.Context(), []uuid.UUID{f.volumeID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.Attached {
+			users = append(users, row.Slug)
+		}
+	}
+	if strings.Join(users, " ") != "a z" && strings.Join(users, " ") != "z a" {
+		t.Errorf("the volumes are attached to %v, want a here and z in staging", users)
+	}
+}
+
+func TestTheFileDetachesAServiceItTurnsOff(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	// staging mounts the volume of the service that the file turns off there.
+	staging := f.addStagingEnvironment(t)
+	on := volumeFile(testVolumeSize, volumeService(fileDatabase, fileMount))
+	off := func(override string) string {
+		return strings.Replace(on, "volumes:\n", "    environments: { staging: "+override+" }\nvolumes:\n", 1)
+	}
+	for _, file := range []string{on, off("{ enabled: false }")} {
+		if _, err := f.tryApply(t, file, staging); err != nil {
+			t.Fatalf("apply: %v\n%s", err, file)
+		}
+	}
+	f.useFileService(t, fileDatabase)
+	attached := func() bool {
+		volume, err := attachedVolume(t.Context(), f.queries, f.resourceID, staging)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return volume != nil
+	}
+	if !attached() {
+		t.Error("turning the service off detached its volume")
+	}
+	revision := f.revision(t, staging)
+	if _, err := f.tryApply(t, off("{ enabled: false, volume: null }"), staging); err != nil {
+		t.Fatalf("detach the volume of a service that is off: %v", err)
+	}
+	if attached() || f.revision(t, staging) == revision {
+		t.Error("the volume is still attached, or the environment kept its revision")
+	}
+	if run, err := storedRun(t.Context(), f.queries, f.resourceID, staging); err != nil || run.GetVolume() != nil ||
+		run.GetBuild() == nil {
+		t.Errorf("settings = %v, %v, want the image without the volume", run, err)
+	}
+	dropped := strings.Replace(
+		volumeFile(0, volumeService(fileDatabase, "")),
+		"    port",
+		"    environments: { staging: { enabled: false } }\n    port",
+		1,
+	)
+	if _, err := f.tryApply(t, dropped, staging); err != nil {
+		t.Errorf("drop the volume of a service that is off: %v", err)
+	}
+}
+
+func TestAJobTakesItsVolumeFromTheFile(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	job := func(mount string) string {
+		return planFileHeader + "jobs:\n  backup:\n    image: nginx:1.27\n    schedule: \"0 3 * * *\"\n" + mount +
+			"    regions: { us-ca-1: { cpu: 100m, memory: 64Mi } }\n" +
+			"volumes:\n  pgdata: { region: us-ca-1, size: 10Gi }\n"
+	}
+	file := strings.Replace(job("    "+fileMount+"\n"), "services:\n", "", 1)
+	f.apply(t, file)
+	f.useFileService(t, "backup")
+	f.wantPlacedVolume(t)
+	f.wantNoChanges(t, file)
+	f.apply(t, strings.Replace(job(""), "services:\n", "", 1))
+	if user := f.attachedTo(t); user != "" {
+		t.Errorf("the volume is attached to %q", user)
+	}
+}
+
+func TestOneEnvironmentRunsAServiceWithoutItsVolume(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	staging := f.addStagingEnvironment(t)
+	file := strings.Replace(volumeFile(testVolumeSize, volumeService(fileDatabase, fileMount)),
+		"volumes:\n", "    environments: { staging: { volume: null } }\nvolumes:\n", 1)
+	f.apply(t, file)
+	if _, err := f.tryApply(t, file, staging); err != nil {
+		t.Fatalf("apply in staging: %v", err)
+	}
+	f.useFileService(t, fileDatabase)
+	for environment, want := range map[uuid.UUID]bool{f.envID: true, staging: false} {
+		volume, err := attachedVolume(t.Context(), f.queries, f.resourceID, environment)
+		if err != nil || (volume != nil) != want {
+			t.Errorf("volume in %s = %v, %v, want one: %t", environment, volume, err, want)
+		}
+	}
+}

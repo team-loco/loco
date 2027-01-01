@@ -3,8 +3,11 @@ package service
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -68,51 +71,67 @@ func (a *applier) growVolume(
 	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
 }
 
-// deleteVolume deletes a volume of a preview at once, and any other after volumeRetention. An older
-// version of the service or job that used it can still run.
+// deleteVolume deletes a volume of a preview at once, and any other after volumeRetention. While an older
+// version still runs with the volume, a preview's is due at once and the sweeper deletes it after that
+// version stops.
 func (a *applier) deleteVolume(ctx context.Context, qtx *genDb.Queries, res genDb.Resource) error {
 	if _, err := lockVolume(ctx, qtx, res.ID, a.env.ID, a.silentAfter); err != nil {
 		return err
 	}
 	target := volumeTarget{resource: res, env: a.env}
-	user, err := volumeUser(ctx, qtx, target)
-	if err != nil {
+	err := checkVolumeUnused(ctx, qtx, target)
+	held := errors.Is(err, errVolumeHeld)
+	if err != nil && !held {
 		return err
 	}
-	if user != nil && !user.GetDetached() {
-		return errVolumeInUse.Detail("%s uses %s", user.GetResourceSlug(), res.Slug)
-	}
+	retention := volumeRetention
 	if isPreview(a.env) {
-		return removeVolume(ctx, a.tx, qtx, a.purges, target, audit.Record)
+		if !held {
+			return removeVolume(ctx, a.tx, qtx, a.purges, target, audit.Record)
+		}
+		retention = 0
 	}
-	_, err = scheduleVolumeDelete(ctx, a.tx, target, a.silentAfter)
+	_, err = scheduleVolumeDelete(ctx, a.tx, target, retention, a.silentAfter)
 	return err
 }
 
+// leaveVolumes detaches every volume that an operation takes its service or job off, before any operation
+// gives the volume to another one or deletes it. The service or job stores its new settings when it deploys,
+// or after the operations when it waits for a build.
+func (a *applier) leaveVolumes(ctx context.Context, qtx *genDb.Queries, operations []configplan.Operation) error {
+	for _, op := range operations {
+		if !op.LeavesVolume {
+			continue
+		}
+		if err := qtx.DetachVolume(ctx, genDb.DetachVolumeParams{
+			ResourceID: a.live.resources[op.Service].ID, EnvironmentID: a.env.ID,
+		}); err != nil {
+			return fmt.Errorf("detach volume: %w", err)
+		}
+	}
+	return nil
+}
+
 // applyOrder orders the operations: buckets, and new or larger volumes, before the services and jobs that
-// use them; the services and jobs that leave a volume before those that take one; volume deletes last.
-func applyOrder(operations []configplan.Operation, live liveEnvironment) []configplan.Operation {
+// use them; deletes of services and jobs, which free their volumes, before the other services and jobs;
+// volume deletes last.
+func applyOrder(operations []configplan.Operation) []configplan.Operation {
 	const (
 		storage = iota
-		leavesVolume
+		deletes
 		rest
-		volumeDelete
+		volumeDeletes
 	)
-	mounts := make(map[string]*locofile.VolumeMount, len(live.services))
-	for _, service := range live.services {
-		mounts[service.Name] = service.State.Mount
-	}
 	step := func(op configplan.Operation) int {
-		mount := mounts[op.Service]
+		deleted := op.Kind == configplan.KindDelete
 		switch {
-		case op.Type == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET:
+		case op.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME && deleted:
+			return volumeDeletes
+		case op.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
+			op.Type == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET:
 			return storage
-		case op.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME && op.Kind == configplan.KindDelete:
-			return volumeDelete
-		case op.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME:
-			return storage
-		case mount != nil && freesVolume(op, mount.Name):
-			return leavesVolume
+		case deleted:
+			return deletes
 		default:
 			return rest
 		}
@@ -122,51 +141,17 @@ func applyOrder(operations []configplan.Operation, live liveEnvironment) []confi
 	})
 }
 
-// freesVolume reports whether the operation on the service or job that uses the volume leaves it free.
-func freesVolume(op configplan.Operation, volume string) bool {
-	if op.Kind == configplan.KindDelete {
-		return true
-	}
-	return !stopsService(op) && (op.Desired.Mount == nil || op.Desired.Mount.Name != volume)
-}
-
-// mountErrors reports what stops the operations' volumes: an image that keeps files inside the folder of a
-// mount, a volume that another service or job has or still runs with, and the delete of one in use.
-func mountErrors(
-	ctx context.Context,
-	q genDb.Querier,
-	operations []configplan.Operation,
-	live liveEnvironment,
-	environmentID uuid.UUID,
+// imageMountErrors reports each image that keeps files inside the folder its service or job sees the volume at.
+func imageMountErrors(
+	ctx context.Context, q genDb.Querier, operations []configplan.Operation,
 ) ([]configplan.Error, error) {
-	byService := make(map[string]configplan.Operation, len(operations))
-	// taker is the operation that deletes each volume or attaches it to a service or job.
-	taker := map[uuid.UUID]configplan.Operation{}
-	attached := map[string]string{}
-	for _, service := range live.services {
-		if service.State.Mount != nil {
-			attached[service.Name] = service.State.Mount.Name
-		}
-	}
 	var errs []configplan.Error
 	for _, op := range operations {
-		byService[op.Service] = op
-		if op.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME && op.Kind == configplan.KindDelete {
-			taker[live.resources[op.Service].ID] = op
-		}
-		mount := op.Desired.Mount
-		if mount == nil {
+		if op.Desired.Mount == nil || op.Desired.Image == "" {
 			continue
 		}
-		if volume, exists := live.resources[mount.Name]; exists && attached[op.Service] != mount.Name {
-			taker[volume.ID] = op
-		}
-		if op.Desired.Image == "" {
-			continue
-		}
-		refusal, err := imageVolumesRefusal(
-			ctx, q, stateImage(op.Desired), &deploymentv1.VolumeMount{Path: mount.Path},
-		)
+		mount := &deploymentv1.VolumeMount{Path: op.Desired.Mount.Path}
+		refusal, err := imageVolumesRefusal(ctx, q, stateImage(op.Desired), mount)
 		if err != nil {
 			return nil, err
 		}
@@ -176,41 +161,68 @@ func mountErrors(
 			})
 		}
 	}
-	volumeIDs := make([]uuid.UUID, 0, len(taker))
-	for id := range taker {
-		volumeIDs = append(volumeIDs, id)
+	return errs, nil
+}
+
+// volumeUseErrors reports each operation that gives a service or job a volume, or deletes one, while another
+// service or job keeps it: what syncVolumeMount and deleteVolume refuse once the operations have freed theirs.
+func volumeUseErrors(
+	ctx context.Context,
+	q genDb.Querier,
+	operations []configplan.Operation,
+	live liveEnvironment,
+	environmentID uuid.UUID,
+) ([]configplan.Error, error) {
+	byResource := make(map[uuid.UUID]configplan.Operation, len(operations))
+	wanted := map[uuid.UUID]configplan.Operation{}
+	for _, op := range operations {
+		byResource[live.resources[op.Service].ID] = op
+		if op.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME && op.Kind == configplan.KindDelete {
+			wanted[live.resources[op.Service].ID] = op
+		}
+		if op.Desired.Mount != nil {
+			wanted[live.resources[op.Desired.Mount.Name].ID] = op
+		}
 	}
-	if len(volumeIDs) == 0 {
-		return errs, nil
+	// A volume the operations create has no resource yet.
+	delete(wanted, uuid.Nil)
+	if len(wanted) == 0 {
+		return nil, nil
 	}
-	users, err := q.ListVolumeUsers(ctx, volumeIDs)
+	users, err := q.ListVolumeUsers(ctx, slices.Collect(maps.Keys(wanted)))
 	if err != nil {
 		return nil, fmt.Errorf("list volume users: %w", err)
 	}
-	for _, user := range users {
-		op := taker[user.VolumeID]
-		if user.EnvironmentID != environmentID || user.Slug == op.Service {
+	users = slices.DeleteFunc(users, func(user genDb.ListVolumeUsersRow) bool {
+		op := byResource[user.ID]
+		return user.EnvironmentID != environmentID || frees(op, user)
+	})
+	var errs []configplan.Error
+	for volumeID, op := range wanted {
+		if op.Kind == configplan.KindDelete {
+			if err = deleteRefusal(volumeHolder(users, volumeID, uuid.Nil), op.Service); err != nil &&
+				!errors.Is(err, errVolumeHeld) {
+				errs = append(errs, configplan.Error{Service: op.Service, Err: err})
+			}
 			continue
 		}
-		userOp, planned := byService[user.Slug]
-		deletes, deleted := op.Kind == configplan.KindDelete, planned && userOp.Kind == configplan.KindDelete
-		switch {
-		case user.Attached && planned && freesVolume(userOp, attached[user.Slug]):
-		case user.Attached && deletes:
-			errs = append(errs, configplan.Error{
-				Service: op.Service, Err: errVolumeInUse.Detail("%s uses %s", user.Slug, op.Service),
-			})
-		case user.Attached:
-			errs = append(errs, configplan.Error{
-				Service: op.Service, Path: configplan.PathVolume, Err: errVolumeTaken.Detail("%s has it", user.Slug),
-			})
-		case !deletes && !deleted:
-			errs = append(errs, configplan.Error{
-				Service: op.Service,
-				Path:    configplan.PathVolume,
-				Err:     errVolumeHeld.Detail("%s runs with it", user.Slug),
-			})
+		taker := live.resources[op.Service].ID
+		if attachedTo(users, volumeID, taker) {
+			continue
+		}
+		if err = attachRefusal(volumeHolder(users, volumeID, taker)); err != nil {
+			errs = append(errs, configplan.Error{Service: op.Service, Path: configplan.PathVolume, Err: err})
 		}
 	}
+	slices.SortFunc(errs, func(a, b configplan.Error) int { return strings.Compare(a.Service, b.Service) })
 	return errs, nil
+}
+
+// frees reports whether the operation on the user ends this use of the volume: a delete ends every use, and an
+// update that leaves the volume ends the attachment but not an older version that still runs.
+func frees(op configplan.Operation, user genDb.ListVolumeUsersRow) bool {
+	if op.Kind == configplan.KindDelete {
+		return true
+	}
+	return op.LeavesVolume && user.Attached
 }

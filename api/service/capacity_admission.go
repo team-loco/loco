@@ -343,7 +343,7 @@ func applyCluster(
 func deployingRegions(op configplan.Operation, live []liveDeployment) []string {
 	regions := slices.Sorted(maps.Keys(op.Desired.Regions))
 	switch {
-	case op.NeedsDeploy || stopsService(op):
+	case op.NeedsDeploy || op.Disabled:
 		return nil
 	case op.Kind == configplan.KindCreate:
 		return regions

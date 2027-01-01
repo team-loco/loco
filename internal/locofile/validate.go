@@ -64,20 +64,12 @@ func validate(file *File) error {
 		if !IsDNSLabel(name) {
 			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
 		}
-		if _, taken := file.Services[name]; taken {
-			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
-		}
 		errs = append(errs, validateJob(path, job)...)
 	}
 	for _, name := range sortedKeys(file.Buckets) {
 		path := entryPath(keyBuckets, name)
 		if !IsDNSLabel(name) {
 			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
-		}
-		_, isService := file.Services[name]
-		_, isJob := file.Jobs[name]
-		if isService || isJob {
-			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
 		}
 		errs = append(errs, validateBucket(path, file.Buckets[name])...)
 	}
@@ -86,14 +78,9 @@ func validate(file *File) error {
 		if !IsDNSLabel(name) {
 			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
 		}
-		_, isService := file.Services[name]
-		_, isJob := file.Jobs[name]
-		_, isBucket := file.Buckets[name]
-		if isService || isJob || isBucket {
-			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
-		}
 		errs = append(errs, validateVolume(path, file.Volumes[name])...)
 	}
+	errs = append(errs, validateNames(file)...)
 	errs = append(errs, validateMounts(file.Services, file.Jobs, file.Volumes, "")...)
 	errs = append(errs, validatePreviews(file.Previews)...)
 	if len(errs) > 0 {
@@ -114,6 +101,29 @@ func validate(file *File) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// validateNames refuses a name that two sections declare, on the later one.
+func validateNames(file *File) []error {
+	var errs []error
+	taken := map[string]bool{}
+	for _, section := range []struct {
+		key   string
+		names []string
+	}{
+		{keyServices, sortedKeys(file.Services)},
+		{keyJobs, sortedKeys(file.Jobs)},
+		{keyBuckets, sortedKeys(file.Buckets)},
+		{keyVolumes, sortedKeys(file.Volumes)},
+	} {
+		for _, name := range section.names {
+			if taken[name] {
+				errs = append(errs, &FieldError{Path: entryPath(section.key, name), Err: ErrNameTaken})
+			}
+			taken[name] = true
+		}
+	}
+	return errs
 }
 
 func validatePreviews(previews *Previews) []error {

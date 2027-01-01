@@ -22,7 +22,7 @@ fakeapi plan delete.json
 cd app
 ! exec loco deploy --yes
 stdout '^  - pgdata  \(volume, destructive\)$'
-stdout '^      deletes every file on the volume after 48 hours; until then, loco volume restore pgdata keeps them$'
+stdout '^      deletes every file on the volume after 48 hours, once no version runs with it; until then, loco volume restore pgdata keeps them$'
 stderr '  pgdata is destructive and needs --confirm-destructive'
 
 -- home/.loco/credentials.json --
@@ -61,6 +61,6 @@ volumes:
   "revision": "8",
   "operations": [
     {"kind": "PLAN_OPERATION_KIND_DELETE", "service": "pgdata", "type": "RESOURCE_TYPE_VOLUME", "destructive": true,
-     "warnings": ["deletes every file on the volume after 48 hours; until then, loco volume restore pgdata keeps them"]}
+     "warnings": ["deletes every file on the volume after 48 hours, once no version runs with it; until then, loco volume restore pgdata keeps them"]}
   ]
 }

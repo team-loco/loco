@@ -192,6 +192,9 @@ func runDeploy(cmd *cobra.Command, names []string) error {
 	if err != nil {
 		return err
 	}
+	if err = warnVolumeOutages(os.Stdout, resolved.services, targets, plan.GetOperations()); err != nil {
+		return err
+	}
 	repoTargets, uploadTargets := splitTargets(targets)
 	commit, archive, err := packSource(ctx, dir, uploadTargets)
 	if err != nil {

@@ -26,7 +26,10 @@ func (a *applier) applyAll(
 	operations []configplan.Operation,
 	maxSecretBytes int64,
 ) error {
-	for _, op := range applyOrder(operations, a.live) {
+	if err := a.leaveVolumes(ctx, qtx, operations); err != nil {
+		return err
+	}
+	for _, op := range applyOrder(operations) {
 		if op.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
 			if err := a.refreshReferences(ctx, qtx, maxSecretBytes); err != nil {
 				return err

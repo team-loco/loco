@@ -334,7 +334,7 @@ func TestPlanRefusesAnImageThatKeepsFilesInsideTheVolume(t *testing.T) {
 	}
 }
 
-func TestApplyGivesAPreviewItsOwnVolumeAndDeletesItAtOnce(t *testing.T) {
+func TestApplyGivesAPreviewItsOwnVolumeWithoutARetention(t *testing.T) {
 	t.Parallel()
 	f := newVolumeApplyFixture(t)
 	file := volumeFile(testVolumeSize, volumeService(fileDatabase, fileMount))
@@ -343,24 +343,18 @@ func TestApplyGivesAPreviewItsOwnVolumeAndDeletesItAtOnce(t *testing.T) {
 	if _, err := f.tryApply(t, file, preview); err != nil {
 		t.Fatalf("apply in the preview: %v", err)
 	}
-	disks := func() int {
-		var count int
-		if err := f.pool.QueryRow(
-			t.Context(), "SELECT count(*) FROM resource_environments WHERE environment_id = $1 AND resource_id = $2",
-			preview, f.volumeID,
-		).Scan(&count); err != nil {
-			t.Fatal(err)
-		}
-		return count
-	}
-	if count := disks(); count != 1 {
-		t.Fatalf("the preview has %d volumes, want its own", count)
+	if count := f.disks(t); count != 2 {
+		t.Fatalf("the clusters keep %d disks, want one for each environment", count)
 	}
 	if _, err := f.tryApply(t, volumeFile(0, volumeService(fileDatabase, "")), preview); err != nil {
 		t.Fatalf("drop the volume in the preview: %v", err)
 	}
-	if count := disks(); count != 0 {
-		t.Error("the preview keeps the dropped volume")
+	f.finishRollouts(t)
+	if err := NewVolumeSweeper(f.pool, nil).Run(t.Context()); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if f.disks(t) != 1 {
+		t.Error("the preview keeps the dropped volume after the version that used it stopped")
 	}
 	if f.environment(t).GetVolume().GetDeleteAfter() != nil {
 		t.Error("the preview deleted its base environment's volume")

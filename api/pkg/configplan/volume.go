@@ -2,6 +2,7 @@ package configplan
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -21,9 +22,6 @@ const (
 	pathSize   = "size"
 
 	bytesPerGiB = 1 << 30
-
-	volumeOutageWarning = "stops the running version before the new one starts, because one replica at a time can " +
-		"use the volume; the service is down in between"
 )
 
 var (
@@ -145,10 +143,11 @@ func deleteWarnings(service Service, in Input) []string {
 		return []string{"deletes every object in the bucket; they cannot be recovered"}
 	case resourcev1.ResourceType_RESOURCE_TYPE_VOLUME:
 		if in.Preview != "" {
-			return []string{"deletes every file on the volume at once; they cannot be recovered"}
+			return []string{"deletes every file on the volume once no version runs with it; they cannot be recovered"}
 		}
 		return []string{fmt.Sprintf(
-			"deletes every file on the volume after %d hours; until then, loco volume restore %s keeps them",
+			"deletes every file on the volume after %d hours, once no version runs with it; "+
+				"until then, loco volume restore %s keeps them",
 			int(in.VolumeRetention/time.Hour), service.Name,
 		)}
 	default:
@@ -156,25 +155,58 @@ func deleteWarnings(service Service, in Input) []string {
 	}
 }
 
-// leavesVolume says what a change of the volume a service or job uses does to its files, empty when it
-// keeps the one it has.
-func leavesVolume(live, desired *locofile.VolumeMount) string {
-	switch {
-	case live == nil || desired != nil && desired.Name == live.Name:
-		return ""
-	case desired == nil:
-		return fmt.Sprintf("detaches the volume %s and runs without its files, which stay on the volume", live.Name)
-	default:
-		return fmt.Sprintf("changes to the volume %s; the files stay on the volume %s", desired.Name, live.Name)
+// leavesVolume reports whether a service or job with the live volume has another one, or none, afterwards.
+func leavesVolume(live, desired *locofile.VolumeMount) bool {
+	if live == nil {
+		return false
 	}
+	return desired == nil || desired.Name != live.Name
+}
+
+// leaveWarning says what leaving the live volume does to the files the service or job sees.
+func leaveWarning(live, desired *locofile.VolumeMount) string {
+	if desired == nil {
+		return fmt.Sprintf("detaches the volume %s and runs without its files", live.Name)
+	}
+	return fmt.Sprintf("changes to the volume %s, which does not get the files of %s", desired.Name, live.Name)
 }
 
 // stopsForVolume reports whether the update deploys a version with a volume of a running service.
-func stopsForVolume(current Service, desired State, changes []Change, building bool) bool {
-	if desired.Mount == nil || desired.Job != nil || !current.Running() {
+func stopsForVolume(current Service, desired State, deploys bool) bool {
+	if desired.Mount == nil || desired.Job != nil {
 		return false
 	}
-	return building || slices.ContainsFunc(changes, func(change Change) bool { return !RedeploysNothing(change.Path) })
+	return deploys && current.Running()
+}
+
+// turnOff is the operation on a service or job the environment turns off: it stops the running one and
+// detaches a volume the file does not give it. ok is false when there is nothing to do.
+func turnOff(current Service, disabled Disabled, partial string) (op Operation, ok bool) {
+	leaves := leavesVolume(current.State.Mount, disabled.Mount)
+	if !current.Running() {
+		if managed := current.Partial == partial; !managed || !leaves {
+			return Operation{}, false
+		}
+	}
+	op = Operation{
+		Kind: KindUpdate, Service: current.Name, Type: current.Type,
+		Destructive: true, Disabled: true, LeavesVolume: leaves,
+	}
+	if current.Partial == "" {
+		op.Kind = KindImport
+	}
+	if current.Running() {
+		op.Changes = append(op.Changes, disabledChange)
+	}
+	if leaves {
+		mount := map[string]string{}
+		flattenMount(current.State.Mount, mount)
+		for _, path := range slices.Sorted(maps.Keys(mount)) {
+			op.Changes = append(op.Changes, Change{Path: path, Before: mount[path]})
+		}
+		op.Warnings = append(op.Warnings, leaveWarning(current.State.Mount, nil))
+	}
+	return op, true
 }
 
 // RedeploysNothing reports whether a change at path leaves the running deployments as they are.

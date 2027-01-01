@@ -253,7 +253,7 @@ func (s *ResourceServer) DeleteVolume(
 		if deleteErr != nil {
 			return deleteErr
 		}
-		deleteAfter, deleteErr = scheduleVolumeDelete(ctx, tx, target, s.clusterSilentAfter)
+		deleteAfter, deleteErr = scheduleVolumeDelete(ctx, tx, target, volumeRetention, s.clusterSilentAfter)
 		return deleteErr
 	})
 	if err != nil {
@@ -369,13 +369,13 @@ func lockVolumeForChange(
 	return lockVolume(ctx, qtx, target.resource.ID, target.env.ID, silentAfter)
 }
 
-// scheduleVolumeDelete marks a volume for deletion after volumeRetention and returns
+// scheduleVolumeDelete marks a volume for deletion after retention and returns
 // when that is. The caller holds the volume's lock.
 func scheduleVolumeDelete(
-	ctx context.Context, tx pgx.Tx, target volumeTarget, silentAfter time.Duration,
+	ctx context.Context, tx pgx.Tx, target volumeTarget, retention, silentAfter time.Duration,
 ) (*time.Time, error) {
 	qtx := genDb.New(tx)
-	deleteAfter := time.Now().Add(volumeRetention)
+	deleteAfter := time.Now().Add(retention)
 	if err := qtx.SetVolumeDeleteAfter(ctx, genDb.SetVolumeDeleteAfterParams{
 		DeleteAfter: &deleteAfter, VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
 	}); err != nil {
@@ -402,24 +402,14 @@ func removeUnusedVolume(
 	return removeVolume(ctx, tx, qtx, purges, target, audit.Record)
 }
 
-// volumeUser is the service or job that uses the volume or still runs with it, nil for none.
-func volumeUser(ctx context.Context, q genDb.Querier, target volumeTarget) (*resourcev1.VolumeUser, error) {
-	users, err := volumeUsers(ctx, q, []genDb.Resource{target.resource})
-	return users[resourceEnvironmentKey{target.resource.ID, target.env.ID}], err
-}
-
+// checkVolumeUnused refuses a volume a service or job has with errVolumeInUse, and one an older version still
+// runs with, with errVolumeHeld.
 func checkVolumeUnused(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
-	user, err := volumeUser(ctx, qtx, target)
+	holder, err := findVolumeHolder(ctx, qtx, target.resource.ID, target.env.ID, uuid.Nil)
 	if err != nil {
 		return err
 	}
-	if user.GetDetached() {
-		return errVolumeHeld.Detail("%s runs with %s", user.GetResourceSlug(), target.resource.Slug)
-	}
-	if user != nil {
-		return errVolumeInUse.Detail("%s uses %s", user.GetResourceSlug(), target.resource.Slug)
-	}
-	return nil
+	return deleteRefusal(holder, target.resource.Slug)
 }
 
 // removeVolume deletes a volume's disk and everything the environment holds of it, and the resource
@@ -563,6 +553,13 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 		// Someone may have restored it since it was listed.
 		if volume.VolumeDeleteAfter == nil || volume.VolumeDeleteAfter.After(now) {
 			return nil
+		}
+		// A version that still runs with the volume keeps its files until a sweep after it has stopped.
+		if err = checkVolumeUnused(ctx, qtx, target); errors.Is(err, errVolumeHeld) {
+			return nil
+		}
+		if err != nil {
+			return err
 		}
 		return removeVolume(ctx, tx, qtx, s.purges, target, audit.RecordSystem)
 	})

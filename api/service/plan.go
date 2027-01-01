@@ -192,6 +192,10 @@ func (s *PlanServer) loadPlan(
 	if err == nil {
 		volumes, err = locofile.ResolveVolumes(file, key)
 	}
+	var disabled map[string]configplan.Disabled
+	if err == nil {
+		disabled, err = disabledServices(file, key)
+	}
 	mergeSpan.End()
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidLocofile).WithCause(err)
@@ -255,7 +259,7 @@ func (s *PlanServer) loadPlan(
 		Jobs:             jobs,
 		Buckets:          buckets,
 		Volumes:          volumes,
-		Disabled:         disabledKinds(file, key),
+		Disabled:         disabled,
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
 		Clusters:         targets,
@@ -276,17 +280,21 @@ func (s *PlanServer) loadPlan(
 	}
 	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
-	plan.Errors = append(plan.Errors, deleteErrors(plan, disabledKinds(file, key), references.targets)...)
-	mountErrs, err := mountErrors(ctx, s.queries, plan.Operations, live, env.ID)
+	plan.Errors = append(plan.Errors, deleteErrors(plan, disabled, references.targets)...)
+	imageErrs, err := imageMountErrors(ctx, s.queries, plan.Operations)
 	if err != nil {
 		return nil, err
 	}
-	plan.Errors = append(plan.Errors, mountErrs...)
+	useErrs, err := volumeUseErrors(ctx, s.queries, plan.Operations, live, env.ID)
+	if err != nil {
+		return nil, err
+	}
+	plan.Errors = slices.Concat(plan.Errors, imageErrs, useErrs)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
 			ctx,
 			s.queries,
-			applyOrder(plan.Operations, live),
+			applyOrder(plan.Operations),
 			clusters,
 			live,
 			env.ID,
@@ -428,7 +436,7 @@ func nameErrors(operations []configplan.Operation, resources map[string]genDb.Re
 // included, and the plan resolves those of each service it turns on.
 func deleteErrors(
 	plan configplan.Plan,
-	disabled map[string]resourcev1.ResourceType,
+	disabled map[string]configplan.Disabled,
 	targets []environmentTarget,
 ) []configplan.Error {
 	planned := map[string]bool{}
@@ -461,17 +469,21 @@ func deleteErrors(
 	return errs
 }
 
-// disabledKinds maps each name the file turns off in env to its resource type.
-func disabledKinds(file *locofile.File, env string) map[string]resourcev1.ResourceType {
-	disabled := map[string]resourcev1.ResourceType{}
+// disabledServices are the services and jobs the file turns off in env.
+func disabledServices(file *locofile.File, env string) (map[string]configplan.Disabled, error) {
+	disabled := map[string]configplan.Disabled{}
 	for _, name := range locofile.Disabled(file, env) {
-		if _, isJob := file.Jobs[name]; isJob {
-			disabled[name] = resourcev1.ResourceType_RESOURCE_TYPE_JOB
-		} else {
-			disabled[name] = resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
+		mount, err := locofile.DisabledVolume(file, name, env)
+		if err != nil {
+			return nil, err
 		}
+		resourceType := resourcev1.ResourceType_RESOURCE_TYPE_SERVICE
+		if _, isJob := file.Jobs[name]; isJob {
+			resourceType = resourcev1.ResourceType_RESOURCE_TYPE_JOB
+		}
+		disabled[name] = configplan.Disabled{Type: resourceType, Mount: mount}
 	}
-	return disabled
+	return disabled, nil
 }
 
 // fileImages returns, sorted and once each, the public images the services and jobs run.

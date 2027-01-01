@@ -291,7 +291,7 @@ One service or job uses a volume, in the volume's region only. A service with a 
 
 An apply creates and grows volumes before it deploys the services that use them, and deletes volumes last. A larger `size` deploys nothing; the service keeps running. Every other change that deploys a service with a volume stops the running version before the new one starts, and the plan warns that the service is down in between.
 
-Removing a volume from the file deletes it, and removing `volume` from a service detaches it. Both need `--confirm-destructive`. Loco keeps the files of a deleted volume for 48 hours, and `loco volume restore` brings them back; in a preview environment they are deleted at once. Renaming a volume deletes it and creates an empty one.
+Removing a volume from the file deletes it, and removing `volume` from a service detaches it. Both need `--confirm-destructive`. Loco keeps the files of a deleted volume for 48 hours, and `loco volume restore` brings them back; in a preview environment they are deleted without that wait. Files are never deleted while a version runs with the volume. Setting `volume: null` in an environment that turns the service off detaches it there. Renaming a volume deletes it and creates an empty one.
 
 A volume made in the dashboard or with the CLI belongs to no partial: a file that does not declare it leaves it alone, and a file that declares it imports it with its files, with `--confirm-import`. When a file imports a service that has a volume, the file decides: keep `volume` in it, or the plan shows that the service is detached. A plan fails when a service outside the file uses a volume that the file deletes or gives to another service.
 

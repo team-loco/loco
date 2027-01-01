@@ -73,9 +73,8 @@ type ImageResult struct {
 }
 
 // Input is everything the planner needs. Services, Jobs, Buckets and Volumes are the file's entries
-// resolved for the environment, Disabled the type of each service or job the environment turns
-// off, FileEnvironments the
-// environment names the file mentions, Environments the
+// resolved for the environment, Disabled the services and jobs the environment turns off,
+// FileEnvironments the environment names the file mentions, Environments the
 // names that exist in the workspace, Clusters the cluster a deployment to each region lands on,
 // References the environment's secrets and the workspace's resources the variables refer to,
 // SecretSizes the value size in bytes of each secret, MaxSecretBytes the largest total of name
@@ -87,7 +86,7 @@ type Input struct {
 	Jobs             map[string]locofile.Job
 	Buckets          map[string]locofile.Bucket
 	Volumes          map[string]locofile.Volume
-	Disabled         map[string]resourcev1.ResourceType
+	Disabled         map[string]Disabled
 	FileEnvironments []string
 	Environments     []string
 	Clusters         []appdomain.Cluster
@@ -105,6 +104,12 @@ type Input struct {
 	Preview string
 }
 
+// Disabled is a service or job the file turns off in the environment, with the volume the file gives it.
+type Disabled struct {
+	Type  resourcev1.ResourceType
+	Mount *locofile.VolumeMount
+}
+
 // Change is one field an apply would set.
 type Change struct {
 	Path   string
@@ -113,7 +118,7 @@ type Change struct {
 }
 
 // Operation is what an apply would do to one service. Desired is the service as the apply
-// writes it, with the API defaults filled in; it is zero for a delete.
+// writes it, with the API defaults filled in; it is zero for a delete and for one the file disables.
 type Operation struct {
 	Kind        Kind
 	Service     string
@@ -122,6 +127,10 @@ type Operation struct {
 	NeedsDeploy bool
 	Desired     State
 	Type        resourcev1.ResourceType
+	// Disabled marks the service or job the file turns off in the environment.
+	Disabled bool
+	// LeavesVolume marks an update that takes the service or job off the volume it has.
+	LeavesVolume bool
 	// Warnings say what the operation does to data that its changes do not show.
 	Warnings []string
 }
@@ -202,10 +211,14 @@ func Compute(in Input) (Plan, error) {
 
 	for _, name := range slices.Sorted(maps.Keys(in.Disabled)) {
 		current, exists := live[name]
-		if !exists || !current.Running() {
+		if !exists {
 			continue
 		}
-		if current.Type != in.Disabled[name] {
+		op, changes := turnOff(current, in.Disabled[name], in.Partial)
+		if !changes {
+			continue
+		}
+		if current.Type != in.Disabled[name].Type {
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: kindChanged(current)})
 			continue
 		}
@@ -214,17 +227,7 @@ func Compute(in Input) (Plan, error) {
 			plan.Errors = append(plan.Errors, Error{Service: name, Err: owned})
 			continue
 		}
-		kind := KindUpdate
-		if current.Partial == "" {
-			kind = KindImport
-		}
-		plan.Operations = append(plan.Operations, Operation{
-			Kind:        kind,
-			Service:     name,
-			Changes:     []Change{disabledChange},
-			Destructive: true,
-			Type:        current.Type,
-		})
+		plan.Operations = append(plan.Operations, op)
 	}
 
 	for _, name := range slices.Sorted(maps.Keys(live)) {
@@ -476,21 +479,25 @@ func Update(current Service, desired State) Operation {
 	destructive := len(warnings) > 0 || stopsRunningRegion(current, desired)
 	changes := withEnabled(current, desired, runningChanges(current, Diff(&current.State, &desired), desired))
 	building := needsBuild(current, desired)
-	if left := leavesVolume(current.State.Mount, desired.Mount); left != "" {
-		warnings, destructive = append(warnings, left), true
+	leaves := leavesVolume(current.State.Mount, desired.Mount)
+	if leaves {
+		warnings, destructive = append(warnings, leaveWarning(current.State.Mount, desired.Mount)), true
 	}
-	if stopsForVolume(current, desired, changes, building) {
-		warnings = append(warnings, volumeOutageWarning)
+	deploys := building ||
+		slices.ContainsFunc(changes, func(change Change) bool { return !RedeploysNothing(change.Path) })
+	if stopsForVolume(current, desired, deploys) {
+		warnings = append(warnings, locofile.VolumeOutageWarning)
 	}
 	return Operation{
-		Kind:        KindUpdate,
-		Service:     current.Name,
-		Changes:     changes,
-		Destructive: destructive,
-		NeedsDeploy: building,
-		Desired:     desired,
-		Type:        current.Type,
-		Warnings:    warnings,
+		Kind:         KindUpdate,
+		Service:      current.Name,
+		Changes:      changes,
+		Destructive:  destructive,
+		NeedsDeploy:  building,
+		Desired:      desired,
+		Type:         current.Type,
+		LeavesVolume: leaves,
+		Warnings:     warnings,
 	}
 }
 

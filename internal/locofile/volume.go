@@ -10,6 +10,10 @@ import (
 	"strings"
 )
 
+// VolumeOutageWarning is what a deploy of a running service with a volume does to it.
+const VolumeOutageWarning = "stops the running version before the new one starts, because one replica at a time can " +
+	"use the volume; the service is down in between"
+
 // volumeSizePattern is a whole number of gibibytes, such as 10Gi.
 var volumeSizePattern = regexp.MustCompile(`^[1-9][0-9]{0,8}Gi$`)
 
@@ -142,7 +146,10 @@ func validateMounts(
 
 // scales reports whether the region can run more or fewer than one replica.
 func (r Region) scales() bool {
-	return r.Autoscaling != nil || r.Replicas == nil || deref(r.Replicas.Min) != 1 || deref(r.Replicas.Max) != 1
+	if r.Autoscaling != nil || r.Replicas == nil {
+		return true
+	}
+	return deref(r.Replicas.Min) != 1 || deref(r.Replicas.Max) != 1
 }
 
 func deref(value *int32) int32 {
@@ -154,8 +161,11 @@ func deref(value *int32) int32 {
 
 // validateMount checks that a mount names its volume and folder; the API checks the folder and user.
 func validateMount(path string, mount *VolumeMount) []error {
-	if mount == nil || mount.Name != "" && mount.Path != "" {
+	if mount == nil {
 		return nil
 	}
-	return []error{&FieldError{Path: path + ".volume", Err: ErrVolumeMount}}
+	if mount.Name == "" || mount.Path == "" {
+		return []error{&FieldError{Path: path + ".volume", Err: ErrVolumeMount}}
+	}
+	return nil
 }
