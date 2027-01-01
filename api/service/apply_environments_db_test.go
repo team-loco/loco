@@ -9,6 +9,9 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+
+	"github.com/team-loco/loco/api/limits"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 )
 
 const (
@@ -110,6 +113,32 @@ func TestDisablingAServiceInOneEnvironmentKeepsTheOther(t *testing.T) {
 		t.Fatalf("production active deployments = %d after staging disabled it, want 1", got)
 	}
 	wantCleanPlanIn(t, f, f.envID, disabled)
+}
+
+func TestAnEnvironmentIsDeletableAfterItsFileDroppedAService(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	f.prepareApply(t)
+	stagingID := f.prepareStaging(t)
+	file := planFileHeader + applyFileWorkerOverride
+	applyOK(t, f, file, applyOptions{})
+	applyOK(t, f, file, applyOptions{environmentID: stagingID})
+
+	replaced := planFileHeader + volumeService("replacement", "")
+	applyOK(t, f, replaced, applyOptions{environmentID: stagingID, confirmDestructive: true})
+	replacement, _ := f.resourceByName(t, "replacement")
+	if err := f.queries.DeleteResource(t.Context(), replacement.ID); err != nil {
+		t.Fatal(err)
+	}
+	environments := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
+	if _, err := environments.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
+		EnvironmentId: stagingID.String(),
+	}); err != nil {
+		t.Fatalf("delete staging: %v", err)
+	}
+	if got := len(f.activeDeployments(t, f.envID)); got != 1 {
+		t.Fatalf("production active deployments = %d, want 1", got)
+	}
 }
 
 func TestApplyInTwoEnvironmentsDoNotDeadlock(t *testing.T) {
