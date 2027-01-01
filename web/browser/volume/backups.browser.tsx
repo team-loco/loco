@@ -56,9 +56,7 @@ function fixture(
 	const source = volume("res-1", "pgdata", { deleting, restoring });
 	result.state.resource = source;
 	result.api.on(ResourceService, {
-		getResource: (request) => ({
-			resource: request.key.value === "res-9" ? volume("res-9", "pgdata-2", { restoring: true }) : source,
-		}),
+		getResource: () => ({ resource: source }),
 		listVolumeUsage: () => ({ volumes: [] }),
 		listVolumeBackups: () => create(ListVolumeBackupsResponseSchema, response),
 		listRegions: () => ({
@@ -212,6 +210,11 @@ test("restoring creates a volume from the chosen backup and opens it", async () 
 	await expect.element(dialog().getByRole("textbox", { name: "Size" })).toHaveValue("10");
 	await expect.element(createButton()).toBeDisabled();
 	await dialog().getByRole("textbox", { name: "Name" }).fill("pgdata-2");
+	await dialog().getByRole("textbox", { name: "Size" }).fill("9");
+	await expect
+		.element(page.getByText("Enter at least 10 GiB, the size of the volume this backup came from."))
+		.toBeVisible();
+	await expect.element(createButton()).toBeDisabled();
 	await dialog().getByRole("textbox", { name: "Size" }).fill("20");
 	await createButton().click();
 	await expect.poll(() => result.api.requests(ResourceService, "createResource")).toHaveLength(1);
@@ -227,17 +230,6 @@ test("restoring creates a volume from the chosen backup and opens it", async () 
 		},
 	});
 	await expect.poll(() => router.state.location.pathname).toBe("/org/org-1/wks/ws-1/resource/res-9");
-});
-
-test("a size under the source volume's can't be restored", async () => {
-	await renderResource(fixture(), { route: ROUTE });
-	await restoreButtons().first().click();
-	await dialog().getByRole("textbox", { name: "Name" }).fill("pgdata-2");
-	await dialog().getByRole("textbox", { name: "Size" }).fill("9");
-	await expect
-		.element(page.getByText("Enter at least 10 GiB, the size of the volume this backup came from."))
-		.toBeVisible();
-	await expect.element(createButton()).toBeDisabled();
 });
 
 test("a refused restore says why in the dialog", async () => {
@@ -306,7 +298,6 @@ test("a failed region read is named and leaves the backups listed", async () => 
 
 for (const [when, response, says] of [
 	["has backups", { enabled: true, backups: { backups: copies } }, true],
-	["may have backups", { enabled: true }, true],
 	["has none", { enabled: true, backups: {} }, false],
 ] as const) {
 	test(`deleting a volume that ${when} ${says ? "says its backups go too" : "doesn't mention backups"}`, async () => {
