@@ -406,18 +406,11 @@ func TestCLIDevicePollRetriesAfterTheSessionFailsToSave(t *testing.T) {
 	t.Parallel()
 	f := newAuthFixture(t)
 	poll := f.approvedDevice(t)
-	if _, err := f.pool.Exec(t.Context(), `
-CREATE FUNCTION refuse_session() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'refused'; END $$;
-CREATE TRIGGER refuse_session BEFORE INSERT ON session_tokens
-	FOR EACH ROW EXECUTE FUNCTION refuse_session()`); err != nil {
-		t.Fatal(err)
-	}
+	allow := f.refuseInserts(t, "session_tokens", "true")
 	if _, err := f.client.PollDeviceLogin(t.Context(), poll); codeOf(err) != connect.CodeUnavailable {
 		t.Fatalf("poll while sessions cannot be saved: %v", err)
 	}
-	if _, err := f.pool.Exec(t.Context(), "DROP TRIGGER refuse_session ON session_tokens"); err != nil {
-		t.Fatal(err)
-	}
+	allow()
 	done, err := f.client.PollDeviceLogin(t.Context(), poll)
 	if err != nil {
 		t.Fatalf("poll once sessions can be saved: %v", err)
@@ -513,36 +506,82 @@ func (c *failingSetStore) Set(ctx context.Context, key string, value []byte, ttl
 	return c.authStore.Set(ctx, key, value, ttl)
 }
 
-func TestCLIDeviceApprovalRetriesAfterUnavailable(t *testing.T) {
+// refuseInserts makes the database refuse inserts that match when, until the returned function runs.
+func (f *authFixture) refuseInserts(t *testing.T, table, when string) func() {
+	t.Helper()
+	if _, err := f.pool.Exec(t.Context(), `
+CREATE OR REPLACE FUNCTION refuse_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'refused'; END $$;
+CREATE TRIGGER refuse_insert BEFORE INSERT ON `+table+`
+	FOR EACH ROW WHEN (`+when+`) EXECUTE FUNCTION refuse_insert()`); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		t.Helper()
+		if _, err := f.pool.Exec(t.Context(), "DROP TRIGGER refuse_insert ON "+table); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// loginApprovals counts the audit log's approvals and the stored logins they allow.
+func (f *authFixture) loginApprovals(t *testing.T) (int, int) {
+	t.Helper()
+	var recorded, redeemable int
+	if err := f.pool.QueryRow(t.Context(), `
+SELECT (SELECT count(*) FROM audit_log WHERE action = $1),
+	(SELECT count(*) FROM auth_states WHERE key LIKE 'cli:code:%'
+		OR key LIKE 'cli:device:%' AND convert_from(value, 'UTF8')::jsonb->>'userId' IS NOT NULL)`,
+		audit.CLILoginApproved).Scan(&recorded, &redeemable); err != nil {
+		t.Fatalf("count login approvals: %v", err)
+	}
+	return recorded, redeemable
+}
+
+func TestLoginApprovalCommitsWithItsRecord(t *testing.T) {
 	t.Parallel()
-	f := newAuthFixture(t)
-	store := f.server.state
-	started, err := f.client.StartDeviceLogin(t.Context(), &authv1.StartDeviceLoginRequest{})
-	if err != nil {
-		t.Fatalf("start: %v", err)
+	for _, flow := range []string{flowLoopback, flowDevice} {
+		for name, refused := range map[string][2]string{
+			"approval not stored": {"auth_states", "NEW.key LIKE 'cli:%'"},
+			"record not written":  {"audit_log", "NEW.action = '" + audit.CLILoginApproved + "'"},
+		} {
+			t.Run(flow+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				f := newAuthFixture(t)
+				approve := func() error {
+					_, err := f.server.ApproveCLILogin(f.webCtx, &authv1.ApproveCLILoginRequest{
+						State: testState, CodeChallenge: challengeFor("a-verifier"),
+					})
+					return err
+				}
+				if flow == flowDevice {
+					started, err := f.client.StartDeviceLogin(t.Context(), &authv1.StartDeviceLoginRequest{})
+					if err != nil {
+						t.Fatalf("start: %v", err)
+					}
+					approve = func() error {
+						_, approveErr := f.server.ApproveDeviceLogin(f.webCtx, &authv1.ApproveDeviceLoginRequest{
+							UserCode: started.GetUserCode(),
+						})
+						return approveErr
+					}
+				}
+				allow := f.refuseInserts(t, refused[0], refused[1])
+				if err := approve(); codeOf(err) != connect.CodeUnavailable {
+					t.Fatalf("approve while the database refuses: %v", err)
+				}
+				if recorded, redeemable := f.loginApprovals(t); recorded != 0 || redeemable != 0 {
+					t.Fatalf("failed approval left %d records and %d redeemable logins", recorded, redeemable)
+				}
+				allow()
+				if err := approve(); err != nil {
+					t.Fatalf("retried approve: %v", err)
+				}
+				if recorded, redeemable := f.loginApprovals(t); recorded != 1 || redeemable != 1 {
+					t.Fatalf("retry left %d records and %d redeemable logins, want 1 each", recorded, redeemable)
+				}
+			})
+		}
 	}
-	f.server.state = &failingSetStore{
-		authStore: store, prefix: deviceKey(bearer.Hash(started.GetDeviceCode())), fails: 1,
-	}
-	approve := &authv1.ApproveDeviceLoginRequest{UserCode: started.GetUserCode()}
-	if _, approveErr := f.server.ApproveDeviceLogin(f.webCtx, approve); codeOf(approveErr) != connect.CodeUnavailable {
-		t.Fatalf("approve while the store fails: %v", approveErr)
-	}
-	var restored bool
-	if scanErr := f.pool.QueryRow(t.Context(), "SELECT started_at IS NOT NULL FROM auth_states WHERE key = $1",
-		userCodeKey(normalizeUserCode(started.GetUserCode()))).Scan(&restored); scanErr != nil || !restored {
-		t.Fatalf("user code after a failed approval: restored as a started sign-in = %v, %v", restored, scanErr)
-	}
-	if _, approveErr := f.server.ApproveDeviceLogin(f.webCtx, approve); approveErr != nil {
-		t.Fatalf("retried approve: %v", approveErr)
-	}
-	f.clock = f.clock.Add(10 * time.Second)
-	poll := &authv1.PollDeviceLoginRequest{DeviceCode: started.GetDeviceCode()}
-	done, err := f.client.PollDeviceLogin(t.Context(), poll)
-	if err != nil {
-		t.Fatalf("poll after approval: %v", err)
-	}
-	f.assertWorks(t, done.GetTokens())
 }
 
 // failingGetStore fails the next Get of key.
@@ -560,33 +599,20 @@ func (c *failingGetStore) Get(ctx context.Context, key string) ([]byte, error) {
 	return c.authStore.Get(ctx, key)
 }
 
-func TestCLIDeviceApprovalRetriesAfterAFailedRead(t *testing.T) {
+func TestDeviceLoginDetailsReportAFailedRead(t *testing.T) {
 	t.Parallel()
 	f := newAuthFixture(t)
 	started, err := f.client.StartDeviceLogin(t.Context(), &authv1.StartDeviceLoginRequest{})
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	userCode := userCodeKey(normalizeUserCode(started.GetUserCode()))
-	expiry := func() time.Time {
-		var at time.Time
-		if scanErr := f.pool.QueryRow(t.Context(),
-			"SELECT expires_at FROM auth_states WHERE key = $1", userCode).Scan(&at); scanErr != nil {
-			t.Fatal(scanErr)
-		}
-		return at
-	}
-	before := expiry()
 	f.server.state = &failingGetStore{authStore: f.server.state, key: deviceKey(bearer.Hash(started.GetDeviceCode()))}
-	approve := &authv1.ApproveDeviceLoginRequest{UserCode: started.GetUserCode()}
-	if _, approveErr := f.server.ApproveDeviceLogin(f.webCtx, approve); codeOf(approveErr) != connect.CodeUnavailable {
-		t.Fatalf("approve while reading the device fails: %v", approveErr)
+	get := &authv1.GetDeviceLoginRequest{UserCode: started.GetUserCode()}
+	if _, getErr := f.server.GetDeviceLogin(f.webCtx, get); codeOf(getErr) != connect.CodeUnavailable {
+		t.Fatalf("get while reading the device fails: %v", getErr)
 	}
-	if after := expiry(); after.Sub(before).Abs() > time.Second {
-		t.Fatalf("restored user code expires at %v, want its original expiry %v", after, before)
-	}
-	if _, approveErr := f.server.ApproveDeviceLogin(f.webCtx, approve); approveErr != nil {
-		t.Fatalf("retried approve: %v", approveErr)
+	if _, getErr := f.server.GetDeviceLogin(f.webCtx, get); getErr != nil {
+		t.Fatalf("retried get: %v", getErr)
 	}
 }
 
@@ -646,55 +672,6 @@ func TestCLIRefreshIssuesWorkingTokens(t *testing.T) {
 		t.Fatalf("refresh: %v", err)
 	}
 	f.assertWorks(t, refreshed.GetTokens())
-}
-
-type commitCheckingStore struct {
-	authStore
-	t        *testing.T
-	pool     *pgxpool.Pool
-	key      string
-	approved int
-}
-
-func (c *commitCheckingStore) Set(ctx context.Context, key string, value []byte, ttl time.Duration) error {
-	if strings.HasPrefix(key, c.key) {
-		query := "SELECT count(*) FROM audit_log WHERE action = $1"
-		err := c.pool.QueryRow(ctx, query, audit.CLILoginApproved).Scan(&c.approved)
-		if err != nil {
-			c.t.Fatalf("count approval events: %v", err)
-		}
-	}
-	return c.authStore.Set(ctx, key, value, ttl)
-}
-
-func TestCLILoginStoresCodeAfterApprovalCommits(t *testing.T) {
-	t.Parallel()
-	f := newAuthFixture(t)
-	loopback := &commitCheckingStore{authStore: f.server.state, t: t, pool: f.server.db, key: "cli:code:"}
-	f.server.state = loopback
-	_, err := f.server.ApproveCLILogin(f.webCtx, &authv1.ApproveCLILoginRequest{
-		State: testState, CodeChallenge: challengeFor("a-verifier-that-is-long-enough-to-satisfy-rfc-7636-limits"),
-	})
-	if err != nil {
-		t.Fatalf("approve: %v", err)
-	}
-	if loopback.approved != 1 {
-		t.Fatalf("approval events committed when the loopback code was stored = %d, want 1", loopback.approved)
-	}
-
-	started, err := f.client.StartDeviceLogin(t.Context(), &authv1.StartDeviceLoginRequest{})
-	if err != nil {
-		t.Fatalf("start: %v", err)
-	}
-	device := &commitCheckingStore{authStore: f.server.state, t: t, pool: f.server.db, key: "cli:device:"}
-	f.server.state = device
-	_, err = f.server.ApproveDeviceLogin(f.webCtx, &authv1.ApproveDeviceLoginRequest{UserCode: started.GetUserCode()})
-	if err != nil {
-		t.Fatalf("approve device: %v", err)
-	}
-	if device.approved != 2 {
-		t.Fatalf("approval events committed when the device grant was stored = %d, want 2", device.approved)
-	}
 }
 
 func TestSessionAddressIgnoresAClientSuppliedForwardedEntry(t *testing.T) {
