@@ -12,7 +12,7 @@ import { FactsStrip } from "@/components/design/FactsStrip";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { Page } from "@/components/design/Page";
-import { ResourceStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
+import { ResourceStatusBadge } from "@/components/design/StatusBadge";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
@@ -23,7 +23,6 @@ import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { configuredVolume, sizeLabel, volumeState } from "@/lib/volume";
 import { dayLabel } from "@/pages/bucket/bucket-page";
-import { BEING_DELETED } from "@/pages/resources/row-status";
 import { StorageHeader } from "@/pages/resource/StorageHeader";
 
 import { DeleteVolumeDialog } from "./DeleteVolumeDialog";
@@ -110,11 +109,7 @@ export function VolumePage({
 				type={{ label: "Volume", icon: <HardDriveIcon /> }}
 				status={
 					spec !== undefined &&
-					(deleting ? (
-						<StatusBadge {...BEING_DELETED} />
-					) : (
-						status?.status !== ResourceStatus.HEALTHY && <ResourceStatusBadge status={status?.status} />
-					))
+					status?.status !== ResourceStatus.HEALTHY && <ResourceStatusBadge status={status?.status} />
 				}
 				menu={
 					<DropdownMenuItem

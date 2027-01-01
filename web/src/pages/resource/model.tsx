@@ -161,6 +161,8 @@ export function regionProblem(region: RegionView): RegionProblem | undefined {
 			break;
 		case ResourceStatus.PAUSED:
 			break;
+		case ResourceStatus.DELETING:
+			break;
 		case ResourceStatus.UNSPECIFIED:
 			break;
 	}

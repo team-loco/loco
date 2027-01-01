@@ -65,6 +65,7 @@ test("only a degraded or unavailable resource shows its failing region's message
 	const failure = { message: "down", detail: "why" };
 	expect(failureNotice(status(ResourceStatus.DEGRADED))).toEqual(failure);
 	expect(failureNotice(status(ResourceStatus.UNAVAILABLE))).toEqual(failure);
+	expect(failureNotice(status(ResourceStatus.DELETING))).toEqual(failure);
 	expect(failureNotice(status(ResourceStatus.HEALTHY))).toBeNull();
 	expect(failureNotice(undefined)).toBeNull();
 });

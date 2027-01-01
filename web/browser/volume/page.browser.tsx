@@ -43,6 +43,7 @@ function volumeFixture({ usedBy = false, detached = false, deleting = false } = 
 				},
 			},
 		],
+		environmentStatuses: deleting ? [{ environmentId: "env-1", status: ResourceStatus.DELETING }] : [],
 	});
 	fixture.state.resource = volume;
 	fixture.api.on(ResourceService, {
@@ -133,6 +134,7 @@ test("a volume with a disk problem says what and why", async () => {
 test("a volume being deleted can be restored", async () => {
 	const fixture = volumeFixture({ deleting: true });
 	await renderResource(fixture, { route: ROUTE });
+	await expect.element(page.getByText("Being deleted", { exact: true })).toBeVisible();
 	await page.getByRole("button", { name: "Restore", exact: true }).click();
 	await expect.poll(() => fixture.api.requests(ResourceService, "restoreVolume")).toHaveLength(1);
 });

@@ -27,6 +27,8 @@ export function resourceStatusStyle(status: ResourceStatus | undefined): StatusS
 			return { label: "Unknown", glyph: "off" };
 		case ResourceStatus.PAUSED:
 			return { label: "Paused", glyph: "paused" };
+		case ResourceStatus.DELETING:
+			return { label: "Being deleted", glyph: "warn" };
 		case ResourceStatus.UNSPECIFIED:
 		case undefined:
 			return { label: "Not deployed", glyph: "draft" };

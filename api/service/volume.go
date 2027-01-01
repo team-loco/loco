@@ -254,8 +254,10 @@ func (s *ResourceServer) DeleteVolume(
 			return errVolumeNotDeleting.Detail("%s", volume.Slug)
 		}
 		var deleteErr error
-		deleteAfter, deleteErr = scheduleVolumeDelete(ctx, qtx, target)
-		return deleteErr
+		if deleteAfter, deleteErr = scheduleVolumeDelete(ctx, qtx, target); deleteErr != nil {
+			return deleteErr
+		}
+		return recordRegionStatuses(ctx, tx, target.resource.ID, s.clusterSilentAfter)
 	})
 	if err != nil {
 		return nil, err
@@ -272,7 +274,7 @@ func (s *ResourceServer) RestoreVolume(
 	if err != nil {
 		return nil, err
 	}
-	err = s.changeVolume(ctx, target, func(_ pgx.Tx, qtx *genDb.Queries, volume lockedVolume) error {
+	err = s.changeVolume(ctx, target, func(tx pgx.Tx, qtx *genDb.Queries, volume lockedVolume) error {
 		if volume.VolumeDeleteAfter == nil {
 			return errVolumeNotDeleting.Detail("%s", volume.Slug)
 		}
@@ -280,6 +282,9 @@ func (s *ResourceServer) RestoreVolume(
 			VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
 		}); restoreErr != nil {
 			return fmt.Errorf("restore volume: %w", restoreErr)
+		}
+		if statusErr := recordRegionStatuses(ctx, tx, target.resource.ID, s.clusterSilentAfter); statusErr != nil {
+			return statusErr
 		}
 		if auditErr := audit.Record(ctx, qtx, target.action(audit.VolumeRestored, nil)); auditErr != nil {
 			return auditErr

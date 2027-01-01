@@ -358,9 +358,11 @@ WITH state AS MATERIALIZED (
 SELECT state.status, state.ready FROM state JOIN recorded ON recorded.id = state.id;
 
 -- name: GetDeploymentEvent :one
-SELECT d.resource_id, d.environment_id, d.build_id, r.name AS resource_name, r.type AS resource_type
+SELECT d.resource_id, d.environment_id, d.build_id, r.name AS resource_name, r.type AS resource_type,
+       (re.volume_delete_after IS NOT NULL)::boolean AS volume_deleting
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
+LEFT JOIN resource_environments re ON re.resource_id = d.resource_id AND re.environment_id = d.environment_id
 WHERE d.id = $1;
 
 -- name: PruneDeploymentHistory :execrows

@@ -1219,7 +1219,8 @@ func recordDeploymentStatus(
 	return recordDeploymentEvent(ctx, qtx, id, events.DeploymentFailed, status, cause)
 }
 
-// recordDeploymentEvent records a deployment event of kind with the regions its status names.
+// recordDeploymentEvent records a deployment event of kind with the regions its status names. A volume that
+// is being deleted records no failure.
 func recordDeploymentEvent(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -1237,6 +1238,9 @@ func recordDeploymentEvent(
 		return fmt.Errorf("list deployment placements: %w", err)
 	}
 	failed := status.Status == genDb.DeploymentStatusFailed
+	if failed && d.VolumeDeleting {
+		return nil
+	}
 	regions := []string{}
 	for _, placement := range placements {
 		if placement.Status == genDb.PlacementStatusCanceled ||

@@ -61,8 +61,11 @@ func (q *Queries) BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, er
 }
 
 const changePlacementProblemReason = `-- name: ChangePlacementProblemReason :execrows
-UPDATE placements SET problem_reason = $1
-WHERE id = $2 AND problem_reason <> $1
+UPDATE placements p SET problem_reason = $1
+WHERE p.id = $2 AND p.problem_reason <> $1 AND NOT EXISTS (
+    SELECT 1 FROM resource_environments re
+    WHERE re.resource_id = p.resource_id AND re.environment_id = p.environment_id AND re.volume_delete_after IS NOT NULL
+)
 `
 
 type ChangePlacementProblemReasonParams struct {
@@ -70,6 +73,7 @@ type ChangePlacementProblemReasonParams struct {
 	ID     uuid.UUID `json:"id"`
 }
 
+// Changes nothing while the placement's volume is being deleted.
 func (q *Queries) ChangePlacementProblemReason(ctx context.Context, arg ChangePlacementProblemReasonParams) (int64, error) {
 	result, err := q.db.Exec(ctx, changePlacementProblemReason, arg.Reason, arg.ID)
 	if err != nil {

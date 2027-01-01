@@ -415,18 +415,21 @@ func (q *Queries) GetDeploymentByIdempotencyKey(ctx context.Context, arg GetDepl
 }
 
 const getDeploymentEvent = `-- name: GetDeploymentEvent :one
-SELECT d.resource_id, d.environment_id, d.build_id, r.name AS resource_name, r.type AS resource_type
+SELECT d.resource_id, d.environment_id, d.build_id, r.name AS resource_name, r.type AS resource_type,
+       (re.volume_delete_after IS NOT NULL)::boolean AS volume_deleting
 FROM deployments d
 JOIN resources r ON r.id = d.resource_id
+LEFT JOIN resource_environments re ON re.resource_id = d.resource_id AND re.environment_id = d.environment_id
 WHERE d.id = $1
 `
 
 type GetDeploymentEventRow struct {
-	ResourceID    uuid.UUID    `json:"resourceId"`
-	EnvironmentID uuid.UUID    `json:"environmentId"`
-	BuildID       *uuid.UUID   `json:"buildId"`
-	ResourceName  string       `json:"resourceName"`
-	ResourceType  ResourceType `json:"resourceType"`
+	ResourceID     uuid.UUID    `json:"resourceId"`
+	EnvironmentID  uuid.UUID    `json:"environmentId"`
+	BuildID        *uuid.UUID   `json:"buildId"`
+	ResourceName   string       `json:"resourceName"`
+	ResourceType   ResourceType `json:"resourceType"`
+	VolumeDeleting bool         `json:"volumeDeleting"`
 }
 
 func (q *Queries) GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDeploymentEventRow, error) {
@@ -438,6 +441,7 @@ func (q *Queries) GetDeploymentEvent(ctx context.Context, id uuid.UUID) (GetDepl
 		&i.BuildID,
 		&i.ResourceName,
 		&i.ResourceType,
+		&i.VolumeDeleting,
 	)
 	return i, err
 }

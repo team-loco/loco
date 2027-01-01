@@ -46,6 +46,8 @@ enum ResourceStatus {
   RESOURCE_STATUS_UNAVAILABLE = 4;
   RESOURCE_STATUS_UNKNOWN = 5;
   RESOURCE_STATUS_PAUSED = 6;
+  // A deleted volume that can still be restored.
+  RESOURCE_STATUS_DELETING = 7;
 }
 
 // ProblemSeverity is how bad a region's problem is. UNSPECIFIED: the region has none. ERROR: it
@@ -381,7 +383,7 @@ message RegionStatus {
   reserved 16;
   reserved "has_problem";
   // Set when ListEnvironmentProblems lists this region: ERROR when it is unavailable, degraded or
-  // unknown, or its placement failed; WARNING when its cluster reports a warning.
+  // unknown, or its placement failed. A volume that is being deleted has none.
   ProblemSeverity problem_severity = 19;
   // The cause and numbers of the rollout problem that message explains.
   string detail = 18;

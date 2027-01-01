@@ -36,27 +36,30 @@ const (
 
 // regionStatusesSQL selects each region of resource_region_inputs i with its status_cause, status,
 // status_since and problem_severity, derived by region_status_cause, region_status,
-// region_status_since and region_problem, for clusters silent after $2 seconds. A caller adds its
-// WHERE on i.
+// region_status_since and region_problem, for clusters silent after $2 seconds. A volume that is being
+// deleted reads so since its delete, whatever its cluster or disk is like, and has no problem. A caller
+// adds its WHERE on i.
 const regionStatusesSQL = `SELECT i.*, c.cause AS status_cause, s.status,
-    region_status_since(c.cause, s.status, i.region_transition_to, i.region_transition_at,
-      i.status_updated_at, i.last_heartbeat) AS status_since,
+    region_status_since(CASE WHEN c.deleting THEN '' ELSE c.cause END, s.status,
+      i.region_transition_to, i.region_transition_at, i.status_updated_at, i.last_heartbeat) AS status_since,
     p.severity AS problem_severity
   FROM resource_region_inputs i
+  LEFT JOIN resource_environments re ON re.resource_id = i.resource_id AND re.environment_id = i.environment_id
   CROSS JOIN LATERAL (
     SELECT region_status_cause(
       i.last_heartbeat, i.health_status, make_interval(secs => $2::float8),
       i.ready_replicas, i.desired_replicas, i.placement_status, cardinality(i.unserved_domains)
-    ) AS cause
+    ) AS cause, re.volume_delete_after IS NOT NULL AS deleting
     -- OFFSET 0 derives the cause and status once per region, not once per reference.
     OFFSET 0
   ) c
   CROSS JOIN LATERAL (
-    SELECT region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) AS status
+    SELECT CASE WHEN c.deleting THEN 'RESOURCE_STATUS_DELETING'
+      ELSE region_status(c.cause, i.ready_replicas, i.desired_replicas, i.placement_status, i.job_state) END AS status
     OFFSET 0
   ) s
   CROSS JOIN LATERAL (
-    SELECT region_problem(s.status, i.placement_status) AS severity
+    SELECT CASE WHEN NOT c.deleting THEN region_problem(s.status, i.placement_status) END AS severity
     OFFSET 0
   ) p`
 
