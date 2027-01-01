@@ -39,8 +39,8 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if cmdutil.IsBucket(resource) {
-				return fmt.Errorf("%s %w", args[0], cmdutil.ErrIsBucket)
+			if err = cmdutil.CheckRuns(resource); err != nil {
+				return err
 			}
 			if cmdutil.IsJob(resource) {
 				return fmt.Errorf("%s %w", args[0], errRestartJob)

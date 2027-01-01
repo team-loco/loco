@@ -23,6 +23,7 @@ import (
 	"github.com/team-loco/loco/cmd/loco/secret"
 	"github.com/team-loco/loco/cmd/loco/token"
 	"github.com/team-loco/loco/cmd/loco/trace"
+	"github.com/team-loco/loco/cmd/loco/volume"
 	"github.com/team-loco/loco/cmd/loco/webhook"
 	"github.com/team-loco/loco/cmd/loco/workspace"
 	"gopkg.in/natefinch/lumberjack.v2"
@@ -75,6 +76,7 @@ func NewRootCmd(env Env) *cobra.Command {
 	root.AddCommand(infra.BuildDeployCmd())
 	root.AddCommand(resource.BuildResourceCmd())
 	root.AddCommand(bucket.BuildBucketCmd())
+	root.AddCommand(volume.BuildVolumeCmd())
 	root.AddCommand(resource.BuildBuildCmd())
 	root.AddCommand(resource.BuildDeploymentCmd())
 	root.AddCommand(environment.BuildEnvironmentCmd())

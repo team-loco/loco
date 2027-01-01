@@ -78,7 +78,7 @@ A workspace's namespaces on a worker cluster exist only while the workspace has 
 
 Applications use the image's declared user, including named users such as `nobody`. An image without a `USER` runs as root inside its pod's user namespace. Kubernetes maps pod users to unprivileged IDs on the worker node.
 
-Loco disables privilege escalation, drops all capabilities and applies the runtime's default seccomp profile. Images that require capabilities such as changing file ownership or switching process users can still fail.
+Loco disables privilege escalation, drops all capabilities and applies the runtime's default seccomp profile. Images that require capabilities such as changing file ownership or switching process users can still fail. A service or job with a [volume](#volumes) can set its numeric user with `volume.user`.
 
 ## Command and arguments
 
@@ -247,7 +247,55 @@ A bucket has no `enabled` and no size limit: every environment the file is appli
 
 A new bucket is a create in the plan, a change of its rules an update, and a bucket the file no longer declares a delete. Deleting a bucket deletes every object in it; the plan says so and the apply needs `--confirm-destructive`. So does a rule change that deletes objects sooner than the bucket does now: a rule for a folder no rule covered, or fewer days than the rules that cover its folder; the plan names the folder and the new age. Renaming a bucket deletes it and creates an empty one. A bucket made in the dashboard or with the API belongs to no partial: a file that does not declare it leaves it alone, and a file that declares it imports it, keeping its objects, with `--confirm-import`. A service or job that refers to a bucket the same apply creates deploys with the new bucket's values.
 
-Services, jobs and buckets share one set of names: a key under `buckets:` cannot also be a key under `services:` or `jobs:`. A bucket provides the outputs `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. `S3_SECRET_ACCESS_KEY` reaches the container as a secret; the plan and the deployment record keep a reference to it, never the value.
+Services, jobs, buckets and [volumes](#volumes) share one set of names: a key under `buckets:` cannot also be a key under `services:`, `jobs:` or `volumes:`. A bucket provides the outputs `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`. `S3_SECRET_ACCESS_KEY` reaches the container as a secret; the plan and the deployment record keep a reference to it, never the value.
+
+## Volumes
+
+A [volume](../operations/volumes.md) is a disk that keeps the files of one service or job across deploys and restarts. Declare volumes under `volumes:`, and name one in the `volume` of the service or job that uses it:
+
+```yaml
+volumes:
+  pgdata:
+    region: us-ca-1
+    size: 10Gi
+    environments:
+      preview:
+        size: 1Gi
+services:
+  postgres:
+    image: postgres:18
+    port: 5432
+    volume:
+      name: pgdata
+      path: /var/lib/postgresql
+      user: 999
+    regions:
+      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
+```
+
+| Field of a volume | Required | Meaning |
+|---|---|---|
+| `region` | yes | The region that stores the files. It is fixed once the volume exists in an environment: a plan that changes it is an error. |
+| `size` | yes | A whole number of gibibytes, such as `10Gi`. It can only grow: a plan with a smaller size than the volume has is an error. |
+| `environments.<name>` | no | `region` or `size` for one environment. |
+
+| Field of `volume` in a service or job | Required | Meaning |
+|---|---|---|
+| `name` | yes | A key under `volumes:` in the same file. |
+| `path` | yes | The folder where the container sees the files: an absolute path other than `/`. |
+| `user` | no | The numeric user and group the container runs as, 1 to 65535, which also own the files. Without it the container runs as the image's [user](#runtime-user). |
+
+[Run a database](../operations/volumes.md#run-a-database) lists the `path` and `user` of PostgreSQL, Redis and MongoDB.
+
+One service or job uses a volume, in the volume's region only. A service with a volume runs one replica: set `replicas.min` and `replicas.max` to 1, without `autoscaling`. `loco infra validate` checks all of this for each environment. The plan also checks that the region has volumes and room for the size, and that the image keeps no folder of its own inside `path`.
+
+An apply creates and grows volumes before it deploys the services that use them, and deletes volumes last. A larger `size` deploys nothing; the service keeps running. Every other change that deploys a service with a volume stops the running version before the new one starts, and the plan warns that the service is down in between.
+
+Removing a volume from the file deletes it, and removing `volume` from a service detaches it. Both need `--confirm-destructive`. Loco keeps the files of a deleted volume for 48 hours, and `loco volume restore` brings them back; in a preview environment they are deleted at once. Renaming a volume deletes it and creates an empty one.
+
+A volume made in the dashboard or with the CLI belongs to no partial: a file that does not declare it leaves it alone, and a file that declares it imports it with its files, with `--confirm-import`. When a file imports a service that has a volume, the file decides: keep `volume` in it, or the plan shows that the service is detached. A plan fails when a service outside the file uses a volume that the file deletes or gives to another service.
+
+Loco manages the volume of a service in the file only through the file: the dashboard shows the volume and refuses to change it there. The volume's own size, delete and restore work in the dashboard and CLI too, and the next plan compares the file with the result.
 
 ## Environment overrides
 
@@ -284,7 +332,7 @@ Commands pick the environment with `--env` or `LOCO_ENV`; a workspace with one e
 The `partial` key names the slice of the workspace that the file owns. A service belongs to one partial, so several repositories can each manage their own services in one workspace.
 
 - A service in the file that belongs to another partial is a plan error.
-- A service, job or bucket in the partial that the file no longer lists is deleted. `services: {}` deletes every service of the partial. A file needs a `services`, `jobs` or `buckets` key; a file without one of them declares none of that kind.
+- A service, job, bucket or volume in the partial that the file no longer lists is deleted. `services: {}` deletes every service of the partial. A file needs a `services`, `jobs`, `buckets` or `volumes` key; a file without one of them declares none of that kind.
 - A running service that belongs to no partial and appears in the file is imported into the partial.
 
 Move a service to another partial, so that the file declaring that partial owns it from then on:

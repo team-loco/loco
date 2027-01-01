@@ -762,14 +762,10 @@ func TestApplyLeavesVolumesTheFileDoesNotName(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
 	f.prepareApply(t)
-	_, err := f.resources.TransferPartial(f.as(t, genDb.ScopeAdmin), &resourcev1.TransferPartialRequest{
-		ResourceId: f.volumeID.String(), Partial: testPartial,
-	})
-	wantCode(t, err, connect.CodeFailedPrecondition)
-	if _, err = plan(t, f.deployFixture, applyBucketFile, f.workspaceReadScopes(t)); err != nil {
+	if _, err := plan(t, f.deployFixture, applyBucketFile, f.workspaceReadScopes(t)); err != nil {
 		t.Fatalf("plan beside a volume: %v", err)
 	}
-	if _, err = applyFile(
+	if _, err := applyFile(
 		t, f.deployFixture, applyBucketFile, applyOptions{confirmDestructive: true}, f.applyScopes(t),
 	); err != nil {
 		t.Fatalf("apply beside a volume: %v", err)

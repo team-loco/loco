@@ -190,7 +190,7 @@ func newPreviewDeleteCmd() *cobra.Command {
 		Use:   "delete <name>",
 		Short: "Delete a preview environment now",
 		Long: `Delete a preview environment with everything it runs: its deployments, domains,
-secrets and the objects of its buckets. This cannot be undone.
+secrets, volumes and the objects of its buckets. This cannot be undone.
 
 Examples:
   loco preview delete ref-1a2b3c --yes`,
@@ -206,7 +206,7 @@ Examples:
 				return err
 			}
 			confirmed, err := cmdutil.Confirm(cmd, fmt.Sprintf(
-				"Delete preview %s with its deployments, secrets and bucket objects? It cannot be undone.",
+				"Delete preview %s with its deployments, secrets, volumes and bucket objects? It cannot be undone.",
 				env.GetSlug(),
 			))
 			if err != nil || !confirmed {

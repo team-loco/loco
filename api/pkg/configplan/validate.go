@@ -40,6 +40,10 @@ func validateDesired(name string, desired State) []Error {
 		add(pathRouting, locoControllerV1.ValidateRoute(desired.Routing.PathPrefix, desired.Routing.IdleTimeout))
 	}
 	add(pathEnv, locoControllerV1.ValidateEnv(desired.Env))
+	if mount := desired.Mount; mount != nil {
+		placed := locoControllerV1.VolumeMount{VolumeID: mount.Name, Path: mount.Path, User: mount.User}
+		add(PathVolume, placed.Validate())
+	}
 	if len(desired.Domains) > 1 {
 		add(pathDomains, ErrTooManyDomains)
 	}

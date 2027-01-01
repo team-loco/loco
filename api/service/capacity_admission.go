@@ -120,15 +120,12 @@ func (d regionDemand) admitInPlace(room capacity.Room, size capacity.Replica) (c
 }
 
 // replacedReplica is the replica a deployment of a service with a volume stops before it starts its own,
-// nil for any other deployment and where no replica has a node.
+// nil where no replica has a node.
 func replacedReplica(
-	ctx context.Context, qtx *genDb.Queries, d newDeployment, clusterID uuid.UUID,
+	ctx context.Context, q genDb.Querier, resourceID, environmentID, clusterID uuid.UUID,
 ) (*runningReplica, error) {
-	if d.service.GetVolume() == nil {
-		return nil, nil
-	}
-	replica, err := qtx.GetRunningReplica(ctx, genDb.GetRunningReplicaParams{
-		ResourceID: d.params.ResourceID, EnvironmentID: d.params.EnvironmentID, ClusterID: clusterID,
+	replica, err := q.GetRunningReplica(ctx, genDb.GetRunningReplicaParams{
+		ResourceID: resourceID, EnvironmentID: environmentID, ClusterID: clusterID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -235,8 +232,12 @@ func admitDeployment(ctx context.Context, qtx *genDb.Queries, d newDeployment) (
 			autoscaled: region.GetScalers().GetEnabled(), resource: d.params.ResourceID, cluster: target.clusterID,
 			running: running,
 		}
-		if demand.replaced, err = replacedReplica(ctx, qtx, d, target.clusterID); err != nil {
-			return nil, err
+		if d.service.GetVolume() != nil {
+			if demand.replaced, err = replacedReplica(
+				ctx, qtx, d.params.ResourceID, d.params.EnvironmentID, target.clusterID,
+			); err != nil {
+				return nil, err
+			}
 		}
 		admitted[target.clusterID], err = demand.admit(room)
 		if err != nil {
@@ -273,13 +274,20 @@ func roomErrors(
 	for _, op := range operations {
 		deployments := live.deployments[live.resources[op.Service].ID]
 		for _, region := range deployingRegions(op, deployments) {
-			cluster, found := clusterForRegion(clusters, region)
+			clusterID, found := applyCluster(clusters, live, op, region)
 			if !found {
+				if op.Desired.Mount != nil {
+					unavailable := errVolumeCluster.Detail("%s is in %s", op.Desired.Mount.Name, region)
+					errs = append(
+						errs,
+						configplan.Error{Service: op.Service, Path: "regions." + region, Err: unavailable},
+					)
+				}
 				continue
 			}
-			room, loaded := rooms[cluster.ID]
+			room, loaded := rooms[clusterID]
 			if !loaded {
-				if room, err = clusterRoom(ctx, q, cluster.ID); err != nil {
+				if room, err = clusterRoom(ctx, q, clusterID); err != nil {
 					return nil, err
 				}
 			}
@@ -288,17 +296,45 @@ func roomErrors(
 				service: serviceKey(live.resources[op.Service].ID, environmentID),
 				region:  region, platform: string(platform), cpu: target.CPU, memory: target.Memory,
 				replicas: target.MinReplicas, autoscaled: target.Autoscaling != nil,
-				resource: live.resources[op.Service].ID, cluster: cluster.ID, running: running,
+				resource: live.resources[op.Service].ID, cluster: clusterID, running: running,
+			}
+			if op.Desired.Mount != nil && op.Desired.Job == nil {
+				if demand.replaced, err = replacedReplica(
+					ctx,
+					q,
+					demand.resource,
+					environmentID,
+					clusterID,
+				); err != nil {
+					return nil, err
+				}
 			}
 			admitted, admitErr := demand.admit(room)
 			if admitErr != nil {
 				errs = append(errs, configplan.Error{Service: op.Service, Path: "regions." + region, Err: admitErr})
 				continue
 			}
-			rooms[cluster.ID] = room.Without(demand.service).Hold(admitted)
+			rooms[clusterID] = room.Without(demand.service).Hold(admitted)
 		}
 	}
 	return errs, nil
+}
+
+// applyCluster is the cluster an apply deploys the operation to in region: the one that holds its volume,
+// while that takes deploys, or the region's own.
+func applyCluster(
+	clusters []genDb.ListEligibleClustersRow, live liveEnvironment, op configplan.Operation, region string,
+) (uuid.UUID, bool) {
+	if mount := op.Desired.Mount; mount != nil {
+		if volume, held := live.volumes[mount.Name]; held {
+			if volume.ClusterID == nil {
+				return uuid.Nil, false
+			}
+			return *volume.ClusterID, volume.ClusterAvailable
+		}
+	}
+	cluster, found := clusterForRegion(clusters, region)
+	return cluster.ID, found
 }
 
 // deployingRegions are the regions an apply of the operation deploys to when the request names

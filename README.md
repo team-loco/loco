@@ -22,6 +22,7 @@ Loco is an open-source application platform built on Kubernetes. Deploy your app
 - Background workers that process queues or consume events.
 - Cron jobs that run on a schedule and one-off jobs you start on demand.
 - S3-compatible [buckets](https://docs.loco.build/operations/buckets/) for files, declared under `buckets:` in `loco.yaml`.
+- Databases and other services that keep files on a [volume](https://docs.loco.build/operations/volumes/), declared under `volumes:` in `loco.yaml`.
 
 https://github.com/user-attachments/assets/52a08258-84e0-461f-8307-90045b831271
 

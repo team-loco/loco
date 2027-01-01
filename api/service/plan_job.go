@@ -36,6 +36,7 @@ func liveJobState(
 	config genDb.ResourceEnvironment,
 	spec *resourcev1.JobSpec,
 	deployments []liveDeployment,
+	volumes map[string]string,
 ) (configplan.State, error) {
 	state := configplan.State{
 		Observability: observabilityconfig.Resolve(spec.GetObservability(), nil),
@@ -53,7 +54,7 @@ func liveJobState(
 			state.Regions[region] = configplan.JobRegion(target.GetCpu(), target.GetMemory())
 		}
 	}
-	if err := setStoredRunState(ctx, queries, &state, config); err != nil {
+	if err := setStoredRunState(ctx, queries, &state, config, volumes); err != nil {
 		return configplan.State{}, err
 	}
 	if len(deployments) == 0 {

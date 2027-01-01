@@ -345,8 +345,6 @@ type Querier interface {
 	ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error)
 	ListAllocationWorkspaceNames(ctx context.Context, ids []uuid.UUID) ([]ListAllocationWorkspaceNamesRow, error)
 	ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error)
-	// The volumes attached to a service or job, by environment.
-	ListAttachedVolumes(ctx context.Context, resourceID uuid.UUID) ([]ListAttachedVolumesRow, error)
 	ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error)
 	// The records audit_matching selects, newest first. The organization's name comes from the organization,
 	// or from the name a record about a deleted organization holds.
@@ -420,6 +418,8 @@ type Querier interface {
 	// Every resource of the workspace with what references to it read in the environment: its stored
 	// configuration and run settings, its domain there and, for a bucket, its name, its store's hostname and keys.
 	ListEnvironmentTargets(ctx context.Context, arg ListEnvironmentTargetsParams) ([]ListEnvironmentTargetsRow, error)
+	// The volumes of an environment as LockVolume reads one, without the lock.
+	ListEnvironmentVolumes(ctx context.Context, arg ListEnvironmentVolumesParams) ([]ListEnvironmentVolumesRow, error)
 	// The events events_matching selects, newest first.
 	ListEvents(ctx context.Context, arg ListEventsParams) ([]ListEventsRow, error)
 	ListExistingResourceIDs(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error)

@@ -22,6 +22,7 @@ var listableTypes = []resourcev1.ResourceType{
 	resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
 	resourcev1.ResourceType_RESOURCE_TYPE_JOB,
 	resourcev1.ResourceType_RESOURCE_TYPE_BUCKET,
+	resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
 }
 
 func newListCmd() *cobra.Command {
@@ -32,7 +33,7 @@ func newListCmd() *cobra.Command {
 that status and its regions in one environment. --env or LOCO_ENV names the environment; a workspace
 with a single environment uses it.
 
---type is service, job or bucket. --status is one of healthy,
+--type is service, job, bucket or volume. --status is one of healthy,
 deploying, degraded, unavailable, unknown, paused, deleting.
 
 Examples:

@@ -94,6 +94,8 @@ func writeOperation(b *strings.Builder, style kindStyle, op *planv1.PlanOperatio
 		notes = append(notes, "job")
 	case resourcev1.ResourceType_RESOURCE_TYPE_BUCKET:
 		notes = append(notes, "bucket")
+	case resourcev1.ResourceType_RESOURCE_TYPE_VOLUME:
+		notes = append(notes, "volume")
 	}
 	if op.GetDestructive() {
 		notes = append(notes, "destructive")

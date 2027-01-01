@@ -87,48 +87,6 @@ func TestCopiesOfAServiceLeaveItsVolumeOut(t *testing.T) {
 	}
 }
 
-func TestLocoYAMLDoesNotTakeOverAServiceWithAVolume(t *testing.T) {
-	t.Parallel()
-	f := newVolumeFixture(t)
-	f.prepareApply(t)
-	f.attach(t)
-	transfer := func() error {
-		_, err := f.resources.TransferPartial(f.as(t, genDb.ScopeAdmin), &resourcev1.TransferPartialRequest{
-			ResourceId: f.resourceID.String(), Partial: testPartial,
-		})
-		return err
-	}
-	if err := transfer(); !errors.Is(err, errVolumeTakeover) {
-		t.Errorf("transfer a service with a volume = %v, want %v", err, errVolumeTakeover)
-	}
-	before := f.stored(t)
-	file := planFileHeader + planFileSvc
-	planned, err := plan(t, f.deployFixture, file, f.workspaceReadScopes(t))
-	if err != nil {
-		t.Fatal(err)
-	}
-	errs := planned.GetErrors()
-	if len(errs) != 1 || errs[0].GetService() != planSvc {
-		t.Errorf("plan errors = %v, want the takeover refused", errs)
-	}
-	if _, err = applyFile(t, f.deployFixture, file, applyOptions{}, f.applyScopes(t)); err == nil {
-		t.Error("apply took over a service with a volume")
-	}
-	if after := f.stored(t); after != before {
-		t.Errorf("the refused apply changed the service from\n%s\nto\n%s", before, after)
-	}
-
-	if err = f.saveVolume(t, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err = transfer(); err != nil {
-		t.Fatalf("transfer after the detach: %v", err)
-	}
-	if _, err = f.deployMount(t, f.mount()); !errors.Is(err, errVolumeTakeover) {
-		t.Errorf("attach to a managed service = %v, want %v", err, errVolumeTakeover)
-	}
-}
-
 func TestADeployDoesNotAttachAVolumeToAServiceTakenOverMeanwhile(t *testing.T) {
 	t.Parallel()
 	for name, job := range map[string]bool{"service": false, "job": true} {
@@ -158,8 +116,8 @@ func TestADeployDoesNotAttachAVolumeToAServiceTakenOverMeanwhile(t *testing.T) {
 			_, err := deployResolving(t, f.deployFixture, takeOver, &deploymentv1.CreateDeploymentRequest{
 				ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Spec: spec,
 			}, f.volumeScope())
-			if !errors.Is(err, errVolumeTakeover) {
-				t.Errorf("attach to a %s taken over meanwhile = %v, want %v", name, err, errVolumeTakeover)
+			if !errors.Is(err, errVolumeManaged) {
+				t.Errorf("attach to a %s taken over meanwhile = %v, want %v", name, err, errVolumeManaged)
 			}
 			if user := f.attachedTo(t); user != "" {
 				t.Errorf("the volume is attached to %s", user)

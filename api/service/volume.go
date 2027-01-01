@@ -56,8 +56,7 @@ var (
 		connect.CodeInvalidArgument,
 		"the confirmation does not match the volume's name",
 	)
-	errVolumeShrinks = rpcerr.NewCoded(connect.CodeInvalidArgument, "a volume can only grow")
-	errVolumeDeploy  = rpcerr.NewCoded(
+	errVolumeDeploy = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"a volume has no deploys: Loco places it when it is created or grown",
 	)
@@ -65,9 +64,6 @@ var (
 	errAddVolume    = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"a volume belongs to the environment it was created in; create a volume in the other environment",
-	)
-	errVolumePartial = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition, "a volume belongs to no partial: loco.yaml does not manage volumes",
 	)
 	errVolumeWithRules = rpcerr.NewCoded(
 		connect.CodeInvalidArgument, "save a volume's size and a bucket's rules in separate requests",
@@ -128,7 +124,7 @@ func (p *StoragePlacer) growVolume(
 		return uuid.Nil, nil
 	}
 	if added < 0 {
-		return uuid.Nil, errVolumeShrinks.Detail("%s is %d GiB", volume.Slug, volume.spec.GetSizeGib())
+		return uuid.Nil, configplan.ErrVolumeShrinks.Detail("%s is %d GiB", volume.Slug, volume.spec.GetSizeGib())
 	}
 	if err := configplan.CheckVolumeRoom(
 		volume.Region, volume.ClusterVolumes, volume.VolumeLargestFreeBytes, added,
@@ -253,11 +249,12 @@ func (s *ResourceServer) DeleteVolume(
 		case req.GetSkipRetention():
 			return errVolumeNotDeleting.Detail("%s", volume.Slug)
 		}
-		var deleteErr error
-		if deleteAfter, deleteErr = scheduleVolumeDelete(ctx, qtx, target); deleteErr != nil {
+		deleteErr := checkVolumeUnused(ctx, qtx, target)
+		if deleteErr != nil {
 			return deleteErr
 		}
-		return recordRegionStatuses(ctx, tx, target.resource.ID, s.clusterSilentAfter)
+		deleteAfter, deleteErr = scheduleVolumeDelete(ctx, tx, target, s.clusterSilentAfter)
+		return deleteErr
 	})
 	if err != nil {
 		return nil, err
@@ -372,17 +369,20 @@ func lockVolumeForChange(
 	return lockVolume(ctx, qtx, target.resource.ID, target.env.ID, silentAfter)
 }
 
-// scheduleVolumeDelete marks a volume nothing uses for deletion after volumeRetention and returns
+// scheduleVolumeDelete marks a volume for deletion after volumeRetention and returns
 // when that is. The caller holds the volume's lock.
-func scheduleVolumeDelete(ctx context.Context, qtx *genDb.Queries, target volumeTarget) (*time.Time, error) {
-	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
-		return nil, err
-	}
+func scheduleVolumeDelete(
+	ctx context.Context, tx pgx.Tx, target volumeTarget, silentAfter time.Duration,
+) (*time.Time, error) {
+	qtx := genDb.New(tx)
 	deleteAfter := time.Now().Add(volumeRetention)
 	if err := qtx.SetVolumeDeleteAfter(ctx, genDb.SetVolumeDeleteAfterParams{
 		DeleteAfter: &deleteAfter, VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
 	}); err != nil {
 		return nil, fmt.Errorf("mark volume for deletion: %w", err)
+	}
+	if err := recordRegionStatuses(ctx, tx, target.resource.ID, silentAfter); err != nil {
+		return nil, err
 	}
 	if err := audit.Record(ctx, qtx, target.action(
 		audit.VolumeDeleteScheduled, map[string]any{events.FieldDeleteAfter: deleteAfter.UTC().Format(time.RFC3339)},
@@ -402,12 +402,17 @@ func removeUnusedVolume(
 	return removeVolume(ctx, tx, qtx, purges, target, audit.Record)
 }
 
+// volumeUser is the service or job that uses the volume or still runs with it, nil for none.
+func volumeUser(ctx context.Context, q genDb.Querier, target volumeTarget) (*resourcev1.VolumeUser, error) {
+	users, err := volumeUsers(ctx, q, []genDb.Resource{target.resource})
+	return users[resourceEnvironmentKey{target.resource.ID, target.env.ID}], err
+}
+
 func checkVolumeUnused(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
-	users, err := volumeUsers(ctx, qtx, []genDb.Resource{target.resource})
+	user, err := volumeUser(ctx, qtx, target)
 	if err != nil {
 		return err
 	}
-	user := users[resourceEnvironmentKey{target.resource.ID, target.env.ID}]
 	if user.GetDetached() {
 		return errVolumeHeld.Detail("%s runs with %s", user.GetResourceSlug(), target.resource.Slug)
 	}

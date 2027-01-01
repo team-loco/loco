@@ -93,7 +93,7 @@ func (s *ResourceServer) updateRegions(
 			envDomains = append(envDomains, domain)
 		}
 	}
-	stored, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, nil)
+	stored, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -295,7 +295,7 @@ func (s *ResourceServer) rollOutRegions(
 	regions map[string]configplan.Region,
 ) error {
 	live := a.live.deployments[res.ID]
-	current, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, live)
+	current, err := liveState(ctx, qtx, s.defaults, res, config, envDomains, live, nil)
 	if err != nil {
 		return err
 	}
@@ -306,7 +306,7 @@ func (s *ResourceServer) rollOutRegions(
 	if err != nil {
 		return fmt.Errorf("decode deployment %s: %w", live[0].ID, err)
 	}
-	if err = setRunState(ctx, qtx, &current, snapshotRun(snapshot.GetService())); err != nil {
+	if err = setRunState(ctx, qtx, &current, snapshotRun(snapshot.GetService()), nil); err != nil {
 		return err
 	}
 	next := current

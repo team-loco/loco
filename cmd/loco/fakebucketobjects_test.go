@@ -138,6 +138,10 @@ func (s *fakeResourceService) CreateResource(
 	if platform.resourceBySlug(req.GetSlug()) != nil {
 		return nil, connect.NewError(connect.CodeAlreadyExists, "resource slug already exists in this workspace")
 	}
+	if volume := req.GetSpec().GetVolume(); volume != nil {
+		id := addFakeVolume(platform, req.GetSlug(), volume, platform.environments[place])
+		return &resourcev1.CreateResourceResponse{ResourceId: id}, nil
+	}
 	addFakeBucket(platform, req.GetSlug(), req.GetSpec().GetBucket().GetRegion(), platform.environments[place])
 	return &resourcev1.CreateResourceResponse{ResourceId: s.api.platform.resourceBySlug(req.GetSlug()).GetId()}, nil
 }

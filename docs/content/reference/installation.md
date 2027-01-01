@@ -289,7 +289,7 @@ Behind Cloudflare, which rewrites some requests after the client signed them:
 
 ### Volumes
 
-Volumes are off by default. Set `volumes.storageClassName` in the worker values to a StorageClass of the worker cluster to offer them in its region. The class needs `reclaimPolicy: Delete`, `allowVolumeExpansion: true` and `volumeBindingMode: WaitForFirstConsumer`. Check the class before you set it:
+[Volumes](../operations/volumes.md) are off by default. Set `volumes.storageClassName` in the worker values to a StorageClass of the worker cluster to offer them in its region. The class needs `reclaimPolicy: Delete`, `allowVolumeExpansion: true` and `volumeBindingMode: WaitForFirstConsumer`. Check the class before you set it:
 
 ```sh
 kubectl get storageclass

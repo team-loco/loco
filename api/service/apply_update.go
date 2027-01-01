@@ -19,14 +19,13 @@ import (
 
 const (
 	regionsPathPrefix = "regions."
-	deployPathPrefix  = "deploy."
 	pathEnabled       = "enabled"
 )
 
 func (a *applier) update(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
-	if op.Desired.Bucket != nil {
-		return a.updateBucket(ctx, qtx, res, op)
+	if op.Desired.Stores() {
+		return a.updateStorage(ctx, qtx, res, op)
 	}
 	if stopsService(op) {
 		return a.stop(ctx, qtx, res, op)
@@ -125,7 +124,11 @@ func (a *applier) storeUndeployedRuns(
 		if err != nil {
 			return err
 		}
-		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, stateRun(op.Desired, stored)); err != nil {
+		mount := a.mount(op.Desired)
+		if a.provisioning {
+			mount = stored.GetVolume()
+		}
+		if err = recordRunSettings(ctx, qtx, res.ID, a.env.ID, stateRun(op.Desired, stored, mount)); err != nil {
 			return err
 		}
 	}
@@ -139,7 +142,7 @@ func declaresRun(op configplan.Operation) bool {
 	if op.Kind != configplan.KindCreate && op.Kind != configplan.KindUpdate {
 		return false
 	}
-	return op.Desired.Bucket == nil && !stopsService(op)
+	return !op.Desired.Stores() && !stopsService(op)
 }
 
 // changesPause reports whether the operation pauses or resumes a job, which its placements
@@ -233,7 +236,7 @@ func affectedRegions(live []liveDeployment, changes []configplan.Change, regions
 	global := false
 	changed := map[string]bool{}
 	for _, change := range changes {
-		if redeploysNothing(change.Path) {
+		if configplan.RedeploysNothing(change.Path) {
 			continue
 		}
 		rest, isRegion := strings.CutPrefix(change.Path, regionsPathPrefix)
@@ -251,15 +254,6 @@ func affectedRegions(live []liveDeployment, changes []configplan.Change, regions
 		}
 	}
 	return affected
-}
-
-// redeploysNothing reports whether a change at path leaves the running deployments as they are.
-func redeploysNothing(path string) bool {
-	switch path {
-	case configplan.PathPaused, configplan.PathAutoDeploy:
-		return true
-	}
-	return strings.HasPrefix(path, deployPathPrefix)
 }
 
 // syncDomains makes a resource's domains in the environment the desired list.

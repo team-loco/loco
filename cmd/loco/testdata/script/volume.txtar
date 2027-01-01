@@ -1,0 +1,68 @@
+# loco volume creates, lists, grows, deletes and restores a volume in one environment.
+exec loco volume list
+stdout '^No volumes in production\.$'
+
+! exec loco volume create pgdata --region us-ca-1
+stderr '(?i)required flag\(s\) "size" not set'
+! exec loco volume create pgdata --region us-ca-1 --size 1.5Gi
+stderr '(?i)invalid --size "1\.5Gi": must be a whole number of gibibytes, such as 10Gi'
+! fakeapi called CreateResource
+exec loco volume create pgdata --region us-ca-1 --size 10Gi
+stdout '^Created volume pgdata of 10 GiB in production, region us-ca-1\. loco resource status pgdata shows when it is ready\.$'
+! exec loco volume create pgdata --region us-ca-1 --size 10Gi
+stderr '(?i)create volume pgdata: .*already exists'
+stderr 'loco\s+infra\s+apply\s+--env\s+production\s+--confirm-import'
+
+exec loco volume list
+stdout '^NAME +STATUS +REGION +SIZE +USED +USED BY +DELETED ON$'
+stdout '^pgdata +healthy +us-ca-1 +10 GiB +unknown +none +-$'
+fakeapi volume-used pgdata postgres 1610612736
+exec loco volume list
+stdout '^pgdata +healthy +us-ca-1 +10 GiB +1\.5 GiB +postgres +-$'
+exec loco volume list -o json
+stdout '"sizeGib":10'
+
+exec loco volume resize pgdata --size 20Gi
+stdout '^Volume pgdata in production is growing to 20 GiB\. loco resource status pgdata shows when it is ready\.$'
+! exec loco volume resize pgdata --size 5Gi
+stderr '(?i)resize volume pgdata: a volume can only grow'
+
+! exec loco volume delete pgdata
+stderr '(?i)pass --yes to confirm without a prompt'
+! exec loco volume delete pgdata --now --yes
+stderr '(?i)delete volume pgdata: the volume is not being deleted'
+exec loco volume delete pgdata --yes
+stdout '^Deleted volume pgdata in production\. Loco keeps its files until 2026-12-04T09:30:00Z; loco volume restore pgdata brings them back\.$'
+exec loco volume list
+stdout '^pgdata +deleting +us-ca-1 +20 GiB .* 2026-12-04T09:30:00Z$'
+exec loco volume restore pgdata
+stdout '^Restored volume pgdata with its files in production\.$'
+exec loco volume list
+stdout '^pgdata +healthy .* -$'
+
+exec loco volume delete pgdata --yes
+exec loco volume delete pgdata --now --yes
+stdout '^Deleted volume pgdata and its files in production\.$'
+! exec loco volume delete pgdata --yes
+stderr '(?i)volume "pgdata" not found'
+
+# a volume belongs to one environment, and the other commands refuse another kind of resource.
+fakeapi volume scratch us-ca-1 1
+fakeapi environment staging
+exec loco volume list --env staging
+stdout '^No volumes in staging\.$'
+! exec loco volume resize scratch --size 2Gi --env staging
+stderr '(?i)volume scratch does not exist in staging'
+fakeapi resource web
+! exec loco volume restore web --env production
+stderr '(?i)web is not a volume'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

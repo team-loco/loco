@@ -77,8 +77,8 @@ Examples:
 			if err != nil {
 				return err
 			}
-			if cmdutil.IsBucket(resource) {
-				return fmt.Errorf("%s %w", name, cmdutil.ErrIsBucket)
+			if err = cmdutil.CheckRuns(resource); err != nil {
+				return err
 			}
 			if cmdutil.IsJob(resource) && replicas != -1 {
 				return fmt.Errorf("%s %w", name, errScaleJob)

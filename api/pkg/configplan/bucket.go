@@ -13,7 +13,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -140,14 +139,6 @@ func expiredObjects(folder string) string {
 		return "every object"
 	}
 	return "the objects under " + folder
-}
-
-// deleteWarnings says what deleting service does to its data: a bucket's objects go with it.
-func deleteWarnings(service Service) []string {
-	if service.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
-		return nil
-	}
-	return []string{"deletes every object in the bucket; they cannot be recovered"}
 }
 
 // movesBucket reports whether the file puts a bucket that exists in the environment in another region.

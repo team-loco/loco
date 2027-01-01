@@ -42,8 +42,8 @@ func validate(file *File) error {
 	case !IsDNSLabel(file.Partial):
 		errs = append(errs, &FieldError{Path: keyPartial, Err: ErrInvalidName})
 	}
-	if file.Services == nil && file.Jobs == nil && file.Buckets == nil {
-		path := keyServices + ", " + keyJobs + " or " + keyBuckets
+	if file.Services == nil && file.Jobs == nil && file.Buckets == nil && file.Volumes == nil {
+		path := keyServices + ", " + keyJobs + ", " + keyBuckets + " or " + keyVolumes
 		errs = append(errs, &FieldError{Path: path, Err: ErrNothingDeclared})
 	}
 
@@ -81,17 +81,33 @@ func validate(file *File) error {
 		}
 		errs = append(errs, validateBucket(path, file.Buckets[name])...)
 	}
+	for _, name := range sortedKeys(file.Volumes) {
+		path := entryPath(keyVolumes, name)
+		if !IsDNSLabel(name) {
+			errs = append(errs, &FieldError{Path: path, Err: ErrInvalidName})
+		}
+		_, isService := file.Services[name]
+		_, isJob := file.Jobs[name]
+		_, isBucket := file.Buckets[name]
+		if isService || isJob || isBucket {
+			errs = append(errs, &FieldError{Path: path, Err: ErrNameTaken})
+		}
+		errs = append(errs, validateVolume(path, file.Volumes[name])...)
+	}
+	errs = append(errs, validateMounts(file.Services, file.Jobs, file.Volumes, "")...)
 	errs = append(errs, validatePreviews(file.Previews)...)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
 	}
 
 	for _, env := range EnvironmentNames(file) {
-		if _, err := Resolve(file, env); err != nil {
+		services, servicesErr := Resolve(file, env)
+		jobs, jobsErr := ResolveJobs(file, env)
+		volumes, volumesErr := ResolveVolumes(file, env)
+		if err := errors.Join(servicesErr, jobsErr, volumesErr); err != nil {
 			errs = append(errs, err)
-		}
-		if _, err := ResolveJobs(file, env); err != nil {
-			errs = append(errs, err)
+		} else {
+			errs = append(errs, validateMounts(services, jobs, volumes, " (environment "+env+")")...)
 		}
 		if _, err := ResolveBuckets(file, env); err != nil {
 			errs = append(errs, err)
@@ -146,6 +162,7 @@ func validateService(path string, service Service) []error {
 			errs = append(errs, &FieldError{Path: path + ".health", Err: ErrPortRequired})
 		}
 	}
+	errs = append(errs, validateMount(path, service.Volume)...)
 	if len(service.Regions) == 0 {
 		errs = append(errs, &FieldError{Path: path + ".regions", Err: ErrNoRegions})
 	}
@@ -257,6 +274,11 @@ func EnvironmentNames(file *File) []string {
 	}
 	for _, bucket := range file.Buckets {
 		for env := range bucket.Environments {
+			names[env] = struct{}{}
+		}
+	}
+	for _, volume := range file.Volumes {
+		for env := range volume.Environments {
 			names[env] = struct{}{}
 		}
 	}

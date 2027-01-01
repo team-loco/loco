@@ -148,6 +148,7 @@ While an organization is suspended:
 
 - Every service and job of its workspaces is removed from its cluster, so none of its pods run. Services, specs, secrets, domains and deployment history stay as they are.
 - Its buckets stay on their clusters with every object. Reads, lists, deletes and existing links to objects keep working; uploads fail, in the dashboard and CLI with the reason and in S3 clients with `AccessDenied`. Expiry rules delete nothing until the organization is resumed, and then delete what came due meanwhile.
+- Its [volumes](volumes.md) keep their files.
 - Its queued and running builds are canceled.
 - Deployments, applies that deploy, scaling and new builds fail with `FailedPrecondition` and the reason, so `loco deploy` fails too.
 - Reads, secret and domain changes, deletes and member changes keep working.
@@ -176,7 +177,7 @@ The API caps how many of each thing can exist, so one account cannot fill the co
 | Bucket storage, in GiB | organization, every bucket together | 1024 | `LOCO_LIMIT_BUCKET_STORAGE_GIB` |
 | Volume storage, in GiB | organization, the size of every volume together | 1024 | `LOCO_LIMIT_VOLUME_STORAGE_GIB` |
 
-Bucket storage refuses no create: once every bucket of an organization together stores its limit or more, they all pause their uploads until the organization is back under; see [organization bucket storage](buckets.md#organization-bucket-storage).
+Bucket storage refuses no create: once every bucket of an organization together stores its limit or more, they all pause their uploads until the organization is back under; see [organization bucket storage](buckets.md#organization-bucket-storage). Volume storage counts the size of each [volume](volumes.md), not the files on it, and refuses to create or grow a volume past the limit.
 
 A build past the concurrent build limit is not refused. It stays queued and starts by itself within a few seconds, oldest first, once another build of the organization ends or an administrator raises the limit. A build counts from the moment it is sent to a build cluster. The time it waits does not count toward its time limit. The build's message says what it waits for, in the dashboard, in `loco build get` and in the output of `loco deploy`. Lowering the limit stops no build that has started. Builds on a cluster that is removed or that Loco has lost contact with do not count, so an organization runs more than its limit when such a cluster comes back, until those builds end.
 

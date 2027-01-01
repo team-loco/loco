@@ -132,6 +132,8 @@ type liveEnvironment struct {
 	builds         map[uuid.UUID]genDb.ListLatestSucceededBuildsForResourcesRow
 	sources        map[uuid.UUID]genDb.GithubSource
 	elsewhere      map[uuid.UUID]bool
+	// volumes are the environment's volumes by slug.
+	volumes map[string]genDb.ListEnvironmentVolumesRow
 }
 
 // Plan returns the operations an apply of the file would perform in the environment. It writes
@@ -185,6 +187,10 @@ func (s *PlanServer) loadPlan(
 	var buckets map[string]locofile.Bucket
 	if err == nil {
 		buckets, err = locofile.ResolveBuckets(file, key)
+	}
+	var volumes map[string]locofile.Volume
+	if err == nil {
+		volumes, err = locofile.ResolveVolumes(file, key)
 	}
 	mergeSpan.End()
 	if err != nil {
@@ -248,6 +254,7 @@ func (s *PlanServer) loadPlan(
 		Services:         services,
 		Jobs:             jobs,
 		Buckets:          buckets,
+		Volumes:          volumes,
 		Disabled:         disabledKinds(file, key),
 		FileEnvironments: locofile.EnvironmentNames(file),
 		Environments:     environmentNames,
@@ -260,6 +267,7 @@ func (s *PlanServer) loadPlan(
 		Images:           images,
 		Sources:          sources,
 		Now:              time.Now(),
+		VolumeRetention:  volumeRetention,
 		Preview:          previewSlugOf(env),
 	})
 	tracespan.End(computeSpan, err)
@@ -269,16 +277,16 @@ func (s *PlanServer) loadPlan(
 	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
 	plan.Errors = append(plan.Errors, deleteErrors(plan, disabledKinds(file, key), references.targets)...)
-	takeoverErrs, err := takeoverErrors(ctx, s.queries, plan.Operations, live.resources)
+	mountErrs, err := mountErrors(ctx, s.queries, plan.Operations, live, env.ID)
 	if err != nil {
 		return nil, err
 	}
-	plan.Errors = append(plan.Errors, takeoverErrs...)
+	plan.Errors = append(plan.Errors, mountErrs...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
 			ctx,
 			s.queries,
-			plan.Operations,
+			applyOrder(plan.Operations, live),
 			clusters,
 			live,
 			env.ID,
@@ -490,19 +498,19 @@ func pinnedImages(images map[string]configplan.ImageResult) map[string]string {
 	return pinned
 }
 
-// checkServiceCount refuses a file with more services and jobs than the limit, before any
+// checkServiceCount refuses a file with more entries than the limit, before any
 // image lookup.
 func (s *PlanServer) checkServiceCount(file *locofile.File) error {
 	limit, err := limits.ServicesPerFile.Get(limits.Install(s.counts))
 	if err != nil {
 		return err
 	}
-	declared := len(file.Services) + len(file.Jobs) + len(file.Buckets)
+	declared := len(file.Services) + len(file.Jobs) + len(file.Buckets) + len(file.Volumes)
 	if declared <= int(limit) {
 		return nil
 	}
 	return limits.ErrLimitReached.Detail(
-		"the file declares %d services, jobs and buckets and the limit is %d; "+
+		"the file declares %d services, jobs, buckets and volumes and the limit is %d; "+
 			"split it into partials or ask a Loco administrator to raise %s",
 		declared, limit, limits.ServicesPerFile.Env,
 	)
@@ -542,7 +550,7 @@ func (s *PlanServer) resolveImage(ctx context.Context, image string) configplan.
 		}
 		return configplan.ImageResult{Err: err}
 	}
-	return configplan.ImageResult{Pinned: pinned.GetImage()}
+	return configplan.ImageResult{Pinned: pinned.GetImage(), Volumes: pinned.GetVolumes().GetPaths()}
 }
 
 // liveEnvironment loads what the environment runs; kept names the services whose saved source the plan leaves out.
@@ -594,7 +602,15 @@ func (s *PlanServer) liveEnvironment(
 		return liveEnvironment{}, fmt.Errorf("list GitHub sources: %w", err)
 	}
 
+	volumes, err := s.queries.ListEnvironmentVolumes(ctx, genDb.ListEnvironmentVolumesParams{
+		EnvironmentID: env.ID, SilentAfterSeconds: s.silentAfter.Seconds(),
+	})
+	if err != nil {
+		return liveEnvironment{}, fmt.Errorf("list volumes: %w", err)
+	}
+
 	live := liveEnvironment{
+		volumes:        make(map[string]genDb.ListEnvironmentVolumesRow, len(volumes)),
 		services:       make([]configplan.Service, 0, len(resources)),
 		resources:      make(map[string]genDb.Resource, len(resources)),
 		domains:        map[uuid.UUID][]genDb.ResourceDomain{},
@@ -610,6 +626,11 @@ func (s *PlanServer) liveEnvironment(
 		} else {
 			live.elsewhere[config.ResourceID] = true
 		}
+	}
+	volumeSlugs := make(map[string]string, len(volumes))
+	for _, volume := range volumes {
+		live.volumes[volume.Slug] = volume
+		volumeSlugs[volume.ID.String()] = volume.Slug
 	}
 	for _, domain := range domains {
 		live.domains[domain.ResourceID] = append(live.domains[domain.ResourceID], domain)
@@ -634,11 +655,12 @@ func (s *PlanServer) liveEnvironment(
 			live.configurations[res.ID],
 			live.domains[res.ID],
 			live.deployments[res.ID],
+			volumeSlugs,
 		)
 		if stateErr != nil {
 			return liveEnvironment{}, fmt.Errorf("resource %s: %w", res.Slug, stateErr)
 		}
-		running, runningErr := runningStates(ctx, s.queries, res, state, live.deployments[res.ID])
+		running, runningErr := runningStates(ctx, s.queries, res, state, live.deployments[res.ID], volumeSlugs)
 		if runningErr != nil {
 			return liveEnvironment{}, fmt.Errorf("resource %s: %w", res.Slug, runningErr)
 		}
@@ -672,6 +694,7 @@ func (s *PlanServer) liveEnvironment(
 			Elsewhere:      live.elsewhere[res.ID],
 			State:          state,
 			RunningStates:  running,
+			Disk:           live.disk(res.Slug),
 		})
 	}
 	return live, nil
@@ -688,6 +711,19 @@ func builtFrom(build genDb.ListLatestSucceededBuildsForResourcesRow, source genD
 	return sameBranch && sameFolder
 }
 
+// disk is where the environment holds the volume of that slug, nil when it holds none.
+func (e liveEnvironment) disk(slug string) *configplan.Disk {
+	volume, held := e.volumes[slug]
+	if !held {
+		return nil
+	}
+	return &configplan.Disk{
+		Deleting:         volume.VolumeDeleteAfter != nil,
+		Storage:          volume.ClusterVolumes,
+		LargestFreeBytes: volume.VolumeLargestFreeBytes,
+	}
+}
+
 func deploymentRegions(deployments []liveDeployment) []string {
 	regions := make([]string, 0, len(deployments))
 	for _, deployment := range deployments {
@@ -697,6 +733,7 @@ func deploymentRegions(deployments []liveDeployment) []string {
 	return slices.Compact(regions)
 }
 
+// liveState is a resource as the environment holds it; volumes holds the slug of each volume by its ID.
 func liveState(
 	ctx context.Context,
 	queries genDb.Querier,
@@ -705,6 +742,7 @@ func liveState(
 	config genDb.ResourceEnvironment,
 	domains []genDb.ResourceDomain,
 	deployments []liveDeployment,
+	volumes map[string]string,
 ) (configplan.State, error) {
 	if config.ResourceID == uuid.Nil {
 		return configplan.State{}, nil
@@ -714,10 +752,14 @@ func liveState(
 		return configplan.State{}, fmt.Errorf("resource spec: %w", err)
 	}
 	if job := resourceSpec.GetJob(); job != nil {
-		return liveJobState(ctx, queries, res, config, job, deployments)
+		return liveJobState(ctx, queries, res, config, job, deployments, volumes)
 	}
 	if bucket := resourceSpec.GetBucket(); bucket != nil {
 		return liveBucketState(bucket), nil
+	}
+	if volume := resourceSpec.GetVolume(); volume != nil {
+		size := configplan.Volume{Region: volume.GetRegion(), SizeGiB: volume.GetSizeGib()}
+		return configplan.State{Volume: &size}, nil
 	}
 	spec := resourceSpec.GetService()
 
@@ -742,7 +784,7 @@ func liveState(
 	for _, domain := range domains {
 		state.Domains = append(state.Domains, domain.Domain)
 	}
-	if err = setStoredRunState(ctx, queries, &state, config); err != nil {
+	if err = setStoredRunState(ctx, queries, &state, config, volumes); err != nil {
 		return configplan.State{}, err
 	}
 	for region, target := range spec.GetRegions() {
@@ -812,8 +854,9 @@ func runningStates(
 	res genDb.Resource,
 	state configplan.State,
 	deployments []liveDeployment,
+	volumes map[string]string,
 ) ([]configplan.State, error) {
-	if res.Type == genDb.ResourceTypeBucket {
+	if res.Type == genDb.ResourceTypeBucket || res.Type == genDb.ResourceTypeVolume {
 		return nil, nil
 	}
 	var states []configplan.State
@@ -832,7 +875,7 @@ func runningStates(
 			running = job
 		}
 		runs := state
-		if err = setRunState(ctx, queries, &runs, snapshotRun(running)); err != nil {
+		if err = setRunState(ctx, queries, &runs, snapshotRun(running), volumes); err != nil {
 			return nil, err
 		}
 		if len(configplan.Diff(&state, &runs)) > 0 {
@@ -842,29 +885,32 @@ func runningStates(
 	return states, nil
 }
 
-// setStoredRunState sets the state's image or build source, variables, command and args from the
+// setStoredRunState sets the state's image or build source, variables, command, args and volume from the
 // run settings stored in config.
 func setStoredRunState(
 	ctx context.Context,
 	queries genDb.Querier,
 	state *configplan.State,
 	config genDb.ResourceEnvironment,
+	volumes map[string]string,
 ) error {
 	run, err := decodeRun(config.Run)
 	if err != nil {
 		return err
 	}
-	return setRunState(ctx, queries, state, run)
+	return setRunState(ctx, queries, state, run, volumes)
 }
 
-// setRunState sets the state's image or build source, variables, command and args from run
+// setRunState sets the state's image or build source, variables, command, args and volume from run
 // settings.
 func setRunState(
 	ctx context.Context,
 	queries genDb.Querier,
 	state *configplan.State,
 	run *resourcev1.RunSettings,
+	volumes map[string]string,
 ) error {
+	state.Mount = mountState(run.GetVolume(), volumes)
 	state.Command, state.Args, state.Env = run.GetCommand(), run.GetArgs(), maps.Clone(run.GetEnv())
 	// The run's build replaces the source the state held, an image or a build alike.
 	state.Image, state.Dockerfile, state.Context = "", "", ""

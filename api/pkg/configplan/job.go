@@ -48,6 +48,7 @@ func jobFileState(job locofile.Job, pinnedImage string) State {
 		Command:       job.Command,
 		Args:          job.Args,
 		Env:           maps.Clone(job.Env),
+		Mount:         job.Volume,
 		Regions:       make(map[string]Region, len(job.Regions)),
 		Job: &Job{
 			Schedule: job.Schedule,

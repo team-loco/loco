@@ -1,0 +1,95 @@
+package locofile
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+const volumeFile = `version: 1
+partial: api
+volumes:
+  pgdata:
+    region: us-ca-1
+    size: 10Gi
+    environments:
+      staging: { size: 1Gi }
+services:
+  postgres:
+    image: postgres:18
+    port: 5432
+    volume: { name: pgdata, path: /var/lib/postgresql, user: 999 }
+    regions:
+      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
+    environments:
+      staging:
+        volume: { user: 1000 }
+      qa:
+        volume: null
+        regions:
+          us-ca-1: { replicas: { max: 3 } }
+`
+
+func TestParseVolumes(t *testing.T) {
+	file, err := Parse([]byte(volumeFile))
+	require.NoError(t, err)
+	mount := func(user int64) *VolumeMount {
+		return &VolumeMount{Name: "pgdata", Path: "/var/lib/postgresql", User: &user}
+	}
+	for env, want := range map[string]struct {
+		size  int32
+		mount *VolumeMount
+	}{
+		testJobProduction: {10, mount(999)},
+		testJobStaging:    {1, mount(1000)},
+		"qa":              {10, nil},
+	} {
+		volumes, resolveErr := ResolveVolumes(file, env)
+		require.NoError(t, resolveErr)
+		assert.Equal(t, want.size, volumes["pgdata"].SizeGiB(), env)
+		services, resolveErr := Resolve(file, env)
+		require.NoError(t, resolveErr)
+		assert.Equal(t, want.mount, services["postgres"].Volume, env)
+	}
+}
+
+func TestParseRejectsVolumes(t *testing.T) {
+	const backup = `jobs:
+  backup:
+    image: postgres:18
+    volume: { name: pgdata, path: /data }
+    regions: { us-ca-1: { cpu: 100m, memory: 128Mi } }
+`
+	const size, sizePath, regions = "size: 10Gi", "volumes.pgdata.size", "services.postgres.regions"
+	for name, test := range map[string]struct {
+		from, to string
+		path     string
+		want     error
+	}{
+		"a size with a fraction":  {size, "size: 1.5Gi", sizePath, ErrVolumeSize},
+		"a size of zero":          {size, "size: 0Gi", sizePath, ErrVolumeSize},
+		"a size in another unit":  {size, "size: 10G", sizePath, ErrVolumeSize},
+		"no region":               {"    region: us-ca-1\n", "", "volumes.pgdata.region", ErrVolumeRegion},
+		"no folder":               {"path: /var/lib/postgresql, ", "", "services.postgres.volume", ErrVolumeMount},
+		"an undeclared volume":    {"name: pgdata", "name: other", "services.postgres.volume.name", ErrVolumeUnknown},
+		"a volume with two users": {"services:\n", backup + "services:\n", "jobs.backup.volume.name", ErrVolumeShared},
+		"another region":          {"region: us-ca-1", "region: us-va-1", regions, ErrVolumeRegions},
+		"two replicas":            {"max: 1 }", "max: 2 }", regions, ErrVolumeReplicas},
+		"no replica":              {"min: 1", "min: 0", regions, ErrVolumeReplicas},
+		"automatic scaling": {"max: 1 } }", "max: 1 }, autoscaling: { cpuTarget: 80 } }", regions,
+			ErrVolumeReplicas},
+		"two replicas in one environment": {"volume: { user: 1000 }",
+			"regions: { us-ca-1: { replicas: { max: 2 } } }",
+			"services.postgres.regions (environment staging)", ErrVolumeReplicas},
+		"a name a service has": {"  pgdata:\n    region", "  postgres:\n    region", "volumes.postgres", ErrNameTaken},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, 1, strings.Count(volumeFile, test.from))
+			_, err := Parse([]byte(strings.Replace(volumeFile, test.from, test.to, 1)))
+			require.ErrorIs(t, err, test.want)
+			assert.ErrorContains(t, err, test.path+": ")
+		})
+	}
+}

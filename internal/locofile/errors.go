@@ -30,7 +30,7 @@ var (
 	ErrDeployTimeout          = fmt.Errorf("must be between %d and %d seconds", MinDeployTimeout, MaxDeployTimeout)
 	ErrTraceSampling          = fmt.Errorf("must be a percent between 0 and %d", MaxTraceSampling)
 	ErrNameTaken              = errors.New(
-		"is also the name of a service or job; services, jobs and buckets share one set of names",
+		"is the name of more than one of them; services, jobs, buckets and volumes share one set of names",
 	)
 	ErrJobTimeout          = fmt.Errorf("must be between 1 and %d seconds", MaxJobTimeout)
 	ErrJobRetries          = fmt.Errorf("must be between 0 and %d", MaxJobRetries)

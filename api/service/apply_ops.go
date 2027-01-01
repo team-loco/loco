@@ -110,8 +110,8 @@ func (a *applier) apply(ctx context.Context, qtx *genDb.Queries, op configplan.O
 }
 
 func (a *applier) create(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
-	if op.Desired.Bucket != nil {
-		return a.createBucket(ctx, qtx, op)
+	if op.Desired.Stores() {
+		return a.createStorage(ctx, qtx, op)
 	}
 	principal, err := principalFrom(ctx)
 	if err != nil {
@@ -195,9 +195,6 @@ func (a *applier) defersDeploy(op configplan.Operation) bool {
 
 func (a *applier) importService(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
-	if err := checkTakeover(ctx, qtx, res.ID); err != nil {
-		return err
-	}
 	if err := qtx.SetResourcePartial(ctx, genDb.SetResourcePartialParams{ID: res.ID, Partial: &a.partial}); err != nil {
 		return fmt.Errorf("set resource partial: %w", err)
 	}
@@ -214,6 +211,9 @@ func (a *applier) importService(ctx context.Context, qtx *genDb.Queries, op conf
 // environment runs it. It reads where else the service runs under the resource lock.
 func (a *applier) delete(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	res := a.live.resources[op.Service]
+	if res.Type == genDb.ResourceTypeVolume {
+		return a.deleteVolume(ctx, qtx, res)
+	}
 	configs, err := qtx.ListResourceEnvironments(ctx, []uuid.UUID{res.ID})
 	if err != nil {
 		return fmt.Errorf("list resource environments: %w", err)
@@ -377,8 +377,12 @@ func (a *applier) deploy(
 	if err != nil {
 		return err
 	}
+	mount := stored.GetVolume()
+	if !a.scaling {
+		mount = a.mount(state)
+	}
 	targets, err := deploymentTargets(
-		ctx, qtx, clusters, a.env.ID, stored.GetVolume(), regions, string(a.defaults.TargetPlatform), a.silentAfter,
+		ctx, qtx, clusters, a.env.ID, mount, regions, string(a.defaults.TargetPlatform), a.silentAfter,
 	)
 	if err != nil {
 		return err
@@ -406,9 +410,9 @@ func (a *applier) deploy(
 		return err
 	}
 	if version.job != nil {
-		version.job.Volume = stored.GetVolume()
+		version.job.Volume = mount
 	} else {
-		version.service.Volume = stored.GetVolume()
+		version.service.Volume = mount
 	}
 	// An apply stores what it deploys; a region edit's rollout does not.
 	if !a.scaling {
@@ -519,7 +523,7 @@ func (a *applier) currentBuild(
 	state configplan.State,
 ) (*deploymentv1.BuildSource, error) {
 	if state.Image != "" && !a.scaling {
-		return &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: state.Image}, nil
+		return stateImage(state), nil
 	}
 	source := a.builds[res.Slug]
 	if source == nil {

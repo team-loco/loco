@@ -143,6 +143,7 @@ type fakePlatform struct {
 	workspaces  []*workspacev1.Workspace
 	job         fakeJob
 	bucket      fakeBucket
+	volumeUsage []*resourcev1.VolumeUsage
 	// listedDeployments are the deployments the deployment list and get commands read, in the
 	// list summary's shape: the build identity in Build and no Spec.
 	listedDeployments []*deploymentv1.Deployment

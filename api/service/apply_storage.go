@@ -16,17 +16,17 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	"github.com/team-loco/loco/internal/tracespan"
+	"google.golang.org/protobuf/proto"
 )
 
-// applyAll performs the operations, buckets first, so the services that refer to a new bucket
-// deploy with its endpoint and keys.
+// applyAll performs the operations in applyOrder.
 func (a *applier) applyAll(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	operations []configplan.Operation,
 	maxSecretBytes int64,
 ) error {
-	for _, op := range bucketsFirst(operations) {
+	for _, op := range applyOrder(operations, a.live) {
 		if op.Type != resourcev1.ResourceType_RESOURCE_TYPE_BUCKET {
 			if err := a.refreshReferences(ctx, qtx, maxSecretBytes); err != nil {
 				return err
@@ -42,18 +42,22 @@ func (a *applier) applyAll(
 	return a.refreshReferences(ctx, qtx, maxSecretBytes)
 }
 
-// createBucket creates a bucket the file declares and places it in the environment.
-func (a *applier) createBucket(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
+// createStorage creates a bucket or volume the file declares and places it in the environment.
+func (a *applier) createStorage(ctx context.Context, qtx *genDb.Queries, op configplan.Operation) error {
 	principal, err := principalFrom(ctx)
 	if err != nil {
 		return err
+	}
+	resourceType := genDb.ResourceTypeBucket
+	if op.Desired.Volume != nil {
+		resourceType = genDb.ResourceTypeVolume
 	}
 	resourceID, err := qtx.CreateResource(ctx, genDb.CreateResourceParams{
 		WorkspaceID: a.env.WorkspaceID,
 		CreatedBy:   principal.ActorID,
 		Slug:        op.Service,
 		Name:        op.Service,
-		Type:        genDb.ResourceTypeBucket,
+		Type:        resourceType,
 	})
 	if keyErr := resourceKeyConflict(err, op.Service, op.Service); keyErr != nil {
 		return keyErr
@@ -72,7 +76,7 @@ func (a *applier) createBucket(ctx context.Context, qtx *genDb.Queries, op confi
 		return fmt.Errorf("get resource: %w", err)
 	}
 	actionID := uuid.Must(uuid.NewV7())
-	if err = a.addBucket(ctx, qtx, res, op.Desired.Bucket, actionID); err != nil {
+	if err = a.addStorage(ctx, qtx, res, op.Desired, actionID); err != nil {
 		return err
 	}
 	return audit.Record(ctx, qtx, audit.Action{
@@ -84,9 +88,9 @@ func (a *applier) createBucket(ctx context.Context, qtx *genDb.Queries, op confi
 	})
 }
 
-// updateBucket adds an existing bucket to the environment, or stores its new expiry and CORS rules
-// there and places it again on the cluster that holds it.
-func (a *applier) updateBucket(
+// updateStorage adds an existing bucket or volume to the environment, or stores its new settings there
+// and places it again on the cluster that holds it.
+func (a *applier) updateStorage(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
@@ -94,11 +98,11 @@ func (a *applier) updateBucket(
 ) error {
 	actionID := uuid.Must(uuid.NewV7())
 	if _, here := a.live.configurations[res.ID]; !here {
-		if err := a.addBucket(ctx, qtx, res, op.Desired.Bucket, actionID); err != nil {
+		if err := a.addStorage(ctx, qtx, res, op.Desired, actionID); err != nil {
 			return err
 		}
 	} else if len(op.Changes) > 0 {
-		if err := a.replaceBucket(ctx, qtx, res, op.Desired.Bucket); err != nil {
+		if err := a.replaceStorage(ctx, qtx, res, op.Desired); err != nil {
 			return err
 		}
 	}
@@ -113,6 +117,26 @@ func (a *applier) updateBucket(
 	})
 }
 
+// addStorage stores the settings of a bucket or volume in the environment and creates it there.
+func (a *applier) addStorage(
+	ctx context.Context, qtx *genDb.Queries, res genDb.Resource, desired configplan.State, actionID uuid.UUID,
+) error {
+	if desired.Volume != nil {
+		return a.addVolume(ctx, qtx, res, desired.Volume)
+	}
+	return a.addBucket(ctx, qtx, res, desired.Bucket, actionID)
+}
+
+// replaceStorage stores the new settings of a bucket or volume and places it again.
+func (a *applier) replaceStorage(
+	ctx context.Context, qtx *genDb.Queries, res genDb.Resource, desired configplan.State,
+) error {
+	if desired.Volume != nil {
+		return a.growVolume(ctx, qtx, res, desired.Volume)
+	}
+	return a.replaceBucket(ctx, qtx, res, desired.Bucket)
+}
+
 // replaceBucket stores the bucket's configuration in the environment and places it again.
 func (a *applier) replaceBucket(
 	ctx context.Context,
@@ -120,14 +144,14 @@ func (a *applier) replaceBucket(
 	res genDb.Resource,
 	bucket *configplan.Bucket,
 ) error {
-	if err := a.storeBucket(ctx, qtx, res, bucketSpecFor(bucket)); err != nil {
+	if err := a.storeStorage(ctx, qtx, res, bucketSpecFor(bucket)); err != nil {
 		return err
 	}
 	deploymentID, err := a.placer.replaceStorage(ctx, qtx, res, a.env.ID)
 	if err != nil {
 		return err
 	}
-	a.recordBucketStarted(res, bucket.Region, deploymentID)
+	a.recordStorageStarted(res, bucket.Region, deploymentID)
 	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
 }
 
@@ -141,7 +165,7 @@ func (a *applier) addBucket(
 	actionID uuid.UUID,
 ) error {
 	spec := bucketSpecFor(bucket)
-	if err := a.storeBucket(ctx, qtx, res, spec); err != nil {
+	if err := a.storeStorage(ctx, qtx, res, spec); err != nil {
 		return err
 	}
 	deploymentID, err := a.placer.createBucket(ctx, qtx, a.bucketKeys, res, spec, actionID)
@@ -149,16 +173,16 @@ func (a *applier) addBucket(
 		return err
 	}
 	a.referencesStale = true
-	a.recordBucketStarted(res, bucket.Region, deploymentID)
+	a.recordStorageStarted(res, bucket.Region, deploymentID)
 	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
 }
 
-// storeBucket writes the bucket's configuration in the environment.
-func (a *applier) storeBucket(
+// storeStorage writes the settings of a bucket or volume in the environment.
+func (a *applier) storeStorage(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
-	spec *deploymentv1.BucketSpec,
+	spec proto.Message,
 ) error {
 	specJSON, err := deploymentSpecJSON(spec)
 	if err != nil {
@@ -168,14 +192,14 @@ func (a *applier) storeBucket(
 		ResourceID: res.ID, EnvironmentID: a.env.ID, WorkspaceID: res.WorkspaceID,
 		Spec: specJSON, SpecVersion: specVersion,
 	}); err != nil {
-		return fmt.Errorf("store bucket configuration: %w", err)
+		return fmt.Errorf("store settings: %w", err)
 	}
 	return nil
 }
 
-// recordBucketStarted lists the bucket's new deployment among the apply's started deployments,
-// so loco deploy --wait waits for the bucket to be ready.
-func (a *applier) recordBucketStarted(res genDb.Resource, region string, deploymentID uuid.UUID) {
+// recordStorageStarted lists the new deployment of a bucket or volume among the apply's started
+// deployments, so loco deploy --wait waits for it to be ready.
+func (a *applier) recordStorageStarted(res genDb.Resource, region string, deploymentID uuid.UUID) {
 	a.started = append(a.started, &planv1.StartedDeployment{
 		Service: res.Slug, Regions: []string{region}, DeploymentId: deploymentID.String(),
 	})
@@ -210,13 +234,6 @@ func addsBuckets(operations []configplan.Operation, live liveEnvironment) bool {
 		_, here := live.configurations[live.resources[op.Service].ID]
 		return op.Kind == configplan.KindCreate || !here
 	})
-}
-
-// bucketsFirst orders the operations so buckets exist before the services that refer to them deploy.
-func bucketsFirst(operations []configplan.Operation) []configplan.Operation {
-	isBucket := func(op configplan.Operation) bool { return op.Type == resourcev1.ResourceType_RESOURCE_TYPE_BUCKET }
-	ordered := slices.DeleteFunc(slices.Clone(operations), func(op configplan.Operation) bool { return !isBucket(op) })
-	return append(ordered, slices.DeleteFunc(slices.Clone(operations), isBucket)...)
 }
 
 func bucketSpecFor(bucket *configplan.Bucket) *deploymentv1.BucketSpec {
