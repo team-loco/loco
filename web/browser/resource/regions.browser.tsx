@@ -1,10 +1,11 @@
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { create } from "@bufbuild/protobuf";
+import { DeploymentService, FailurePolicySchema } from "@gen/loco/deployment/v1/deployment_pb";
+import { create, equals } from "@bufbuild/protobuf";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { RegionAvailability, RegionTargetSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openGroup } from "../fixture";
-import { renderResource, settingsFixture, DEFAULTS, EAST, WEST } from "../settings/settings-fixture";
+import { discard, field, renderResource, settingsFixture, DEFAULTS, EAST, WEST } from "../settings/settings-fixture";
 
 function regionsFixture() {
 	const fixture = settingsFixture({ publicAccess: true });
@@ -106,6 +107,46 @@ test("a never-deployed resource saves an added region with the saved region's si
 	for (const target of Object.values(targets))
 		expect([target.enabled, target.cpu, target.memory, target.minReplicas]).toEqual([true, "250m", "256Mi", 2]);
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("regions and the failure policy save in one click, and a policy that failed saves on the next one", async () => {
+	const fixture = neverDeployedFixture();
+	const configuration = fixture.state.resource.environments[0]!;
+	let down = true;
+	fixture.api.on(ResourceService, {
+		updateResource: ({ regions, revision, failurePolicy, baseFailurePolicy }) => {
+			if (regions !== undefined) {
+				if (revision !== configuration.revision) throw new ConnectError("regions moved", Code.FailedPrecondition);
+				if (configuration.spec?.spec.case === "service") configuration.spec.spec.value.regions = regions.targets;
+			}
+			if (failurePolicy !== undefined) {
+				if (down) throw new ConnectError("down", Code.Unavailable);
+				if (!equals(FailurePolicySchema, baseFailurePolicy!, configuration.failurePolicy!))
+					throw new ConnectError("policy moved", Code.FailedPrecondition);
+				configuration.failurePolicy = failurePolicy;
+			}
+			configuration.revision += 1n;
+			return {};
+		},
+	});
+	await renderResource(fixture, { group: "compute" });
+	await toggle(EAST).click();
+	await openGroup("Rollout");
+	await field("Deploy timeout").fill("600");
+	const save = page.getByRole("button", { name: "Save", exact: true });
+	await save.click();
+	await expect.element(page.getByText("Some changes to Public Shop were not saved", { exact: true })).toBeVisible();
+	await expect.element(field("Deploy timeout")).toHaveValue("600");
+	down = false;
+	await save.click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(configuration.failurePolicy?.deployTimeoutSeconds).toBe(600);
+	const requests = fixture.api.requests(ResourceService, "updateResource");
+	expect(requests.map((request) => [request.regions !== undefined, request.failurePolicy !== undefined])).toEqual([
+		[true, false],
+		[false, true],
+		[false, true],
+	]);
 });
 
 test("after every region is cleared, a region turned on takes the service defaults", async () => {

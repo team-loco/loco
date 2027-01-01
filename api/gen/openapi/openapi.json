@@ -28665,11 +28665,16 @@
             "minimum": 1,
             "format": "int32",
             "description": "volume_size_gib resizes a volume in this environment, checked against revision like regions. A\n size below VolumeState.min_size_gib is refused, and the volume's region never changes."
+          },
+          "baseFailurePolicy": {
+            "title": "base_failure_policy",
+            "description": "base_failure_policy is the ResourceEnvironment.failure_policy loaded. With it, a failure_policy\n update fails when the stored policy is neither this one nor the one the update sets.",
+            "$ref": "#/components/schemas/loco.deployment.v1.FailurePolicy"
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without job, unless it has a volume\nrun is saved on its own, without regions, unless it has a volume\nvolume_size_gib requires environment_id\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbase_failure_policy needs failure_policy\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without job, unless it has a volume\nrun is saved on its own, without regions, unless it has a volume\nvolume_size_gib requires environment_id\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",

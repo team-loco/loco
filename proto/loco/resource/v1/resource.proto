@@ -635,6 +635,11 @@ message UpdateResourceRequest {
     expression: "!has(this.volume_size_gib) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
+    id: "update_resource.base_failure_policy_needs_failure_policy"
+    message: "base_failure_policy needs failure_policy"
+    expression: "!has(this.base_failure_policy) || has(this.failure_policy)"
+  };
+  option (buf.validate.message).cel = {
     id: "update_resource.run_without_regions"
     message: "run is saved on its own, without regions, unless it has a volume"
     expression: "!has(this.run) || has(this.run.volume) || !has(this.regions)"
@@ -694,6 +699,9 @@ message UpdateResourceRequest {
   // volume_size_gib resizes a volume in this environment, checked against revision like regions. A
   // size below VolumeState.min_size_gib is refused, and the volume's region never changes.
   optional int32 volume_size_gib = 15 [(buf.validate.field).int32.gte = 1];
+  // base_failure_policy is the ResourceEnvironment.failure_policy loaded. With it, a failure_policy
+  // update fails when the stored policy is neither this one nor the one the update sets.
+  deployment.v1.FailurePolicy base_failure_policy = 16;
 }
 
 // BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.

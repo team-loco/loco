@@ -1,9 +1,11 @@
+import { toJsonString } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
 import { callUnaryMethod, useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createResourceDomain, deleteResourceDomain } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
+import { FailurePolicySchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import {
 	getResource,
@@ -107,7 +109,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		err: unknown,
 		resource: Resource,
 		environmentId: string,
-		revisionOf: (configuration: ResourceEnvironment | undefined) => bigint | undefined,
+		revisionOf: (configuration: ResourceEnvironment | undefined) => bigint | string | undefined,
 	) =>
 		await moved(err, resource, (latest) => {
 			const configuration = latest === undefined ? undefined : resourceConfiguration(latest, environmentId);
@@ -127,6 +129,11 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		const configuration = resourceConfiguration(resource, environmentId);
 		const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 		const draft = effectiveDraft(raw, base);
+		const changedElsewhere: Notice = {
+			tone: "warn",
+			title: withCode`${resource.name} changed since you opened it`,
+			message: "Showing its current settings with your changes on top. Check them and save again.",
+		};
 		const failures: string[] = [];
 		const sectionErrors: Record<string, string> = {};
 		const failed = (label: string, keys: readonly (keyof SettingsDraft)[], err: unknown) => {
@@ -234,27 +241,30 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			}
 		}
 		if (failurePolicyChanged(draft, base)) {
-			await attempt(
-				"Deployment behavior",
-				FAILURE_POLICY_KEYS,
-				async () =>
-					await update.mutateAsync({
-						resourceId,
-						environmentId,
-						failurePolicy: failurePolicyFrom(resolved(draft, base)),
-					}),
-			);
+			try {
+				await update.mutateAsync({
+					resourceId,
+					environmentId,
+					failurePolicy: failurePolicyFrom(resolved(draft, base)),
+					baseFailurePolicy: configuration?.failurePolicy,
+				});
+				next = omit(next, FAILURE_POLICY_KEYS);
+			} catch (err) {
+				const policyMoved = await revisionMoved(err, resource, environmentId, (c) =>
+					c?.failurePolicy === undefined ? undefined : toJsonString(FailurePolicySchema, c.failurePolicy),
+				);
+				if (policyMoved) {
+					await onDone(next, changedElsewhere);
+					return {};
+				}
+				failed("Deployment behavior", FAILURE_POLICY_KEYS, err);
+			}
 		}
 
 		// Without the domain change, only the deployments the other settings change are sent.
 		const sent = domainsSaved
 			? deploys
 			: planSave(regions, omit(draft, DOMAIN_KEYS), base, plainEnv(current?.env ?? {}, draft));
-		const changedElsewhere: Notice = {
-			tone: "warn",
-			title: withCode`${resource.name} changed since you opened it`,
-			message: "Showing its current settings with your changes on top. Check them and save again.",
-		};
 		const savedRegions: string[] = [];
 		for (const planned of sent) {
 			try {

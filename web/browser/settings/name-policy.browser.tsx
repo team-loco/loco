@@ -1,8 +1,9 @@
+import { create, equals } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { ResourceService, type Resource } from "@gen/loco/resource/v1/resource_pb";
-import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentService, FailurePolicySchema, RestartPolicy } from "@gen/loco/deployment/v1/deployment_pb";
 import { discard, field, renderResource, settingsFixture } from "./settings-fixture";
 
 test("renaming waits for the name lookup and rejects a case-insensitive duplicate without sending an update", async () => {
@@ -105,5 +106,42 @@ test("deployment policy validates seconds, reports server bounds and changes wit
 		resourceId: "res-1",
 		environmentId: "env-1",
 		failurePolicy: { maxRestarts: 3, deployTimeoutSeconds: 600 },
+	});
+});
+
+test("a failure policy someone else saves first stays, and the edit waits for another save", async () => {
+	const fixture = settingsFixture();
+	const configuration = fixture.state.resource.environments[0]!;
+	const theirs = create(FailurePolicySchema, { restartPolicy: RestartPolicy.ALWAYS, deployTimeoutSeconds: 300 });
+	let raced = false;
+	fixture.api.on(ResourceService, {
+		updateResource: ({ failurePolicy, baseFailurePolicy }) => {
+			// Their save lands while this page's first request is on its way.
+			if (!raced) configuration.failurePolicy = theirs;
+			raced = true;
+			if (
+				baseFailurePolicy !== undefined &&
+				!equals(FailurePolicySchema, baseFailurePolicy, configuration.failurePolicy!)
+			)
+				throw new ConnectError("the failure policy changed since it was loaded", Code.FailedPrecondition);
+			configuration.failurePolicy = failurePolicy;
+			return {};
+		},
+	});
+	await renderResource(fixture, { group: "rollout" });
+	await field("Deploy timeout").fill("600");
+	const save = page.getByRole("button", { name: "Save", exact: true });
+	await save.click();
+	await expect.element(page.getByText("Public Shop changed since you opened it", { exact: true })).toBeVisible();
+	expect(configuration.failurePolicy).toEqual(theirs);
+	await expect
+		.element(page.getByRole("button", { name: "Always", exact: true }))
+		.toHaveAttribute("aria-pressed", "true");
+	await expect.element(field("Deploy timeout")).toHaveValue("600");
+	await save.click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(configuration.failurePolicy).toMatchObject({
+		restartPolicy: RestartPolicy.ALWAYS,
+		deployTimeoutSeconds: 600,
 	});
 });
