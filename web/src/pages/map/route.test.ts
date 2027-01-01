@@ -67,6 +67,17 @@ test("the line between two boxes that are nearly level is straight", () => {
 	expect(between({ x: 400, y: 80 })).toHaveLength(4);
 });
 
+test("a line keeps its distance from a box it passes", () => {
+	const places = new Map([
+		["a", { x: 0, y: 100 }],
+		["b", { x: 600, y: 100 }],
+		// The straight line from a to b would run 5px under this one.
+		["c", { x: 300, y: 63 }],
+	]);
+	const line = routeLines(places, [{ from: "a", to: "b" }]).get("a:b")!;
+	expect(crosses(line, places.get("c")!, CARD_SIZE, 11)).toBe(false);
+});
+
 /** The stretches of a line, as the areas they cover. */
 const stretches = (line: Line) =>
 	line.slice(1).map((to, i) => {

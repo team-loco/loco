@@ -115,7 +115,7 @@ function freeHeight(aim: number, left: number, right: number, field: Field): num
 function boxesMet({ from, to }: Link, line: Line, field: Field): Point[] {
 	const others = [...field.at].filter(([id]) => id !== from && id !== to).map(([, box]) => box);
 	const drawn = field.beside > 0 ? [line, backBeside(line)] : [line];
-	return others.filter((box) => drawn.some((each) => crosses(each, box, field, TIGHT / 3)));
+	return others.filter((box) => drawn.some((each) => crosses(each, box, field, TIGHT)));
 }
 
 /** The line from `start` to `end`, around the boxes in its way. */
