@@ -2,6 +2,7 @@ package volumecopy
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -76,12 +78,8 @@ func TestRunKeepsTheLastCopiesOldestFirst(t *testing.T) {
 			t.Fatalf("copy %d = %+v, want %d bytes of %s", i, newest, i+1, r.Time)
 		}
 		ids = append(ids, newest.ID)
-		got := make([]string, 0, len(copies))
-		for _, c := range copies {
-			got = append(got, c.ID)
-		}
-		if want := ids[max(0, len(ids)-Kept):]; !slices.Equal(got, want) {
-			t.Fatalf("copies after run %d = %v, want %v", i, got, want)
+		if want := ids[max(0, len(ids)-Kept):]; !slices.Equal(idsOf(copies), want) {
+			t.Fatalf("copies after run %d = %v, want %v", i, idsOf(copies), want)
 		}
 	}
 }
@@ -104,6 +102,21 @@ func TestACopyRestoresTheFilesWithoutLostAndFound(t *testing.T) {
 	rows, err := os.ReadFile(filepath.Join(target, "rows"))
 	if err != nil || string(rows) != "saved" || len(entries) != 1 {
 		t.Fatalf("restored %v with rows %q, %v", entries, rows, err)
+	}
+}
+
+// A first copy can be killed between the two files that make a repository.
+func TestAHalfMadeRepositoryIsNoWrongKey(t *testing.T) {
+	store := t.TempDir()
+	r := testRunner(t, store)
+	if err := r.open(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(store, testRepository, "config")); err != nil {
+		t.Fatal(err)
+	}
+	if result := r.Run(t.Context()); result.Failure != FailureOther {
+		t.Fatalf("result = %+v, want %s", result, FailureOther)
 	}
 }
 
@@ -146,19 +159,20 @@ func TestACopyThatMissesFilesDoesNotCount(t *testing.T) {
 	if result := r.Run(t.Context()); result.Failure != FailureUnreadable {
 		t.Fatalf("result = %+v, want %s", result, FailureUnreadable)
 	}
-	after, err := r.copies(t.Context())
-	if err != nil || !slices.Equal(after, before) {
-		t.Fatalf("copies = %v, %v, want %v", after, err, before)
+	incomplete := mustSnapshots(t, r)
+	if len(incomplete) != 2 {
+		t.Fatalf("the store holds %v, want the complete and the incomplete copy", incomplete)
 	}
-	if stored := mustSnapshots(t, r); len(stored) != 2 {
-		t.Fatalf("the store holds %v, want the complete and the incomplete copy", stored)
-	}
-	if err = os.Chmod(hidden, 0o600); err != nil {
+	if err := os.Chmod(hidden, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	r.Time = testTime.AddDate(0, 0, 1)
-	if copies := mustCopy(t, r); len(copies) != 2 || copies[0] != before[0] || len(mustSnapshots(t, r)) != 2 {
-		t.Fatalf("copies = %v in %v, want the next run to remove the incomplete one", copies, mustSnapshots(t, r))
+	result := r.Run(t.Context())
+	if len(result.Copies) != 2 || result.Copies[0] != before[0] {
+		t.Fatalf("result = %+v, want the two complete copies", result)
+	}
+	if len(result.Remove) != 1 || result.Remove[0] == before[0].ID {
+		t.Fatalf("result = %+v, want the incomplete copy to be removed", result)
 	}
 }
 
@@ -171,50 +185,125 @@ func mustSnapshots(t *testing.T, r *Runner) []snapshot {
 	return stored
 }
 
+func idsOf(copies []locov1alpha1.VolumeCopy) []string {
+	ids := make([]string, 0, len(copies))
+	for _, c := range copies {
+		ids = append(ids, c.ID)
+	}
+	return ids
+}
+
 func TestRetriesDoNotPushOutTheDailyCopies(t *testing.T) {
 	r := testRunner(t, t.TempDir())
 	for day := range Kept {
 		r.Time = testTime.AddDate(0, 0, day)
 		mustCopy(t, r)
 	}
-	for range 2 {
-		r.Time = r.Time.Add(time.Hour)
-		mustCopy(t, r)
-	}
-	copies, err := r.copies(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
+	r.Time = r.Time.Add(time.Hour)
+	copies := mustCopy(t, r)
 	if len(copies) != Kept || !copies[0].Time.Time.Equal(testTime) || !copies[Kept-1].Time.Time.Equal(r.Time) {
 		t.Fatalf("copies = %v, want the last one of each day", copies)
 	}
 }
 
-func TestACopyCountsWhenOldOnesCannotBeRemoved(t *testing.T) {
+// failOnce makes restic exit before it runs the command, as a container that is killed there.
+func failOnce(t *testing.T, command string) {
+	t.Helper()
+	restic, err := exec.LookPath("restic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	killed := filepath.Join(dir, "killed")
+	script := fmt.Sprintf("#!/bin/sh\nif [ \"$1\" = %s ] && [ ! -e %s ]; then touch %s; exit 137; fi\nexec %s \"$@\"\n",
+		command, killed, killed, restic)
+	if err = os.WriteFile(filepath.Join(dir, "restic"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
+func TestPruneDeletesOnlyTheCopiesItIsGiven(t *testing.T) {
+	store := t.TempDir()
+	r := newRunner(t, store)
+	for hour := range 3 {
+		write(t, filepath.Join(r.Source, "rows"), strings.Repeat(strconv.Itoa(hour), 4096))
+		r.Time = testTime.Add(time.Duration(hour) * time.Hour)
+		mustCopy(t, r)
+	}
+	stored := mustSnapshots(t, r)
+	listed := stored[2].ID
+
+	r.Remove, r.Keep = []string{""}, []string{listed}
+	if err := r.Prune(t.Context()); err != nil || len(mustSnapshots(t, r)) != 3 {
+		t.Fatalf("an empty list removed copies: %v, %v", mustSnapshots(t, r), err)
+	}
+	r.Remove = []string{stored[0].ID[:8], "removed earlier"}
+	if err := r.Prune(t.Context()); err != nil || len(mustSnapshots(t, r)) != 3 {
+		t.Fatalf("a cut-off ID removed copies: %v, %v", mustSnapshots(t, r), err)
+	}
+	r.Remove = []string{stored[0].ID, listed}
+	if err := r.Prune(t.Context()); !errors.Is(err, errRemoveListed) || len(mustSnapshots(t, r)) != 3 {
+		t.Fatalf("error = %v with %v left, want a refusal", err, mustSnapshots(t, r))
+	}
+
+	packs := countFiles(t, filepath.Join(store, testRepository, "data"))
+	r.Remove = []string{stored[0].ID}
+	failOnce(t, "prune")
+	if err := r.Prune(t.Context()); err == nil {
+		t.Fatal("the killed run reports success")
+	}
+	if left := mustSnapshots(t, r); len(left) != 2 || left[0].ID != stored[1].ID || left[1].ID != listed {
+		t.Fatalf("the killed run left %v", left)
+	}
+	if err := r.Prune(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if left := countFiles(t, filepath.Join(store, testRepository, "data")); left >= packs {
+		t.Fatalf("the store holds %d packs, want fewer than %d", left, packs)
+	}
+	if _, err := r.restic(t.Context(), "restore", listed+":"+r.Source, "--target", t.TempDir()); err != nil {
+		t.Fatalf("the listed copy does not restore: %v", err)
+	}
+}
+
+func countFiles(t *testing.T, dir string) int {
+	t.Helper()
+	count := 0
+	if err := filepath.WalkDir(dir, func(_ string, entry os.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			count++
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return count
+}
+
+func TestACopyThatIsNotTaggedFails(t *testing.T) {
 	restic, err := exec.LookPath("restic")
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := newRunner(t, t.TempDir())
-	first := mustCopy(t, r)
-	shim := t.TempDir()
-	script := "#!/bin/sh\n[ \"$1 $2\" = 'forget --tag' ] && echo 'prune failed' >&2 && exit 1\n" +
-		"exec " + restic + " \"$@\"\n"
-	if err = os.WriteFile(filepath.Join(shim, "restic"), []byte(script), 0o700); err != nil {
+	mustCopy(t, r)
+	dir := t.TempDir()
+	script := "#!/bin/sh\n[ \"$1\" = tag ] && exit 0\nexec " + restic + " \"$@\"\n"
+	if err = os.WriteFile(filepath.Join(dir, "restic"), []byte(script), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
 	r.Time = testTime.Add(time.Hour)
-	result := r.Run(t.Context())
-	if result.Failure != "" || !strings.Contains(result.Detail, "prune failed") {
-		t.Fatalf("result = %+v, want a copy and why the old one stays", result)
-	}
-	if len(result.Copies) != 2 || result.Copies[0] != first[0] {
-		t.Fatalf("copies = %v, want what the store holds", result.Copies)
+	if result := r.Run(t.Context()); result.Failure == "" {
+		t.Fatalf("result = %+v, want a failure", result)
 	}
 }
 
 func TestNoCopyWithoutAPassword(t *testing.T) {
+	if _, err := Password("", testRepository); !errors.Is(err, errNoEncryptionKey) {
+		t.Fatalf("error = %v, want %v", err, errNoEncryptionKey)
+	}
 	store := t.TempDir()
 	r := testRunner(t, store)
 	r.Password = ""
@@ -248,8 +337,9 @@ func TestStoreFailuresHaveAReason(t *testing.T) {
 		store string
 		want  Failure
 	}{
-		"refused keys": {s3Error(t, "InvalidAccessKeyId", http.StatusForbidden, everything), FailureRefused},
-		"full bucket":  {s3Error(t, "QuotaExceeded", http.StatusForbidden, writes), FailureFull},
+		"refused keys":        {s3Error(t, "InvalidAccessKeyId", http.StatusForbidden, everything), FailureRefused},
+		"full scratch folder": {s3Error(t, "no space left on device", http.StatusForbidden, writes), FailureOther},
+		"full bucket":         {s3Error(t, "QuotaExceeded", http.StatusForbidden, writes), FailureFull},
 	} {
 		t.Run(name, func(t *testing.T) {
 			result := testRunner(t, test.store).Run(t.Context())
@@ -276,6 +366,9 @@ func TestAStoreThatDoesNotAnswerFailsAtTheOpenTimeout(t *testing.T) {
 func TestAResultFitsATerminationMessage(t *testing.T) {
 	// JSON writes this character as six bytes.
 	result := Result{Detail: strings.Repeat("<", messageLen) + "the cause", Failure: FailureUnreachable}
+	for range MaxRemoved {
+		result.Remove = append(result.Remove, strings.Repeat("e", 64))
+	}
 	for range Kept {
 		result.Copies = append(result.Copies, locov1alpha1.VolumeCopy{
 			ID: strings.Repeat("f", 64), Time: metav1.Now(), SizeBytes: 1 << 50,

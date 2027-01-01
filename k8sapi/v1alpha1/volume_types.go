@@ -63,7 +63,7 @@ type VolumeBackupStatus struct {
 	// +optional
 	Failure *VolumeBackupFailure `json:"failure,omitempty"`
 
-	// Running is the copy being made.
+	// Running is the copy being made or cleaned up after.
 	// +optional
 	Running *RunningVolumeCopy `json:"running,omitempty"`
 }
@@ -94,9 +94,9 @@ type VolumeBackupFailure struct {
 	RetryAt metav1.Time `json:"retryAt"`
 }
 
-// VolumeCopyPhase is how far a running copy is. It only moves forward, and the volume grows only while it is
-// Upload, as the other phases can have a snapshot.
-// +kubebuilder:validation:Enum=Snapshot;Upload;Cleanup
+// VolumeCopyPhase is how far a running copy is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
+// it has old copies to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile.
+// +kubebuilder:validation:Enum=Snapshot;Upload;Cleanup;Prune
 type VolumeCopyPhase string
 
 const (
@@ -106,6 +106,8 @@ const (
 	VolumeCopyUpload VolumeCopyPhase = "Upload"
 	// VolumeCopyCleanup removes what the copy left on the cluster, after its result is recorded.
 	VolumeCopyCleanup VolumeCopyPhase = "Cleanup"
+	// VolumeCopyPrune removes old copies from the backup storage.
+	VolumeCopyPrune VolumeCopyPhase = "Prune"
 )
 
 // RunningVolumeCopy is a copy between its start and the removal of everything it made on the cluster.
@@ -117,7 +119,11 @@ type RunningVolumeCopy struct {
 	PhaseAt metav1.Time `json:"phaseAt"`
 	// +required
 	StartedAt metav1.Time `json:"startedAt"`
-	// Node is the one node that reaches the volume's disk, empty when several do.
+	// Node is the one node that reaches the volume's disk, empty when several do and once the copy is off the node.
 	// +optional
 	Node string `json:"node,omitempty"`
+	// Remove is the IDs of the old copies in the backup storage that Prune removes. None of them is in Copies.
+	// +optional
+	// +kubebuilder:validation:MaxItems=20
+	Remove []string `json:"remove,omitempty"`
 }

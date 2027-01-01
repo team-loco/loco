@@ -46,8 +46,14 @@ func init() {
 var version string
 
 func main() {
-	if len(os.Args) > 1 && os.Args[1] == volumecopy.Command {
-		os.Exit(volumecopy.Main(ctrl.SetupSignalHandler(), corev1.TerminationMessagePathDefault))
+	if len(os.Args) > 2 && os.Args[1] == volumecopy.Command {
+		os.Exit(
+			volumecopy.Main(
+				ctrl.SetupSignalHandler(),
+				volumecopy.Task(os.Args[2]),
+				corev1.TerminationMessagePathDefault,
+			),
+		)
 	}
 	var enableLeaderElection bool
 	var probeAddr string

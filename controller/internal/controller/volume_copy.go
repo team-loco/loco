@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,10 +94,57 @@ func (r *VolumeBackupReconciler) cloneDisk(ctx context.Context, app *locov1alpha
 		return len(left) == 0, removeErr
 	case runningCopy(app).Node == "":
 		// A class that waits for a first consumer makes the disk once the Job's pod has a node.
-		_, err = r.runCopy(ctx, app)
+		_, err = r.runTask(ctx, app, volumecopy.TaskCopy)
 		return false, err
+	case claim.Annotations[annotationSelectedNode] == "":
+		// The provisioner takes the node away after some failures, for the scheduler to choose again.
+		original := claim.DeepCopy()
+		metav1.SetMetaDataAnnotation(&claim.ObjectMeta, annotationSelectedNode, runningCopy(app).Node)
+		if err = r.Patch(ctx, claim, client.MergeFrom(original)); err != nil {
+			return false, fmt.Errorf("patch the temporary claim: %w", err)
+		}
 	}
 	return false, nil
+}
+
+// cloneFailure is what the cluster has reported for volumeSnapshotFailing about a snapshot or the temporary disk, ""
+// for none.
+func (r *VolumeBackupReconciler) cloneFailure(ctx context.Context, app *locov1alpha1.Placement) (string, error) {
+	now := r.Clock.Now()
+	if now.Sub(runningCopy(app).PhaseAt.Time) <= volumeSnapshotFailing {
+		return "", nil
+	}
+	for _, namespace := range []string{app.Namespace, volumeCopyNamespace} {
+		snapshot := &snapshotv1.VolumeSnapshot{}
+		err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: namespace, Name: volumeCopyName(app)}, snapshot)
+		if client.IgnoreNotFound(err) != nil {
+			return "", fmt.Errorf("get a copy's snapshot: %w", err)
+		}
+		reported := ptr.Deref(ptr.Deref(snapshot.Status, snapshotv1.VolumeSnapshotStatus{}).Error,
+			snapshotv1.VolumeSnapshotError{})
+		failure := ptr.Deref(reported.Message, "")
+		if lastingFailure(failure, ptr.Deref(reported.Time, metav1.Time{}).Time, now) {
+			return failure, nil
+		}
+	}
+	claim := &corev1.PersistentVolumeClaim{}
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: volumeCopyNamespace, Name: volumeCopyName(app)}, claim)
+	if err != nil {
+		return "", client.IgnoreNotFound(err) //nolint:wrapcheck // The reconciler's own read.
+	}
+	failure, since, err := claimFailure(ctx, r.APIReader, now, claim, reasonProvisioningFailed)
+	if err != nil || !lastingFailure(failure, since, now) {
+		return "", err
+	}
+	return failure, nil
+}
+
+// lastingFailure is whether a driver has failed for volumeSnapshotFailing. The status codes of a call that goes on
+// in the background are no failure.
+func lastingFailure(message string, since, now time.Time) bool {
+	goesOn := slices.ContainsFunc([]string{"DeadlineExceeded", "Aborted", "Canceled", "Unavailable"},
+		func(code string) bool { return strings.Contains(message, code) })
+	return message != "" && !goesOn && now.Sub(since) > volumeSnapshotFailing
 }
 
 // createClone takes the next step towards the temporary claim.
@@ -249,24 +297,24 @@ type copyRun struct {
 	detail string
 }
 
-// runCopy creates the copy's Job unless it exists and reads how far it is.
-func (r *VolumeBackupReconciler) runCopy(ctx context.Context, app *locov1alpha1.Placement) (copyRun, error) {
+// runTask creates the task's Job unless it exists and reads how far it is.
+func (r *VolumeBackupReconciler) runTask(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	task volumecopy.Task,
+) (copyRun, error) {
 	job := &batchv1.Job{}
 	key := client.ObjectKey{Namespace: volumeCopyNamespace, Name: volumeCopyName(app)}
 	err := r.APIReader.Get(ctx, key, job)
 	if apierrors.IsNotFound(err) {
-		source, sourceErr := r.sourceDisk(ctx, app)
-		if sourceErr != nil {
-			return copyRun{}, sourceErr
-		}
-		var affinity *corev1.NodeSelector
-		if source != nil {
-			affinity = source.affinity
+		built, buildErr := r.taskJob(ctx, app, task)
+		if buildErr != nil {
+			return copyRun{}, buildErr
 		}
 		if err = r.ensureKeys(ctx, app); err != nil {
 			return copyRun{}, err
 		}
-		if err = r.Create(ctx, r.copyJob(app, affinity)); err != nil {
+		if err = r.Create(ctx, built); err != nil {
 			return copyRun{}, fmt.Errorf("create job %s: %w", key, err)
 		}
 		return copyRun{}, nil
@@ -352,7 +400,66 @@ func jobEnded(job *batchv1.Job) bool {
 	return false
 }
 
-func (r *VolumeBackupReconciler) copyJob(app *locov1alpha1.Placement, affinity *corev1.NodeSelector) *batchv1.Job {
+func (r *VolumeBackupReconciler) taskJob(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	task volumecopy.Task,
+) (*batchv1.Job, error) {
+	job := r.repositoryJob(app, task)
+	if task == volumecopy.TaskPrune {
+		listed := make([]string, 0, len(app.Status.Backups.Copies))
+		for _, stored := range app.Status.Backups.Copies {
+			listed = append(listed, stored.ID)
+		}
+		container := &job.Spec.Template.Spec.Containers[0]
+		container.Env = append(container.Env,
+			corev1.EnvVar{Name: volumecopy.EnvRemove, Value: strings.Join(runningCopy(app).Remove, ",")},
+			corev1.EnvVar{Name: volumecopy.EnvKeep, Value: strings.Join(listed, ",")},
+		)
+		return job, nil
+	}
+	source, err := r.sourceDisk(ctx, app)
+	if err != nil {
+		return nil, err
+	}
+	readDisk(app, &job.Spec.Template.Spec)
+	if source != nil && source.affinity != nil {
+		job.Spec.Template.Spec.Affinity.NodeAffinity = &corev1.NodeAffinity{
+			RequiredDuringSchedulingIgnoredDuringExecution: source.affinity,
+		}
+	}
+	return job, nil
+}
+
+// readDisk gives the pod the temporary disk and the time of its content.
+func readDisk(app *locov1alpha1.Placement, pod *corev1.PodSpec) {
+	container := &pod.Containers[0]
+	container.Env = append(container.Env,
+		corev1.EnvVar{Name: volumecopy.EnvSource, Value: volumeCopySource},
+		corev1.EnvVar{Name: volumecopy.EnvTime, Value: runningCopy(app).StartedAt.UTC().Format(time.RFC3339)},
+	)
+	// Reads files of any user. Pod Security's baseline level allows it; the mount is read-only.
+	container.SecurityContext.Capabilities.Add = []corev1.Capability{"DAC_OVERRIDE"}
+	// The node mounts the disk writable, which ext4 and XFS need to replay their journals.
+	container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
+		Name: volumeName, MountPath: volumeCopySource, ReadOnly: true,
+	})
+	pod.Volumes = append(pod.Volumes, corev1.Volume{
+		Name:                  volumeName,
+		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: volumeCopyName(app)},
+	})
+	// Admission keeps copies apart only for disks that one node reaches.
+	pod.Affinity = &corev1.Affinity{
+		PodAntiAffinity: &corev1.PodAntiAffinity{
+			RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{{
+				LabelSelector: &metav1.LabelSelector{MatchLabels: copyLabels()}, TopologyKey: corev1.LabelHostname,
+			}},
+		},
+	}
+}
+
+// repositoryJob runs the task with nothing but the volume's repository.
+func (r *VolumeBackupReconciler) repositoryJob(app *locov1alpha1.Placement, task volumecopy.Task) *batchv1.Job {
 	fromSecret := func(variable, key string) corev1.EnvVar {
 		return corev1.EnvVar{Name: variable, ValueFrom: &corev1.EnvVarSource{
 			SecretKeyRef: &corev1.SecretKeySelector{Name: volumeCopyName(app), Key: key},
@@ -361,13 +468,11 @@ func (r *VolumeBackupReconciler) copyJob(app *locov1alpha1.Placement, affinity *
 	store := "s3:" + strings.TrimSuffix(r.Config.Endpoint, "/") + "/" + r.Config.Bucket
 	container := corev1.Container{
 		Name: componentVolumeCopy, Image: r.Config.Image,
-		Command:   []string{"/manager", volumecopy.Command},
+		Command:   []string{"/manager", volumecopy.Command, string(task)},
 		Resources: r.Config.Resources,
 		Env: []corev1.EnvVar{
 			{Name: volumecopy.EnvStore, Value: store},
 			{Name: volumecopy.EnvRepository, Value: volumeRepository(app)},
-			{Name: volumecopy.EnvTime, Value: runningCopy(app).StartedAt.UTC().Format(time.RFC3339)},
-			{Name: volumecopy.EnvSource, Value: volumeCopySource},
 			{Name: volumecopy.EnvScratch, Value: volumeCopyScratch},
 			{Name: "AWS_DEFAULT_REGION", Value: r.Config.Region},
 			fromSecret("AWS_ACCESS_KEY_ID", backupAccessKey),
@@ -375,18 +480,12 @@ func (r *VolumeBackupReconciler) copyJob(app *locov1alpha1.Placement, affinity *
 			fromSecret(volumecopy.EnvPassword, volumeCopyPassword),
 		},
 		VolumeMounts: []corev1.VolumeMount{
-			// The node mounts the disk writable, which ext4 and XFS need to replay their journals.
-			{Name: volumeName, MountPath: volumeCopySource, ReadOnly: true},
 			{Name: volumeCopyScratchDir, MountPath: volumeCopyScratch},
 		},
 		SecurityContext: &corev1.SecurityContext{
 			AllowPrivilegeEscalation: new(false),
 			ReadOnlyRootFilesystem:   new(true),
-			Capabilities: &corev1.Capabilities{
-				Drop: []corev1.Capability{"ALL"},
-				// Reads files of any user. Pod Security's baseline level allows it; the mount is read-only.
-				Add: []corev1.Capability{"DAC_OVERRIDE"},
-			},
+			Capabilities:             &corev1.Capabilities{Drop: []corev1.Capability{"ALL"}},
 		},
 	}
 	pod := corev1.PodSpec{
@@ -401,25 +500,10 @@ func (r *VolumeBackupReconciler) copyJob(app *locov1alpha1.Placement, affinity *
 		},
 		Containers: []corev1.Container{container},
 		Volumes: []corev1.Volume{
-			{
-				Name:                  volumeName,
-				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: volumeCopyName(app)},
-			},
 			{Name: volumeCopyScratchDir, EmptyDir: &corev1.EmptyDirVolumeSource{
 				SizeLimit: new(resource.MustParse(volumeCopyScratchSize)),
 			}},
 		},
-	}
-	pod.Affinity = &corev1.Affinity{
-		// Admission keeps copies apart only for disks that one node reaches.
-		PodAntiAffinity: &corev1.PodAntiAffinity{
-			RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{{
-				LabelSelector: &metav1.LabelSelector{MatchLabels: copyLabels()}, TopologyKey: corev1.LabelHostname,
-			}},
-		},
-	}
-	if affinity != nil {
-		pod.Affinity.NodeAffinity = &corev1.NodeAffinity{RequiredDuringSchedulingIgnoredDuringExecution: affinity}
 	}
 	job := &batchv1.Job{}
 	job.Namespace, job.Name, job.Labels = volumeCopyNamespace, volumeCopyName(app), copyLabels()

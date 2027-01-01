@@ -24,6 +24,9 @@ const (
 	encryptionKey     = "e2e-encryption-key"
 	// copyNamespace is where the worker chart lets copies run.
 	copyNamespace = "loco-volume-copies"
+	// madeUpCopy is the ID of a copy the store does not hold.
+	madeUpCopy     = "old"
+	volumeTestName = "files"
 	// volumeTestUser owns the written files, which the copy's container has to read all the same.
 	volumeTestUser = 999
 )
@@ -31,6 +34,7 @@ const (
 var (
 	errNoCopy       = errors.New("the volume has no such copy yet")
 	errNoFailure    = errors.New("the volume reports no failed copy yet")
+	errVolumeLeft   = errors.New("the deleted volume is still there")
 	errCopyLeftover = errors.New("the copy left objects on the cluster")
 )
 
@@ -41,7 +45,7 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	created, err := p.User.Resource.CreateResource(t.Context(), &resourcev1.CreateResourceRequest{
 		WorkspaceId:   w.ID,
 		EnvironmentId: w.EnvironmentID,
-		Name:          "files",
+		Name:          volumeTestName,
 		Type:          resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{
 			Volume: &deploymentv1.VolumeSpec{Region: p.Region, SizeGib: 1},
@@ -84,39 +88,48 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 
 	setBackupKeys(t, platform.BackupSecretKey)
 	v.makeDue(t)
-	first := v.awaitCopies(t, 1)[0]
+	first := v.awaitCopy(t)
 	if first.SizeBytes < 50<<20 {
 		t.Fatalf("copy = %+v, want the size of its files", first)
 	}
 	v.awaitCleanup(t)
+	v.expectFiles(t, first.ID, "first")
 	v.exec(t, "echo second > /data/rows")
 	v.makeDue(t)
-	copies := v.awaitCopies(t, 2)
+	second := v.awaitCopy(t)
 	v.awaitCleanup(t)
-
-	blob := v.exec(t, "sha256sum < /data/blob")
-	for i, want := range []string{"first", "second"} {
-		restored := v.restore(t, copies[i].ID)
-		if restored["rows"] != want || restored["blob"] != blob {
-			t.Errorf(
-				"copy %d holds rows %q and blob %q, want %q and %q",
-				i,
-				restored["rows"],
-				restored["blob"],
-				want,
-				blob,
-			)
-		}
-		// The pod wrote a line a second while the copy ran, so the copy holds the log up to one moment.
-		log := v.exec(t, "cat /data/log")
-		if restored["log"] == "" || !strings.HasPrefix(log, restored["log"]) || log == restored["log"] {
-			t.Errorf("copy %d holds the log %q, want the start of %q", i, restored["log"], log)
-		}
+	// The second copy of a day takes the place of the first.
+	if stored := v.expectFiles(t, second.ID, "second"); stored != second.ID {
+		t.Errorf("the store holds the copies %q, want only %s", stored, second.ID)
 	}
 	secrets := p.MustKubectl(t, "-n", w.Namespace, "get", "secrets", "-o", "yaml")
 	if strings.Contains(secrets, platform.BackupSecret) {
 		t.Fatal("the keys of the backup storage are in the customer's namespace")
 	}
+	v.deleteForGood(t)
+}
+
+// expectFiles restores a copy, compares it with the volume and returns the IDs of the copies in the store.
+func (v *backedUpVolume) expectFiles(t *testing.T, id, rows string) string {
+	t.Helper()
+	restored := v.restore(t, id)
+	blob := v.exec(t, "sha256sum < /data/blob")
+	if restored["rows"] != rows || restored["blob"] != blob {
+		t.Errorf(
+			"copy %s holds rows %q and blob %q, want %q and %q",
+			id,
+			restored["rows"],
+			restored["blob"],
+			rows,
+			blob,
+		)
+	}
+	// The pod wrote a line a second while the copy ran, so the copy holds the log up to one moment.
+	log := v.exec(t, "cat /data/log")
+	if restored["log"] == "" || !strings.HasPrefix(log, restored["log"]) || log == restored["log"] {
+		t.Errorf("copy %s holds the log %q, want the start of %q", id, restored["log"], log)
+	}
+	return restored["copies"]
 }
 
 // backedUpVolume is a volume with a pod that writes to it.
@@ -125,6 +138,29 @@ type backedUpVolume struct {
 	id string
 	// phases are the steps of the running copy the test has logged.
 	phases map[string]bool
+}
+
+// deleteForGood deletes the volume and waits for the region to let it go, which the backups' finalizer holds.
+func (v *backedUpVolume) deleteForGood(t *testing.T) {
+	t.Helper()
+	p.MustKubectl(t, "-n", v.w.Namespace, "delete", "pod", "writer")
+	for _, skip := range []bool{false, true} {
+		if _, err := p.User.Resource.DeleteVolume(t.Context(), &resourcev1.DeleteVolumeRequest{
+			ResourceId: v.id, EnvironmentId: v.w.EnvironmentID, ConfirmSlug: volumeTestName, SkipRetention: skip,
+		}); err != nil {
+			t.Fatalf("delete the volume, for good %t: %v", skip, err)
+		}
+	}
+	platform.Eventually(t, volumeCopyTimeout, "the volume to go", func(ctx context.Context) error {
+		left, err := p.Kubectl(ctx, "-n", v.w.Namespace, "get", "placement,pvc", "-o", "name", "--ignore-not-found")
+		if err != nil {
+			return err
+		}
+		if strings.TrimSpace(left) != "" {
+			return fmt.Errorf("%w: %s", errVolumeLeft, left)
+		}
+		return nil
+	})
 }
 
 func (v *backedUpVolume) exec(t *testing.T, script string) string {
@@ -184,7 +220,7 @@ stringData: {accessKey: %q, secretKey: %q, encryptionKey: %q}
 // which waits for the slot it computed before.
 func (v *backedUpVolume) makeDue(t *testing.T) {
 	t.Helper()
-	old := v1alpha1.VolumeCopy{ID: "old", SizeBytes: 0}
+	old := v1alpha1.VolumeCopy{ID: madeUpCopy, SizeBytes: 0}
 	old.Time.Time = time.Now().Add(-48 * time.Hour)
 	patch, err := json.Marshal(map[string]any{"status": map[string]any{
 		"backups": map[string]any{"copies": []v1alpha1.VolumeCopy{old}, "failure": nil},
@@ -209,11 +245,11 @@ func (v *backedUpVolume) backups(ctx context.Context) (v1alpha1.VolumeBackupStat
 	return *placement.Status.Backups, nil
 }
 
-// awaitCopies waits for the store's own list to replace the old copy makeDue made up.
-func (v *backedUpVolume) awaitCopies(t *testing.T, count int) []v1alpha1.VolumeCopy {
+// awaitCopy waits for the volume to list one copy, and not the one makeDue made up.
+func (v *backedUpVolume) awaitCopy(t *testing.T) v1alpha1.VolumeCopy {
 	t.Helper()
-	var copies []v1alpha1.VolumeCopy
-	platform.Eventually(t, volumeCopyTimeout, fmt.Sprintf("%d copies", count), func(ctx context.Context) error {
+	var made v1alpha1.VolumeCopy
+	platform.Eventually(t, volumeCopyTimeout, "a new copy", func(ctx context.Context) error {
 		backups, err := v.backups(ctx)
 		if err != nil {
 			return err
@@ -221,13 +257,13 @@ func (v *backedUpVolume) awaitCopies(t *testing.T, count int) []v1alpha1.VolumeC
 		if backups.Running != nil {
 			v.logPhase(t, backups.Running)
 		}
-		copies = backups.Copies
-		if len(copies) != count || copies[0].ID == "old" {
+		if len(backups.Copies) != 1 || backups.Copies[0].ID == madeUpCopy {
 			return fmt.Errorf("%w: %+v", errNoCopy, backups)
 		}
+		made = backups.Copies[0]
 		return nil
 	})
-	return copies
+	return made
 }
 
 // logPhase logs how long each step of the running copy took to begin.
@@ -271,7 +307,7 @@ func (v *backedUpVolume) awaitCleanup(t *testing.T) {
 }
 
 // restore gets a copy back with restic and the password an operator can derive from the installation's encryption
-// key. It returns the rows and the log, and the checksum of the blob.
+// key. It returns the rows and the log, the checksum of the blob and the IDs of the copies in the store.
 func (v *backedUpVolume) restore(t *testing.T, id string) map[string]string {
 	t.Helper()
 	repository := v.w.EnvironmentID + "/" + v.id
@@ -295,12 +331,17 @@ spec:
       image: %s
       imagePullPolicy: Never
       command: [restic, --no-cache, restore, %q, --target, /restored]
-      env:
+      env: &env
         - {name: RESTIC_REPOSITORY, value: %q}
         - {name: RESTIC_PASSWORD, value: %q}
         - {name: AWS_ACCESS_KEY_ID, value: %q}
         - {name: AWS_SECRET_ACCESS_KEY, value: %q}
       volumeMounts: [{name: restored, mountPath: /restored}]
+    - name: copies
+      image: %s
+      imagePullPolicy: Never
+      command: [restic, --no-cache, list, snapshots]
+      env: *env
   containers:
     - name: files
       image: %s
@@ -308,9 +349,11 @@ spec:
       volumeMounts: [{name: restored, mountPath: /restored}]
   volumes: [{name: restored, emptyDir: {}}]
 `, name, copyNamespace, image, id, "s3:"+p.S3Endpoint+"/volume-copies/"+repository, hex.EncodeToString(key),
-		platform.BackupAccessKey, platform.BackupSecretKey, p.PublicImage))
+		platform.BackupAccessKey, platform.BackupSecretKey, image, p.PublicImage))
 	p.MustKubectl(t, "-n", copyNamespace, "wait", "pod/"+name, "--for=condition=Ready", "--timeout=3m")
-	files := map[string]string{}
+	files := map[string]string{
+		"copies": strings.TrimSpace(p.MustKubectl(t, "-n", copyNamespace, "logs", name, "-c", "copies")),
+	}
 	for file, read := range map[string]string{"rows": "cat", "log": "cat", "blob": "sha256sum"} {
 		files[file] = strings.TrimSpace(p.MustKubectl(t, "-n", copyNamespace, "exec", name, "-c", "files", "--",
 			"sh", "-c", read+" < /restored/volume/data/"+file))

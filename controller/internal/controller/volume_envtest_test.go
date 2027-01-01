@@ -204,9 +204,13 @@ func (f *volumeFixture) grow() {
 // recordFailure stands in for the storage driver's sidecars, which report a failure as an event on the claim.
 func (f *volumeFixture) recordFailure(reason, message string) {
 	GinkgoHelper()
-	claim := f.claim()
+	recordClaimFailure(f.claim(), reason, message, time.Now())
+}
+
+func recordClaimFailure(claim *corev1.PersistentVolumeClaim, reason, message string, at time.Time) {
+	GinkgoHelper()
 	Expect(k8sClient.Create(ctx, &eventsv1.Event{
-		Name: claim.Name + "-" + strings.ToLower(reason), Namespace: claim.Namespace, EventTime: metav1.NowMicro(),
+		GenerateName: strings.ToLower(reason) + "-", Namespace: claim.Namespace, EventTime: metav1.NewMicroTime(at),
 		Regarding: corev1.ObjectReference{
 			Kind: claimKind, Namespace: claim.Namespace, Name: claim.Name, UID: claim.UID,
 		},

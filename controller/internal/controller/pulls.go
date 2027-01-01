@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	eventsv1 "k8s.io/api/events/v1"
@@ -210,6 +211,15 @@ func (e podEvent) sandboxFailing(pod *corev1.Pod) bool {
 		}
 	}
 	return true
+}
+
+func firstEventTime(e *eventsv1.Event) time.Time {
+	for _, at := range []time.Time{e.EventTime.Time, e.DeprecatedFirstTimestamp.Time} {
+		if !at.IsZero() {
+			return at
+		}
+	}
+	return e.CreationTimestamp.Time
 }
 
 func eventTime(e *eventsv1.Event) metav1.Time {

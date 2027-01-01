@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/url"
+	"slices"
 	"time"
 
 	snapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
@@ -15,8 +16,10 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	nodeaffinity "k8s.io/component-helpers/scheduling/corev1"
 	"k8s.io/utils/clock"
+	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/builder"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -40,15 +43,19 @@ const (
 	volumeCopyWait = 15 * time.Second
 	// volumeCopyStartTimeout is how long an upload may wait for its container to run.
 	volumeCopyStartTimeout = 20 * time.Minute
+	// volumeSnapshotFailing is how long the cluster may report the same failed snapshot or temporary disk.
+	volumeSnapshotFailing = 5 * time.Minute
+	// volumePruneTimeout is how long removing old copies may take.
+	volumePruneTimeout = time.Hour
 	// volumeHoldTimeout is how long a copy's cleanup may take, and how long a resize may wait for a copy, before
 	// the volume says so.
 	volumeHoldTimeout = 30 * time.Minute
 	// volumeCleanupRetry is how often a cleanup past volumeHoldTimeout is tried and reported to the operator.
 	volumeCleanupRetry = 5 * time.Minute
-	// volumeOverdue is how long after its slot a copy that still waits for a free place counts as failed.
+	// volumeOverdue is how long after it was due a copy that waits for a free place is shown as failed.
 	volumeOverdue = 12 * time.Hour
 
-	// A snapshot and a whole copy each get a fixed time and the time the disk's size takes at a slow rate.
+	// A snapshot and an upload each get a fixed time and the time the disk's size takes at a slow rate.
 	volumeTimeoutBase  = time.Hour
 	volumeTimeoutMax   = 12 * time.Hour
 	volumeSlowSnapshot = 50 << 20 // Bytes a second.
@@ -63,12 +70,15 @@ const (
 )
 
 const (
-	reasonBackupSetup       = "backups are not set up correctly in this region; its operator must fix them"
-	reasonBackupServerDown  = "the server that holds the volume's disk is down or closed for maintenance"
-	reasonBackupSnapshot    = "the region's storage could not make a copy of the disk"
-	reasonBackupNotStarted  = "the region had no room to run the copy"
-	reasonBackupTooLong     = "the copy took too long for a disk of this size; Loco makes the next one within a day"
-	reasonBackupWaited      = "the region had no free place for the copy; its operator must allow more copies at once"
+	reasonBackupSetup      = "backups are not set up correctly in this region; its operator must fix them"
+	reasonBackupServerDown = "the server that holds the volume's disk is down or closed for maintenance"
+	reasonBackupSnapshot   = "the region's storage could not make a copy of the disk; Loco tries again within a day"
+	reasonBackupNoSpace    = "the server that holds the volume's disk has too little free space to copy it"
+	reasonBackupNotStarted = "the region had no room to run the copy"
+	reasonBackupTooLong    = "the copy took too long for a disk of this size; Loco makes the next one within a day"
+	reasonBackupWaited     = "the region had no free place for the copy; its operator must allow more copies at once"
+	reasonBackupNodeBusy   = "the server that holds the volume's disk is busy with other copies; the region's operator " +
+		"must look at it"
 	reasonBackupLeftovers   = "the region could not remove what the last copy left behind; its operator must remove it"
 	reasonBackupUnfinished  = "the copy stopped before it was finished"
 	reasonBackupUnreachable = "the region's backup storage did not answer"
@@ -124,10 +134,11 @@ func ParseVolumeBackupConfig(raw string) (VolumeBackupConfig, error) {
 	if err != nil {
 		return VolumeBackupConfig{}, fmt.Errorf("parse %s: %w", EnvVolumeBackups, err)
 	}
-	isURL := endpoint.Host != "" && (endpoint.Scheme == "http" || endpoint.Scheme == "https")
-	hasNames := config.Bucket != "" && config.Region != "" && config.SecretName != "" &&
-		config.SnapshotClassName != "" && config.Image != ""
-	if !isURL || !hasNames || config.MaxConcurrent < 1 {
+	hasScheme := endpoint.Scheme == "http" || endpoint.Scheme == "https"
+	isURL := endpoint.Host != "" && hasScheme
+	names := []string{config.Bucket, config.Region, config.SecretName, config.SnapshotClassName, config.Image}
+	complete := isURL && !slices.Contains(names, "")
+	if !complete || config.MaxConcurrent < 1 {
 		return VolumeBackupConfig{}, fmt.Errorf("%s %w", EnvVolumeBackups, errBackupConfig)
 	}
 	return config, nil
@@ -203,12 +214,15 @@ func (r *VolumeBackupReconciler) untilStart(
 	app *locov1alpha1.Placement,
 ) (time.Duration, error) {
 	now := r.Clock.Now()
-	if due := nextVolumeCopy(app, now); due.After(now) {
+	if due := nextVolumeCopy(app); due.After(now) {
 		return due.Sub(now), nil
 	}
-	full, err := r.admissions.full(ctx, r.Client, r.Config.MaxConcurrent, client.ObjectKeyFromObject(app))
-	if err != nil || !full || overdue(app, now) {
+	full, err := r.admissions.full(ctx, r.Client, r.Config.MaxConcurrent, requestCopy(app, "", now))
+	if err != nil || !full {
 		return 0, err
+	}
+	if overdue(app, now) && !saysItWaits(app) {
+		return 0, nil
 	}
 	return volumeCopyWait, nil
 }
@@ -250,6 +264,8 @@ func (r *VolumeBackupReconciler) advance(ctx context.Context, req ctrl.Request) 
 	switch running.Phase {
 	case locov1alpha1.VolumeCopySnapshot:
 		return r.snapshot(ctx, app)
+	case locov1alpha1.VolumeCopyPrune:
+		return r.prune(ctx, app)
 	default:
 		return r.upload(ctx, app)
 	}
@@ -270,7 +286,7 @@ func (r *VolumeBackupReconciler) enter(
 // start begins the volume's copy when it is due, has a disk and the region has room for it.
 func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()
-	if due := nextVolumeCopy(app, now); due.After(now) {
+	if due := nextVolumeCopy(app); due.After(now) {
 		return ctrl.Result{RequeueAfter: due.Sub(now)}, nil
 	}
 	source, err := r.sourceDisk(ctx, app)
@@ -281,6 +297,9 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 		next := latestSlot(app.UID, volumeCopyPeriod, now).Add(volumeCopyPeriod)
 		return ctrl.Result{RequeueAfter: next.Sub(now)}, nil
 	}
+	if growing(source.claim) && !overdue(app, now) {
+		return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
+	}
 	err = r.checkSetup(ctx, source)
 	if errors.Is(err, errBackupSetup) {
 		return r.fail(ctx, app, reasonBackupSetup, err.Error())
@@ -288,12 +307,19 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	node, usable, err := r.copyNode(ctx, source.affinity)
+	node, places, err := r.copyNode(ctx, source.affinity)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
-	if !usable {
+	if len(places) == 0 {
 		return r.fail(ctx, app, reasonBackupServerDown, "no node that reaches the disk is ready and schedulable")
+	}
+	free, err := publishedFree(ctx, r.APIReader, ptr.Deref(source.claim.Spec.StorageClassName, ""), places)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if size := source.claim.Status.Capacity.Storage(); free != nil && free.Cmp(*size) < 0 {
+		return r.fail(ctx, app, reasonBackupNoSpace, fmt.Sprintf("a copy needs %s and %s is free", size, free))
 	}
 	original := app.DeepCopy()
 	if controllerutil.AddFinalizer(app, locov1alpha1.FinalizerVolumeBackups) {
@@ -305,39 +331,50 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 		Phase: locov1alpha1.VolumeCopySnapshot, PhaseAt: metav1.Time{Time: now},
 		StartedAt: metav1.Time{Time: now}, Node: node,
 	}
-	key := client.ObjectKeyFromObject(app)
-	admitted, err := r.admissions.admit(ctx, r.Client, r.Config.MaxConcurrent, key, running, func() error {
+	request := requestCopy(app, node, now)
+	refusal, err := r.admissions.admit(ctx, r.Client, r.Config.MaxConcurrent, request, running, func() error {
 		return r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) { backups.Running = running })
 	})
 	if err != nil {
 		return ctrl.Result{}, err
 	}
 	switch {
-	case admitted:
+	case refusal == "":
 		return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
-	case overdue(app, now):
-		return r.fail(ctx, app, reasonBackupWaited, "the region or the disk's node runs as many copies as it may")
+	case overdue(app, now) && !saysItWaits(app):
+		return r.fail(ctx, app, refusal, fmt.Sprintf("the copy was due at %s", request.due))
 	default:
 		return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
 	}
 }
 
-// copyNode is the node a copy has to run on, empty when several reach the disk. It is not usable while none
-// of them takes new work.
+// growing is whether the cluster is making the claim's disk larger. A grow that failed or waits for the next mount
+// does not count, as either can last.
+func growing(claim *corev1.PersistentVolumeClaim) bool {
+	size := *claim.Spec.Resources.Requests.Storage()
+	if claim.Status.Capacity.Storage().Cmp(size) >= 0 {
+		return false
+	}
+	_, failed := growFailure(claim)
+	return !failed && !growsOnNextMount(claim, size)
+}
+
+// copyNode is the node a copy has to run on, empty when several reach the disk, and the labels of each of them
+// that takes new work.
 func (r *VolumeBackupReconciler) copyNode(
 	ctx context.Context,
 	affinity *corev1.NodeSelector,
-) (node string, usable bool, err error) {
+) (node string, places []labels.Set, err error) {
 	var nodes corev1.NodeList
 	if err = r.List(ctx, &nodes); err != nil {
-		return "", false, fmt.Errorf("list nodes: %w", err)
+		return "", nil, fmt.Errorf("list nodes: %w", err)
 	}
 	reached := 0
 	for i := range nodes.Items {
 		if affinity != nil {
 			matches, matchErr := nodeaffinity.MatchNodeSelectorTerms(&nodes.Items[i], affinity)
 			if matchErr != nil {
-				return "", false, fmt.Errorf("read a disk's node affinity: %w", matchErr)
+				return "", nil, fmt.Errorf("read a disk's node affinity: %w", matchErr)
 			}
 			if !matches {
 				continue
@@ -346,13 +383,13 @@ func (r *VolumeBackupReconciler) copyNode(
 		reached++
 		node = nodes.Items[i].Name
 		if takesPods(&nodes.Items[i]) {
-			usable = true
+			places = append(places, nodes.Items[i].Labels)
 		}
 	}
 	if reached != 1 {
 		node = ""
 	}
-	return node, usable, nil
+	return node, places, nil
 }
 
 func takesPods(node *corev1.Node) bool {
@@ -413,6 +450,13 @@ func (r *VolumeBackupReconciler) snapshot(ctx context.Context, app *locov1alpha1
 		return ctrl.Result{}, err
 	}
 	if !made {
+		failure, failureErr := r.cloneFailure(ctx, app)
+		if failureErr != nil {
+			return ctrl.Result{}, failureErr
+		}
+		if failure != "" {
+			return r.fail(ctx, app, reasonBackupSnapshot, failure)
+		}
 		return ctrl.Result{RequeueAfter: volumeCopyPoll}, nil
 	}
 	return r.enter(ctx, app, locov1alpha1.VolumeCopyUpload)
@@ -428,10 +472,10 @@ func volumeTimeout(app *locov1alpha1.Placement, rate int64) time.Duration {
 // upload runs the Job that sends the temporary disk's files and records its answer.
 func (r *VolumeBackupReconciler) upload(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	running := runningCopy(app)
-	if r.Clock.Since(running.StartedAt.Time) > volumeTimeout(app, volumeSlowCopy) {
-		return r.fail(ctx, app, reasonBackupTooLong, "the copy reached its time limit")
+	if r.Clock.Since(running.PhaseAt.Time) > volumeTimeout(app, volumeSlowCopy) {
+		return r.fail(ctx, app, reasonBackupTooLong, "the upload reached its time limit")
 	}
-	run, err := r.runCopy(ctx, app)
+	run, err := r.runTask(ctx, app, volumecopy.TaskCopy)
 	switch {
 	case err != nil:
 		return ctrl.Result{}, err
@@ -443,17 +487,56 @@ func (r *VolumeBackupReconciler) upload(ctx context.Context, app *locov1alpha1.P
 	case run.result.Failure != "":
 		return r.fail(ctx, app, copyFailureReasons[run.result.Failure], run.result.Detail)
 	}
-	if run.result.Detail != "" {
-		slog.ErrorContext(ctx, "a volume's old copies could not be removed", "resource", app.Spec.ResourceID,
-			"environment", app.Spec.EnvironmentID, "detail", run.result.Detail)
-	}
 	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
-		backups.Copies, backups.Failure = run.result.Copies, nil
+		backups.Copies, backups.Failure, backups.Running.Remove = run.result.Copies, nil, run.result.Remove
 		backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyCleanup, metav1.Time{
 			Time: r.Clock.Now(),
 		}
 	})
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, err
+}
+
+// prune runs the Job that removes old copies from the backup storage. The volume's list has none of them, so a
+// failure changes nothing for its owner, and the next copy names them again.
+func (r *VolumeBackupReconciler) prune(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
+	running := runningCopy(app)
+	run, err := r.runTask(ctx, app, volumecopy.TaskPrune)
+	if err != nil {
+		return ctrl.Result{}, err
+	}
+	if run.result == nil {
+		if r.Clock.Since(running.PhaseAt.Time) <= volumePruneTimeout {
+			return ctrl.Result{RequeueAfter: volumeCopyPoll}, nil
+		}
+		run.result = &volumecopy.Result{
+			Failure: volumecopy.FailureOther,
+			Detail:  "it reached its time limit: " + run.detail,
+		}
+	}
+	if run.result.Failure != "" {
+		slog.ErrorContext(ctx, "a volume's old copies could not be removed", "resource", app.Spec.ResourceID,
+			"environment", app.Spec.EnvironmentID, "copies", len(running.Remove), "detail", run.result.Detail)
+	}
+	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
+		backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyCleanup, metav1.Time{
+			Time: r.Clock.Now(),
+		}
+		backups.Running.Remove = nil
+	})
+	return ctrl.Result{RequeueAfter: volumeCopyStep}, err
+}
+
+// retryVolumeCopy is the earliest time of the next copy after one failed.
+func retryVolumeCopy(app *locov1alpha1.Placement, reason string, now time.Time) time.Time {
+	switch reason {
+	case reasonBackupWaited, reasonBackupNodeBusy:
+		// It keeps its turn.
+		return nextVolumeCopy(app)
+	case reasonBackupTooLong, reasonBackupSnapshot:
+		return volumeCopySlot(app, now).Add(volumeCopyPeriod)
+	default:
+		return now.Add(volumeCopyRetry)
+	}
 }
 
 // fail records why the copy failed, and has a copy that started cleaned up. The detail is for the operator only.
@@ -465,10 +548,7 @@ func (r *VolumeBackupReconciler) fail(
 	slog.ErrorContext(ctx, "a volume's copy failed", "resource", app.Spec.ResourceID, "environment",
 		app.Spec.EnvironmentID, "reason", reason, "detail", detail)
 	now := r.Clock.Now()
-	retryAt := now.Add(volumeCopyRetry)
-	if reason == reasonBackupTooLong {
-		retryAt = volumeCopySlot(app, now).Add(volumeCopyPeriod)
-	}
+	retryAt := retryVolumeCopy(app, reason, now)
 	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		backups.Failure = &locov1alpha1.VolumeBackupFailure{
 			Time: metav1.Time{Time: now}, Reason: reason, RetryAt: metav1.Time{Time: retryAt},
@@ -481,12 +561,13 @@ func (r *VolumeBackupReconciler) fail(
 		return ctrl.Result{}, err
 	}
 	if runningCopy(app) == nil {
-		return ctrl.Result{RequeueAfter: retryAt.Sub(now)}, nil
+		return ctrl.Result{RequeueAfter: max(volumeCopyWait, retryAt.Sub(now))}, nil
 	}
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
 }
 
-// cleanUp removes what the copy made on the cluster and ends it once nothing is left.
+// cleanUp removes what the copy made on the cluster. Once nothing is left the copy ends, or goes on to remove old
+// copies.
 func (r *VolumeBackupReconciler) cleanUp(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	wait, late, err := r.removeCopyObjects(ctx, app, runningCopy(app).PhaseAt.Time)
 	if err != nil {
@@ -503,8 +584,14 @@ func (r *VolumeBackupReconciler) cleanUp(ctx context.Context, app *locov1alpha1.
 		}
 		return ctrl.Result{RequeueAfter: wait}, err
 	}
+	prunes := len(runningCopy(app).Remove) > 0 && r.Config.Enabled()
 	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
-		backups.Running = nil
+		if prunes {
+			backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyPrune, metav1.Time{Time: now}
+			backups.Running.Node = ""
+		} else {
+			backups.Running = nil
+		}
 		if backups.Failure != nil && backups.Failure.Reason == reasonBackupLeftovers {
 			backups.Failure = nil
 		}
@@ -512,8 +599,11 @@ func (r *VolumeBackupReconciler) cleanUp(ctx context.Context, app *locov1alpha1.
 	if err != nil {
 		return ctrl.Result{}, err
 	}
+	if prunes {
+		return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
+	}
 	r.admissions.forget(client.ObjectKeyFromObject(app))
-	return ctrl.Result{RequeueAfter: max(volumeCopyStep, nextVolumeCopy(app, now).Sub(now))}, nil
+	return ctrl.Result{RequeueAfter: max(volumeCopyStep, nextVolumeCopy(app).Sub(now))}, nil
 }
 
 // release lets a deleted volume go once nothing of a copy is left on the cluster.

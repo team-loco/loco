@@ -105,6 +105,11 @@ func TestStatusReportsAVolumesBackups(t *testing.T) {
 	if len(got) != 1 || !proto.Equal(got[0].GetVolumeBackups(), want) {
 		t.Fatalf("statuses = %v, want the backups %v", got, want)
 	}
+	volume.Status.Backups.Running.Phase = locoControllerV1.VolumeCopyPrune
+	w.observe(volume)
+	if len(got) != 2 || got[1].GetVolumeBackups().GetRunningSince() != nil {
+		t.Fatalf("statuses = %v, want no running copy once it is in the list", got)
+	}
 }
 
 func TestStatusForwardsReadyReplicaChanges(t *testing.T) {

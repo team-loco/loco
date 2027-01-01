@@ -692,25 +692,34 @@ spec:
                     - time
                     type: object
                   running:
-                    description: Running is the copy being made.
+                    description: Running is the copy being made or cleaned up after.
                     properties:
                       node:
                         description: Node is the one node that reaches the volume's
-                          disk, empty when several do.
+                          disk, empty when several do and once the copy is off the
+                          node.
                         type: string
                       phase:
                         description: |-
-                          VolumeCopyPhase is how far a running copy is. It only moves forward, and the volume grows only while it is
-                          Upload, as the other phases can have a snapshot.
+                          VolumeCopyPhase is how far a running copy is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
+                          it has old copies to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile.
                         enum:
                         - Snapshot
                         - Upload
                         - Cleanup
+                        - Prune
                         type: string
                       phaseAt:
                         description: PhaseAt is when the phase began.
                         format: date-time
                         type: string
+                      remove:
+                        description: Remove is the IDs of the old copies in the backup
+                          storage that Prune removes. None of them is in Copies.
+                        items:
+                          type: string
+                        maxItems: 20
+                        type: array
                       startedAt:
                         format: date-time
                         type: string

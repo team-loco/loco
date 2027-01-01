@@ -412,7 +412,7 @@ volumes:
     # A VolumeSnapshotClass of the storage class's driver, with deletionPolicy Delete.
     # @schema maxLength: 253; pattern: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
     snapshotClassName: ""
-    # Copies that run at once in the region, at most one on each node. 100,000 volumes at a minute each need 70.
+    # Copies that run at once in the region, at most one on each node. Plan 14 for every 10,000 volumes.
     # @schema minimum: 1
     maxConcurrent: 10
     # One copy's container. Its memory grows with the number of files in the volume.

@@ -166,10 +166,15 @@ func volumeBackups(backups *locoControllerV1.VolumeBackupStatus) *deploymentv1.V
 			FailedAt: timestamppb.New(failure.Time.Time), Reason: failure.Reason,
 		}
 	}
-	if running := backups.Running; running != nil {
+	if running := backups.Running; running != nil && copying(running.Phase) {
 		report.RunningSince = timestamppb.New(running.StartedAt.Time)
 	}
 	return report
+}
+
+// copying is whether the running copy has yet to end up in the volume's list.
+func copying(phase locoControllerV1.VolumeCopyPhase) bool {
+	return phase == locoControllerV1.VolumeCopySnapshot || phase == locoControllerV1.VolumeCopyUpload
 }
 
 func envSecretStaged(name string, revision int64, staged map[string]int64) bool {

@@ -201,7 +201,7 @@ func (r *PlacementReconciler) growVolume(
 	size resource.Quantity,
 ) (ctrl.Result, error) {
 	if claim.Spec.Resources.Requests.Storage().Cmp(size) < 0 {
-		if running := runningCopy(app); running != nil && running.Phase != locov1alpha1.VolumeCopyUpload {
+		if running := runningCopy(app); running != nil && canHaveSnapshot(running.Phase) {
 			// Some drivers refuse to grow a disk that has a snapshot.
 			if r.Clock.Since(running.PhaseAt.Time) > volumeHoldTimeout {
 				setVolumeProblem(app, fmt.Sprintf(detailVolumeGrowCopied, app.Spec.VolumeSpec.Size), true)
@@ -246,7 +246,7 @@ func (r *PlacementReconciler) growVolume(
 	if !failed {
 		// A driver that refuses a grow for now sets no condition on the claim, only an event.
 		var err error
-		if failure, err = r.claimFailure(ctx, claim, reasonResizeFailed); err != nil {
+		if failure, _, err = claimFailure(ctx, r.APIReader, r.Clock.Now(), claim, reasonResizeFailed); err != nil {
 			return ctrl.Result{}, err
 		}
 		failed = failure != ""
@@ -260,6 +260,10 @@ func (r *PlacementReconciler) growVolume(
 		setVolumeReady(app, true)
 	}
 	return ctrl.Result{RequeueAfter: volumeRetry}, nil
+}
+
+func canHaveSnapshot(phase locov1alpha1.VolumeCopyPhase) bool {
+	return phase == locov1alpha1.VolumeCopySnapshot || phase == locov1alpha1.VolumeCopyCleanup
 }
 
 // growRefusal is why the claim's disk cannot grow to size now, "" when it can. A driver that publishes no free
@@ -280,7 +284,7 @@ func (r *PlacementReconciler) growRefusal(
 	if len(places) == 0 {
 		return detailVolumeGrowNoNode, nil
 	}
-	free, err := r.publishedFree(ctx, ptr.Deref(claim.Spec.StorageClassName, ""), places)
+	free, err := publishedFree(ctx, r.APIReader, ptr.Deref(claim.Spec.StorageClassName, ""), places)
 	if err != nil || free == nil {
 		return "", err
 	}
@@ -333,13 +337,14 @@ func (r *PlacementReconciler) placesOf(ctx context.Context, affinity *corev1.Nod
 }
 
 // publishedFree is the most free space a driver publishes for the class at one of the places, nil when none.
-func (r *PlacementReconciler) publishedFree(
+func publishedFree(
 	ctx context.Context,
+	reader client.Reader,
 	class string,
 	places []labels.Set,
 ) (*resource.Quantity, error) {
 	var published storagev1.CSIStorageCapacityList
-	if err := r.APIReader.List(ctx, &published); err != nil {
+	if err := reader.List(ctx, &published); err != nil {
 		return nil, fmt.Errorf("list storage capacity: %w", err)
 	}
 	var free *resource.Quantity
@@ -432,7 +437,7 @@ func (r *PlacementReconciler) observeEmptyClaim(
 ) (ctrl.Result, error) {
 	waits := ptr.Deref(class.VolumeBindingMode, storagev1.VolumeBindingImmediate) ==
 		storagev1.VolumeBindingWaitForFirstConsumer
-	failure, err := r.claimFailure(ctx, claim, reasonProvisioningFailed)
+	failure, _, err := claimFailure(ctx, r.APIReader, r.Clock.Now(), claim, reasonProvisioningFailed)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -458,34 +463,38 @@ func (r *PlacementReconciler) observeEmptyClaim(
 }
 
 // claimFailure is the newest message the cluster recorded on the claim under the event reason within
-// volumeFailureAge, "" when none.
-func (r *PlacementReconciler) claimFailure(
+// volumeFailureAge, "" when none. Since is when the first of these messages came.
+func claimFailure(
 	ctx context.Context,
+	reader client.Reader,
+	now time.Time,
 	claim *corev1.PersistentVolumeClaim,
 	reason string,
-) (string, error) {
+) (failure string, since time.Time, err error) {
 	var events eventsv1.EventList
-	if err := r.APIReader.List(ctx, &events, client.InNamespace(claim.Namespace), client.MatchingFields{
+	if err = reader.List(ctx, &events, client.InNamespace(claim.Namespace), client.MatchingFields{
 		"regarding.kind": claimKind, "regarding.name": claim.Name,
 	}); err != nil {
-		return "", fmt.Errorf("list events of claim %s/%s: %w", claim.Namespace, claim.Name, err)
+		return "", since, fmt.Errorf("list events of claim %s/%s: %w", claim.Namespace, claim.Name, err)
 	}
 	var newest metav1.Time
-	failure := ""
 	for i := range events.Items {
 		e := &events.Items[i]
 		if e.Regarding.UID != claim.UID || e.Reason != reason {
 			continue
 		}
 		at := eventTime(e)
-		if r.Clock.Since(at.Time) > volumeFailureAge {
+		if now.Sub(at.Time) > volumeFailureAge {
 			continue
+		}
+		if first := firstEventTime(e); since.IsZero() || first.Before(since) {
+			since = first
 		}
 		if failure == "" || at.After(newest.Time) {
 			newest, failure = at, e.Note
 		}
 	}
-	return failure, nil
+	return failure, since, nil
 }
 
 // outOfRoom is whether a failure says the disk does not fit: the status code of a driver, or the words of
