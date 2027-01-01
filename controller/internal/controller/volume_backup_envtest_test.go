@@ -110,8 +110,8 @@ func newBackupFixture(cached client.Client, name string) *backupFixture {
 	createStorageClass(name, storagev1.VolumeBindingWaitForFirstConsumer, corev1.PersistentVolumeReclaimDelete, true)
 	f := &backupFixture{
 		volumeFixture: newVolumeFixture(name), cached: cached, live: k8sClient,
-		// Every slot of the day has passed since the volume was created.
-		clock: testingclock.NewFakePassiveClock(time.Now().Add(volumeCopyPeriod + time.Hour)),
+		// Every slot of the day has passed since the volume was created. Events keep no nanoseconds.
+		clock: testingclock.NewFakePassiveClock(time.Now().Truncate(time.Second).Add(volumeCopyPeriod + time.Hour)),
 		config: VolumeBackupConfig{
 			Endpoint: testBackupEndpoint, Bucket: testBackupBucket, Region: "us-east-1", SecretName: testBackupSecret,
 			SnapshotClassName: name, MaxConcurrent: 100, Image: "controller:test",
