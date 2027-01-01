@@ -110,3 +110,18 @@ func TestDeletingTheLastConfiguredEnvironmentKeepsTheResourceDiscoverable(t *tes
 		t.Fatalf("explicit deployment configurations = %v (%v), want staging only", configurations, err)
 	}
 }
+
+func TestDeleteEnvironmentWaitsForAWriteToAResourceOfItsWorkspace(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	stagingID := f.addStagingEnvironment(t)
+	f.useLockTimeout(t)
+	release := holdResource(t, f)
+	if err := f.deleteEnvironment(t, stagingID); !isPgLockNotAvailable(err) {
+		t.Fatalf("delete = %v, want a lock timeout", err)
+	}
+	release()
+	if err := f.deleteEnvironment(t, stagingID); err != nil {
+		t.Fatalf("delete after the write: %v", err)
+	}
+}
