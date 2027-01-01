@@ -35,6 +35,8 @@ const field = (name: string) => page.getByRole("textbox", { name, exact: true })
 const drawer = () => page.getByRole("dialog", { name: "shop", exact: true });
 const deploy = () => page.getByRole("button", { name: "Deploy shop", exact: true });
 const saved = () => JSON.parse(localStorage.getItem(key) ?? "[]") as ServiceDraft[];
+const slugsAsked = (api: ReturnType<typeof serviceFixture>["api"]) =>
+	api.requests(ResourceService, "getResource").flatMap((r) => (r.key.case === "slugKey" ? [r.key.value.slug] : []));
 async function expand(name: string) {
 	const button = page.getByRole("button", { name: new RegExp(`^${name}\\b`) });
 	await button.click();
@@ -66,7 +68,7 @@ test("the draft keeps an increase made right before autoscaling and deploys with
 	}
 });
 
-test("a new image derives its draft name and looks up only the first candidate name while it is free", async () => {
+test("a new image derives its draft name and looks up only the first candidate name, once, while it is free", async () => {
 	const { api, router } = await renderService();
 	const ask = page.getByRole("dialog", { name: "New resource", exact: true });
 	const image = field("Container image");
@@ -85,10 +87,9 @@ test("a new image derives its draft name and looks up only the first candidate n
 	await expect.element(page.getByRole("button", { name: REGION, exact: true })).toBeVisible();
 	expect(new URLSearchParams(router.state.location.search).get("draft")).toBe(saved()[0]?.id);
 	expect(api.requests(ResourceService, "listWorkspaceResources").filter((r) => r.pageSize === 200)).toHaveLength(0);
-	const slugs = api
-		.requests(ResourceService, "getResource")
-		.flatMap((r) => (r.key.case === "slugKey" ? [r.key.value.slug] : []));
-	expect(slugs).toEqual(["shop"]);
+	// A lookup by the drawer starts after the 300 ms typing pause.
+	await new Promise((resolve) => setTimeout(resolve, 600));
+	expect(slugsAsked(api)).toEqual(["shop"]);
 });
 
 test("a new image skips a name a local draft holds and one the workspace holds", async () => {
@@ -97,9 +98,11 @@ test("a new image skips a name a local draft holds and one the workspace holds",
 	service.state.resources = [
 		create(ResourceSchema, { id: "res-two", name: "shop-2", slug: "shop-2", type: ResourceType.SERVICE }),
 	];
-	await renderService(service);
+	const { api } = await renderService(service);
 	await field("Container image").fill(IMAGE);
 	await expect.element(field("Name")).toHaveValue("shop-3");
+	expect(slugsAsked(api).slice(0, 2)).toEqual(["shop-2", "shop-3"]);
+	expect(new Set(slugsAsked(api)).size).toBe(slugsAsked(api).length);
 });
 
 test("deploying a draft refreshes the resource lists once, without the empty state in between", async () => {
@@ -126,11 +129,9 @@ test("typing an image name looks up names after pauses, not once per key", async
 	await image.click();
 	await userEvent.keyboard(IMAGE);
 	await expect.element(field("Name")).toHaveValue("shop");
-	const slugs = () =>
-		api.requests(ResourceService, "getResource").flatMap((r) => (r.key.case === "slugKey" ? [r.key.value.slug] : []));
-	await expect.poll(() => slugs().at(-1)).toBe("shop");
+	await expect.poll(() => slugsAsked(api).at(-1)).toBe("shop");
 	// A slow runner can leave a pause between keys; asking per key would send one per name typed so far.
-	expect(slugs().length).toBeLessThanOrEqual(5);
+	expect(slugsAsked(api).length).toBeLessThanOrEqual(5);
 });
 
 test("Continue waits for the lookup of the current name", async () => {
