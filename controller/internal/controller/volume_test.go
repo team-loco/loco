@@ -12,10 +12,11 @@ func TestSchedulingDetailSaysWhatTheVolumeNeeds(t *testing.T) {
 	for message, want := range map[string]string{
 		`0/3 nodes are available: persistentvolumeclaim "volume-a" not found.`:                 detailVolumeMissing,
 		"0/3 nodes are available: pod has unbound immediate PersistentVolumeClaims. not found": detailVolumePending,
-		"0/3 nodes are available: 1 node has pod using PersistentVolumeClaim with the same name and ReadWriteOncePod " +
-			"access mode, 2 node(s) had volume node affinity conflict.": detailVolumeInUse,
-		"0/3 nodes are available: 3 node(s) did not have enough free storage.":                         detailVolumeNodeRoom,
-		"0/3 nodes are available: 1 Insufficient memory, 2 node(s) had volume node affinity conflict.": detailVolumeNodeBusy,
+		"0/3 nodes are available: 1 node(s) unavailable due to PersistentVolumeClaim with ReadWriteOncePod access " +
+			"mode already in-use by another pod, 2 node(s) didn't match PersistentVolume's node affinity.": detailVolumeInUse,
+		"0/3 nodes are available: 3 node(s) did not have enough free storage.": detailVolumeNodeRoom,
+		"0/3 nodes are available: 1 Insufficient memory, 2 node(s) didn't match " +
+			"PersistentVolume's node affinity.": detailVolumeNodeBusy,
 		noCPU: noCPU,
 	} {
 		if got := schedulingDetail(message); got != want {

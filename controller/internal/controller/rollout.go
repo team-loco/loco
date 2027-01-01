@@ -206,9 +206,23 @@ func (r *PlacementReconciler) observeReplicas(
 // stopped first, to release the volume.
 func noteNothingServes(rollout, previous *locov1alpha1.RolloutStatus, revision int64) {
 	replaced := previous.DeployedRevision != 0 && previous.DeployedRevision != revision
-	if replaced && rollout.Stopped != nil && previous.Stopped == nil {
+	stoppedNow := rollout.Stopped != nil && previous.Stopped == nil
+	if replaced && stoppedNow {
 		rollout.Stopped.Detail = clip.Bytes(rollout.Stopped.Detail, 1024-len(detailNothingServes)) + detailNothingServes
 	}
+}
+
+// startProblem is why a replica of the revision never started on its node, nil when none reports it.
+func startProblem(replicas []locov1alpha1.ReplicaStatus, revision int64) *locov1alpha1.Problem {
+	for _, replica := range replicas {
+		if replica.PlacementRevision != revision {
+			continue
+		}
+		if replica.Detail == detailNodeCannotStart || replica.Detail == detailVolumeNotOnNode {
+			return &locov1alpha1.Problem{Detail: replica.Detail}
+		}
+	}
+	return nil
 }
 
 // keepsServing is whether a deployed, available revision still has the ready replicas its desired count needs.
@@ -301,11 +315,8 @@ func observeDeadline(
 		return
 	}
 	problem := rollout.Problem
-	for _, replica := range rollout.Replicas {
-		cannotStart := replica.Detail == detailNodeCannotStart || replica.Detail == detailVolumeNotOnNode
-		if problem == nil && cannotStart && replica.PlacementRevision == revision {
-			problem = &locov1alpha1.Problem{Detail: replica.Detail}
-		}
+	if problem == nil {
+		problem = startProblem(rollout.Replicas, revision)
 	}
 	rollout.Stopped = timedOutRevision(revision, timeoutSeconds, problem, now)
 	rollout.Available = false

@@ -69,6 +69,7 @@ const (
 	// bucketWorkers stays under RustFS's 8 concurrent bucket mutations. Four repaired 34.7 buckets
 	// a second against RustFS 1.0.7; 100,000 buckets over bucketRepairPeriod need 4.6.
 	bucketWorkers = 4
+	volumeWorkers = 4
 
 	reconcileSpan       = "placement.reconcile"
 	namespaceSpan       = "placement.namespace"
@@ -1177,10 +1178,14 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		predicate.GenerationChangedPredicate{},
 		predicate.AnnotationChangedPredicate{},
 	)
-	isBucket := predicate.NewPredicateFuncs(func(obj client.Object) bool {
-		app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The predicate takes Placements only.
-		return app.Spec.Type == locov1alpha1.ResourceTypeBucket
-	})
+	hasType := func(resourceType string) predicate.Predicate {
+		return predicate.NewPredicateFuncs(func(obj client.Object) bool {
+			app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The predicate takes Placements only.
+			return app.Spec.Type == resourceType
+		})
+	}
+	isBucket, isVolume := hasType(locov1alpha1.ResourceTypeBucket), hasType(locov1alpha1.ResourceTypeVolume)
+	hasOwnQueue := predicate.Or(isBucket, isVolume)
 	placementPredicates := builder.WithPredicates(placementChanged)
 	placementHandler := handler.EnqueueRequestsFromMapFunc(placementForObject)
 	// Gateways report attachment and acceptance in status. Only desired route changes need repair.
@@ -1200,7 +1205,7 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	)
 
 	controllerBuilder := ctrl.NewControllerManagedBy(mgr).
-		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, predicate.Not(isBucket))).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, predicate.Not(hasOwnQueue))).
 		Watches(&appsv1.Deployment{}, placementHandler).
 		Watches(&batchv1.Job{}, placementHandler).
 		Watches(&appsv1.ReplicaSet{}, placementHandler, placementPredicates).
@@ -1211,7 +1216,6 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 		Watches(&v1Gateway.HTTPRoute{}, placementHandler, routePredicates).
 		Watches(&corev1.Secret{}, envSecretHandler).
 		Watches(&corev1.ServiceAccount{}, placementHandler).
-		Watches(&corev1.PersistentVolumeClaim{}, placementHandler).
 		Watches(&networkingv1.NetworkPolicy{}, placementHandler)
 	if r.copiesPullSecret() {
 		pullSecretHandler := handler.EnqueueRequestsFromMapFunc(r.placementsForPullSecret)
@@ -1226,7 +1230,17 @@ func (r *PlacementReconciler) SetupWithManager(mgr ctrl.Manager) error {
 	if err != nil {
 		return err
 	}
-	// Buckets have their own queue and workers, so a hung pool never delays an app's reconcile.
+	// Buckets and volumes have their own queues and workers, so a hung pool or many volumes never delay an
+	// app's reconcile.
+	err = ctrl.NewControllerManagedBy(mgr).
+		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isVolume)).
+		Watches(&corev1.PersistentVolumeClaim{}, placementHandler).
+		WithOptions(crcontroller.Options{MaxConcurrentReconciles: volumeWorkers}).
+		Named("volume-placement").
+		Complete(r)
+	if err != nil {
+		return err
+	}
 	return ctrl.NewControllerManagedBy(mgr).
 		For(&locov1alpha1.Placement{}, builder.WithPredicates(placementChanged, isBucket)).
 		WithOptions(crcontroller.Options{MaxConcurrentReconciles: bucketWorkers}).

@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"strings"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -15,6 +16,8 @@ import (
 	"k8s.io/utils/clock"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/config"
+	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -495,7 +498,7 @@ var _ = Describe("Workloads with a volume", func() {
 		Expect(dep.Spec.Replicas).To(HaveValue(BeEquivalentTo(1)))
 		Expect(dep.Spec.Template.Spec.Containers[0].Lifecycle).To(BeNil())
 		Expect(dep.Spec.Template.Spec.TerminationGracePeriodSeconds).
-			To(HaveValue(BeEquivalentTo(corev1.DefaultTerminationGracePeriodSeconds)), "the process gets all of it")
+			To(HaveValue(BeEquivalentTo(volumeShutdownSeconds)), "the process gets all of it")
 		expectVolumeMounted(&dep.Spec.Template)
 	})
 
@@ -546,5 +549,37 @@ var _ = Describe("Workloads with a volume", func() {
 		)
 		Expect(err).NotTo(HaveOccurred())
 		expectVolumeMounted(&job.Spec.Template)
+	})
+})
+
+var _ = Describe("Volume queue", func() {
+	It("reports a volume's disk as soon as its claim changes", func() {
+		createStorageClass("queue", storagev1.VolumeBindingImmediate, corev1.PersistentVolumeReclaimDelete, true)
+		mgr, err := ctrl.NewManager(cfg, ctrl.Options{
+			Scheme: k8sClient.Scheme(), Cache: CacheOptions(testNamespace, "", false),
+			Controller: config.Controller{SkipNameValidation: new(true)},
+			Metrics:    metricsserver.Options{BindAddress: disabledListener}, HealthProbeBindAddress: disabledListener,
+		})
+		Expect(err).NotTo(HaveOccurred())
+		r := volumeReconciler()
+		r.Client, r.APIReader, r.VolumeStorageClass = mgr.GetClient(), mgr.GetAPIReader(), "queue"
+		Expect(r.SetupWithManager(mgr)).To(Succeed())
+		managerCtx, stop := context.WithCancel(ctx)
+		done := make(chan error, 1)
+		go func() { done <- mgr.Start(managerCtx) }()
+		DeferCleanup(func() { stop(); Eventually(done, routeManagerWait).Should(Receive(BeNil())) })
+		Expect(mgr.GetCache().WaitForCacheSync(managerCtx)).To(BeTrue())
+
+		f := newVolumeFixture("queue")
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)).To(Succeed())
+			g.Expect(f.app.Status.Rollout).NotTo(BeNil())
+			g.Expect(f.app.Status.Rollout.Available).To(BeFalse())
+		}, routeManagerWait, routeManagerPoll).Should(Succeed())
+		f.bind(testVolumeSize)
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)).To(Succeed())
+			g.Expect(f.app.Status.Rollout.Available).To(BeTrue())
+		}, routeManagerWait, routeManagerPoll).Should(Succeed())
 	})
 })

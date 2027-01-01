@@ -225,10 +225,17 @@ func (mount *VolumeMount) Validate() error {
 	if mount.VolumeID == "" {
 		return errVolumeIDMissing
 	}
-	if mount.Path == "/" || path.Clean("/"+mount.Path) != mount.Path || strings.Contains(mount.Path, ":") {
+	clean := path.Clean("/"+mount.Path) == mount.Path
+	if !clean || mount.Path == "/" {
 		return fmt.Errorf("%w, got %q", errVolumePath, mount.Path)
 	}
-	if mount.User != nil && (*mount.User < MinVolumeUser || *mount.User > MaxVolumeUser) {
+	if strings.Contains(mount.Path, ":") {
+		return fmt.Errorf("%w, got %q", errVolumePath, mount.Path)
+	}
+	if mount.User == nil {
+		return nil
+	}
+	if *mount.User < MinVolumeUser || *mount.User > MaxVolumeUser {
 		return fmt.Errorf("volume.user must be between %d and %d, got %d", MinVolumeUser, MaxVolumeUser, *mount.User)
 	}
 	return nil

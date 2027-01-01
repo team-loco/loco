@@ -417,7 +417,7 @@ func mountVolume(template *corev1ac.PodTemplateSpecApplyConfiguration, mount *lo
 	if mount == nil {
 		return
 	}
-	pod := template.Spec
+	pod := template.Spec.WithTerminationGracePeriodSeconds(volumeShutdownSeconds)
 	template.WithLabels(map[string]string{locolabels.LabelVolumeID: mount.VolumeID})
 	claim := corev1ac.PersistentVolumeClaimVolumeSource().WithClaimName(locov1alpha1.VolumeClaimName(mount.VolumeID))
 	pod.WithVolumes(corev1ac.Volume().WithName(volumeName).WithPersistentVolumeClaim(claim))
@@ -437,14 +437,18 @@ const (
 	// The node collector keeps the usage of pod volumes with this name (charts/loco-worker/values.yaml).
 	volumeName       = "volume"
 	volumeDataFolder = "data"
+	// volumeShutdownSeconds is how long a process with a volume may take to write its data out after the
+	// signal to stop.
+	volumeShutdownSeconds = 120
 )
 
 const (
-	detailVolumeMissing   = "the volume's disk does not exist"
-	detailVolumePending   = "the volume's disk is still being created"
-	detailVolumeInUse     = "waiting for the previous replica to release the volume"
-	detailVolumeNodeRoom  = "no node in this region has room for the volume's disk"
-	detailVolumeNodeBusy  = "the node that holds the volume's disk is down or has no free CPU or memory for the replica"
+	detailVolumeMissing  = "the volume's disk does not exist"
+	detailVolumePending  = "the volume's disk is still being created"
+	detailVolumeInUse    = "waiting for the previous replica to release the volume"
+	detailVolumeNodeRoom = "no node in this region has room for the volume's disk"
+	detailVolumeNodeBusy = "the volume's disk is on a node that is full, down or gone; " +
+		"the region's operator must free room on that node or bring it back"
 	detailVolumeNotOnNode = "the volume's disk could not be attached to the replica's node"
 )
 
@@ -455,7 +459,7 @@ var schedulingVolumeDetails = []struct{ phrase, detail string }{
 	{"unbound immediate PersistentVolumeClaims", detailVolumePending},
 	{"ReadWriteOncePod", detailVolumeInUse},
 	{"did not have enough free storage", detailVolumeNodeRoom},
-	{"volume node affinity conflict", detailVolumeNodeBusy},
+	{"didn't match PersistentVolume's node affinity", detailVolumeNodeBusy},
 }
 
 // schedulingDetail is why the scheduler found no node for a replica.
