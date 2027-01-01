@@ -679,11 +679,16 @@ spec:
                       reason:
                         maxLength: 1024
                         type: string
+                      retryAt:
+                        description: RetryAt is the earliest time of the next copy.
+                        format: date-time
+                        type: string
                       time:
                         format: date-time
                         type: string
                     required:
                     - reason
+                    - retryAt
                     - time
                     type: object
                   running:
@@ -702,11 +707,16 @@ spec:
                         - Upload
                         - Cleanup
                         type: string
+                      phaseAt:
+                        description: PhaseAt is when the phase began.
+                        format: date-time
+                        type: string
                       startedAt:
                         format: date-time
                         type: string
                     required:
                     - phase
+                    - phaseAt
                     - startedAt
                     type: object
                 type: object

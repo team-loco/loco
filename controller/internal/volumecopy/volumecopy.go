@@ -20,31 +20,38 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
 	// Command is the controller's first argument that runs one copy.
 	Command = "volume-copy"
-	// Kept is how many copies of a volume stay in the store.
+	// Kept is how many days of copies a volume keeps in the store, one copy for each.
 	Kept = 7
 
-	EnvStore         = "LOCO_BACKUP_STORE"
-	EnvRepository    = "LOCO_BACKUP_REPOSITORY"
-	EnvEncryptionKey = "LOCO_BACKUP_ENCRYPTION_KEY"
-	EnvTime          = "LOCO_BACKUP_TIME"
-	EnvSource        = "LOCO_BACKUP_SOURCE"
-	EnvScratch       = "LOCO_BACKUP_SCRATCH"
+	EnvStore      = "LOCO_BACKUP_STORE"
+	EnvRepository = "LOCO_BACKUP_REPOSITORY"
+	EnvPassword   = "LOCO_BACKUP_PASSWORD"
+	EnvTime       = "LOCO_BACKUP_TIME"
+	EnvSource     = "LOCO_BACKUP_SOURCE"
+	EnvScratch    = "LOCO_BACKUP_SCRATCH"
 
 	// host is the same for every copy: restic looks for a copy's predecessor by host and path.
-	host = "loco"
-	// openTimeout ends the 15 minutes restic spends on a store that does not answer.
+	host        = "loco"
 	openTimeout = time.Minute
 	// stopTimeout is how long an interrupted restic may take to remove its lock from the repository.
 	stopTimeout = 20 * time.Second
 	passwordLen = 32
-	// detailLen keeps the whole answer inside the 4096 bytes of a termination message.
-	detailLen  = 1024
+	// messageLen is the most the kubelet keeps of a termination message.
+	messageLen = 4096
 	resultMode = 0o600
+	// jsonEscapeLen is the length of an escaped character, such as \u003c.
+	jsonEscapeLen = 6
+	// completeTag marks the copies that hold every file.
+	completeTag = "complete"
 
 	exitIncomplete    = 3
 	exitNoRepository  = 10
@@ -65,19 +72,12 @@ const (
 	FailureOther       Failure = "other"
 )
 
-// Copy is one copy of the volume in the store.
-type Copy struct {
-	ID        string    `json:"id"`
-	Time      time.Time `json:"time"`
-	SizeBytes int64     `json:"sizeBytes"`
-}
-
 // Result is what one run answers.
 type Result struct {
-	// Copies are every copy in the store, oldest first.
-	Copies  []Copy  `json:"copies,omitempty"`
-	Failure Failure `json:"failure,omitempty"`
-	// Detail is restic's own words, for the region's operator.
+	// Copies are the newest complete copies in the store, oldest first. Without a Failure the last is this run's.
+	Copies  []locov1alpha1.VolumeCopy `json:"copies,omitempty"`
+	Failure Failure                   `json:"failure,omitempty"`
+	// Detail is restic's own words on the Failure, or on old copies that could not be removed, for the operator.
 	Detail string `json:"detail,omitempty"`
 }
 
@@ -87,16 +87,16 @@ type Runner struct {
 	Store string
 	// Repository is the volume's own place in the store.
 	Repository string
-	// EncryptionKey is the installation's secret, which every repository's password comes from.
-	EncryptionKey string
+	// Password opens the volume's repository and no other.
+	Password string
 	// Time is when the copied disk was frozen.
 	Time time.Time
 	// Source is the folder the volume's disk is mounted at.
 	Source string
 	// Scratch is a writable folder for restic's temporary files.
 	Scratch string
-
-	password string
+	// OpenTimeout ends the 15 minutes restic spends on a store that does not answer.
+	OpenTimeout time.Duration
 }
 
 // commandError is a restic command that failed.
@@ -110,7 +110,17 @@ func (e *commandError) Error() string { return fmt.Sprintf("%v: %s", e.err, e.st
 
 func (e *commandError) Unwrap() error { return e.err }
 
-var errNoEncryptionKey = errors.New(EnvEncryptionKey + " is empty")
+var errNoPassword = errors.New(EnvPassword + " is empty")
+
+// Password is the password of one repository, which the installation's encryption key gives and nobody can turn
+// back into the key.
+func Password(encryptionKey, repository string) (string, error) {
+	password, err := hkdf.Key(sha256.New, []byte(encryptionKey), nil, repository, passwordLen)
+	if err != nil {
+		return "", fmt.Errorf("derive a repository's password: %w", err)
+	}
+	return hex.EncodeToString(password), nil
+}
 
 // Main runs the copy its environment describes, writes the answer where the kubelet reads the container's
 // termination message, and returns the exit code.
@@ -120,15 +130,11 @@ func Main(ctx context.Context, terminationLog string) int {
 		panic(fmt.Errorf("%s: %w", EnvTime, err))
 	}
 	runner := &Runner{
-		Store: os.Getenv(EnvStore), Repository: os.Getenv(EnvRepository), EncryptionKey: os.Getenv(EnvEncryptionKey),
-		Time: frozen, Source: os.Getenv(EnvSource), Scratch: os.Getenv(EnvScratch),
+		Store: os.Getenv(EnvStore), Repository: os.Getenv(EnvRepository), Password: os.Getenv(EnvPassword),
+		OpenTimeout: openTimeout, Time: frozen, Source: os.Getenv(EnvSource), Scratch: os.Getenv(EnvScratch),
 	}
 	result := runner.Run(ctx)
-	message, err := json.Marshal(result)
-	if err != nil {
-		panic(fmt.Errorf("encode the copy's result: %w", err))
-	}
-	if err = os.WriteFile(terminationLog, message, resultMode); err != nil {
+	if err = os.WriteFile(terminationLog, encode(result), resultMode); err != nil {
 		slog.ErrorContext(ctx, "the copy's result is lost", "error", err)
 		return 1
 	}
@@ -138,100 +144,134 @@ func Main(ctx context.Context, terminationLog string) int {
 	return 0
 }
 
-// Run makes one copy and removes the ones past Kept.
-func (r *Runner) Run(ctx context.Context) Result {
-	copies, err := r.run(ctx)
-	if err == nil {
-		return Result{Copies: copies}
+// encode fits the result into a termination message. Only the detail gives way, from its start: restic's last
+// words name the cause.
+func encode(result Result) []byte {
+	for {
+		message, err := json.Marshal(result)
+		if err != nil {
+			panic(fmt.Errorf("encode the copy's result: %w", err))
+		}
+		if len(message) <= messageLen {
+			return message
+		}
+		// JSON writes one byte as six at most.
+		excess := (len(message) - messageLen + jsonEscapeLen - 1) / jsonEscapeLen
+		result.Detail = strings.ToValidUTF8(result.Detail[min(len(result.Detail), excess):], "")
 	}
-	slog.ErrorContext(ctx, "the copy failed", "error", err)
-	detail := err.Error()
-	return Result{Failure: failureOf(err), Detail: strings.ToValidUTF8(detail[max(0, len(detail)-detailLen):], "")}
 }
 
-func (r *Runner) run(ctx context.Context) ([]Copy, error) {
-	if r.EncryptionKey == "" {
-		return nil, errNoEncryptionKey
-	}
-	password, err := hkdf.Key(sha256.New, []byte(r.EncryptionKey), nil, r.Repository, passwordLen)
+// Run makes one copy and removes the ones past Kept.
+func (r *Runner) Run(ctx context.Context) Result {
+	retentionErr, err := r.copy(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("derive the repository's password: %w", err)
+		slog.ErrorContext(ctx, "the copy failed", "error", err)
+		return Result{Failure: failureOf(err), Detail: err.Error()}
 	}
-	r.password = hex.EncodeToString(password)
+	copies, err := r.copies(ctx)
+	if err != nil {
+		slog.ErrorContext(ctx, "the copies could not be listed", "error", err)
+		return Result{Failure: failureOf(err), Detail: err.Error()}
+	}
+	result := Result{Copies: copies}
+	if retentionErr != nil {
+		slog.ErrorContext(ctx, "old copies stay until the next run", "error", retentionErr)
+		result.Detail = retentionErr.Error()
+	}
+	return result
+}
 
+// copy adds a complete copy to the store. It has one even when removing the old ones fails.
+func (r *Runner) copy(ctx context.Context) (retentionErr, err error) {
+	if r.Password == "" {
+		return nil, errNoPassword
+	}
 	if err = r.open(ctx); err != nil {
 		return nil, err
 	}
-	// A run that was killed leaves a lock, which restic counts as stale after 30 minutes.
-	if _, err = r.restic(ctx, "unlock"); err != nil {
+	// Every complete copy has its tag from here on, so the one without it after the backup is the new one.
+	if err = r.removeIncomplete(ctx); err != nil {
 		return nil, err
 	}
-	if err = r.backup(ctx); err != nil {
-		return nil, err
-	}
-	_, err = r.restic(ctx, "forget", "--group-by", "", "--keep-last", strconv.Itoa(Kept), "--prune")
-	if exitCode(err) == exitLocked {
-		slog.WarnContext(ctx, "old copies stay until the next run", "error", err)
-		err = nil
-	}
+	// restic exits 3 and keeps the copy when it misses a file; that one stays without the tag.
+	_, err = r.restic(ctx, "backup", "--quiet", "--no-scan", "--host", host,
+		"--time", r.Time.UTC().Format(time.DateTime), "--exclude", r.Source+"/lost+found", r.Source)
 	if err != nil {
 		return nil, err
 	}
-	return r.copies(ctx)
+	if _, err = r.restic(ctx, "tag", "--add", completeTag); err != nil {
+		return nil, err
+	}
+	_, retentionErr = r.restic(ctx, "forget", "--tag", completeTag, "--group-by", "",
+		"--keep-daily", strconv.Itoa(Kept), "--prune")
+	return retentionErr, nil
 }
 
-// open makes sure the volume's repository exists.
+// open makes sure the volume's repository exists, and removes the locks of runs that were killed, which restic
+// counts as stale after 30 minutes.
 func (r *Runner) open(ctx context.Context) error {
-	ctx, cancel := context.WithTimeout(ctx, openTimeout)
+	ctx, cancel := context.WithTimeout(ctx, r.OpenTimeout)
 	defer cancel()
-	_, err := r.restic(ctx, "cat", "config")
+	_, err := r.restic(ctx, "unlock")
 	if exitCode(err) == exitNoRepository {
 		_, err = r.restic(ctx, "init")
 	}
 	return err
 }
 
-func (r *Runner) backup(ctx context.Context) error {
-	out, err := r.restic(ctx, "backup", "--json", "--quiet", "--no-scan", "--host", host,
-		"--time", r.Time.UTC().Format(time.DateTime), "--exclude", r.Source+"/lost+found", r.Source)
-	if exitCode(err) != exitIncomplete {
-		return err
-	}
-	// restic keeps a copy that misses files; it must not count as one of the volume's copies.
-	var summary struct {
-		SnapshotID string `json:"snapshot_id"`
-	}
-	lines := bytes.Split(bytes.TrimSpace(out), []byte("\n"))
-	if decodeErr := json.Unmarshal(lines[len(lines)-1], &summary); decodeErr != nil || summary.SnapshotID == "" {
-		return errors.Join(err, fmt.Errorf("read which copy is incomplete: %w", decodeErr))
-	}
-	_, forgetErr := r.restic(ctx, "forget", summary.SnapshotID)
-	return errors.Join(err, forgetErr)
+// snapshot is a copy as restic lists it.
+type snapshot struct {
+	ID      string    `json:"id"`
+	Time    time.Time `json:"time"`
+	Tags    []string  `json:"tags"`
+	Summary struct {
+		Size int64 `json:"total_bytes_processed"`
+	} `json:"summary"`
 }
 
-func (r *Runner) copies(ctx context.Context) ([]Copy, error) {
-	out, err := r.restic(ctx, "snapshots", "--json")
+func (r *Runner) snapshots(ctx context.Context, filter ...string) ([]snapshot, error) {
+	out, err := r.restic(ctx, append([]string{"snapshots", "--json"}, filter...)...)
 	if err != nil {
 		return nil, err
 	}
-	var snapshots []struct {
-		ID      string    `json:"id"`
-		Time    time.Time `json:"time"`
-		Summary struct {
-			Size int64 `json:"total_bytes_processed"`
-		} `json:"summary"`
-	}
+	var snapshots []snapshot
 	if err = json.Unmarshal(out, &snapshots); err != nil {
 		return nil, fmt.Errorf("read the list of copies: %w", err)
 	}
-	copies := make([]Copy, 0, len(snapshots))
-	for _, snapshot := range snapshots {
-		copies = append(copies, Copy{
-			ID: snapshot.ID, Time: snapshot.Time.UTC().Truncate(time.Second), SizeBytes: snapshot.Summary.Size,
+	return snapshots, nil
+}
+
+func (r *Runner) removeIncomplete(ctx context.Context) error {
+	snapshots, err := r.snapshots(ctx)
+	if err != nil {
+		return err
+	}
+	forget := []string{"forget"}
+	for _, stored := range snapshots {
+		if !slices.Contains(stored.Tags, completeTag) {
+			forget = append(forget, stored.ID)
+		}
+	}
+	if len(forget) == 1 {
+		return nil
+	}
+	_, err = r.restic(ctx, forget...)
+	return err
+}
+
+func (r *Runner) copies(ctx context.Context) ([]locov1alpha1.VolumeCopy, error) {
+	snapshots, err := r.snapshots(ctx, "--tag", completeTag)
+	if err != nil {
+		return nil, err
+	}
+	copies := make([]locov1alpha1.VolumeCopy, 0, len(snapshots))
+	for _, stored := range snapshots {
+		copies = append(copies, locov1alpha1.VolumeCopy{
+			ID: stored.ID, Time: metav1.NewTime(stored.Time), SizeBytes: stored.Summary.Size,
 		})
 	}
-	slices.SortFunc(copies, func(a, b Copy) int {
-		return cmp.Or(a.Time.Compare(b.Time), cmp.Compare(a.ID, b.ID))
+	slices.SortFunc(copies, func(a, b locov1alpha1.VolumeCopy) int {
+		return cmp.Or(a.Time.Compare(b.Time.Time), cmp.Compare(a.ID, b.ID))
 	})
 	return copies[max(0, len(copies)-Kept):], nil
 }
@@ -241,7 +281,7 @@ func (r *Runner) restic(ctx context.Context, args ...string) ([]byte, error) {
 	command := exec.CommandContext(ctx, "restic", args...)
 	command.Env = append(os.Environ(),
 		"RESTIC_REPOSITORY="+r.Store+"/"+r.Repository,
-		"RESTIC_PASSWORD="+r.password,
+		"RESTIC_PASSWORD="+r.Password,
 		"RESTIC_CACHE_DIR="+r.Scratch,
 		"TMPDIR="+r.Scratch,
 		"TZ=UTC",

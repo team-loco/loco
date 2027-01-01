@@ -12,6 +12,8 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	"k8s.io/apimachinery/pkg/api/resource"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -27,7 +29,11 @@ const (
 	volumeCopySource     = "/volume"
 	volumeCopyScratch    = "/scratch"
 	volumeCopyScratchDir = "scratch"
-	snapshotKind         = "VolumeSnapshot"
+	// volumeCopyScratchSize holds restic's list of what the store has, which grows with the number of files. The
+	// kubelet stops a copy that needs more.
+	volumeCopyScratchSize = "5Gi"
+	volumeCopyPassword    = "password"
+	snapshotKind          = "VolumeSnapshot"
 )
 
 // sourceDisk is the disk a copy is made of.
@@ -81,7 +87,8 @@ func (r *VolumeBackupReconciler) cloneDisk(ctx context.Context, app *locov1alpha
 		return false, fmt.Errorf("get the temporary claim: %w", err)
 	case claim.Status.Phase == corev1.ClaimBound:
 		// Some drivers refuse to grow a disk that has a snapshot.
-		return r.remove(ctx, r.snapshotObjects(app)...)
+		left, removeErr := r.remove(ctx, r.snapshotObjects(app)...)
+		return len(left) == 0, removeErr
 	case runningCopy(app).Node == "":
 		// A class that waits for a first consumer makes the disk once the Job's pod has a node.
 		_, err = r.runCopy(ctx, app)
@@ -254,6 +261,9 @@ func (r *VolumeBackupReconciler) runCopy(ctx context.Context, app *locov1alpha1.
 		if source != nil {
 			affinity = source.affinity
 		}
+		if err = r.ensurePassword(ctx, app); err != nil {
+			return copyRun{}, err
+		}
 		if err = r.Create(ctx, r.copyJob(app, affinity)); err != nil {
 			return copyRun{}, fmt.Errorf("create job %s: %w", key, err)
 		}
@@ -276,7 +286,7 @@ func (r *VolumeBackupReconciler) runCopy(ctx context.Context, app *locov1alpha1.
 		for _, container := range pod.Status.ContainerStatuses {
 			if container.State.Terminated != nil {
 				message = container.State.Terminated.Message
-				run.detail = container.State.Terminated.Reason
+				run.detail = container.State.Terminated.Reason + " " + pod.Status.Message
 			}
 		}
 	}
@@ -289,6 +299,28 @@ func (r *VolumeBackupReconciler) runCopy(ctx context.Context, app *locov1alpha1.
 	}
 	run.result = result
 	return run, nil
+}
+
+// ensurePassword gives the copy's pod the password of its own repository. The installation's encryption key, which
+// opens every volume's copies, stays with the controller.
+func (r *VolumeBackupReconciler) ensurePassword(ctx context.Context, app *locov1alpha1.Placement) error {
+	installation := &corev1.Secret{}
+	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: r.Config.SecretName}
+	if err := r.APIReader.Get(ctx, key, installation); err != nil {
+		return fmt.Errorf("get secret %s: %w", key, err)
+	}
+	password, err := volumecopy.Password(string(installation.Data[backupEncryptionKey]), volumeRepository(app))
+	if err != nil {
+		return fmt.Errorf("make the password of a volume's copies: %w", err)
+	}
+	secret := &corev1.Secret{}
+	secret.Namespace, secret.Name, secret.Labels = r.LocoNamespace, volumeCopyName(app), copyLabels()
+	secret.Data = map[string][]byte{volumeCopyPassword: []byte(password)}
+	err = r.Create(ctx, secret)
+	if client.IgnoreAlreadyExists(err) != nil {
+		return fmt.Errorf("create secret %s: %w", secret.Name, err)
+	}
+	return nil
 }
 
 func podDetail(pod *corev1.Pod) string {
@@ -316,9 +348,9 @@ func jobEnded(job *batchv1.Job) bool {
 }
 
 func (r *VolumeBackupReconciler) copyJob(app *locov1alpha1.Placement, affinity *corev1.NodeSelector) *batchv1.Job {
-	fromSecret := func(variable, key string) corev1.EnvVar {
+	fromSecret := func(variable, name, key string) corev1.EnvVar {
 		return corev1.EnvVar{Name: variable, ValueFrom: &corev1.EnvVarSource{
-			SecretKeyRef: &corev1.SecretKeySelector{Name: r.Config.SecretName, Key: key},
+			SecretKeyRef: &corev1.SecretKeySelector{Name: name, Key: key},
 		}}
 	}
 	store := "s3:" + strings.TrimSuffix(r.Config.Endpoint, "/") + "/" + r.Config.Bucket
@@ -333,9 +365,9 @@ func (r *VolumeBackupReconciler) copyJob(app *locov1alpha1.Placement, affinity *
 			{Name: volumecopy.EnvSource, Value: volumeCopySource},
 			{Name: volumecopy.EnvScratch, Value: volumeCopyScratch},
 			{Name: "AWS_DEFAULT_REGION", Value: r.Config.Region},
-			fromSecret("AWS_ACCESS_KEY_ID", backupAccessKey),
-			fromSecret("AWS_SECRET_ACCESS_KEY", backupSecretKey),
-			fromSecret(volumecopy.EnvEncryptionKey, backupEncryptionKey),
+			fromSecret("AWS_ACCESS_KEY_ID", r.Config.SecretName, backupAccessKey),
+			fromSecret("AWS_SECRET_ACCESS_KEY", r.Config.SecretName, backupSecretKey),
+			fromSecret(volumecopy.EnvPassword, volumeCopyName(app), volumeCopyPassword),
 		},
 		VolumeMounts: []corev1.VolumeMount{
 			// The node mounts the disk writable, which ext4 and XFS need to replay their journals.
@@ -368,13 +400,21 @@ func (r *VolumeBackupReconciler) copyJob(app *locov1alpha1.Placement, affinity *
 				Name:                  volumeName,
 				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: volumeCopyName(app)},
 			},
-			{Name: volumeCopyScratchDir, EmptyDir: &corev1.EmptyDirVolumeSource{}},
+			{Name: volumeCopyScratchDir, EmptyDir: &corev1.EmptyDirVolumeSource{
+				SizeLimit: new(resource.MustParse(volumeCopyScratchSize)),
+			}},
+		},
+	}
+	pod.Affinity = &corev1.Affinity{
+		// Admission keeps copies apart only for disks that one node reaches.
+		PodAntiAffinity: &corev1.PodAntiAffinity{
+			RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{{
+				LabelSelector: &metav1.LabelSelector{MatchLabels: copyLabels()}, TopologyKey: corev1.LabelHostname,
+			}},
 		},
 	}
 	if affinity != nil {
-		pod.Affinity = &corev1.Affinity{
-			NodeAffinity: &corev1.NodeAffinity{RequiredDuringSchedulingIgnoredDuringExecution: affinity},
-		}
+		pod.Affinity.NodeAffinity = &corev1.NodeAffinity{RequiredDuringSchedulingIgnoredDuringExecution: affinity}
 	}
 	job := &batchv1.Job{}
 	job.Namespace, job.Name, job.Labels = r.LocoNamespace, volumeCopyName(app), copyLabels()
@@ -395,7 +435,7 @@ func copyLabels() map[string]string {
 	return map[string]string{managed.LabelComponent: componentVolumeCopy}
 }
 
-// snapshotObjects are the snapshots of a copy in the order they can go.
+// snapshotObjects are the snapshots of a copy.
 func (r *VolumeBackupReconciler) snapshotObjects(app *locov1alpha1.Placement) []client.Object {
 	shared, content := &snapshotv1.VolumeSnapshot{}, &snapshotv1.VolumeSnapshotContent{}
 	shared.Namespace, shared.Name = r.LocoNamespace, volumeCopyName(app)
@@ -405,15 +445,21 @@ func (r *VolumeBackupReconciler) snapshotObjects(app *locov1alpha1.Placement) []
 	return []client.Object{shared, content, original}
 }
 
-func (r *VolumeBackupReconciler) removeCopyObjects(ctx context.Context, app *locov1alpha1.Placement) (bool, error) {
-	job, claim := &batchv1.Job{}, &corev1.PersistentVolumeClaim{}
-	job.Namespace, job.Name = r.LocoNamespace, volumeCopyName(app)
-	claim.Namespace, claim.Name = r.LocoNamespace, volumeCopyName(app)
-	return r.remove(ctx, append([]client.Object{job, claim}, r.snapshotObjects(app)...)...)
+// copyObjects are everything a copy makes on the cluster.
+func (r *VolumeBackupReconciler) copyObjects(app *locov1alpha1.Placement) []client.Object {
+	objects := r.snapshotObjects(app)
+	for _, object := range []client.Object{&batchv1.Job{}, &corev1.Secret{}, &corev1.PersistentVolumeClaim{}} {
+		object.SetNamespace(r.LocoNamespace)
+		object.SetName(volumeCopyName(app))
+		objects = append(objects, object)
+	}
+	return objects
 }
 
-// remove deletes the objects one after another and reports whether all of them are gone.
-func (r *VolumeBackupReconciler) remove(ctx context.Context, objects ...client.Object) (bool, error) {
+// remove deletes the objects and returns the ones that were still there. The cluster holds back each one that
+// another needs.
+func (r *VolumeBackupReconciler) remove(ctx context.Context, objects ...client.Object) ([]string, error) {
+	var left []string
 	for _, object := range objects {
 		var options []client.DeleteOption
 		if _, isJob := object.(*batchv1.Job); isJob {
@@ -423,10 +469,10 @@ func (r *VolumeBackupReconciler) remove(ctx context.Context, objects ...client.O
 		err := r.Delete(ctx, object, options...)
 		switch {
 		case err == nil:
-			return false, nil
+			left = append(left, fmt.Sprintf("%T %s", object, client.ObjectKeyFromObject(object)))
 		case !apierrors.IsNotFound(err) && !meta.IsNoMatchError(err):
-			return false, fmt.Errorf("delete %T %s: %w", object, object.GetName(), err)
+			return nil, fmt.Errorf("delete %T %s: %w", object, object.GetName(), err)
 		}
 	}
-	return true, nil
+	return left, nil
 }

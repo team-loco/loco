@@ -30,16 +30,24 @@ func nextVolumeCopy(app *locov1alpha1.Placement, now time.Time) time.Time {
 	if count := len(backups.Copies); count > 0 {
 		last = backups.Copies[count-1].Time.Time
 	}
-	due := latestSlot(app.UID, volumeCopyPeriod, now)
+	due := volumeCopySlot(app, now)
 	if !due.After(last) {
 		due = due.Add(volumeCopyPeriod)
 	}
-	if backups.Failure != nil {
-		if retry := backups.Failure.Time.Add(volumeCopyRetry); retry.After(due) {
-			return retry
-		}
+	if backups.Failure != nil && backups.Failure.RetryAt.After(due) {
+		return backups.Failure.RetryAt.Time
 	}
 	return due
+}
+
+// volumeCopySlot is the volume's last daily slot, in whole seconds like the times of copies.
+func volumeCopySlot(app *locov1alpha1.Placement, now time.Time) time.Time {
+	return latestSlot(app.UID, volumeCopyPeriod, now).Truncate(time.Second)
+}
+
+// overdue is whether a copy that is due has waited too long for a free place.
+func overdue(app *locov1alpha1.Placement, now time.Time) bool {
+	return now.Sub(volumeCopySlot(app, now)) > volumeOverdue
 }
 
 func runningCopy(app *locov1alpha1.Placement) *locov1alpha1.RunningVolumeCopy {
@@ -54,6 +62,8 @@ func runningCopy(app *locov1alpha1.Placement) *locov1alpha1.RunningVolumeCopy {
 type copyAdmissions struct {
 	mu       sync.Mutex
 	admitted map[types.NamespacedName]*locov1alpha1.RunningVolumeCopy
+	// waiting is the node of each copy that found no place.
+	waiting map[types.NamespacedName]string
 }
 
 // admit records the copy with start when the cluster and the copy's node have room for one more.
@@ -68,8 +78,15 @@ func (a *copyAdmissions) admit(
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	free, err := a.hasRoom(ctx, reader, limit, running.Node)
-	if err != nil || !free {
+	if err != nil {
 		return false, err
+	}
+	if !free {
+		if a.waiting == nil {
+			a.waiting = map[types.NamespacedName]string{}
+		}
+		a.waiting[key] = running.Node
+		return false, nil
 	}
 	if err = start(); err != nil {
 		return false, err
@@ -78,22 +95,29 @@ func (a *copyAdmissions) admit(
 		a.admitted = map[types.NamespacedName]*locov1alpha1.RunningVolumeCopy{}
 	}
 	a.admitted[key] = running
+	delete(a.waiting, key)
 	return true, nil
 }
 
-// full reports whether the cluster runs as many copies as it may.
-func (a *copyAdmissions) full(ctx context.Context, reader client.Reader, limit int) (bool, error) {
+// full reports whether the cluster, or the node the volume's copy waits for, runs as many copies as it may.
+func (a *copyAdmissions) full(
+	ctx context.Context,
+	reader client.Reader,
+	limit int,
+	key types.NamespacedName,
+) (bool, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	free, err := a.hasRoom(ctx, reader, limit, "")
+	free, err := a.hasRoom(ctx, reader, limit, a.waiting[key])
 	return !free, err
 }
 
-// forget drops a copy that no longer counts against the cluster's limit.
+// forget drops a copy that has ended or whose volume is gone.
 func (a *copyAdmissions) forget(key types.NamespacedName) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	delete(a.admitted, key)
+	delete(a.waiting, key)
 }
 
 // hasRoom counts the running copies. One in cleanup sends nothing, so it holds only its node: a node that is

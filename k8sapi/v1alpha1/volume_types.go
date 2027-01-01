@@ -89,6 +89,9 @@ type VolumeBackupFailure struct {
 	// +required
 	// +kubebuilder:validation:MaxLength=1024
 	Reason string `json:"reason"`
+	// RetryAt is the earliest time of the next copy.
+	// +required
+	RetryAt metav1.Time `json:"retryAt"`
 }
 
 // VolumeCopyPhase is how far a running copy is. It only moves forward, and the volume grows only while it is
@@ -109,6 +112,9 @@ const (
 type RunningVolumeCopy struct {
 	// +required
 	Phase VolumeCopyPhase `json:"phase"`
+	// PhaseAt is when the phase began.
+	// +required
+	PhaseAt metav1.Time `json:"phaseAt"`
 	// +required
 	StartedAt metav1.Time `json:"startedAt"`
 	// Node is the one node that reaches the volume's disk, empty when several do.

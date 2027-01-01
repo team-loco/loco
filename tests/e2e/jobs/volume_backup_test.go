@@ -48,7 +48,7 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v := &backedUpVolume{w: w, id: created.GetResourceId()}
+	v := &backedUpVolume{w: w, id: created.GetResourceId(), phases: map[string]bool{}}
 	t.Cleanup(func() {
 		if t.Failed() {
 			p.LogKubectl(t, "-n "+p.Namespace+" get jobs,pods,pvc,volumesnapshots,volumesnapshotcontents -o wide",
@@ -83,18 +83,32 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	setBackupKeys(t, platform.BackupSecretKey)
 	v.makeDue(t)
 	first := v.awaitCopies(t, 1)[0]
-	if first.SizeBytes < int64(len("first")) {
+	if first.SizeBytes < 50<<20 {
 		t.Fatalf("copy = %+v, want the size of its files", first)
 	}
 	v.awaitCleanup(t)
-	p.MustKubectl(t, "-n", w.Namespace, "exec", "writer", "--", "sh", "-c", "echo second > /data/rows")
+	v.exec(t, "echo second > /data/rows")
 	v.makeDue(t)
 	copies := v.awaitCopies(t, 2)
 	v.awaitCleanup(t)
 
+	blob := v.exec(t, "sha256sum < /data/blob")
 	for i, want := range []string{"first", "second"} {
-		if got := v.restored(t, copies[i].ID); got != want {
-			t.Errorf("copy %d holds %q, want %q", i, got, want)
+		restored := v.restore(t, copies[i].ID)
+		if restored["rows"] != want || restored["blob"] != blob {
+			t.Errorf(
+				"copy %d holds rows %q and blob %q, want %q and %q",
+				i,
+				restored["rows"],
+				restored["blob"],
+				want,
+				blob,
+			)
+		}
+		// The pod wrote a line a second while the copy ran, so the copy holds the log up to one moment.
+		log := v.exec(t, "cat /data/log")
+		if restored["log"] == "" || !strings.HasPrefix(log, restored["log"]) || log == restored["log"] {
+			t.Errorf("copy %d holds the log %q, want the start of %q", i, restored["log"], log)
 		}
 	}
 	secrets := p.MustKubectl(t, "-n", w.Namespace, "get", "secrets", "-o", "yaml")
@@ -107,9 +121,17 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 type backedUpVolume struct {
 	w  *platform.Workspace
 	id string
+	// phases are the steps of the running copy the test has logged.
+	phases map[string]bool
 }
 
-// write keeps a pod writing to the volume, as a service would, after it stored content in /data/rows.
+func (v *backedUpVolume) exec(t *testing.T, script string) string {
+	t.Helper()
+	return strings.TrimSpace(p.MustKubectl(t, "-n", v.w.Namespace, "exec", "writer", "--", "sh", "-c", script))
+}
+
+// write keeps a pod writing to the volume, as a service would, after it stored content in /data/rows and 50 MiB
+// in /data/blob.
 func (v *backedUpVolume) write(t *testing.T, content string) {
 	t.Helper()
 	claim := v1alpha1.VolumeClaimName(v.id)
@@ -129,7 +151,15 @@ spec:
   containers:
     - name: writer
       image: %[3]s
-      command: [sh, -ec, "umask 077; echo %[4]s > /data/rows; while true; do date >> /data/log; sleep 1; done"]
+      command:
+        - sh
+        - -ec
+        - |
+          umask 077
+          dd if=/dev/urandom of=/data/blob bs=1M count=50
+          echo %[4]s > /data/rows
+          while true; do date >> /data/log; sleep 1; done
+      readinessProbe: {exec: {command: [test, -s, /data/log]}, periodSeconds: 1}
       securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
       resources: {requests: {cpu: 10m, memory: 16Mi}, limits: {cpu: 100m, memory: 64Mi}}
       volumeMounts: [{name: volume, mountPath: /data, subPath: data}]
@@ -186,6 +216,9 @@ func (v *backedUpVolume) awaitCopies(t *testing.T, count int) []v1alpha1.VolumeC
 		if err != nil {
 			return err
 		}
+		if backups.Running != nil {
+			v.logPhase(t, backups.Running)
+		}
 		copies = backups.Copies
 		if len(copies) != count || copies[0].ID == "old" {
 			return fmt.Errorf("%w: %+v", errNoCopy, backups)
@@ -195,15 +228,35 @@ func (v *backedUpVolume) awaitCopies(t *testing.T, count int) []v1alpha1.VolumeC
 	return copies
 }
 
+// logPhase logs how long each step of the running copy took to begin.
+func (v *backedUpVolume) logPhase(t *testing.T, running *v1alpha1.RunningVolumeCopy) {
+	t.Helper()
+	step := string(running.Phase) + running.StartedAt.String()
+	if !v.phases[step] {
+		v.phases[step] = true
+		t.Logf("%s began %s after the copy", running.Phase, running.PhaseAt.Sub(running.StartedAt.Time))
+	}
+}
+
 // awaitCleanup waits for the copy to end and checks that it left nothing in either namespace.
 func (v *backedUpVolume) awaitCleanup(t *testing.T) {
 	t.Helper()
+	var last *v1alpha1.RunningVolumeCopy
+	defer func() {
+		if last != nil {
+			t.Logf("the copy ended %s after it began", time.Since(last.StartedAt.Time).Round(time.Second))
+		}
+	}()
 	platform.Eventually(t, volumeCopyTimeout, "the copy's objects to go", func(ctx context.Context) error {
 		backups, err := v.backups(ctx)
 		if err != nil {
 			return err
 		}
-		left, err := p.Kubectl(ctx, "get", "jobs,pvc,volumesnapshots,volumesnapshotcontents", "-A",
+		if backups.Running != nil {
+			last = backups.Running
+			v.logPhase(t, last)
+		}
+		left, err := p.Kubectl(ctx, "get", "jobs,secrets,pvc,volumesnapshots,volumesnapshotcontents", "-A",
 			"-l", "app.kubernetes.io/component=volume-copy", "-o", "name")
 		if err != nil {
 			return err
@@ -215,9 +268,9 @@ func (v *backedUpVolume) awaitCleanup(t *testing.T) {
 	})
 }
 
-// restored reads /data/rows of a copy with restic and the password an operator can derive from the
-// installation's encryption key.
-func (v *backedUpVolume) restored(t *testing.T, id string) string {
+// restore gets a copy back with restic and the password an operator can derive from the installation's encryption
+// key. It returns the rows and the log, and the checksum of the blob.
+func (v *backedUpVolume) restore(t *testing.T, id string) map[string]string {
 	t.Helper()
 	repository := v.w.EnvironmentID + "/" + v.id
 	key, err := hkdf.Key(sha256.New, []byte(encryptionKey), nil, repository, sha256.Size)
@@ -234,19 +287,31 @@ kind: Pod
 metadata: {name: %s, namespace: %s}
 spec:
   restartPolicy: Never
-  containers:
+  securityContext: {runAsUser: 0, runAsGroup: 0, runAsNonRoot: false}
+  initContainers:
     - name: restic
       image: %s
       imagePullPolicy: Never
-      command: [restic, --no-cache, --quiet, dump, %q, /volume/data/rows]
+      command: [restic, --no-cache, restore, %q, --target, /restored]
       env:
         - {name: RESTIC_REPOSITORY, value: %q}
         - {name: RESTIC_PASSWORD, value: %q}
         - {name: AWS_ACCESS_KEY_ID, value: %q}
         - {name: AWS_SECRET_ACCESS_KEY, value: %q}
+      volumeMounts: [{name: restored, mountPath: /restored}]
+  containers:
+    - name: files
+      image: %s
+      command: [sleep, "600"]
+      volumeMounts: [{name: restored, mountPath: /restored}]
+  volumes: [{name: restored, emptyDir: {}}]
 `, name, p.Namespace, image, id, "s3:"+p.S3Endpoint+"/volume-copies/"+repository, hex.EncodeToString(key),
-		platform.BackupAccessKey, platform.BackupSecretKey))
-	p.MustKubectl(t, "-n", p.Namespace, "wait", "pod/"+name,
-		"--for=jsonpath={.status.phase}=Succeeded", "--timeout=3m")
-	return strings.TrimSpace(p.MustKubectl(t, "-n", p.Namespace, "logs", name))
+		platform.BackupAccessKey, platform.BackupSecretKey, p.PublicImage))
+	p.MustKubectl(t, "-n", p.Namespace, "wait", "pod/"+name, "--for=condition=Ready", "--timeout=3m")
+	files := map[string]string{}
+	for file, read := range map[string]string{"rows": "cat", "log": "cat", "blob": "sha256sum"} {
+		files[file] = strings.TrimSpace(p.MustKubectl(t, "-n", p.Namespace, "exec", name, "-c", "files", "--",
+			"sh", "-c", read+" < /restored/volume/data/"+file))
+	}
+	return files
 }

@@ -55,6 +55,7 @@ const (
 	detailVolumeGrowFailed = "the region's storage could not grow the disk to %s" + detailVolumeUnchanged
 	detailVolumeGrowNoRoom = "the node that holds the disk has no room to grow it to %s" + detailVolumeUnchanged
 	detailVolumeGrowNoNode = "the node that holds the disk is gone, so the disk cannot grow to %s" + detailVolumeUnchanged
+	detailVolumeGrowCopied = "the disk grows to %s after the region finishes the disk's daily copy" + detailVolumeUnchanged
 	detailVolumeUnchanged  = "; it keeps its current size and its data, and Loco keeps trying"
 )
 
@@ -202,7 +203,11 @@ func (r *PlacementReconciler) growVolume(
 	if claim.Spec.Resources.Requests.Storage().Cmp(size) < 0 {
 		if running := runningCopy(app); running != nil && running.Phase != locov1alpha1.VolumeCopyUpload {
 			// Some drivers refuse to grow a disk that has a snapshot.
-			setVolumeReady(app, true)
+			if r.Clock.Since(running.PhaseAt.Time) > volumeHoldTimeout {
+				setVolumeProblem(app, fmt.Sprintf(detailVolumeGrowCopied, app.Spec.VolumeSpec.Size), true)
+			} else {
+				setVolumeReady(app, true)
+			}
 			return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
 		}
 		// Kubernetes cannot take a larger request back, and a replica does not start on a disk that fails to

@@ -24,12 +24,12 @@ func backedUpVolume(backups locov1alpha1.VolumeBackupStatus) *locov1alpha1.Place
 
 func TestNextVolumeCopy(t *testing.T) {
 	now := time.Date(2027, time.January, 10, 12, 0, 0, 0, time.UTC)
-	slot := latestSlot("volume", volumeCopyPeriod, now)
+	slot := latestSlot("volume", volumeCopyPeriod, now).Truncate(time.Second)
 	copiedAt := func(at time.Time) []locov1alpha1.VolumeCopy {
 		return []locov1alpha1.VolumeCopy{{ID: "a", Time: metav1.NewTime(at)}}
 	}
-	failedAt := func(at time.Time) *locov1alpha1.VolumeBackupFailure {
-		return &locov1alpha1.VolumeBackupFailure{Time: metav1.NewTime(at)}
+	retryAt := func(at time.Time) *locov1alpha1.VolumeBackupFailure {
+		return &locov1alpha1.VolumeBackupFailure{RetryAt: metav1.NewTime(at)}
 	}
 	for name, test := range map[string]struct {
 		backups locov1alpha1.VolumeBackupStatus
@@ -38,13 +38,10 @@ func TestNextVolumeCopy(t *testing.T) {
 		"never copied":           {locov1alpha1.VolumeBackupStatus{}, slot},
 		"copied before the slot": {locov1alpha1.VolumeBackupStatus{Copies: copiedAt(slot.Add(-time.Hour))}, slot},
 		"copied in the slot": {
-			locov1alpha1.VolumeBackupStatus{Copies: copiedAt(slot.Add(time.Second))}, slot.Add(volumeCopyPeriod),
+			locov1alpha1.VolumeBackupStatus{Copies: copiedAt(slot)}, slot.Add(volumeCopyPeriod),
 		},
-		"failed just now": {locov1alpha1.VolumeBackupStatus{Failure: failedAt(now)}, now.Add(volumeCopyRetry)},
-		"failed two hours ago": {
-			locov1alpha1.VolumeBackupStatus{Failure: failedAt(now.Add(-2 * time.Hour))},
-			later(slot, now.Add(-time.Hour)),
-		},
+		"failed just now":      {locov1alpha1.VolumeBackupStatus{Failure: retryAt(now.Add(time.Hour))}, now.Add(time.Hour)},
+		"failed on an old day": {locov1alpha1.VolumeBackupStatus{Failure: retryAt(slot.Add(-time.Hour))}, slot},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if got := nextVolumeCopy(backedUpVolume(test.backups), now); !got.Equal(test.want) {
@@ -59,11 +56,47 @@ func TestNextVolumeCopy(t *testing.T) {
 	}
 }
 
-func later(a, b time.Time) time.Time {
-	if a.After(b) {
-		return a
+func TestTheTimeLimitFollowsTheDisksSize(t *testing.T) {
+	for size, want := range map[string]time.Duration{
+		"1Gi":   volumeTimeoutBase + 102*time.Second,
+		"100Gi": volumeTimeoutBase + 10240*time.Second,
+		"10Ti":  volumeTimeoutMax,
+		"8Ei":   volumeTimeoutMax,
+	} {
+		app := &locov1alpha1.Placement{
+			Spec: locov1alpha1.PlacementSpec{VolumeSpec: &locov1alpha1.VolumeSpec{Size: size}},
+		}
+		if got := volumeTimeout(app, volumeSlowCopy); got != want {
+			t.Errorf("limit for %s = %s, want %s", size, got, want)
+		}
 	}
-	return b
+}
+
+// The cached read alone has to hold back a volume whose node is busy.
+func TestFullCountsTheNodeACopyWaitsFor(t *testing.T) {
+	running := backedUpVolume(locov1alpha1.VolumeBackupStatus{Running: copyOn("a", locov1alpha1.VolumeCopyUpload)})
+	running.Name = "busy"
+	reader, waiting := placementReader(running), types.NamespacedName{Name: "waiting"}
+	var admissions copyAdmissions
+	full := func(key types.NamespacedName) bool {
+		t.Helper()
+		got, err := admissions.full(t.Context(), reader, 2, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if full(waiting) {
+		t.Fatal("the region has room")
+	}
+	admitted, err := admissions.admit(t.Context(), reader, 2, waiting, copyOn("a", locov1alpha1.VolumeCopySnapshot),
+		func() error { return nil })
+	if err != nil || admitted {
+		t.Fatalf("admitted = %t, %v, want the busy node to refuse", admitted, err)
+	}
+	if !full(waiting) || full(types.NamespacedName{Name: "another"}) {
+		t.Fatal("only the volume on the busy node has to wait")
+	}
 }
 
 func copyOn(node string, phase locov1alpha1.VolumeCopyPhase) *locov1alpha1.RunningVolumeCopy {

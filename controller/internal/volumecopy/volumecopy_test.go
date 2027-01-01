@@ -1,7 +1,6 @@
 package volumecopy
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -13,6 +12,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+
+	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -25,10 +28,24 @@ var testTime = time.Date(2027, time.January, 4, 3, 30, 0, 0, time.UTC)
 func testRunner(t *testing.T, store string) *Runner {
 	t.Helper()
 	t.Parallel()
+	return newRunner(t, store)
+}
+
+func newRunner(t *testing.T, store string) *Runner {
+	t.Helper()
 	return &Runner{
-		Store: store, Repository: testRepository, EncryptionKey: testKey, Time: testTime,
-		Source: t.TempDir(), Scratch: t.TempDir(),
+		Store: store, Repository: testRepository, Password: mustPassword(t, testKey, testRepository), Time: testTime,
+		Source: t.TempDir(), Scratch: t.TempDir(), OpenTimeout: openTimeout,
 	}
+}
+
+func mustPassword(t *testing.T, key, repository string) string {
+	t.Helper()
+	password, err := Password(key, repository)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return password
 }
 
 func write(t *testing.T, path, content string) {
@@ -38,7 +55,7 @@ func write(t *testing.T, path, content string) {
 	}
 }
 
-func mustCopy(t *testing.T, r *Runner) []Copy {
+func mustCopy(t *testing.T, r *Runner) []locov1alpha1.VolumeCopy {
 	t.Helper()
 	result := r.Run(t.Context())
 	if result.Failure != "" {
@@ -55,7 +72,7 @@ func TestRunKeepsTheLastCopiesOldestFirst(t *testing.T) {
 		r.Time = testTime.AddDate(0, 0, i)
 		copies := mustCopy(t, r)
 		newest := copies[len(copies)-1]
-		if newest.SizeBytes != int64(i+1) || !newest.Time.Equal(r.Time) {
+		if newest.SizeBytes != int64(i+1) || !newest.Time.Time.Equal(r.Time) {
 			t.Fatalf("copy %d = %+v, want %d bytes of %s", i, newest, i+1, r.Time)
 		}
 		ids = append(ids, newest.ID)
@@ -99,6 +116,7 @@ func TestEachVolumeHasItsOwnPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Repository = "environment/other"
+	r.Password = mustPassword(t, testKey, r.Repository)
 	if result := r.Run(t.Context()); result.Failure != FailureWrongKey {
 		t.Fatalf("one volume's password opened another's repository: %+v", result)
 	}
@@ -107,7 +125,7 @@ func TestEachVolumeHasItsOwnPassword(t *testing.T) {
 func TestAnotherInstallationSecretIsReported(t *testing.T) {
 	r := testRunner(t, t.TempDir())
 	mustCopy(t, r)
-	r.EncryptionKey = "another secret"
+	r.Password = mustPassword(t, "another secret", testRepository)
 	if result := r.Run(t.Context()); result.Failure != FailureWrongKey {
 		t.Fatalf("result = %+v, want %s", result, FailureWrongKey)
 	}
@@ -132,12 +150,74 @@ func TestACopyThatMissesFilesDoesNotCount(t *testing.T) {
 	if err != nil || !slices.Equal(after, before) {
 		t.Fatalf("copies = %v, %v, want %v", after, err, before)
 	}
+	if stored := mustSnapshots(t, r); len(stored) != 2 {
+		t.Fatalf("the store holds %v, want the complete and the incomplete copy", stored)
+	}
+	if err = os.Chmod(hidden, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.Time = testTime.AddDate(0, 0, 1)
+	if copies := mustCopy(t, r); len(copies) != 2 || copies[0] != before[0] || len(mustSnapshots(t, r)) != 2 {
+		t.Fatalf("copies = %v in %v, want the next run to remove the incomplete one", copies, mustSnapshots(t, r))
+	}
 }
 
-func TestNoCopyWithoutAnInstallationSecret(t *testing.T) {
+func mustSnapshots(t *testing.T, r *Runner) []snapshot {
+	t.Helper()
+	stored, err := r.snapshots(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stored
+}
+
+func TestRetriesDoNotPushOutTheDailyCopies(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	for day := range Kept {
+		r.Time = testTime.AddDate(0, 0, day)
+		mustCopy(t, r)
+	}
+	for range 2 {
+		r.Time = r.Time.Add(time.Hour)
+		mustCopy(t, r)
+	}
+	copies, err := r.copies(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(copies) != Kept || !copies[0].Time.Time.Equal(testTime) || !copies[Kept-1].Time.Time.Equal(r.Time) {
+		t.Fatalf("copies = %v, want the last one of each day", copies)
+	}
+}
+
+func TestACopyCountsWhenOldOnesCannotBeRemoved(t *testing.T) {
+	restic, err := exec.LookPath("restic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRunner(t, t.TempDir())
+	first := mustCopy(t, r)
+	shim := t.TempDir()
+	script := "#!/bin/sh\n[ \"$1 $2\" = 'forget --tag' ] && echo 'prune failed' >&2 && exit 1\n" +
+		"exec " + restic + " \"$@\"\n"
+	if err = os.WriteFile(filepath.Join(shim, "restic"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", shim+string(os.PathListSeparator)+os.Getenv("PATH"))
+	r.Time = testTime.Add(time.Hour)
+	result := r.Run(t.Context())
+	if result.Failure != "" || !strings.Contains(result.Detail, "prune failed") {
+		t.Fatalf("result = %+v, want a copy and why the old one stays", result)
+	}
+	if len(result.Copies) != 2 || result.Copies[0] != first[0] {
+		t.Fatalf("copies = %v, want what the store holds", result.Copies)
+	}
+}
+
+func TestNoCopyWithoutAPassword(t *testing.T) {
 	store := t.TempDir()
 	r := testRunner(t, store)
-	r.EncryptionKey = ""
+	r.Password = ""
 	result := r.Run(t.Context())
 	entries, err := os.ReadDir(store)
 	if result.Failure == "" || err != nil || len(entries) != 0 {
@@ -180,25 +260,35 @@ func TestStoreFailuresHaveAReason(t *testing.T) {
 	}
 }
 
-func TestAnUnreachableStoreFailsWithinTheDeadline(t *testing.T) {
+func TestAStoreThatDoesNotAnswerFailsAtTheOpenTimeout(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	store := "s3:" + server.URL + "/backups"
 	server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	if result := testRunner(t, store).Run(ctx); result.Failure != FailureUnreachable {
-		t.Fatalf("result = %+v, want %s", result, FailureUnreachable)
+	r := testRunner(t, store)
+	r.OpenTimeout = 2 * time.Second
+	started := time.Now()
+	result := r.Run(t.Context())
+	if result.Failure != FailureUnreachable || time.Since(started) > 30*time.Second {
+		t.Fatalf("result after %s = %+v, want %s", time.Since(started), result, FailureUnreachable)
 	}
 }
 
 func TestAResultFitsATerminationMessage(t *testing.T) {
-	result := Result{Detail: strings.Repeat("x", detailLen), Failure: FailureUnreachable}
+	// JSON writes this character as six bytes.
+	result := Result{Detail: strings.Repeat("<", messageLen) + "the cause", Failure: FailureUnreachable}
 	for range Kept {
-		result.Copies = append(result.Copies, Copy{ID: strings.Repeat("f", 64), Time: time.Now(), SizeBytes: 1 << 50})
+		result.Copies = append(result.Copies, locov1alpha1.VolumeCopy{
+			ID: strings.Repeat("f", 64), Time: metav1.Now(), SizeBytes: 1 << 50,
+		})
 	}
-	message, err := json.Marshal(result)
-	if err != nil || len(message) > 4096 {
+	message := encode(result)
+	var decoded Result
+	if err := json.Unmarshal(message, &decoded); err != nil || len(message) > messageLen {
 		t.Fatalf("result takes %d bytes, %v", len(message), err)
+	}
+	if decoded.Failure != FailureUnreachable || len(decoded.Copies) != Kept ||
+		!strings.HasSuffix(decoded.Detail, "<the cause") {
+		t.Fatalf("decoded = %+v, want everything but the start of the detail", decoded)
 	}
 }
 
