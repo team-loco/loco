@@ -75,15 +75,6 @@ func updateResolving(
 	extra ...genDb.EntityScope,
 ) error {
 	t.Helper()
-	_, err := saveResolving(t, f, resolver, req, extra...)
-	return err
-}
-
-func saveResolving(
-	t *testing.T, f *deployFixture, resolver ImageResolver, req *resourcev1.UpdateResourceRequest,
-	extra ...genDb.EntityScope,
-) (*resourcev1.UpdateResourceResponse, error) {
-	t.Helper()
 	deployments := NewDeploymentServer(f.pool, f.queries, resolver, testRegistryHost,
 		testServiceDefaults(), testClusterSilentAfter, testMaxPlacementBytes, limits.Defaults(), nil)
 	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter,
@@ -93,7 +84,8 @@ func saveResolving(
 		Scopes: append(extra,
 			genDb.EntityScope{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeWrite}),
 	})
-	return server.UpdateResource(ctx, req)
+	_, err := server.UpdateResource(ctx, req)
+	return err
 }
 
 const (

@@ -107,7 +107,7 @@ func TestAResourceWarnsOfFoldersUntilItsVolumeIsAtOne(t *testing.T) {
 		t.Helper()
 		run := imageRun(nil)
 		run.Volume = f.mountAt(path)
-		_, err := saveResolving(
+		err := updateResolving(
 			t,
 			f.deployFixture,
 			&fakeResolver{digest: testDigest, volumes: []string{testDataFolder}},
