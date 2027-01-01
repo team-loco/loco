@@ -17,6 +17,10 @@ type JobSpec struct {
 	// +required
 	Resources ContainerResources `json:"resources"`
 
+	// Volume is the volume each run mounts.
+	// +optional
+	Volume *VolumeMount `json:"volume,omitempty"`
+
 	// Schedule is a five-field cron expression or one of @yearly, @annually, @monthly, @weekly,
 	// @daily, @midnight and @hourly. Empty runs only on request.
 	// +optional

@@ -175,7 +175,7 @@ spec:
               disk:
                 description: |-
                   Disk is the local disk, writable layer and logs, each container of a service or job requests
-                  and is evicted past. A bucket has no container.
+                  and is evicted past. A bucket or volume has no container.
                 minLength: 1
                 type: string
               environmentId:
@@ -329,6 +329,33 @@ spec:
                     maximum: 86400
                     minimum: 1
                     type: integer
+                  volume:
+                    description: Volume is the volume each run mounts.
+                    properties:
+                      path:
+                        description: Path is the absolute path the container sees
+                          the volume at.
+                        maxLength: 1024
+                        minLength: 2
+                        pattern: ^/[^:]+$
+                        type: string
+                      user:
+                        description: |-
+                          User is the numeric user and group the container runs as and that owns the volume's files.
+                          Without it the container runs as the image's user.
+                        format: int64
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      volumeId:
+                        description: VolumeID is the resource ID of the volume; VolumeClaimName
+                          derives its claim from it.
+                        minLength: 1
+                        type: string
+                    required:
+                    - path
+                    - volumeId
+                    type: object
                 required:
                 - container
                 - resources
@@ -544,6 +571,34 @@ spec:
                     - idleTimeout
                     - pathPrefix
                     type: object
+                  volume:
+                    description: Volume is the volume the service mounts. A service
+                      with a volume runs one replica.
+                    properties:
+                      path:
+                        description: Path is the absolute path the container sees
+                          the volume at.
+                        maxLength: 1024
+                        minLength: 2
+                        pattern: ^/[^:]+$
+                        type: string
+                      user:
+                        description: |-
+                          User is the numeric user and group the container runs as and that owns the volume's files.
+                          Without it the container runs as the image's user.
+                        format: int64
+                        maximum: 65535
+                        minimum: 1
+                        type: integer
+                      volumeId:
+                        description: VolumeID is the resource ID of the volume; VolumeClaimName
+                          derives its claim from it.
+                        minLength: 1
+                        type: string
+                    required:
+                    - path
+                    - volumeId
+                    type: object
                 required:
                 - deployTimeoutSeconds
                 - deployment
@@ -553,8 +608,24 @@ spec:
               slug:
                 type: string
               type:
-                description: 'Type is the resource type: SERVICE, JOB or BUCKET.'
+                description: 'Type is the resource type: SERVICE, JOB, BUCKET or VOLUME.'
                 type: string
+              volumeSpec:
+                description: VolumeSpec is one disk that outlives the service or job
+                  that mounts it.
+                properties:
+                  size:
+                    description: Size is the disk's size as a Kubernetes quantity.
+                      It only grows.
+                    maxLength: 32
+                    minLength: 1
+                    type: string
+                    x-kubernetes-validations:
+                    - message: a volume's size can only grow
+                      rule: quantity(self).compareTo(quantity(oldSelf)) >= 0
+                required:
+                - size
+                type: object
               workspaceId:
                 type: string
             required:
@@ -564,8 +635,8 @@ spec:
             - type
             type: object
             x-kubernetes-validations:
-            - message: a bucket takes no disk and every other type needs one
-              rule: 'self.type == ''BUCKET'' ? !has(self.disk) : has(self.disk)'
+            - message: a service or job needs a disk and every other type takes none
+              rule: 'self.type in [''BUCKET'', ''VOLUME''] ? !has(self.disk) : has(self.disk)'
           status:
             description: status defines the observed state of Placement
             properties:
@@ -745,6 +816,7 @@ spec:
                         - health_check_failing
                         - deploy_timeout
                         - unclean_shutdown
+                        - volume_not_ready
                         type: string
                       replica:
                         type: string
@@ -947,6 +1019,7 @@ spec:
                         - health_check_failing
                         - deploy_timeout
                         - unclean_shutdown
+                        - volume_not_ready
                         type: string
                       replica:
                         description: Replica is the replica whose restarts stopped

@@ -74,12 +74,12 @@ type RoutingSpec struct {
 const ResourceTypeService = "SERVICE"
 
 // PlacementSpec defines the desired state of Placement
-// +kubebuilder:validation:XValidation:rule="self.type == 'BUCKET' ? !has(self.disk) : has(self.disk)",message="a bucket takes no disk and every other type needs one"
+// +kubebuilder:validation:XValidation:rule="self.type in ['BUCKET', 'VOLUME'] ? !has(self.disk) : has(self.disk)",message="a service or job needs a disk and every other type takes none"
 type PlacementSpec struct {
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="placementId is immutable"
 	PlacementID string `json:"placementId"`
-	// Type is the resource type: SERVICE, JOB or BUCKET.
+	// Type is the resource type: SERVICE, JOB, BUCKET or VOLUME.
 	Type           string `json:"type"`
 	ResourceID     string `json:"resourceId,omitempty"` // UUIDv7 as string
 	Slug           string `json:"slug,omitempty"`
@@ -95,7 +95,7 @@ type PlacementSpec struct {
 	// RestartedAt is when the resource was last restarted; a new value replaces its replicas.
 	RestartedAt string `json:"restartedAt,omitempty"`
 	// Disk is the local disk, writable layer and logs, each container of a service or job requests
-	// and is evicted past. A bucket has no container.
+	// and is evicted past. A bucket or volume has no container.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	Disk string `json:"disk,omitempty"`
@@ -103,6 +103,7 @@ type PlacementSpec struct {
 	ServiceSpec *ServiceSpec `json:"serviceSpec,omitempty"`
 	JobSpec     *JobSpec     `json:"jobSpec,omitempty"`
 	BucketSpec  *BucketSpec  `json:"bucketSpec,omitempty"`
+	VolumeSpec  *VolumeSpec  `json:"volumeSpec,omitempty"`
 }
 
 // HoldsData reports whether deleting the Placement deletes data nothing can rebuild. Such a Placement
@@ -173,6 +174,10 @@ type ServiceSpec struct {
 
 	// Routing exposes the service to the internet. Without it the service gets no HTTPRoute and no gateway ingress.
 	Routing *RoutingSpec `json:"routing,omitempty"`
+
+	// Volume is the volume the service mounts. A service with a volume runs one replica.
+	// +optional
+	Volume *VolumeMount `json:"volume,omitempty"`
 
 	// +required
 	RestartPolicy RestartPolicySpec `json:"restartPolicy"`
