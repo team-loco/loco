@@ -32,7 +32,7 @@ var errNothingToDeploy = rpcerr.NewCoded(
 
 var errBaseDeploymentMoved = rpcerr.NewCoded(
 	connect.CodeFailedPrecondition,
-	"another deployment replaced the one this spec was edited from",
+	"the deployment this spec was edited from is not live in every requested region",
 )
 
 // portPath is the save_mask path of the port, which the environment's service settings store.

@@ -299,6 +299,64 @@ func TestAnEditOfAReplacedDeploymentIsRefused(t *testing.T) {
 	wantRun(t, storedRunOf(t, f, f.resourceID, f.envID), map[string]string{buildModeKey: deployedValue}, nil)
 }
 
+func TestAnEditRepeatedWithItsKeyReturnsItsDeployment(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	seedDeployment(t, f, sameRegionSpec)
+	edit := editRequest(f, deployEnv(t, f, rolledBackValue), imageService(), "port")
+	edit.IdempotencyKey = "edit-1"
+	first, err := deployRequest(t, f, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if live := f.liveDeployment(t).String(); live != first.GetDeploymentId() {
+		t.Fatalf("live deployment = %s, want the edit %s", live, first.GetDeploymentId())
+	}
+	second, err := deployRequest(t, f, edit)
+	if err != nil {
+		t.Fatalf("repeated edit: %v", err)
+	}
+	if second.GetDeploymentId() != first.GetDeploymentId() {
+		t.Fatalf("repeated edit returned %s, want %s", second.GetDeploymentId(), first.GetDeploymentId())
+	}
+}
+
+func TestAJobEditStoresOnlyWhatItNamesAndRefusesAReplacedBase(t *testing.T) {
+	t.Parallel()
+	f := newJobFixture(t, testJobSchedule)
+	saved := map[string]string{buildModeKey: deployedValue}
+	run := storedRunOf(t, f.deployFixture, f.resourceID, f.envID)
+	run.Env = saved
+	if err := recordRunSettings(t.Context(), f.queries, f.resourceID, f.envID, run); err != nil {
+		t.Fatal(err)
+	}
+	base := f.liveDeployment(t).String()
+	job := &deploymentv1.JobDeploymentSpec{
+		Build:   &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+		Env:     map[string]string{buildModeKey: rolledBackValue},
+		Command: []string{serverCommand},
+	}
+	edit := editRequest(f.deployFixture, base, nil, "command")
+	edit.Spec = &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: job}}
+	created, err := deployRequest(t, f.deployFixture, edit, f.workspaceScopes...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ran := f.getDeployment(t, created.GetDeploymentId()).GetSpec().GetJob()
+	if !maps.Equal(ran.GetEnv(), job.GetEnv()) {
+		t.Fatalf("deployed env %v, want the request's %v", ran.GetEnv(), job.GetEnv())
+	}
+	wantRun(t, storedRunOf(t, f.deployFixture, f.resourceID, f.envID), saved, job.GetCommand())
+
+	_, err = deployRequest(t, f.deployFixture, edit, f.workspaceScopes...)
+	if !errors.Is(err, errBaseDeploymentMoved) {
+		t.Fatalf("edit of a replaced job deployment: %v, want %v", err, errBaseDeploymentMoved)
+	}
+	if live := f.liveDeployment(t).String(); live != created.GetDeploymentId() {
+		t.Fatalf("live deployment = %s, want %s", live, created.GetDeploymentId())
+	}
+}
+
 func TestRegionRolloutLeavesTheStoredRunSettings(t *testing.T) {
 	t.Parallel()
 	f := prepareRegionSave(t, true)

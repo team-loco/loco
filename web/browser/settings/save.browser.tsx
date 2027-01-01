@@ -9,6 +9,7 @@ import {
 	ResourceService,
 	RunSettingsSchema,
 } from "@gen/loco/resource/v1/resource_pb";
+import { openGroup } from "../fixture";
 import { EAST, WEST, discard, field, renderSettings, save, saveAndWait, settingsFixture } from "./settings-fixture";
 
 /** A service whose status names the deployment each region runs. */
@@ -50,15 +51,22 @@ const sentService = (fixture: ReturnType<typeof settingsFixture>, index: number)
 	return spec.value;
 };
 
-test("a port save leaves variables a cancelled deployment saved as they are", async () => {
+test("variables a cancelled deployment saved stay out of a port save and roll out with a variable save", async () => {
 	const fixture = settingsFixture();
-	fixture.state.resource.environments[0]!.run = create(RunSettingsSchema, { env: { LOG_LEVEL: "debug" } });
-	fixture.api.on(ResourceService, { getResourceEnv: () => ({ env: { LOG_LEVEL: "debug" } }) });
+	const stored = { LOG_LEVEL: "info", FEATURE: "on" };
+	fixture.state.resource.environments[0]!.run = create(RunSettingsSchema, { env: stored });
+	fixture.api.on(ResourceService, { getResourceEnv: () => ({ env: stored }) });
 	await renderSettings(fixture, "network");
 	await field("Port").fill("9090");
 	await saveAndWait();
 	expect(sentService(fixture, 0).env).toEqual({ LOG_LEVEL: "info" });
 	expect(sent(fixture)[0]).toMatchObject({ baseDeploymentId: `dep-${WEST}`, saveMask: { paths: ["port"] } });
+	await openGroup("Environment");
+	await page.getByRole("textbox", { name: "Value of LOG_LEVEL", exact: true }).fill("debug");
+	await save().click();
+	await expect.poll(() => sent(fixture)).toHaveLength(2);
+	expect(sentService(fixture, 1).env).toEqual({ LOG_LEVEL: "debug", FEATURE: "on" });
+	expect(sent(fixture)[1]?.saveMask?.paths).toEqual(["env"]);
 });
 
 test("a deployment someone else makes before the save stays, and the edit waits for another save", async () => {
