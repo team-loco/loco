@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"mime"
 	"net/http"
 	"os"
@@ -101,7 +102,8 @@ type ServiceConfig struct {
 	// MaxReading caps the requests being read at once, and those open on one gRPC connection.
 	MaxReading uint32
 	// MaxWait is the longest a request waits for room at each step.
-	MaxWait    time.Duration
+	MaxWait time.Duration
+	// RetryAfter is the longest wait, in whole seconds, that a refused sender is told.
 	RetryAfter time.Duration
 	// TrustTraceParent continues the trace in an HTTP request's traceparent header.
 	TrustTraceParent bool
@@ -457,13 +459,19 @@ func publicError(err error) (int, codes.Code, error) {
 	}
 }
 
-func (s *Service) status(code codes.Code, public error) *status.Status {
+// retryWait is a random number of whole seconds from half of retryAfter up to all of it.
+func (s *Service) retryWait() time.Duration {
+	longest := int64(s.retryAfter / time.Second)
+	shorter := rand.Int64N(longest/2 + 1) //nolint:gosec // spreads senders; not a secret
+	return time.Duration(longest-shorter) * time.Second
+}
+
+func failureStatus(code codes.Code, public error, retryWait time.Duration) *status.Status {
 	failure := status.New(code, public.Error())
 	if code != codes.Unavailable {
 		return failure
 	}
-	retryDelay := durationpb.New(s.retryAfter)
-	withRetry, err := failure.WithDetails(&errdetails.RetryInfo{RetryDelay: retryDelay})
+	withRetry, err := failure.WithDetails(&errdetails.RetryInfo{RetryDelay: durationpb.New(retryWait)})
 	if err != nil {
 		return failure
 	}
@@ -500,15 +508,15 @@ func (s *Service) writeFailure(ctx context.Context, w http.ResponseWriter, clust
 }
 
 func (s *Service) writeHTTPError(w http.ResponseWriter, httpStatus int, code codes.Code, public error) {
-	payload, err := proto.Marshal(s.status(code, public).Proto())
+	retryWait := s.retryWait()
+	payload, err := proto.Marshal(failureStatus(code, public, retryWait).Proto())
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		return
 	}
 	w.Header().Set("Content-Type", protobufContentType)
 	if httpStatus == http.StatusServiceUnavailable {
-		retryAfter := strconv.Itoa(int(s.retryAfter.Seconds()))
-		w.Header().Set(retryAfterHeader, retryAfter)
+		w.Header().Set(retryAfterHeader, strconv.Itoa(int(retryWait.Seconds())))
 	}
 	w.WriteHeader(httpStatus)
 	if _, err := w.Write(payload); err != nil {
@@ -520,7 +528,7 @@ func (s *Service) grpcError(ctx context.Context, cluster string, err error) erro
 	_, code, public := publicError(err)
 	logExportFailure(ctx, err, public, "code", code.String())
 	s.telemetry.refused(ctx, cluster, public)
-	return s.status(code, public).Err()
+	return failureStatus(code, public, s.retryWait()).Err()
 }
 
 func (s *Service) admitGRPC(ctx context.Context) (*Admission, error) {
