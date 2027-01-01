@@ -43,6 +43,8 @@ loco deploy --name web --port 8080 --wait
 
 Review the plan and confirm. Loco builds your app, prints its public URL and waits for it to start serving traffic. Open the URL and follow the logs with `loco logs web --follow`.
 
+[team-loco/loco-examples](https://github.com/team-loco/loco-examples) holds complete applications with several services, jobs and a bucket, each deployed with one `loco.yaml`.
+
 Run `loco help` to see all available commands or `loco help deploy` for deployment options. Open the [Loco dashboard](https://loco.build/) or run `loco web` to inspect deployments, logs, metrics and traces.
 
 ## Deploy with a coding agent

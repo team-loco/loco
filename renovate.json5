@@ -12,10 +12,7 @@
   platformCommit: "enabled",
   // Matches the RENOVATE_TOKEN owner, who authors the API commits; any other author marks a branch as edited.
   gitAuthor: "Nikhil Kumar <96546721+nikumar1206@users.noreply.github.com>",
-  ignorePaths: ["examples/{bucket-otel,metrics-validation,test-api}/**", "**/node_modules/**", "gen/ts/node_modules/**"],
-  dockerfile: {
-    ignorePaths: ["**/node_modules/**", "gen/ts/node_modules/**"],
-  },
+  ignorePaths: ["**/node_modules/**", "gen/ts/node_modules/**"],
   // The manager reads no file by default.
   kubernetes: {
     managerFilePatterns: ["/^tests/e2e/fixtures/volumes/.+\\.yaml$/"],
