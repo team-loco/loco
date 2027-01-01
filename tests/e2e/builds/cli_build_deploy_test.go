@@ -6,40 +6,31 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"google.golang.org/protobuf/encoding/protojson"
 	appsv1 "k8s.io/api/apps/v1"
 
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/tests/e2e/platform"
 )
 
 const secretTimeout = 2 * time.Minute
 const cliApp = "e2e-cli-app"
-const dockerfileBuild = "dockerfile"
-
-// imageFolder is the folder that TestCLIBuildDeploy's image declares with VOLUME.
-const imageFolder = "/data/files"
 
 // TestCLIBuildDeploy deploys from source with the loco CLI: the build, its commit, its logs and
-// listing, a volume its image refuses, a deploy without loco.yaml, and secrets set, delivered and
-// rotated through Transit.
+// listing, a deploy without loco.yaml, and secrets set, delivered and rotated through Transit.
 func TestCLIBuildDeploy(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	p.CopyFixture(t, "build-app", dir)
-	declareImageFolder(t, filepath.Join(dir, platform.FixtureDockerfile))
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("SECRET=never-uploaded\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -170,10 +161,6 @@ func TestCLIBuildDeploy(t *testing.T) {
 		}
 	})
 
-	t.Run("refuses a volume above a folder the built image declares", func(t *testing.T) {
-		requireVolumeRefused(t, w, w.ResourceID(t, cliApp), listBuilds(t, w, dir, cliApp)[0].ID)
-	})
-
 	t.Run("deploys without loco.yaml", func(t *testing.T) {
 		const minimal = "e2e-cli-minimal"
 		minimalDir := t.TempDir()
@@ -219,49 +206,6 @@ func TestCLIBuildDeploy(t *testing.T) {
 		w.MustLoco(t, secretDir, "deploy", "--env", platform.Production, "--yes")
 		waitPodSecret(t, w, secretApp, "e2e-secret-rotated")
 	})
-}
-
-// declareImageFolder makes the image of the Dockerfile declare imageFolder.
-func declareImageFolder(t *testing.T, dockerfile string) {
-	t.Helper()
-	source, err := os.ReadFile(dockerfile)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(dockerfile, append(source, "VOLUME "+imageFolder+"\n"...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-// requireVolumeRefused deploys the build with a volume above imageFolder.
-func requireVolumeRefused(t *testing.T, w *platform.Workspace, resourceID, buildID string) {
-	t.Helper()
-	const name = "built-files"
-	volume, err := p.User.Resource.CreateResource(t.Context(), &resourcev1.CreateResourceRequest{
-		WorkspaceId: w.ID, EnvironmentId: w.EnvironmentID, Name: name,
-		Type: resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
-		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{
-			Volume: &deploymentv1.VolumeSpec{Region: p.Region, SizeGib: 1},
-		}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, err = p.User.Deployment.CreateDeployment(t.Context(), &deploymentv1.CreateDeploymentRequest{
-		ResourceId: resourceID, EnvironmentId: w.EnvironmentID, Regions: []string{p.Region},
-		Spec: &deploymentv1.DeploymentSpec{
-			Spec: &deploymentv1.DeploymentSpec_Service{Service: &deploymentv1.ServiceDeploymentSpec{
-				Build:  &deploymentv1.BuildSource{Type: dockerfileBuild, BuildId: &buildID},
-				Port:   new(int32(8080)),
-				Volume: &deploymentv1.VolumeMount{VolumeId: volume.GetResourceId(), Path: path.Dir(imageFolder)},
-			}},
-		},
-	})
-	if connect.CodeOf(err) != connect.CodeInvalidArgument ||
-		!strings.Contains(err.Error(), imageFolder) {
-		t.Fatalf("mount above the image's folder = %v, want INVALID_ARGUMENT that names %s", err, imageFolder)
-	}
-	w.DeleteVolume(t, volume.GetResourceId(), name)
 }
 
 // TestCLIRailpackDeploy deploys a source directory without a Dockerfile: the CLI picks Railpack, the

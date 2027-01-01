@@ -12,6 +12,9 @@ import (
 // FixtureDockerfile is the Dockerfile of every source-build fixture.
 const FixtureDockerfile = "deploy/Dockerfile"
 
+// BuiltVolumeFolder is the folder that an image of StartVolumeBuild declares with VOLUME.
+const BuiltVolumeFolder = "/data/files"
+
 // StartedBuild is a build StartBuild created, uploaded and started.
 type StartedBuild struct {
 	ID        string
@@ -38,28 +41,33 @@ func (p *Platform) CopyBuildApp(tb testing.TB, dir, label string) {
 // resourceID as the application user.
 func (p *Platform) StartBuild(tb testing.TB, resourceID, label string) StartedBuild {
 	tb.Helper()
-	return p.startBuild(tb, resourceID, label, false)
+	return p.startBuild(tb, resourceID, label, "main.go", "")
+}
+
+// StartVolumeBuild starts a build of the build-app fixture whose image declares BuiltVolumeFolder.
+func (p *Platform) StartVolumeBuild(tb testing.TB, resourceID, label string) StartedBuild {
+	tb.Helper()
+	return p.startBuild(tb, resourceID, label, FixtureDockerfile, "VOLUME "+BuiltVolumeFolder+"\n")
 }
 
 // StartFailingBuild starts a build of the build-app fixture with a main.go that does not compile.
 func (p *Platform) StartFailingBuild(tb testing.TB, resourceID, label string) StartedBuild {
 	tb.Helper()
-	return p.startBuild(tb, resourceID, label, true)
+	return p.startBuild(tb, resourceID, label, "main.go", "\nthis does not compile\n")
 }
 
-func (p *Platform) startBuild(tb testing.TB, resourceID, label string, broken bool) StartedBuild {
+// startBuild starts a build of the build-app fixture with text added to the end of one of its files.
+func (p *Platform) startBuild(tb testing.TB, resourceID, label, name, text string) StartedBuild {
 	tb.Helper()
 	source := tb.TempDir()
 	p.CopyBuildApp(tb, source, label)
-	if broken {
-		file, err := os.OpenFile(filepath.Join(source, "main.go"), os.O_APPEND|os.O_WRONLY, 0)
-		if err != nil {
-			tb.Fatal(err)
-		}
-		defer file.Close()
-		if _, err = file.WriteString("\nthis does not compile\n"); err != nil {
-			tb.Fatal(err)
-		}
+	file, err := os.OpenFile(filepath.Join(source, name), os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	defer file.Close()
+	if _, err = file.WriteString(text); err != nil {
+		tb.Fatal(err)
 	}
 	archive := p.packSource(tb, source)
 	info, err := os.Stat(archive)
