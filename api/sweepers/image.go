@@ -457,7 +457,6 @@ func (s *ImageSweeper) deleteStaleTags(
 		if !tagExpired(tag, state, found, cutoff) {
 			continue
 		}
-		*budget--
 		removed, deleteErr := s.deleteTag(ctx, tag)
 		if deleteErr != nil {
 			slog.WarnContext(ctx, "failed to delete stale build tag",
@@ -472,6 +471,7 @@ func (s *ImageSweeper) deleteStaleTags(
 		}
 		if removed {
 			*failures = 0
+			*budget--
 			deleted++
 		}
 	}

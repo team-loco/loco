@@ -960,6 +960,23 @@ func TestImageSweepBoundsTagDeletesPerRun(t *testing.T) {
 	f.wantTagsGone(t, first, second)
 }
 
+func TestImageSweepCountsOnlyDeletedTagsAgainstTheLimit(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	kept := f.succeeded(t)
+	old := time.Now().Add(-testTagOld)
+	shared := uuidV7At(t, old.Add(-time.Hour)).String()
+	f.registry.tag(f.repoPath, locoControllerV1.BuildImageTagPrefix+shared, kept.image)
+	f.registry.tag(f.repoPath, locoControllerV1.BuildCacheTagPrefix+shared, kept.image)
+	f.tagBuild(uuidV7At(t, old))
+	f.sweeper = f.newSweeperWith(1, 1)
+
+	if result := f.sweep(t); result.StaleTags != 1 {
+		t.Fatalf("deleted %d stale tags, want 1", result.StaleTags)
+	}
+	f.wantKept(t, kept)
+}
+
 func sweptRepository(t *testing.T, workspaceID, resourceID uuid.UUID) string {
 	t.Helper()
 	repository := imagepath.Repository(testRegistryHost, testRegistryPrefix, workspaceID, resourceID)
