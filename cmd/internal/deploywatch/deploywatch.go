@@ -41,7 +41,6 @@ func Follow(
 	defer giveUp()
 	silence := time.AfterFunc(reconnectTimeout, giveUp)
 	defer silence.Stop()
-	delivering := false
 	dropped := errNoEvent
 	for {
 		stream, err := client.WatchDeployment(
@@ -49,14 +48,16 @@ func Follow(
 			&deploymentv1.WatchDeploymentRequest{DeploymentId: id, AfterSeq: cursor},
 		)
 		if err == nil {
-			for {
+			for delivered := false; ; delivered = true {
 				event, receiveErr := stream.Receive()
 				if receiveErr != nil {
+					if delivered {
+						silence.Reset(reconnectTimeout)
+					}
 					err = errors.Join(receiveErr, stream.Close())
 					break
 				}
 				silence.Stop()
-				delivering = true
 				for _, entry := range event.GetActivity() {
 					cursor = entry.GetSeq()
 				}
@@ -73,10 +74,6 @@ func Follow(
 				return nil, fmt.Errorf("watch deployment %s: %w", id, err)
 			}
 			dropped = err
-		}
-		if delivering {
-			silence.Reset(reconnectTimeout)
-			delivering = false
 		}
 		select {
 		case <-time.After(retryDelay):
