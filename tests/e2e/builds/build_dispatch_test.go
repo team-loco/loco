@@ -297,7 +297,7 @@ func createDeployment(
 		EnvironmentId: w.EnvironmentID,
 		Spec: &deploymentv1.DeploymentSpec{
 			Spec: &deploymentv1.DeploymentSpec_Service{Service: &deploymentv1.ServiceDeploymentSpec{
-				Build: &deploymentv1.BuildSource{Type: "dockerfile", BuildId: new(buildID)},
+				Build: &deploymentv1.BuildSource{Type: dockerfileBuild, BuildId: new(buildID)},
 				Port:  new(int32(8080)),
 			}},
 		},

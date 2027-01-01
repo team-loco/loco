@@ -202,7 +202,7 @@ func deployRepositoryJob(t *testing.T, w *platform.Workspace, name, repository, 
 	deployed, err := p.User.Deployment.CreateDeployment(t.Context(), &deploymentv1.CreateDeploymentRequest{
 		ResourceId: id, EnvironmentId: w.EnvironmentID, Regions: []string{p.Region},
 		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &deploymentv1.JobDeploymentSpec{
-			Build: &deploymentv1.BuildSource{Type: "dockerfile", BuildId: new(built.GetBuild().GetId())},
+			Build: &deploymentv1.BuildSource{Type: dockerfileBuild, BuildId: new(built.GetBuild().GetId())},
 			// The one line a Railpack image runs.
 			Args: []string{"echo built by railpack"},
 		}}},
