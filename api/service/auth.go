@@ -40,6 +40,10 @@ const (
 	userCodeLength     = 8
 	maxStoredUserAgent = 256
 	maxUserCodeDraws   = 5
+
+	// The flows an audit record names for an approved login.
+	flowLoopback = "loopback"
+	flowDevice   = "device"
 )
 
 var (
@@ -234,25 +238,29 @@ func (s *AuthServer) ApproveCLILogin(
 		return nil, fmt.Errorf("encode cli grant: %w", err)
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		target, targetErr := audit.UserTarget(ctx, qtx, grant.UserID)
-		if targetErr != nil {
-			return targetErr
+		if recordErr := recordLoginApproval(ctx, qtx, grant.UserID, flowLoopback); recordErr != nil {
+			return recordErr
 		}
-		return audit.Record(ctx, qtx, audit.Action{
-			Name:   audit.CLILoginApproved,
-			Target: target,
-			Data:   map[string]any{events.FieldFlow: "loopback"},
-		})
+		return pgAuthStore{queries: qtx}.Set(ctx, "cli:code:"+bearer.Hash(code), payload, cliCodeTTL)
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to approve cli login", "error", err)
 		return nil, authStoreUnavailable(err)
 	}
-	if setErr := s.state.Set(ctx, "cli:code:"+bearer.Hash(code), payload, cliCodeTTL); setErr != nil {
-		return nil, authStoreUnavailable(setErr)
-	}
 	slog.InfoContext(ctx, "approved cli login", "userId", grant.UserID)
 	return &authv1.ApproveCLILoginResponse{Code: code}, nil
+}
+
+func recordLoginApproval(ctx context.Context, qtx *genDb.Queries, userID uuid.UUID, flow string) error {
+	target, err := audit.UserTarget(ctx, qtx, userID)
+	if err != nil {
+		return err
+	}
+	return audit.Record(ctx, qtx, audit.Action{
+		Name:   audit.CLILoginApproved,
+		Target: target,
+		Data:   map[string]any{events.FieldFlow: flow},
+	})
 }
 
 func (s *AuthServer) take(ctx context.Context, key string, into any) (bool, error) {
@@ -355,8 +363,11 @@ func (s *AuthServer) GetDeviceLogin(
 		return nil, authStoreUnavailable(err)
 	}
 	raw, err := s.state.Get(ctx, deviceKey(string(deviceDigest)))
-	if err != nil {
+	if errors.Is(err, errAuthStateNotFound) {
 		return nil, rpcerr.New(connect.CodeNotFound, ErrUserCodeInvalid)
+	}
+	if err != nil {
+		return nil, authStoreUnavailable(err)
 	}
 	var device deviceGrant
 	if decodeErr := json.Unmarshal(raw, &device); decodeErr != nil {
@@ -382,63 +393,55 @@ func (s *AuthServer) ApproveDeviceLogin(
 	if len(userCode) != userCodeLength {
 		return nil, rpcerr.New(connect.CodeNotFound, ErrUserCodeInvalid)
 	}
-	taken, err := s.state.Take(ctx, userCodeKey(userCode))
-	if errors.Is(err, errAuthStateNotFound) {
-		return nil, rpcerr.New(connect.CodeNotFound, ErrUserCodeInvalid)
-	}
-	if err != nil {
-		return nil, authStoreUnavailable(err)
-	}
-	deviceDigest := taken.value
-	// A retryable failure returns the user code to its sign-in, with the time it had left, for the next
-	// approval attempt.
-	unavailable := func(cause error) error {
-		if restoreErr := s.state.Restore(ctx, userCodeKey(userCode), taken); restoreErr != nil {
-			slog.ErrorContext(ctx, "failed to restore device user code", "error", restoreErr)
-		}
-		return authStoreUnavailable(cause)
-	}
-	key := deviceKey(string(deviceDigest))
-	raw, err := s.state.Get(ctx, key)
-	if errors.Is(err, errAuthStateNotFound) {
-		return nil, rpcerr.New(connect.CodeNotFound, ErrUserCodeInvalid)
-	}
-	if err != nil {
-		return nil, unavailable(err)
-	}
-	var device deviceGrant
-	if decodeErr := json.Unmarshal(raw, &device); decodeErr != nil {
-		return nil, fmt.Errorf("decode device grant: %w", decodeErr)
-	}
-	remaining := device.ExpiresAt.Sub(s.now())
-	if remaining <= 0 {
-		return nil, rpcerr.New(connect.CodeNotFound, ErrUserCodeInvalid)
-	}
-	device.UserID = &grant.UserID
-	payload, err := json.Marshal(device)
-	if err != nil {
-		return nil, fmt.Errorf("encode device grant: %w", err)
-	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		target, targetErr := audit.UserTarget(ctx, qtx, grant.UserID)
-		if targetErr != nil {
-			return targetErr
-		}
-		return audit.Record(ctx, qtx, audit.Action{
-			Name:   audit.CLILoginApproved,
-			Target: target,
-			Data:   map[string]any{events.FieldFlow: "device"},
-		})
+		return s.approveDevice(ctx, qtx, userCodeKey(userCode), grant.UserID)
 	})
+	if errors.Is(err, errAuthStateNotFound) {
+		return nil, rpcerr.New(connect.CodeNotFound, ErrUserCodeInvalid)
+	}
 	if err != nil {
 		slog.ErrorContext(ctx, "failed to approve device login", "error", err)
-		return nil, unavailable(err)
-	}
-	if setErr := s.state.Set(ctx, key, payload, remaining); setErr != nil {
-		return nil, unavailable(setErr)
+		return nil, authStoreUnavailable(err)
 	}
 	slog.InfoContext(ctx, "approved device login", "userId", grant.UserID)
 	return &authv1.ApproveDeviceLoginResponse{}, nil
+}
+
+// approveDevice spends the user code and approves its device for the user in qtx's transaction. It
+// returns errAuthStateNotFound when the code or its device login is gone.
+func (s *AuthServer) approveDevice(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	codeKey string,
+	userID uuid.UUID,
+) error {
+	state := pgAuthStore{queries: qtx}
+	code, err := state.Take(ctx, codeKey)
+	if err != nil {
+		return err
+	}
+	key := deviceKey(string(code.value))
+	raw, err := state.Get(ctx, key)
+	if err != nil {
+		return err
+	}
+	var device deviceGrant
+	if err = json.Unmarshal(raw, &device); err != nil {
+		return fmt.Errorf("decode device grant: %w", err)
+	}
+	remaining := device.ExpiresAt.Sub(s.now())
+	if remaining <= 0 {
+		return errAuthStateNotFound
+	}
+	device.UserID = &userID
+	payload, err := json.Marshal(device)
+	if err != nil {
+		return fmt.Errorf("encode device grant: %w", err)
+	}
+	if err = recordLoginApproval(ctx, qtx, userID, flowDevice); err != nil {
+		return err
+	}
+	return state.Set(ctx, key, payload, remaining)
 }
 
 func (s *AuthServer) PollDeviceLogin(

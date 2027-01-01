@@ -22,14 +22,14 @@ import (
 
 func TestApprovedCLILoginCannotOutliveAccount(t *testing.T) {
 	t.Parallel()
-	for _, flow := range []string{"loopback", "device"} {
+	for _, flow := range []string{flowLoopback, flowDevice} {
 		for _, change := range []string{"account removed", "suspended", "identity removed"} {
 			t.Run(flow+"/"+change, func(t *testing.T) {
 				t.Parallel()
 				f := newAuthHTTPFixture(t)
 				const verifier = "a-long-test-verifier-for-the-account-lifecycle-flow"
 				var exchange func() error
-				if flow == "loopback" {
+				if flow == flowLoopback {
 					approval, err := f.server.ApproveCLILogin(f.webCtx, &authv1.ApproveCLILoginRequest{
 						State: testState, CodeChallenge: challengeFor(verifier),
 					})
