@@ -1,3 +1,4 @@
+import { samePlace } from "./boxes";
 import { CARD_SIZE, lineKey, type Drawing, type Line, type MapLayout, type MapSize, type Point } from "./geometry";
 import { crosses, routeLines, type Link } from "./route";
 
@@ -77,10 +78,7 @@ export function drop(layout: MapLayout, id: string, at: Point, links: readonly L
 }
 
 /** The boxes of a map with lines for `links` alone. */
-export function relink(
-	{ positions, size, drawing }: Pick<MapLayout, "positions" | "size" | "drawing">,
-	links: readonly Link[],
-): MapLayout {
+export function relink({ positions, size, drawing }: MapLayout, links: readonly Link[]): MapLayout {
 	// Lines are routed between full-size boxes, so smaller ones are grown for it and shrunk back.
 	const [scaleX, scaleY] = [CARD_SIZE.width / size.width, CARD_SIZE.height / size.height];
 	const grown = new Map([...positions].map(([id, { x, y }]) => [id, whole({ x: x * scaleX, y: y * scaleY })]));
@@ -114,10 +112,7 @@ const draw = (positions: ReadonlyMap<string, Point>, links: readonly Link[], dra
 
 /** Whether a line the layout drew still serves: both its boxes are where it put them, and no box stands on it. */
 function stands(positions: ReadonlyMap<string, Point>, { from, to }: Link, line: Line, drawing: Drawing): boolean {
-	const moved = [from, to].some((id) => {
-		const [at, drawnAt] = [positions.get(id)!, drawing.positions.get(id)!];
-		return at.x !== drawnAt.x || at.y !== drawnAt.y;
-	});
+	const moved = [from, to].some((id) => !samePlace(positions.get(id), drawing.positions.get(id)));
 	const others = [...positions].filter(([id]) => id !== from && id !== to);
 	return !moved && !others.some(([, at]) => crosses(line, at, CARD_SIZE));
 }
@@ -128,12 +123,21 @@ function stands(positions: ReadonlyMap<string, Point>, { from, to }: Link, line:
  */
 function linesBetween(positions: ReadonlyMap<string, Point>, links: readonly Link[], drawing: Drawing) {
 	const placed = links.filter(({ from, to }) => positions.has(from) && positions.has(to));
-	const kept = placed.flatMap((link) => {
-		const key = lineKey(link.from, link.to);
-		const line = drawing.lines.get(key);
-		return line !== undefined && stands(positions, link, line, drawing) ? [[key, line] as const] : [];
-	});
-	return new Map([...routeLines(positions, placed), ...kept]);
+	const kept = new Map(
+		placed.flatMap((link) => {
+			const key = lineKey(link.from, link.to);
+			const line = drawing.lines.get(key);
+			return line !== undefined && stands(positions, link, line, drawing) ? [[key, line] as const] : [];
+		}),
+	);
+	const rest = placed.filter(({ from, to }) => !kept.has(lineKey(from, to)));
+	const routed = routeLines(positions, rest, placed);
+	return new Map(
+		placed.map(({ from, to }) => {
+			const key = lineKey(from, to);
+			return [key, kept.get(key) ?? routed.get(key)!];
+		}),
+	);
 }
 
 /** The boxes and lines with the area that holds them. */

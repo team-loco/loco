@@ -190,9 +190,14 @@ const flip = ({ x, y }: Point): Point => ({ x: y, y: x });
 
 /**
  * A line for each of `links` between full-size boxes at any places. A line depends on where its own two boxes are, on
- * whether they call each other, and on the boxes in its way: no line moves another, and no ID is read.
+ * whether they call each other, and on the boxes in its way: no line moves another, and no ID is read. `drawn` is every
+ * line on the map.
  */
-export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[]): Map<string, Line> {
+export function routeLines(
+	at: ReadonlyMap<string, Point>,
+	links: readonly Link[],
+	drawn: readonly Link[] = links,
+): Map<string, Line> {
 	const { width, height } = CARD_SIZE;
 	const level = { at, width, height };
 	const upright = {
@@ -200,7 +205,7 @@ export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[
 		width: height,
 		height: width,
 	};
-	const keys = new Set(links.map(({ from, to }) => lineKey(from, to)));
+	const keys = new Set(drawn.map(({ from, to }) => lineKey(from, to)));
 	return new Map(
 		links.map((link) => {
 			const { from, to } = link;

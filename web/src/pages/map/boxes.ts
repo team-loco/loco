@@ -30,7 +30,7 @@ export function withChanges(boxes: Boxes, changes: Boxes): Boxes {
 	return new Map([...boxes, ...[...changes].map(([id, change]) => [id, { ...boxes.get(id), ...change }] as const)]);
 }
 
-const samePlace = (a: Point | undefined, b: Point | undefined) => a?.x === b?.x && a?.y === b?.y;
+export const samePlace = (a: Point | undefined, b: Point | undefined) => a?.x === b?.x && a?.y === b?.y;
 
 /** A service with no icon picked has the service one. */
 export const iconOf = (box: Box | undefined) => box?.icon ?? ServiceMapIcon.SERVICE;

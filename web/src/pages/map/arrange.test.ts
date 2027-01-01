@@ -73,7 +73,7 @@ describe.each(Object.entries(ARRANGED))("%s", (_name, placed) => {
 		["pills", PILL_SIZE],
 	])("%s: no box overlaps, no line passes behind another box, and all of it is in the area", (_size, size) => {
 		const full = arrange(automatic, new Map(Object.entries(placed)), links);
-		const layout = size === CARD_SIZE ? full : shrink(full, size);
+		const layout = shrink(full, size);
 		expect(overlapping(layout, size)).toEqual([]);
 		expect(covered(layout)).toEqual([]);
 		const points = [

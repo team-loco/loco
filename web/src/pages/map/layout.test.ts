@@ -11,7 +11,7 @@ const layoutMap = async (ids: readonly string[], links: readonly Link[], size: M
 		ids.map((id) => ({ id, name: id, public: false })),
 		links,
 	);
-	return size === CARD_SIZE ? full : shrink(full, size);
+	return shrink(full, size);
 };
 
 interface Link {
