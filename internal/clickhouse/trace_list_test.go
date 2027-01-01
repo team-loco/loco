@@ -31,6 +31,8 @@ const (
 	listTraces = 12
 	listWindow = 6 * time.Second
 	listUserID = "user.id"
+
+	statusError = "Error"
 )
 
 // insertListSpans stores the same trace IDs in three scopes with other values, some crossing the range's edges.

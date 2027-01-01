@@ -9,24 +9,11 @@ import { pointing, type OnPoint } from "./pointing";
 
 /** How a line is read out, and its kind for the page's styles and tests. */
 function lineText(edge: MapEdge, from: string, to: string) {
-	if (edge.kind === "traffic") {
-		const reading = `${from} calls ${to}`;
-		return edge.failing ? { kind: "failing", reading: `${reading}, most calls failing` } : { kind: "traffic", reading };
-	}
+	if (edge.kind === "traffic") return { kind: "traffic", reading: `${from} calls ${to}` };
 	const reading = `${from} reads variables from ${to}`;
 	return edge.unresolved.length > 0
 		? { kind: "unresolved", reading: `${reading}, can’t resolve in ${edge.unresolved.join(" and ")}` }
 		: { kind: "reference", reading };
-}
-
-/** The mark that tells a failing line apart without its colour. */
-export function FailingMark({ at }: { at: string }) {
-	return (
-		<g data-mark="failing" transform={`translate(${at})`} aria-hidden>
-			<circle r={7} fill="var(--panel)" stroke="var(--err)" strokeWidth={1.4} />
-			<path d="M0 -3.5 V0.8 M0 3 V3.6" stroke="var(--err)" strokeWidth={1.8} strokeLinecap="round" />
-		</g>
-	);
 }
 
 /** A line between two boxes, which opens its details. It draws again only when one of its props changes. */
@@ -35,7 +22,6 @@ export const MapLine = memo(function MapLine({
 	lineKey,
 	edge,
 	path,
-	mark,
 	from,
 	to,
 	details,
@@ -47,8 +33,6 @@ export const MapLine = memo(function MapLine({
 	lineKey: string;
 	edge: MapEdge;
 	path: string;
-	/** Where a failing line is marked. */
-	mark: string;
 	/** The names of the boxes it joins. */
 	from: string;
 	to: string;
@@ -75,7 +59,6 @@ export const MapLine = memo(function MapLine({
 			{lit && edge.kind === "traffic" && (
 				<path d={path} fill="none" stroke="var(--panel)" strokeWidth={2} strokeDasharray="3 13" className="map-flow" />
 			)}
-			{kind === "failing" && <FailingMark at={mark} />}
 			<PopoverTrigger
 				handle={details}
 				id={id}

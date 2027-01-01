@@ -23563,11 +23563,6 @@
           "calleeResourceId": {
             "type": "string",
             "title": "callee_resource_id"
-          },
-          "mostlyFailed": {
-            "type": "boolean",
-            "title": "mostly_failed",
-            "description": "More than half of the calls read failed."
           }
         },
         "title": "TrafficLine",

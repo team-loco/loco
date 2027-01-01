@@ -185,7 +185,7 @@ func (c *Client) trafficLines(
 	var lines []*observabilityv1.TrafficLine
 	for rows.Next() {
 		line := &observabilityv1.TrafficLine{}
-		if err = rows.Scan(&line.CallerResourceId, &line.CalleeResourceId, &line.MostlyFailed); err != nil {
+		if err = rows.Scan(&line.CallerResourceId, &line.CalleeResourceId); err != nil {
 			return nil, fmt.Errorf("scan traffic line: %w", err)
 		}
 		lines = append(lines, line)
@@ -206,7 +206,6 @@ const calledHost = `splitByChar(':', multiIf(
 
 // trafficLinesQuery joins calls in one scan by grouping on the calling span: every span is a row under
 // its own ID as a possible caller, and a server span is also a row under its parent's ID as the callee.
-// A client span is one call to each callee; under any other span, each server span is a call.
 // Resources are their positions in ids, 0 for none. A private hostname is the resource's name, alone or
 // followed by its namespace, which ends with the environment's ID.
 func trafficLinesQuery(q ServiceMapQuery, maxRows uint64, timeout time.Duration) (string, namedBinder) {
@@ -216,14 +215,11 @@ func trafficLinesQuery(q ServiceMapQuery, maxRows uint64, timeout time.Duration)
 		names[i] = resource.Name
 	}
 	query := `WITH ` + b.strs(q.ids()) + ` AS ids, ` + b.strs(names) + ` AS names
-SELECT ids[caller], ids[line.1], countIf(line.2) * 2 > count()
+SELECT ids[caller], ids[callee]
 FROM (
- SELECT max(own) AS caller, max(calls) AS client, max(calls AND failed) AS call_failed,
-  groupArrayIf((server, failed), server != 0) AS served,
-  arrayDistinct(arrayPushBack(served.1, max(named))) AS callees,
-  if(client, arrayMap(c -> (c, call_failed OR has(served, (c, true))), callees), served) AS lines
+ SELECT max(own) AS caller, arrayPushBack(groupArrayIf(server, server != 0), max(named)) AS callees
  FROM (
-  SELECT toUInt16(indexOf(ids, ResourceId)) AS self, StatusCode = 'Error' AS failed,
+  SELECT toUInt16(indexOf(ids, ResourceId)) AS self,
    SpanKind IN ('Client', 'Producer') AS calls,
    if(calls, splitByChar('.', ` + calledHost + `), []) AS host,
    length(host) = 1 OR endsWith(host[2], ` + b.str(q.EnvironmentID) + `) AS private,
@@ -233,9 +229,9 @@ FROM (
    cityHash64(TraceId, side.1) AS call, side.2 AS own, side.3 AS server
   FROM otel_traces WHERE ` + q.where(b) + `
  ) GROUP BY call HAVING caller != 0
-) ARRAY JOIN lines AS line
-WHERE line.1 NOT IN (0, caller)
-GROUP BY caller, line.1 ORDER BY caller, line.1
+) ARRAY JOIN callees AS callee
+WHERE callee NOT IN (0, caller)
+GROUP BY caller, callee ORDER BY caller, callee
 SETTINGS max_execution_time = ` + strconv.Itoa(int(timeout.Seconds())) + `,
  max_rows_to_read = ` + strconv.FormatUint(maxRows, 10)
 	return query, b

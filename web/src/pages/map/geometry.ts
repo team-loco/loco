@@ -80,27 +80,6 @@ export function pathOf(line: Line): string {
 	return `M${at(line[0]!)}${turns.join("")} L${at(line.at(-1)!)}`;
 }
 
-/** The least a mark keeps from the end of its line, clear of the arrowhead. */
-const MARKED = 20;
-
-/** Where a line is marked, as text: halfway along its last stretch, or back past the corner when that is short. */
-export function markOf(line: Line): string {
-	let to = line.at(-1)!;
-	// A straight line has no corner to go back past.
-	let left = line.length > 2 ? MARKED : 0;
-	for (const from of line.slice(0, -1).toReversed()) {
-		const length = Math.hypot(to.x - from.x, to.y - from.y);
-		const along = to === line.at(-1) ? Math.max(left, length / 2) : left;
-		if (along <= length) {
-			const share = along / length;
-			return `${String(to.x + (from.x - to.x) * share)} ${String(to.y + (from.y - to.y) * share)}`;
-		}
-		left -= length;
-		to = from;
-	}
-	return `${String(to.x)} ${String(to.y)}`;
-}
-
 /** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */
 export function fitZoom(layout: Area, width: number, height = Number.POSITIVE_INFINITY): number {
 	return Math.min(1, width / layout.width, height / layout.height);

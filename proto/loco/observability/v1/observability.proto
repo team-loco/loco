@@ -739,6 +739,4 @@ message QueryServiceMapResponse {
 message TrafficLine {
   string caller_resource_id = 1;
   string callee_resource_id = 2;
-  // More than half of the calls read failed.
-  bool mostly_failed = 3;
 }
