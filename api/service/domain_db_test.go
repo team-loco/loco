@@ -14,6 +14,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
@@ -396,6 +397,7 @@ func TestUpdateResourceDomainKeepsUnchangedRouting(t *testing.T) {
 			placement := f.placement(t, f.clusterID)
 			revision := getEnvironment(t, f).GetRevision()
 			f.serveDomains(t, "unrelated.example.test")
+			records := optionalAuditCount(t, f)
 			_, err = client.server.UpdateResourceDomain(client.ctx, &domainv1.UpdateResourceDomainRequest{
 				DomainId: id, Domain: requested,
 			})
@@ -415,8 +417,52 @@ func TestUpdateResourceDomainKeepsUnchangedRouting(t *testing.T) {
 			if got := getEnvironment(t, f).GetRevision(); got != revision {
 				t.Fatalf("environment revision = %d, want %d", got, revision)
 			}
-			wantEnvironmentRecord(t, f, f.resourceID, f.envID, audit.DomainUpdated)
+			if got := optionalAuditCount(t, f); got != records {
+				t.Fatalf("audit records = %d, want %d", got, records)
+			}
 		})
+	}
+}
+
+func TestUpdateResourceDomainAppliesAfterAConcurrentEdit(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	client := newDomainClient(t, f)
+	if err := client.add(testDomain); err != nil {
+		t.Fatal(err)
+	}
+	id := client.domainID(t, testDomain)
+	other, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollbackOnCleanup(t, other)
+	const rename = `UPDATE resource_domains SET domain = $2 WHERE id = $1`
+	if _, err = other.Exec(t.Context(), rename, id, testSecondDomain); err != nil {
+		t.Fatal(err)
+	}
+	updated := make(chan error, 1)
+	go func() {
+		_, updateErr := client.server.UpdateResourceDomain(client.ctx, &domainv1.UpdateResourceDomainRequest{
+			DomainId: id, Domain: new(testDomain),
+		})
+		updated <- updateErr
+	}()
+	dbtest.WaitForLockWaiters(t, f.pool, 1)
+	if err = other.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-updated; err != nil {
+		t.Fatal(err)
+	}
+	if got := client.domainID(t, testDomain); got != id {
+		t.Fatalf("domain %s belongs to %s, want %s", testDomain, got, id)
+	}
+	record := wantEnvironmentRecord(t, f, f.resourceID, f.envID, audit.DomainUpdated)
+	change := record.GetChanges()[events.FieldDomain]
+	before, after := change.GetBefore().GetStringValue(), change.GetAfter().GetStringValue()
+	if before != testSecondDomain || after != testDomain {
+		t.Fatalf("recorded change = %q to %q, want %q to %q", before, after, testSecondDomain, testDomain)
 	}
 }
 

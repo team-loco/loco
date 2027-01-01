@@ -185,8 +185,6 @@ func (s *DomainServer) UpdateResourceDomain(
 		return nil, authErr
 	}
 
-	changed := req.GetDomain() != "" && req.GetDomain() != domainRow.Domain
-
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
 		if lockErr := lockResourceDomains(ctx, qtx, domainRow.ResourceID, domainRow.EnvironmentID); lockErr != nil {
 			return lockErr
@@ -198,40 +196,41 @@ func (s *DomainServer) UpdateResourceDomain(
 		if lockErr != nil {
 			return fmt.Errorf("lock resource domain: %w", lockErr)
 		}
-		if changed {
-			domain, label, checkErr := s.checkResourceDomain(
-				ctx,
-				qtx,
-				domainRow.ResourceID,
-				domainRow.EnvironmentID,
-				req.GetDomain(),
-			)
-			if checkErr != nil {
-				return fmt.Errorf("check the resource domain: %w", checkErr)
-			}
-			_, updateErr := qtx.UpdateResourceDomain(ctx, genDb.UpdateResourceDomainParams{
-				ID:             domainID,
-				Domain:         req.GetDomain(),
-				SubdomainLabel: &label,
-				AppDomain:      &domain,
-			})
-			if isDomainTaken(updateErr) {
-				return ErrDomainAlreadyExists
-			}
-			if updateErr != nil {
-				return fmt.Errorf("update resource domain: %w", updateErr)
-			}
-			if routeErr := s.refreshDomainRouting(
-				ctx,
-				qtx,
-				domainRow.ResourceID,
-				domainRow.EnvironmentID,
-			); routeErr != nil {
-				return routeErr
-			}
-			if bumpErr := bumpEnvironmentRevision(ctx, qtx, domainRow.EnvironmentID); bumpErr != nil {
-				return bumpErr
-			}
+		if req.GetDomain() == "" || req.GetDomain() == before.Domain {
+			return nil
+		}
+		domain, label, checkErr := s.checkResourceDomain(
+			ctx,
+			qtx,
+			domainRow.ResourceID,
+			domainRow.EnvironmentID,
+			req.GetDomain(),
+		)
+		if checkErr != nil {
+			return fmt.Errorf("check the resource domain: %w", checkErr)
+		}
+		_, updateErr := qtx.UpdateResourceDomain(ctx, genDb.UpdateResourceDomainParams{
+			ID:             domainID,
+			Domain:         req.GetDomain(),
+			SubdomainLabel: &label,
+			AppDomain:      &domain,
+		})
+		if isDomainTaken(updateErr) {
+			return ErrDomainAlreadyExists
+		}
+		if updateErr != nil {
+			return fmt.Errorf("update resource domain: %w", updateErr)
+		}
+		if routeErr := s.refreshDomainRouting(
+			ctx,
+			qtx,
+			domainRow.ResourceID,
+			domainRow.EnvironmentID,
+		); routeErr != nil {
+			return routeErr
+		}
+		if bumpErr := bumpEnvironmentRevision(ctx, qtx, domainRow.EnvironmentID); bumpErr != nil {
+			return bumpErr
 		}
 		return audit.Record(ctx, qtx, audit.Action{
 			Name:          audit.DomainUpdated,
