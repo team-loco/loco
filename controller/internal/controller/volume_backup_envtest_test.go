@@ -1225,6 +1225,22 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.r.awaitVolume(ctx, service)).To(Succeed(), "the volume's disk is there")
 	})
 
+	It("reports the size it asked for when the storage driver makes a larger disk", func() {
+		f := newRestoreFixture(cached, "rounded-restore")
+		f.reach(locov1alpha1.VolumeCopyRestore)
+		f.reconcile()
+		Expect(f.app.Status.VolumeSize).To(BeEmpty(), "the volume has no disk yet")
+		f.awaitJob()
+		disk := f.restoreDisk()
+		disk.Spec.Capacity[corev1.ResourceStorage] = resource.MustParse("10Gi")
+		Expect(k8sClient.Update(ctx, disk)).To(Succeed())
+		f.moveDisk()
+		f.bind("10Gi")
+		f.reach("")
+		f.reconcile()
+		Expect(f.app.Status.VolumeSize).To(Equal(testVolumeSize))
+	})
+
 	It("grows a volume after its restore when its size changed meanwhile", func() {
 		f := newRestoreFixture(cached, "grown-restore")
 		f.reach(locov1alpha1.VolumeCopyRestore)
@@ -1308,13 +1324,19 @@ func (f *backupFixture) fillDisk() *corev1.PersistentVolume {
 	f.reach(locov1alpha1.VolumeCopyRestore)
 	f.awaitJob()
 	disk := f.restoreDisk()
+	f.moveDisk()
+	return disk
+}
+
+// moveDisk ends the restore's Job and waits for the volume's claim.
+func (f *backupFixture) moveDisk() {
+	GinkgoHelper()
 	f.finishJob(volumecopy.Result{})
 	Eventually(func() bool {
 		f.backUp()
 		f.serveStorage()
 		return f.hasClaim()
 	}).Should(BeTrue())
-	return disk
 }
 
 // finishRestore runs a restore to its end.

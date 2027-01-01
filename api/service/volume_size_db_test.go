@@ -9,6 +9,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
 // reportSize records that the cluster saw the placement and the volume's disk has or grows to sizeGiB.
@@ -176,4 +177,25 @@ func TestASizeThatCannotBeStoredKeepsTheReport(t *testing.T) {
 	f.exec(t, "ALTER TABLE resource_environments DROP CONSTRAINT refuse")
 	report()
 	f.wantSize(t, 20, 20)
+}
+
+func TestAVolumeStaysAsLargeAsItsSourceDuringARestore(t *testing.T) {
+	t.Parallel()
+	f := newBackedUpVolume(t)
+	id, err := f.restore(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.volumeID = id
+	f.wantSize(t, testVolumeSize, testVolumeSize)
+	wantDetail(t, f.grow(t, testVolumeSize-1, f.environment(t).GetRevision()),
+		connect.CodeInvalidArgument, "restored", "10 GiB")
+	f.resize(t, 20)
+	f.reportDisk(t, &agentv1.PlacementStatus{})
+	f.wantSize(t, 20, 20)
+
+	f.reportDisk(t, &agentv1.PlacementStatus{
+		VolumeBackups: &deploymentv1.VolumeBackups{}, VolumeSizeGib: new(int32(testVolumeSize)),
+	})
+	f.wantSize(t, 20, testVolumeSize)
 }
