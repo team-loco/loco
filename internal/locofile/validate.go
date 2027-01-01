@@ -3,6 +3,7 @@ package locofile
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -82,7 +83,12 @@ func validate(file *File) error {
 		errs = append(errs, validateVolume(path, file.Volumes[name])...)
 	}
 	errs = append(errs, validateNames(file)...)
-	errs = append(errs, validateMounts(file.Services, file.Jobs, file.Volumes, "")...)
+	if volumes, err := definedVolumes(file, ""); err != nil {
+		errs = append(errs, err)
+	} else {
+		maps.Copy(volumes, file.Volumes)
+		errs = append(errs, validateMounts(file.Services, file.Jobs, volumes, "")...)
+	}
 	errs = append(errs, validatePreviews(file.Previews)...)
 	if len(errs) > 0 {
 		return errors.Join(errs...)

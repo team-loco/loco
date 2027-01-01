@@ -73,7 +73,7 @@ func TestParseRejectsVolumes(t *testing.T) {
 		"a size in another unit":  {size, "size: 10G", sizePath, ErrVolumeSize},
 		"no region":               {"    region: us-ca-1\n", "", "volumes.pgdata.region", ErrVolumeRegion},
 		"no folder":               {"path: /var/lib/postgresql, ", "", "services.postgres.volume", ErrVolumeMount},
-		"an undeclared volume":    {"name: pgdata", "name: other", "services.postgres.volume.name", ErrVolumeUnknown},
+		"an undeclared volume":    {"name: pgdata", "name: other", postgresVolumeName, ErrVolumeUnknown},
 		"a volume with two users": {"services:\n", backup + "services:\n", "jobs.backup.volume.name", ErrVolumeShared},
 		"another region":          {"region: us-ca-1", "region: us-va-1", regions, ErrVolumeRegions},
 		"two replicas":            {"max: 1 }", "max: 2 }", regions, ErrVolumeReplicas},
@@ -113,6 +113,99 @@ func TestDisabledVolumeFollowsTheOverride(t *testing.T) {
 			got, err := DisabledVolume(file, "postgres", testJobStaging)
 			require.NoError(t, err)
 			assert.Equal(t, test.want, got)
+		})
+	}
+}
+
+const definedVolumeFile = `version: 1
+partial: api
+services:
+  postgres:
+    image: postgres:18
+    port: 5432
+    volume: { size: 10Gi, path: /var/lib/postgresql, user: 999 }
+    regions:
+      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
+    environments:
+      staging:
+        volume: { size: 1Gi }
+        regions:
+          us-ca-1: null
+          us-va-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
+      qa: { volume: null }
+      preview: { enabled: false }
+jobs:
+  report:
+    image: busybox:1
+    volume: { name: reports, size: 2Gi, path: /data }
+    regions: { us-ca-1: { cpu: 100m, memory: 128Mi } }
+`
+
+const (
+	defaultVolume      = "postgres-data"
+	jobVolume          = "reports"
+	postgresVolumeName = "services.postgres.volume.name"
+	reportVolumeName   = "jobs.report.volume.name"
+)
+
+func TestAServiceOrJobDefinesItsVolume(t *testing.T) {
+	file, err := Parse([]byte(definedVolumeFile))
+	require.NoError(t, err)
+	reports := Volume{Region: testRegion, Size: "2Gi"}
+	for env, want := range map[string]map[string]Volume{
+		testJobProduction: {defaultVolume: {Region: testRegion, Size: "10Gi"}, jobVolume: reports},
+		testJobStaging:    {defaultVolume: {Region: "us-va-1", Size: "1Gi"}, jobVolume: reports},
+		"qa":              {jobVolume: reports},
+		// A service that is off keeps its volume.
+		"preview": {defaultVolume: {Region: testRegion, Size: "10Gi"}, jobVolume: reports},
+	} {
+		volumes, resolveErr := ResolveVolumes(file, env)
+		require.NoError(t, resolveErr)
+		assert.Equal(t, want, volumes, env)
+	}
+	services, err := Resolve(file, testJobProduction)
+	require.NoError(t, err)
+	assert.Equal(t, defaultVolume, services["postgres"].Volume.Name)
+	off, err := DisabledVolume(file, "postgres", "preview")
+	require.NoError(t, err)
+	assert.Equal(t, defaultVolume, off.Name)
+}
+
+func TestParseRejectsVolumesAServiceDefines(t *testing.T) {
+	const (
+		size, sized = "size: 10Gi", ", size: 10Gi"
+		oneReplica  = "max: 1 } }\n    environments"
+		regions     = "      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, " + oneReplica
+	)
+	for name, test := range map[string]struct {
+		from, to string
+		path     string
+		want     error
+	}{
+		"a size in another unit": {size, "size: 10G", "services.postgres.volume.size", ErrVolumeSize},
+		"a size in another unit where the service is off": {
+			"enabled: false", "enabled: false, volume: { size: 1G }",
+			"services.postgres.volume.size (environment preview)", ErrVolumeSize,
+		},
+		"neither a name nor a size": {"size: 10Gi, ", "", "services.postgres.volume", ErrVolumeMount},
+		"two regions": {
+			regions, "      us-va-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }\n" + regions,
+			"services.postgres.regions", ErrVolumeOneRegion,
+		},
+		"a name a job has":           {size, "name: report" + sized, postgresVolumeName, ErrNameTaken},
+		"a name of another volume":   {size, "name: reports" + sized, reportVolumeName, ErrNameTaken},
+		"the volume of a service":    {"name: reports, size: 2Gi", "name: postgres-data", reportVolumeName, ErrVolumeShared},
+		"a name that is not a label": {size, "name: Data" + sized, postgresVolumeName, ErrInvalidName},
+		"two replicas": {
+			oneReplica, strings.Replace(oneReplica, "1", "2", 1),
+			"services.postgres.regions", ErrVolumeReplicas,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, 1, strings.Count(definedVolumeFile, test.from))
+			_, err := Parse([]byte(strings.Replace(definedVolumeFile, test.from, test.to, 1)))
+			require.ErrorIs(t, err, test.want)
+			assert.ErrorContains(t, err, test.path+": ")
 		})
 	}
 }
