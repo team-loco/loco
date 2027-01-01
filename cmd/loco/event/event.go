@@ -5,18 +5,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/signal"
 	"slices"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
+	"github.com/team-loco/loco/internal/rpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -280,7 +279,7 @@ type stream struct {
 func (s *stream) follow(ctx context.Context) error {
 	for {
 		err := s.receive(ctx)
-		if !errors.Is(err, io.EOF) && connect.CodeOf(err) != connect.CodeUnavailable {
+		if !rpc.StreamDropped(err) {
 			return fmt.Errorf("stream events: %w", err)
 		}
 		select {

@@ -5,14 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"time"
-
-	"connectrpc.com/connect/v2"
-	"golang.org/x/net/http2"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
+	"github.com/team-loco/loco/internal/rpc"
 )
 
 const (
@@ -70,7 +67,7 @@ func Follow(
 			}
 		}
 		if streams.Err() == nil {
-			if !retryable(err) {
+			if !rpc.StreamDropped(err) {
 				return nil, fmt.Errorf("watch deployment %s: %w", id, err)
 			}
 			dropped = err
@@ -84,20 +81,6 @@ func Follow(
 			return nil, fmt.Errorf("watch deployment %s: %w", id, ctx.Err())
 		}
 		return nil, fmt.Errorf("watch deployment %s: could not reconnect for %s: %w", id, reconnectTimeout, dropped)
-	}
-}
-
-// retryable is whether a watch stream's error is a dropped connection a new stream can resume.
-// An HTTP/2 reset arrives as CodeInternal, like an internal error of the API, which has no StreamError.
-func retryable(err error) bool {
-	if _, reset := errors.AsType[http2.StreamError](err); reset {
-		return true
-	}
-	switch connect.CodeOf(err) {
-	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
-		return true
-	default:
-		return errors.Is(err, io.EOF)
 	}
 }
 

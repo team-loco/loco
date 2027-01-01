@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/team-loco/loco/internal/logquery"
+	"github.com/team-loco/loco/internal/rpc"
 
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
@@ -132,65 +132,56 @@ func (c *Client) query(
 	}
 }
 
-// Tail follows the logs after since, resuming each reconnect from the last batch's cursor.
+// Tail follows the logs after since until ctx ends, resuming each dropped stream from the last batch's cursor.
 func (c *Client) Tail(ctx context.Context, filter Filter, since time.Time, emit Emit) error {
-	params := &observabilityv1.TailLogsParams{Query: filter.Query, StartTime: timestamppb.New(since)}
+	// The backfill printed the lines up to since.
+	fresh := func(entry *observabilityv1.LogEntry) error {
+		if !entry.GetTimestamp().AsTime().After(since) {
+			return nil
+		}
+		return emit(entry)
+	}
+	req := &observabilityv1.TailLogsRequest{
+		Scope:  filter.Scope,
+		Params: &observabilityv1.TailLogsParams{Query: filter.Query, StartTime: timestamppb.New(since)},
+	}
 	for {
-		stream, err := c.Observability.TailLogs(
-			ctx,
-			&observabilityv1.TailLogsRequest{Scope: filter.Scope, Params: params},
-		)
-		if err != nil {
-			return tailError(ctx, err)
-		}
-		var receiveErr error
-		for {
-			msg, err := stream.Receive()
-			if err != nil {
-				receiveErr = err
-				break
-			}
-			for _, entry := range msg.GetEntries() {
-				// The backfill printed the lines up to since.
-				if !entry.GetTimestamp().AsTime().After(since) {
-					continue
-				}
-				if emitErr := emit(entry); emitErr != nil {
-					closeErr := stream.Close()
-					return errors.Join(emitErr, closeErr)
-				}
-			}
-			if msg.GetCursor() != "" {
-				params = &observabilityv1.TailLogsParams{Query: filter.Query, Cursor: msg.GetCursor()}
-			}
-		}
-		if errors.Is(receiveErr, io.EOF) {
-			receiveErr = nil
-		}
-		streamErr := receiveErr
-		closeErr := stream.Close()
+		err := c.receive(ctx, req, fresh)
 		if stopped(ctx) {
 			return nil
 		}
-		if streamErr != nil {
-			joined := errors.Join(streamErr, closeErr)
-			return tailError(ctx, joined)
+		if !rpc.StreamDropped(err) {
+			return fmt.Errorf("tail logs: %w", err)
 		}
-		timer := time.NewTimer(retryBackoff)
 		select {
 		case <-ctx.Done():
-			timer.Stop()
 			return nil
-		case <-timer.C:
+		case <-time.After(retryBackoff):
 		}
 	}
 }
 
-func tailError(ctx context.Context, err error) error {
-	if stopped(ctx) {
-		return nil
+// receive passes the lines of one TailLogs stream to emit until it ends, moving req to the cursor of each batch
+// it passed on.
+func (c *Client) receive(ctx context.Context, req *observabilityv1.TailLogsRequest, emit Emit) error {
+	stream, err := c.Observability.TailLogs(ctx, req)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("tail logs: %w", err)
+	for {
+		msg, err := stream.Receive()
+		if err != nil {
+			return errors.Join(err, stream.Close())
+		}
+		for _, entry := range msg.GetEntries() {
+			if err := emit(entry); err != nil {
+				return errors.Join(err, stream.Close())
+			}
+		}
+		if msg.GetCursor() != "" {
+			req.Params.StartTime, req.Params.Cursor = nil, msg.GetCursor()
+		}
+	}
 }
 
 func compareEntries(a, b *observabilityv1.LogEntry) int {

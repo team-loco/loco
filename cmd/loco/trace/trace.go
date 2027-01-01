@@ -12,10 +12,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"connectrpc.com/connect/v2"
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/loco/cmdutil"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
+	"github.com/team-loco/loco/internal/rpc"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
@@ -249,7 +249,7 @@ func follow(
 			})
 			return p.print(ctx, fresh)
 		})
-		if !resumable(err) {
+		if !rpc.StreamDropped(err) {
 			return fmt.Errorf("tail traces: %w", err)
 		}
 		select {
@@ -258,16 +258,6 @@ func follow(
 		case <-time.After(reconnectDelay):
 		}
 	}
-}
-
-// resumable reports whether a tail that ended with err is resumed: it reached its end or the API
-// could not answer for now.
-func resumable(err error) bool {
-	switch connect.CodeOf(err) {
-	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
-		return true
-	}
-	return errors.Is(err, io.EOF)
 }
 
 // receiveTraces passes each batch of one TailTraces connection to emit, moving req to the batch's
