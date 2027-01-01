@@ -104,9 +104,9 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | `LOCO_IMAGE_RESOLVE_TIMEOUT` | `15s` | Limit on resolving a prebuilt image to its digest. |
 | `LOCO_IMAGE_RETENTION` | `5` | Newest succeeded build images kept per resource. `0` turns image deletion off. |
 | `LOCO_IMAGE_SWEEP_INTERVAL` | `6h` | How often the image sweeper runs. |
-| `LOCO_IMAGE_SWEEP_BUILD_BATCH` | `100` | Builds whose image the sweeper deletes per run. |
-| `LOCO_IMAGE_SWEEP_REPOSITORY_BATCH` | `100` | Registry repositories the sweeper checks for stale tags per run. |
-| `LOCO_IMAGE_SWEEP_TAG_BATCH` | `100` | Stale tags the sweeper deletes per run. |
+| `LOCO_IMAGE_SWEEP_BUILD_BATCH` | `100000` | Most builds whose image the sweeper deletes per run. |
+| `LOCO_IMAGE_SWEEP_REPOSITORY_BATCH` | `100` | Registry repositories the sweeper lists per request. Each run checks every repository for stale tags. |
+| `LOCO_IMAGE_SWEEP_TAG_BATCH` | `100000` | Most stale tags the sweeper deletes per run. |
 | `LOCO_IMAGE_SWEEP_TAG_MIN_AGE` | `1h` | Age a stale build tag must reach before the sweeper deletes it. |
 
 ## GitHub

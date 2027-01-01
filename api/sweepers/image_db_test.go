@@ -13,9 +13,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/advisorylock"
 	"github.com/team-loco/loco/api/pkg/buildsource"
 	"github.com/team-loco/loco/api/pkg/imagepath"
 	"github.com/team-loco/loco/api/pkg/registryclient"
@@ -466,6 +464,20 @@ func TestImageSweepRecordsDeletionAfterRegistryConfirms(t *testing.T) {
 	f.wantDeleted(t, old)
 }
 
+func TestImageSweepHoldsNoDatabaseConnectionDuringARegistryDelete(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	old := f.succeeded(t)
+	f.succeeded(t)
+	f.registry.onDelete = func(digest string) {
+		if held := f.pool.Stat().AcquiredConns(); held != 0 {
+			t.Errorf("%d database connections held while the registry deletes %s, want 0", held, digest)
+		}
+	}
+	f.sweep(t)
+	f.wantDeleted(t, old)
+}
+
 func TestImageSweepRetriesFailedDeletes(t *testing.T) {
 	t.Parallel()
 	for name, failing := range map[string]func(sweptBuild) string{
@@ -523,6 +535,85 @@ func TestImageSweepFailedDeletionDoesNotStarveBuilds(t *testing.T) {
 	f.wantDeleted(t, old)
 }
 
+func TestImageSweepStopsWhenTheRegistryKeepsFailing(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	old := make([]sweptBuild, 0, maxRegistryFailures+2)
+	for range maxRegistryFailures + 2 {
+		build := f.succeeded(t)
+		f.registry.deleteFails[build.cache] = 1
+		old = append(old, build)
+	}
+	f.succeeded(t)
+
+	if _, err := f.sweeper.Sweep(f.ctx); err == nil {
+		t.Fatal("sweep with a failing registry returned no error")
+	}
+	reserved := 0
+	for _, build := range old {
+		if f.build(t, uuid.MustParse(build.id)).ImageDeletionStartedAt != nil {
+			reserved++
+		}
+	}
+	if reserved != maxRegistryFailures {
+		t.Fatalf("sweep reserved %d builds, want %d", reserved, maxRegistryFailures)
+	}
+}
+
+func TestImageSweepStopsWhenTagsOrRepositoriesKeepFailing(t *testing.T) {
+	t.Parallel()
+	const failing = maxRegistryFailures + 2
+	tests := map[string]func(t *testing.T, f *imageSweepFixture, digest string){
+		"stale tags": func(t *testing.T, f *imageSweepFixture, digest string) {
+			t.Helper()
+			id := uuidV7At(t, time.Now().Add(-testTagOld))
+			f.registry.tag(f.repoPath, locoControllerV1.BuildImageTagPrefix+id.String(), digest)
+		},
+		"orphaned repositories": func(t *testing.T, f *imageSweepFixture, digest string) {
+			t.Helper()
+			f.registry.push(sweptRepository(t, uuid.New(), uuid.New()), digest)
+		},
+	}
+	for name, add := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newImageSweepFixture(t, 1)
+			f.sweeper.config.RepositoryBatch = failing
+			for n := range failing {
+				digest := fakeDigest("eeee", n)
+				f.registry.deleteFails[digest] = 1
+				add(t, f, digest)
+			}
+			if _, err := f.sweeper.Sweep(f.ctx); err == nil {
+				t.Fatal("sweep with a failing registry returned no error")
+			}
+			tried := 0
+			for _, left := range f.registry.deleteFails {
+				if left == 0 {
+					tried++
+				}
+			}
+			if tried != maxRegistryFailures {
+				t.Fatalf("sweep tried %d deletes, want %d", tried, maxRegistryFailures)
+			}
+		})
+	}
+}
+
+func TestImageSweepContinuesPastFailuresBetweenSuccesses(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	good := make([]sweptBuild, 0, maxRegistryFailures+1)
+	for range maxRegistryFailures + 1 {
+		bad := f.succeeded(t)
+		f.registry.deleteFails[bad.cache] = 1
+		good = append(good, f.succeeded(t))
+	}
+	f.succeeded(t)
+	f.sweep(t)
+	f.wantDeleted(t, good...)
+}
+
 func TestImageSweepFinishesReservedDeletionAfterRetentionIncreases(t *testing.T) {
 	t.Parallel()
 	f := newImageSweepFixture(t, 1)
@@ -573,12 +664,7 @@ func TestImageSweepPurgesOrphanedRepositories(t *testing.T) {
 		f.registry.push(path, digest)
 	}
 
-	purged := 0
-	for range len(f.registry.tags) {
-		result := f.sweep(t)
-		purged += result.OrphanManifests
-	}
-	if purged != len(goneDigests)+1 {
+	if purged := f.sweep(t).OrphanManifests; purged != len(goneDigests)+1 {
 		t.Fatalf("purged %d orphaned manifests, want %d", purged, len(goneDigests)+1)
 	}
 	for _, digest := range goneDigests {
@@ -780,6 +866,8 @@ func TestImageSweepKeepsADigestARebuildRecordsMidSweep(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
 			f := newImageSweepFixture(t, 1)
+			// The rebuild finishes now, after the seeded builds, so retention keeps it.
+			f.now = time.Now().Add(-24 * time.Hour)
 			shared, unshared := fakeDigest("aaaa", 0), fakeDigest("cccc", 0)
 			oldImage, oldCache := shared, unshared
 			if c.oldCache {
@@ -806,6 +894,10 @@ func TestImageSweepKeepsADigestARebuildRecordsMidSweep(t *testing.T) {
 			f.registry.tag(f.repoPath, locoControllerV1.BuildCacheTagPrefix+rebuild.id.String(), cache)
 
 			f.sweepWhileBuildSucceeds(t, rebuild.id, image, cache)
+			if len(f.registry.deleted) != 0 {
+				t.Fatalf("registry deletes before the rebuild's success = %v, want none", f.registry.deleted)
+			}
+			f.sweep(t)
 			if !c.retry && !f.imageDeleted(t, old) {
 				t.Fatal("deletion sharing a succeeded build's digest must finish")
 			}
@@ -819,7 +911,7 @@ func TestImageSweepKeepsADigestARebuildRecordsMidSweep(t *testing.T) {
 	}
 }
 
-// sweepWhileBuildSucceeds sweeps while a transaction records the build's success with the locks the status path takes.
+// sweepWhileBuildSucceeds sweeps while a transaction that records the build's success is uncommitted.
 func (f *imageSweepFixture) sweepWhileBuildSucceeds(t *testing.T, buildID uuid.UUID, image, cache string) {
 	t.Helper()
 	tx, err := f.pool.Begin(f.ctx)
@@ -832,12 +924,6 @@ func (f *imageSweepFixture) sweepWhileBuildSucceeds(t *testing.T, buildID uuid.U
 		}
 	})
 	qtx := genDb.New(tx)
-	if err = qtx.LockBuildResourceDigests(f.ctx, genDb.LockBuildResourceDigestsParams{
-		Class:   advisorylock.BuildDigests,
-		BuildID: buildID,
-	}); err != nil {
-		t.Fatal(err)
-	}
 	if err = qtx.LockBuildResource(f.ctx, buildID); err != nil {
 		t.Fatal(err)
 	}
@@ -850,17 +936,9 @@ func (f *imageSweepFixture) sweepWhileBuildSucceeds(t *testing.T, buildID uuid.U
 	}); err != nil {
 		t.Fatal(err)
 	}
-	swept := make(chan error, 1)
-	go func() {
-		_, sweepErr := f.sweeper.Sweep(f.ctx)
-		swept <- sweepErr
-	}()
-	dbtest.WaitForLockWaiters(t, f.pool, 1)
+	f.sweep(t)
 	if err = tx.Commit(f.ctx); err != nil {
 		t.Fatal(err)
-	}
-	if err = <-swept; err != nil {
-		t.Fatalf("sweep: %v", err)
 	}
 }
 
@@ -880,6 +958,23 @@ func TestImageSweepBoundsTagDeletesPerRun(t *testing.T) {
 	f.sweep(t)
 	f.sweep(t)
 	f.wantTagsGone(t, first, second)
+}
+
+func TestImageSweepCountsOnlyDeletedTagsAgainstTheLimit(t *testing.T) {
+	t.Parallel()
+	f := newImageSweepFixture(t, 1)
+	kept := f.succeeded(t)
+	old := time.Now().Add(-testTagOld)
+	shared := uuidV7At(t, old.Add(-time.Hour)).String()
+	f.registry.tag(f.repoPath, locoControllerV1.BuildImageTagPrefix+shared, kept.image)
+	f.registry.tag(f.repoPath, locoControllerV1.BuildCacheTagPrefix+shared, kept.image)
+	f.tagBuild(uuidV7At(t, old))
+	f.sweeper = f.newSweeperWith(1, 1)
+
+	if result := f.sweep(t); result.StaleTags != 1 {
+		t.Fatalf("deleted %d stale tags, want 1", result.StaleTags)
+	}
+	f.wantKept(t, kept)
 }
 
 func sweptRepository(t *testing.T, workspaceID, resourceID uuid.UUID) string {
