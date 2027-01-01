@@ -57,7 +57,8 @@ export function JobSchedule({
 	/** The scheduled times after now, soonest first. */
 	upcoming: readonly number[];
 	nowMs: number;
-	onChange: () => void;
+	/** Absent where the schedule cannot be changed here. */
+	onChange: (() => void) | undefined;
 	onOpenRun: (runId: string) => void;
 }) {
 	const pref = useJobTimePreferences();
@@ -81,9 +82,11 @@ export function JobSchedule({
 					<span id="job-schedule-title" className="text-[12.5px] text-fg3">
 						Schedule
 					</span>
-					<Button variant="link" onClick={onChange}>
-						Change
-					</Button>
+					{onChange !== undefined && (
+						<Button variant="link" onClick={onChange}>
+							Change
+						</Button>
+					)}
 				</div>
 				<div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-6 max-[700px]:grid-cols-1">
 					<div className="flex min-w-0 flex-col gap-3">

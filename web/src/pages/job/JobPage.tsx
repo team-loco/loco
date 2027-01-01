@@ -449,7 +449,7 @@ export function JobPage({
 								last={last}
 								upcoming={upcoming}
 								nowMs={nowMs}
-								onChange={changeSchedule}
+								onChange={resource.partial === undefined ? changeSchedule : undefined}
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 							<JobRegions
