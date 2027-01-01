@@ -136,7 +136,9 @@ function baseline(
 }
 
 function sameVars(a: readonly EnvRow[], b: readonly EnvRow[]): boolean {
-	return JSON.stringify(envVars([...a])) === JSON.stringify(envVars([...b]));
+	const sorted = (rows: readonly EnvRow[]) =>
+		JSON.stringify(Object.entries(envVars([...rows])).toSorted(([x], [y]) => x.localeCompare(y)));
+	return sorted(a) === sorted(b);
 }
 
 function differs<K extends keyof JobSettingsForm>(form: JobSettingsForm, base: JobSettingsForm, keys: readonly K[]) {
@@ -211,7 +213,7 @@ export function JobSettingsView({
 	const descriptionEdited = form.description !== base.description;
 	const settingsChanges = differs(form, base, SETTINGS_KEYS);
 	const containerChanges = differs(form, base, CONTAINER_KEYS);
-	const varsChanged = !sameVars(form.vars, from.vars);
+	const varsChanged = !sameVars(form.vars, from.vars) && !sameVars(form.vars, base.vars);
 	const names = [
 		...(nameEdited ? ["name"] : []),
 		...(descriptionEdited ? ["description"] : []),
@@ -280,7 +282,9 @@ export function JobSettingsView({
 		});
 		const revision = latest === undefined ? undefined : resourceConfiguration(latest, environmentId)?.runRevision;
 		const live = liveDeployment(latest);
-		if (revision !== configuration?.runRevision || (loaded !== undefined && live !== loaded)) {
+		const runChanged = revision !== configuration?.runRevision;
+		const redeployed = loaded !== undefined && live !== loaded;
+		if (runChanged || redeployed) {
 			throw new ConnectError(
 				`${resource.name} changed while you were saving. Check its settings and save again.`,
 				Code.FailedPrecondition,
@@ -300,11 +304,13 @@ export function JobSettingsView({
 		const containerChanged = containerChanges.length > 0 || varsChanged;
 		let updated = false;
 		try {
-			// Checked before anything saves, so a refused deployment leaves no half-saved form.
-			let editing = containerChanged ? await readUnchanged(liveDeployment(resource)) : "";
 			const settingsChanged = settingsChanges.length > 0;
+			const updates = nameEdited || descriptionEdited || settingsChanged;
+			let editing = liveDeployment(resource);
+			// The API refuses an edit of a replaced deployment. The page checks where it can't, and before settings save without one.
+			if (containerChanged && (editing === "" || updates)) await readUnchanged(editing);
 			const sizes = regionSizes(form, existing, settingsChanges.includes("cpu") || settingsChanges.includes("memory"));
-			if (nameEdited || descriptionEdited || settingsChanged) {
+			if (updates) {
 				await update.mutateAsync({
 					resourceId: resource.id,
 					...(nameEdited ? { name: form.name.trim() } : {}),

@@ -30,7 +30,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
-import { toastConnectError } from "@/lib/error-handler";
+import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
 import { bucketAddress } from "@/lib/bucket";
 import { BucketCopyItems } from "@/pages/bucket/BucketCopyItems";
@@ -145,8 +145,10 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 			setRollback(null);
 			toast.success(withCode`Rolling back ${resource.name} to ${depTag(to)}`);
 			await refresh();
+			return null;
 		} catch (err) {
 			toastConnectError(err, withCode`Failed to roll back ${resource.name}`);
+			return getErrorMessage(err, "Failed to create deployment");
 		}
 	};
 
@@ -157,6 +159,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 		if (failures.length > 0)
 			toastConnectError(new Error(failures.join("\n")), withCode`Failed to restart ${resource.name}`);
 		else toastRedeploying(resource.name, sources);
+		return failures.length > 0 ? failures.join("\n") : null;
 	};
 
 	return (
@@ -237,7 +240,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 						resourceName={resource.name}
 						running={restarting.map((s) => s.deployment)}
 						pending={deploy.isPending}
-						onConfirm={() => void restart(restarting)}
+						onConfirm={async () => await restart(restarting)}
 					/>
 				)}
 			</Dialog>
@@ -254,7 +257,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 						current={rollback.current}
 						regions={deploymentRegions(rollback.target)}
 						pending={deploy.isPending}
-						onConfirm={() => void rollBack(rollback)}
+						onConfirm={async () => await rollBack(rollback)}
 					/>
 				)}
 			</Dialog>

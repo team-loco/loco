@@ -165,7 +165,7 @@ export function JobPage({
 	const rollbackOptions = (names: string[]) => rollbackChoices(names, regions, specDeployments);
 
 	const handleRollback = async (target: Deployment, names: string[], idempotencyKey: string) => {
-		if (!canWrite) return;
+		if (!canWrite) return null;
 		const failures = await createDeployments(
 			deploy.mutateAsync,
 			resource.id,
@@ -176,6 +176,7 @@ export function JobPage({
 		await refresh();
 		if (failures.length > 0) toast.error(failures.join("\n"));
 		else toast.info(withCode`Rolling back ${resource.name}`);
+		return failures.length > 0 ? failures.join("\n") : null;
 	};
 	const handleDelete = async () => {
 		try {
@@ -567,7 +568,7 @@ export function JobPage({
 							setModal({ ...modal, target, idempotencyKey: crypto.randomUUID() });
 						}}
 						pending={deploy.isPending}
-						onConfirm={() => void handleRollback(modal.target, modal.regions, modal.idempotencyKey)}
+						onConfirm={async () => await handleRollback(modal.target, modal.regions, modal.idempotencyKey)}
 					/>
 				)}
 			</Dialog>

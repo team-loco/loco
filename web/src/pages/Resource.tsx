@@ -277,7 +277,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 			names={staleSecrets}
 			canWrite={canWrite}
 			onRestart={() => {
-				setModal({ kind: "redeploy", sources: withKeys(redeploySources) });
+				setModal({ kind: "redeploy" });
 			}}
 		/>
 	);
@@ -310,6 +310,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	};
 
 	const handleRedeploy = async (sources: KeyedSource[]) => {
+		setModal({ kind: "redeploy", sources });
 		setRedeploying(true);
 		const failures = await redeployFrom(sources, DeploymentTrigger.REDEPLOY);
 		setRedeploying(false);
@@ -323,14 +324,15 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				),
 				message: failures.join("\n"),
 			});
-			return;
+			return failures.join("\n");
 		}
 		setModal(null);
 		toastRedeploying(resource.name, sources);
+		return null;
 	};
 
 	const handleRollback = async (target: Deployment, names: string[], idempotencyKey: string) => {
-		if (!canWrite) return;
+		if (!canWrite) return null;
 		const failures = await redeployFrom(
 			[{ deployment: target, regions: names, idempotencyKey }],
 			DeploymentTrigger.ROLLBACK,
@@ -345,7 +347,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				),
 				message: failures.join("\n"),
 			});
-			return;
+			return failures.join("\n");
 		}
 		setModal(null);
 		toast.info(
@@ -356,6 +358,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				description: withCode`New deployment created from ${formatShortId(target.id)} (${depTag(target)}). Replicas are being replaced.`,
 			},
 		);
+		return null;
 	};
 
 	const handleDelete = async () => {
@@ -392,7 +395,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const spec = deployed[0]?.current;
 	const canRedeploy = canWrite && deployed.length > 0 && !redeploying;
 	const askRedeploy = () => {
-		setModal({ kind: "redeploy", sources: withKeys(redeploySources) });
+		setModal({ kind: "redeploy" });
 	};
 	const askRollback = () => {
 		if (rollbackTarget !== undefined) openRollback(rollbackTarget, focus?.current);
@@ -663,15 +666,15 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							setModal({ ...modal, target, idempotencyKey: crypto.randomUUID() });
 						}}
 						pending={deploy.isPending}
-						onConfirm={() => void handleRollback(modal.target, modal.regions, modal.idempotencyKey)}
+						onConfirm={async () => await handleRollback(modal.target, modal.regions, modal.idempotencyKey)}
 					/>
 				)}
 				{modal?.kind === "redeploy" && (
 					<RedeployDialogContent
 						resourceName={resource.name}
-						running={modal.sources.map((s) => s.deployment)}
+						running={(modal.sources ?? redeploySources).map((s) => s.deployment)}
 						pending={redeploying}
-						onConfirm={() => void handleRedeploy(modal.sources)}
+						onConfirm={async () => await handleRedeploy(modal.sources ?? withKeys(redeploySources))}
 					/>
 				)}
 			</Dialog>

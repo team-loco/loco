@@ -519,6 +519,7 @@ test("a rollback confirmed again after a lost reply resends its request, and ano
 	const sent = () => fixture.api.requests(DeploymentService, "createDeployment");
 	await confirm.click();
 	await expect.poll(sent).toHaveLength(1);
+	await expect.element(question.getByRole("alert")).toBeVisible();
 	await confirm.click();
 	await expect.poll(sent).toHaveLength(2);
 	await question.getByRole("button", { name: "Roll back to", exact: true }).click();

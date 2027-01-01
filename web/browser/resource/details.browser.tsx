@@ -424,6 +424,7 @@ test("a restart confirmed again after a lost reply resends its request, and a ne
 	await confirm.click();
 	const failed = page.getByText("Redeploying Public Shop failed", { exact: true });
 	await expect.element(failed).toBeInTheDocument();
+	await expect.element(dialog.getByRole("alert")).toMatchTextContent(/us-ca-1: /);
 	await confirm.click();
 	await expect.element(dialog).not.toBeInTheDocument();
 	await expect.element(failed).not.toBeInTheDocument();
@@ -434,4 +435,25 @@ test("a restart confirmed again after a lost reply resends its request, and a ne
 	expect(lost?.idempotencyKey).not.toBe("");
 	expect(retried).toEqual(lost);
 	expect(next?.idempotencyKey).not.toBe(lost?.idempotencyKey);
+});
+
+test("a restart runs the version live when it is confirmed, not when its dialog opened", async () => {
+	const fixture = resourceFixture();
+	const newer = clone(DeploymentSchema, fixture.state.deployments[0]!);
+	newer.id = "dep-newer";
+	fixture.api.on(DeploymentService, { createDeployment: () => ({ deploymentId: "dep-new" }) });
+	const { queryClient } = await renderResource(fixture);
+	await more().click();
+	await page.getByRole("menuitem", { name: "Restart", exact: true }).click();
+	const dialog = page.getByRole("dialog", { name: "Restart Public Shop", exact: true });
+	await expect.element(dialog).toBeVisible();
+	fixture.state.deployments.unshift(newer);
+	fixture.state.resource.environmentStatuses[0]!.regions[0]!.deploymentId = newer.id;
+	await queryClient.refetchQueries();
+	await expect.poll(() => queryClient.isFetching()).toBe(0);
+	await dialog.getByRole("button", { name: "Restart", exact: true }).click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	expect(fixture.api.requests(DeploymentService, "createDeployment")).toMatchObject([
+		{ sourceDeploymentId: "dep-newer" },
+	]);
 });

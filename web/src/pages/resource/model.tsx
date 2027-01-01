@@ -59,7 +59,11 @@ export type ModalState =
 			/** Sent by every confirm of this rollback, so a retry after a lost reply rolls back once. */
 			idempotencyKey: string;
 	  }
-	| { kind: "redeploy"; sources: KeyedSource[] }
+	| {
+			kind: "redeploy";
+			/** What the first confirm restarted, sent again by the next one; unset until then. */
+			sources?: KeyedSource[];
+	  }
 	| { kind: "delete" };
 
 export interface Notice {
