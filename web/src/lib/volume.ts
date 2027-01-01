@@ -49,10 +49,16 @@ export function restoreSizeError(text: string, min: number): string | null {
 	return Number(text) < min ? `Enter at least ${sizeLabel(min)}, the size of the volume this backup came from.` : null;
 }
 
+/** A region without backups sends no list for a volume it never copied. */
+export function reportsNoBackups(response: ListVolumeBackupsResponse): boolean {
+	const heard = response.regionReportedAt !== undefined;
+	return response.backups === undefined && !response.enabled && heard;
+}
+
 /** Whether a volume has backups, or may have because its region hasn't told Loco. */
 export function mayHaveBackups(response: ListVolumeBackupsResponse | undefined): boolean {
 	const report = response?.backups;
-	if (report === undefined) return true;
+	if (report === undefined) return response === undefined || !reportsNoBackups(response);
 	return report.backups.length > 0 || report.runningSince !== undefined;
 }
 

@@ -105,16 +105,21 @@ test("backups are listed newest first with their size", async () => {
 
 for (const [when, response, note] of [
 	["the region makes none", { enabled: false, backups: {} }, "This region makes no backups."],
-	["none is made yet", { enabled: true, backups: {} }, "No backups yet. Loco makes the first one within a day."],
 	[
-		"the region never reported",
-		{ enabled: true },
-		"The region hasn't reported yet, so this volume's backups aren't known.",
+		"none is made yet",
+		{ enabled: true, backups: {} },
+		"No backups yet. Loco makes the first one within a day after the volume gets its first files.",
+	],
+	["the region never reported", { enabled: true }, "The region hasn't reported this volume's backups yet."],
+	[
+		"a region never heard from has backups off",
+		{ enabled: false },
+		"The region hasn't reported this volume's backups yet.",
 	],
 	[
-		"a silent region makes none",
-		{ enabled: false },
-		"The region hasn't reported yet, so this volume's backups aren't known. The region makes no new backups.",
+		"the region reported and never made a backup",
+		{ enabled: false, regionReportedAt: timestampFromMs(0) },
+		"This region makes no backups.",
 	],
 	["one is being made", { enabled: true, backups: { runningSince: timestampFromMs(0) } }, "A backup is being made."],
 ] as const) {
@@ -186,11 +191,10 @@ for (const [when, response] of [
 	});
 }
 
-test("an offline region that never reported says only that the backups aren't known", async () => {
-	await renderResource(fixture({ enabled: false }, { offline: true }), { route: ROUTE });
-	const unknown = "The region hasn't reported yet, so this volume's backups aren't known.";
-	await expect.element(page.getByText(unknown, { exact: true })).toBeVisible();
-	await expect.element(page.getByText(/makes no new backups|Loco last heard/)).not.toBeInTheDocument();
+test("an offline region that reported and has no backups says it makes none", async () => {
+	const regionReportedAt = timestampFromMs(Date.UTC(2026, 11, 31, 3));
+	await renderResource(fixture({ enabled: false, regionReportedAt }, { offline: true }), { route: ROUTE });
+	await expect.element(page.getByText("This region makes no backups.", { exact: true })).toBeVisible();
 });
 
 test("an offline region says when Loco last heard from it", async () => {
@@ -338,6 +342,7 @@ test("a failed region read is named and leaves the backups listed", async () => 
 for (const [when, response, says] of [
 	["has backups", { enabled: true, backups: { backups: copies } }, true],
 	["has none", { enabled: true, backups: {} }, false],
+	["never had any", { enabled: false, regionReportedAt: timestampFromMs(0) }, false],
 ] as const) {
 	test(`deleting a volume that ${when} ${says ? "says its backups go too" : "doesn't mention backups"}`, async () => {
 		await renderResource(fixture(response), { route: ROUTE });

@@ -113,4 +113,7 @@ test("a volume may have backups until its region says it has none", () => {
 	expect(mayHaveBackups(report())).toBe(true);
 	expect(mayHaveBackups(report({}))).toBe(false);
 	expect(mayHaveBackups(report({ runningSince: { seconds: 1n } }))).toBe(true);
+	const heard = { regionReportedAt: { seconds: 1n } };
+	expect(mayHaveBackups(create(ListVolumeBackupsResponseSchema, heard))).toBe(false);
+	expect(mayHaveBackups(create(ListVolumeBackupsResponseSchema, { ...heard, enabled: true }))).toBe(true);
 });

@@ -22,7 +22,7 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { BACKUPS_REFRESH_MS, useVolumeBackups } from "@/hooks/useVolumeBackups";
 import { formatBinary } from "@/lib/bucket";
-import { volumeRegionNote } from "@/lib/volume";
+import { reportsNoBackups, volumeRegionNote } from "@/lib/volume";
 import { formatDateTime, maybeTsMs, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
@@ -35,15 +35,17 @@ function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
 /** What the list can't show on its own: why it is empty, or that it won't grow. */
 function listNote(response: ListVolumeBackupsResponse, offline: boolean): string | null {
 	const { enabled, backups: report } = response;
+	const noneMade = "This region makes no backups.";
 	if (report === undefined) {
-		const unknown = "The region hasn't reported yet, so this volume's backups aren't known.";
-		return enabled || offline ? unknown : `${unknown} The region makes no new backups.`;
+		return reportsNoBackups(response) ? noneMade : "The region hasn't reported this volume's backups yet.";
 	}
 	const empty = report.backups.length === 0;
-	if (!enabled) return empty ? "This region makes no backups." : "This region makes no new backups.";
+	if (!enabled) return empty ? noneMade : "This region makes no new backups.";
 	if (offline) return null;
 	if (report.runningSince !== undefined) return "A backup is being made.";
-	return empty && report.failure === undefined ? "No backups yet. Loco makes the first one within a day." : null;
+	return empty && report.failure === undefined
+		? "No backups yet. Loco makes the first one within a day after the volume gets its first files."
+		: null;
 }
 
 function columns(
