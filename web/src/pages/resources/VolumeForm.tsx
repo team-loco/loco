@@ -85,7 +85,7 @@ export function VolumeForm({
 									edit({ sizeGib });
 								}}
 							/>
-							<span className="text-[12.5px] text-fg3">A volume can grow later, and never shrinks.</span>
+							<span className="text-[12.5px] text-fg3">The disk can grow later, and never shrinks.</span>
 						</DrawerSection>
 					</>
 				);

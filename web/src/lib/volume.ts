@@ -38,7 +38,8 @@ const MAX_GIB = 2_147_483_647;
 export function sizeError(text: string, min = 1): string | null {
 	const size = Number(text);
 	if (!WHOLE.test(text) || size > MAX_GIB) return "Enter a whole number of GiB.";
-	if (size < min) return min === 1 ? "Enter at least 1 GiB." : `A volume only grows. Enter at least ${sizeLabel(min)}.`;
+	if (size < min)
+		return min === 1 ? "Enter at least 1 GiB." : `A disk never shrinks. Enter at least ${sizeLabel(min)}.`;
 	return null;
 }
 

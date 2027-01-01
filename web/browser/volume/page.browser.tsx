@@ -15,7 +15,7 @@ import { renderResource, settingsFixture } from "../settings/settings-fixture";
 
 const ROUTE = "/org/org-1/wks/ws-1/resource/res-1?env=production";
 
-function volumeFixture({ usedBy = false, detached = false, deleting = false } = {}) {
+function volumeFixture({ usedBy = false, detached = false, deleting = false, sizeGib = 10, minSizeGib = 1 } = {}) {
 	const fixture = settingsFixture({ deployed: false });
 	const volume = create(ResourceSchema, {
 		id: "res-1",
@@ -26,8 +26,9 @@ function volumeFixture({ usedBy = false, detached = false, deleting = false } = 
 		environments: [
 			{
 				environmentId: "env-1",
-				spec: { spec: { case: "volume", value: { region: "us-va-1", sizeGib: 10 } } },
+				spec: { spec: { case: "volume", value: { region: "us-va-1", sizeGib } } },
 				volume: {
+					minSizeGib,
 					...(usedBy
 						? {
 								usedBy: {
@@ -129,6 +130,29 @@ test("a volume with a disk problem says what and why", async () => {
 		.element(page.getByText("Loco could not set up or grow the volume's disk.", { exact: true }))
 		.toBeVisible();
 	await expect.element(page.getByText(detail, { exact: true })).toBeVisible();
+});
+
+const NOT_TAKEN = "The disk hasn't taken this size yet. You can go back to as little as 10 GiB.";
+
+test("a size the disk has taken is not said to be waiting", async () => {
+	await renderResource(volumeFixture({ sizeGib: 10, minSizeGib: 10 }), { route: `${ROUTE}&tab=settings` });
+	await expect.element(page.getByText("A disk can grow, and never shrinks.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("hasn't taken this size", { exact: false })).not.toBeInTheDocument();
+});
+
+test("a size the disk hasn't taken can be taken back, no lower than the API allows", async () => {
+	const fixture = volumeFixture({ sizeGib: 20, minSizeGib: 10 });
+	await renderResource(fixture, { route: `${ROUTE}&tab=settings` });
+	await expect.element(page.getByText(NOT_TAKEN, { exact: true })).toBeVisible();
+	const size = page.getByRole("textbox", { name: "Size" });
+	const tooSmall = page.getByText("A disk never shrinks. Enter at least 10 GiB.", { exact: true });
+	await size.fill("9");
+	await expect.element(tooSmall).toBeVisible();
+	await size.fill("10");
+	await expect.element(tooSmall).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "updateResource")[0]).toMatchObject({ volumeSizeGib: 10 });
 });
 
 test("a volume being deleted can be restored", async () => {
