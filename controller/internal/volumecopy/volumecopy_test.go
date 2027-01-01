@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -167,6 +169,114 @@ func TestPurgeDeletesEveryCopyAndItsFiles(t *testing.T) {
 	r.Repository = "environment/never-copied"
 	if err = r.Purge(t.Context()); err != nil {
 		t.Fatalf("purge of a volume without copies: %v", err)
+	}
+}
+
+func TestPurgeDeletesTheFilesAnEarlierRunLeft(t *testing.T) {
+	store := t.TempDir()
+	r := testRunner(t, store)
+	write(t, filepath.Join(r.Source, "rows"), "saved")
+	mustCopy(t, r)
+	if _, err := r.restic(t.Context(), "forget", "--host", host, "--unsafe-allow-remove-all"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Purge(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	packs, err := filepath.Glob(filepath.Join(store, testRepository, "data", "*", "*"))
+	if err != nil || len(packs) != 0 {
+		t.Fatalf("the store still holds %v, %v", packs, err)
+	}
+}
+
+func TestRestoreKeepsTheHolesOfAFile(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	const size = 64 << 20
+	file := filepath.Join(r.Source, "sparse")
+	write(t, file, "start")
+	if err := os.Truncate(file, size); err != nil {
+		t.Fatal(err)
+	}
+	r.Copy = mustCopy(t, r)[0].ID
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Restore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var stat syscall.Stat_t
+	if err := syscall.Stat(file, &stat); err != nil {
+		t.Fatal(err)
+	}
+	if used := stat.Blocks * 512; stat.Size != size || used > size/4 {
+		t.Fatalf(
+			"the restored file has %d bytes and uses %d of the disk, want %d with its holes",
+			stat.Size,
+			used,
+			size,
+		)
+	}
+}
+
+func TestARestoreThatDoesNotFitSaysSo(t *testing.T) {
+	r := newRunner(t, t.TempDir())
+	bin := t.TempDir()
+	// What restic 0.20.0 prints on a full disk.
+	script := `#!/bin/sh
+[ "$1" = restore ] || exit 0
+echo "ignoring error for /volume/rows: write /volume/rows: no space left on device" >&2
+echo "Fatal: There were 1 errors" >&2
+exit 1`
+	if err := os.WriteFile(
+		filepath.Join(bin, "restic"),
+		[]byte(script),
+		0o700,
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	if got := resultOf(t.Context(), r.Restore(t.Context())); got.Failure != FailureDiskFull {
+		t.Fatalf("result = %+v, want %s", got, FailureDiskFull)
+	}
+}
+
+// A restore reads the repository while the same volume's daily copy adds to it.
+func TestACopyWaitsForAnotherReaderOfItsRepository(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	write(t, filepath.Join(r.Source, "rows"), "saved")
+	mustCopy(t, r)
+	input, stop := io.Pipe()
+	reading := make(chan error, 1)
+	go func() {
+		reader := exec.CommandContext(t.Context(), "restic", "backup", "--stdin", "--host", "reader")
+		reader.Env = append(os.Environ(), "RESTIC_REPOSITORY="+r.Store+"/"+r.Repository, "RESTIC_PASSWORD="+r.Password,
+			"RESTIC_CACHE_DIR="+r.Scratch)
+		reader.Stdin = input
+		reading <- reader.Run()
+	}()
+	if _, err := stop.Write([]byte("held")); err != nil {
+		t.Fatal(err)
+	}
+	locks := filepath.Join(r.Store, testRepository, "locks", "*")
+	for {
+		held, err := filepath.Glob(locks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(held) > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.AfterFunc(3*time.Second, func() {
+		if err := stop.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	r.Time = testTime.AddDate(0, 0, 1)
+	mustCopy(t, r)
+	if err := <-reading; err != nil {
+		t.Fatal(err)
 	}
 }
 

@@ -54,6 +54,9 @@ const (
 	passwordLen = 32
 	// lockWait is how long a restore waits for the removal of old copies, which has the repository to itself.
 	lockWait = "30m"
+	// readerWait is how long a copy waits for a restore of the same volume's older copy. The time limit of its Job
+	// ends it earlier.
+	readerWait = "12h"
 	// messageLen is the most the kubelet keeps of a termination message.
 	messageLen = 4096
 	resultMode = 0o600
@@ -94,7 +97,9 @@ const (
 	FailureLocked      Failure = "locked"
 	// FailureMissing is a copy that is not in the store.
 	FailureMissing Failure = "missing"
-	FailureOther   Failure = "other"
+	// FailureDiskFull is a disk that has no room for the copy's files.
+	FailureDiskFull Failure = "disk-full"
+	FailureOther    Failure = "other"
 )
 
 // Result is what one run answers.
@@ -147,6 +152,7 @@ var (
 	errNoEncryptionKey = errors.New("the encryption key is empty")
 	errRemoveListed    = errors.New("refused to remove a copy that the volume lists")
 	errNotListed       = errors.New("the store does not list the new copy as complete")
+	errDiskFull        = errors.New("the files do not fit on the disk")
 	errTask            = errors.New("unknown task")
 )
 
@@ -263,7 +269,7 @@ func (r *Runner) copy(ctx context.Context) ([]snapshot, error) {
 		return nil, fmt.Errorf("read the new copy's ID: %w", err)
 	}
 	// The tag gives the copy another ID.
-	if _, err = r.restic(ctx, "tag", "--add", completeTag, made.ID); err != nil {
+	if _, err = r.restic(ctx, "tag", "--add", completeTag, made.ID, "--retry-lock", readerWait); err != nil {
 		return nil, err
 	}
 	stored, err := r.snapshots(ctx)
@@ -337,18 +343,12 @@ func (r *Runner) Restore(ctx context.Context) error {
 	}
 	// A copy has the path its disk was mounted at. Only the whole path restores the root's own owner and mode, which
 	// the kubelet compares before it changes those of every file.
-	_, err := r.restic(
-		ctx,
-		"restore",
-		r.Copy,
-		"--target",
-		"/",
-		"--include",
-		r.Source,
-		"--retry-lock",
-		lockWait,
-		"--quiet",
-	)
+	// Sparse files take the space they took on the copied disk.
+	_, err := r.restic(ctx, "restore", r.Copy, "--target", "/", "--include", r.Source, "--sparse", "--quiet",
+		"--retry-lock", lockWait)
+	if err != nil && strings.Contains(err.Error(), "no space left on device") {
+		return fmt.Errorf("%w: %w", errDiskFull, err)
+	}
 	return err
 }
 
@@ -364,7 +364,11 @@ func (r *Runner) Purge(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, err = r.restic(ctx, "forget", "--host", host, "--unsafe-allow-remove-all", "--prune")
+	if _, err = r.restic(ctx, "forget", "--host", host, "--unsafe-allow-remove-all"); err != nil {
+		return err
+	}
+	// forget can prune by itself, but only what the same run forgot.
+	_, err = r.restic(ctx, "prune")
 	return err
 }
 
@@ -471,6 +475,9 @@ func failureOf(err error) Failure {
 	// Only opening the repository has a deadline.
 	if errors.Is(err, context.DeadlineExceeded) {
 		return FailureUnreachable
+	}
+	if errors.Is(err, errDiskFull) {
+		return FailureDiskFull
 	}
 	switch exitCode(err) {
 	case exitIncomplete:
