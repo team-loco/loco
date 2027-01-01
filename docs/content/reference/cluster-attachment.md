@@ -73,6 +73,8 @@ controlPlaneHostname: api.example.com
 
 The address covers what the agent sends to the API: registration, the sync stream and requests for registry credentials and ingest tokens. Telemetry collectors, builds and image pulls connect to the public hostnames of the ingest, the registry and the API.
 
+Build pods reach no private address, and on one cluster the registry's hostname can lead to one. When `agent.controlPlaneAddress` names a Service, such as `loco-control-plane.loco-system.svc:443`, the worker chart also lets build pods reach the control plane's gateway on that port, which serves the [bundled registry](installation.md#bundled-registry). This covers a hostname that leads to the gateway Service's load balancer IP when the cluster routes that IP straight to the gateway's pods, as it does for MetalLB and Cilium. When the connection leaves the cluster for a load balancer at a private address (the Service's status has `ipMode: Proxy`, or a hostname in place of an IP), add that address to the worker's `builds.privateEgress`. Do the same for any other registry at a private address.
+
 Do not set it together with the control plane's [`gateway.proxyProtocol.mode`](installation.md#client-addresses), `optional` or `required`: the gateway then admits only the load balancer. `locoadm check` and `install` refuse the two in one directory. There they also refuse an address that names another Service than the gateway's, and a gateway that is off or serves no TLS. They cannot compare the values files when they are in different directories, as in a Flux repository.
 
 ### Check the stream

@@ -70,6 +70,9 @@ func verifyTLSMinimum(ctx context.Context, hostname string) (result error) {
 	if err := requireNoHTTP3(ctx); err != nil {
 		return err
 	}
+	if err := probeNetworkPolicy(ctx, controlPlaneRelease+"."+controlNamespace+".svc", "443"); err != nil {
+		return err
+	}
 	return verifyAgentAddress(ctx)
 }
 

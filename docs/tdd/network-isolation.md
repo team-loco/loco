@@ -85,6 +85,12 @@ the `loco-worker` chart value `builds.privateEgress`, a list of `{cidr, port}` e
 rendered as a TCP egress rule to that CIDR on that port. The `allow-private-egress`
 policy is applied on every reconcile, so removing an entry revokes it.
 
+When `agent.controlPlaneAddress` names a Service, the `loco-worker` chart adds
+`allow-control-plane-egress`: TCP egress to the Envoy Gateway proxies in that Service's
+namespace, except the worker's own, on the address's port. The bundled registry is served
+there. The policy matches pods, so it covers connections the cluster routes to them itself: to
+the Service, and to its load balancer IP unless the Service's status has `ipMode: Proxy`.
+
 ---
 
 ## Implementation

@@ -1,0 +1,33 @@
+{{- $namespace := include "loco-worker.controlPlaneNamespace" . }}
+{{- if and (include "loco-worker.runsBuilds" .) $namespace }}
+# Build pods reach no private address; this admits the control plane's gateway, which serves the bundled registry.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-control-plane-egress
+  namespace: {{ .Values.builds.namespace }}
+  labels:
+    {{- include "loco-worker.buildControllerLabels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $namespace }}
+          podSelector:
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: Exists
+              {{- if eq $namespace .Release.Namespace }}
+              # The worker's own gateway runs in this namespace too.
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: NotIn
+                values: [{{ include "loco-worker.gateway" . }}]
+              {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ include "loco-worker.gatewayPodPort" (splitList ":" .Values.agent.controlPlaneAddress | last) }}
+{{- end }}
