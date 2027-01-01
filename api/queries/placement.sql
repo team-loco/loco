@@ -185,9 +185,7 @@ SET observed_revision = sqlc.arg(observed_revision), ready_replicas = sqlc.arg(r
     -- A late report does not lower the size; a cluster that reports none has none.
     volume_size_gib = CASE WHEN sqlc.narg(volume_size_gib)::integer IS NOT NULL
         THEN GREATEST(placements.volume_size_gib, sqlc.narg(volume_size_gib)) END,
-    -- An older revision can be that of a disk being deleted.
-    volume_had_disk = placements.volume_had_disk OR (COALESCE(sqlc.narg(volume_size_gib)::integer, 0) > 0
-        AND sqlc.arg(observed_revision)::bigint = placements.desired_revision),
+    volume_had_disk = placements.volume_had_disk OR COALESCE(sqlc.narg(volume_size_gib)::integer, 0) > 0,
     status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id

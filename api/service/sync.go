@@ -389,8 +389,8 @@ func changesOnDelivery(row genDb.ListPlacementsByIDsRow) bool {
 		return false
 	}
 	limited := row.Suspended || row.OrgStorageFull
-	hadDisk := row.Placement.VolumeHadDisk || row.VolumeReported
-	return limited || hadDisk
+	reported := row.Placement.VolumeHadDisk || row.VolumeReported
+	return limited || reported
 }
 
 // deliveredPlacement is the placement a cluster gets while its organization is suspended or over its bucket

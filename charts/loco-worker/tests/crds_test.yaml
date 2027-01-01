@@ -23,6 +23,9 @@ tests:
           path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.volumeSize.type
           value: string
       - equal:
+          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.volumeSpec.properties.hadDisk.type
+          value: boolean
+      - equal:
           path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.serviceSpec.properties.volume.required
           value: [path, volumeId]
       - equal:

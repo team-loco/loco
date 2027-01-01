@@ -1116,9 +1116,7 @@ SET observed_revision = $1, ready_replicas = $2,
     -- A late report does not lower the size; a cluster that reports none has none.
     volume_size_gib = CASE WHEN $3::integer IS NOT NULL
         THEN GREATEST(placements.volume_size_gib, $3) END,
-    -- An older revision can be that of a disk being deleted.
-    volume_had_disk = placements.volume_had_disk OR (COALESCE($3::integer, 0) > 0
-        AND $1::bigint = placements.desired_revision),
+    volume_had_disk = placements.volume_had_disk OR COALESCE($3::integer, 0) > 0,
     status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id

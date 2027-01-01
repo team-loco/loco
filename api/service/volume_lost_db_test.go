@@ -6,7 +6,6 @@ import (
 
 	"github.com/google/uuid"
 
-	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
@@ -52,29 +51,57 @@ func TestAClusterIsToldThatAVolumeHadADisk(t *testing.T) {
 	}
 }
 
-func TestAVolumeCreatedAgainStartsWithoutADisk(t *testing.T) {
+// A cluster still deletes the old disk when loco.yaml creates the volume again in the same environment.
+func TestAVolumeAppliedAgainStartsWithoutADisk(t *testing.T) {
 	t.Parallel()
-	f := newVolumeFixture(t)
+	f := newVolumeApplyFixture(t)
+	file := volumeFile(testVolumeSize, volumeService(fileDatabase, ""))
+	f.apply(t, file)
+	// The volume stays in another environment, which keeps its ID.
+	if _, err := f.tryApply(t, file, f.prepareStaging(t)); err != nil {
+		t.Fatal(err)
+	}
+	f.resize(t, 20)
 	old := f.volumePlacement(t)
-	f.reportSize(t, old, testVolumeSize)
-	if err := removePlacement(t.Context(), f.queries, f.volumeID, f.envID, f.clusterID); err != nil {
-		t.Fatal(err)
+	f.reportSize(t, old, 20)
+	f.apply(t, volumeFile(0, volumeService(fileDatabase, "")))
+	f.sweepDue(t)
+	if f.disks(t) != 1 {
+		t.Fatal("the volume is not deleted in one environment alone")
 	}
-	if err := placePlacement(t.Context(), f.queries, genDb.UpsertPlacementParams{
-		ResourceID: f.volumeID, EnvironmentID: f.envID, ClusterID: f.clusterID, Region: testRegion,
-		DeploymentID: old.DeploymentID, DesiredSpec: old.DesiredSpec, SecretEnv: old.SecretEnv,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	f.apply(t, file)
+
 	if created := f.volumePlacement(t); created.ID != old.ID || created.VolumeSizeGib != nil {
-		t.Fatalf("the volume created again keeps the deleted disk's size %v", created.VolumeSizeGib)
+		t.Fatalf("placement = %s with %v GiB, want %s without a size", created.ID, created.VolumeSizeGib, old.ID)
 	}
-	f.reportSize(t, old, testVolumeSize)
+	f.reportSize(t, old, 20)
+	f.wantSize(t, testVolumeSize, testVolumeSize)
 	if f.sentHadDisk(t) {
 		t.Fatal("the deleted disk counts as the new volume's")
 	}
 	f.reportSize(t, f.volumePlacement(t), testVolumeSize)
 	if !f.sentHadDisk(t) {
 		t.Error("the new volume's disk does not count")
+	}
+}
+
+func TestADiskCountsWhateverRevisionReportsIt(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	first := f.volumePlacement(t)
+	f.resize(t, 20)
+	f.reportSize(t, first, testVolumeSize)
+	if !f.sentHadDisk(t) {
+		t.Error("a disk reported for the revision before a new size does not count")
+	}
+}
+
+func TestASuspendedVolumeIsSentAsOneThatHadADisk(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.reportSize(t, f.volumePlacement(t), testVolumeSize)
+	f.mustSuspend(t)
+	if !f.sentHadDisk(t) {
+		t.Error("the suspended volume's cluster would make an empty disk")
 	}
 }
