@@ -190,6 +190,19 @@ export function newVolumePath(
 	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: NEW_VOLUME })}`;
 }
 
+export const NEW_DATABASE = "database";
+/** The database dialog with Redis chosen. */
+export const NEW_CACHE = "cache";
+
+export function newDatabasePath(
+	orgId: string,
+	workspaceId: string,
+	kind: typeof NEW_DATABASE | typeof NEW_CACHE,
+	params: string | Record<string, string> = {},
+): string {
+	return `${resourcesPath(orgId, workspaceId)}${serializeNewResource(new URLSearchParams(params), { [NEW_RESOURCE_PARAM]: kind })}`;
+}
+
 export function draftSearch(search: string | URLSearchParams, draftId: string): string {
 	return serializeNewResource(search, { [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: draftId });
 }

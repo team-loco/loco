@@ -85,6 +85,7 @@ import { deployErrorText, useDraftDeploy } from "@/hooks/useDraftDeploy";
 import { servicePlan } from "@/lib/deploy-plan";
 import { SourceFields } from "@/pages/resource/SourceFields";
 import { BucketForm } from "./BucketForm";
+import { DatabaseForm } from "./DatabaseForm";
 import { VolumeForm } from "./VolumeForm";
 import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
 import { JobForm } from "./JobForm";
@@ -521,7 +522,7 @@ function DraftPanel({
 						Draft
 					</span>
 				</div>
-				{draft !== undefined && (
+				{draft !== undefined && draft.type !== "database" && (
 					<InlineInput
 						aria-label="Description"
 						disabled={locked}
@@ -607,6 +608,30 @@ function DraftPanel({
 					holder={taken.holder(draft)}
 					onEdit={(edits) => {
 						persist(store.editVolume(draft.id, edits));
+					}}
+					onCreated={(resourceId) => {
+						store.discard(draft.id);
+						toast.success(withCode`Created ${draft.name}`);
+						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
+					}}
+					onDiscard={() => {
+						setDiscarding(true);
+					}}
+				/>
+			);
+		}
+		if (draft.type === "database") {
+			return (
+				<DatabaseForm
+					workspaceId={workspaceId}
+					env={env}
+					draft={draft}
+					engines={config.databases}
+					regions={regionsQuery.data.regions}
+					defaultRegion={config.defaultRegion}
+					holder={taken.holder(draft)}
+					onEdit={(edits) => {
+						persist(store.editDatabase(draft.id, edits));
 					}}
 					onCreated={(resourceId) => {
 						store.discard(draft.id);

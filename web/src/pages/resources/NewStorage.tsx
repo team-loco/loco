@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { DatabaseEngine } from "@gen/loco/database/v1/database_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
@@ -21,11 +22,13 @@ const MAX_NAME_LENGTH = 63;
 const KINDS = {
 	bucket: { title: "New bucket", placeholder: "uploads" },
 	volume: { title: "New volume", placeholder: "pgdata" },
+	database: { title: "New database", placeholder: "orders-db" },
 };
 
-/** Names a new bucket or volume and saves its draft. */
+/** Names a new bucket, volume or database and saves its draft. */
 export function NewStorage({
 	type,
+	engine,
 	orgId,
 	workspaceId,
 	env,
@@ -34,6 +37,8 @@ export function NewStorage({
 	onCreated,
 }: {
 	type: StorageDraft["type"];
+	/** The engine a database draft starts with. */
+	engine?: DatabaseEngine | undefined;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -88,14 +93,11 @@ export function NewStorage({
 							e.preventDefault();
 							if (!ready) return;
 							const id = crypto.randomUUID();
-							const draft: StorageDraft = {
-								type,
-								id,
-								name: name.trim(),
-								slug: slugOf(name),
-								createdMs: Date.now(),
-								edits: {},
-							};
+							const base = { id, name: name.trim(), slug: slugOf(name), createdMs: Date.now() };
+							const draft: StorageDraft =
+								type === "database"
+									? { ...base, type, edits: engine === undefined ? {} : { engine } }
+									: { ...base, type, edits: {} };
 							if (store.create(draft)) {
 								continuedRef.current = true;
 								onCreated(id);

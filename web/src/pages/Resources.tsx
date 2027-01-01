@@ -3,6 +3,7 @@ import { useQuery as useTanstackQuery } from "@tanstack/react-query";
 import { ArrowRightIcon } from "lucide-react";
 import { parseAsString, useQueryStates } from "nuqs";
 import { Link } from "react-router";
+import { DatabaseEngine } from "@gen/loco/database/v1/database_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 
@@ -23,12 +24,15 @@ import { limitReason, limitUsage } from "@/lib/limits";
 import {
 	DRAFT_PARAM,
 	NEW_BUCKET,
+	NEW_CACHE,
+	NEW_DATABASE,
 	NEW_JOB,
 	NEW_REPOSITORY,
 	NEW_RESOURCE_PARAM,
 	NEW_VOLUME,
 	NEW_SOURCE_PARAM,
 	newBucketPath,
+	newDatabasePath,
 	newJobPath,
 	newResourcePath,
 	newVolumePath,
@@ -37,10 +41,16 @@ import {
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
 import { NewStorage } from "@/pages/resources/NewStorage";
 import { DraftSheet, NewImageResource } from "@/pages/resources/NewService";
+import type { StorageDraft } from "@/lib/drafts";
 import { EmptyWorkspace } from "@/pages/dashboard/EmptyWorkspace";
 import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 
-const TYPED_KINDS = new Set([NEW_JOB, NEW_BUCKET, NEW_VOLUME]);
+const STORAGE_KINDS = new Map<string, StorageDraft["type"]>([
+	[NEW_BUCKET, "bucket"],
+	[NEW_VOLUME, "volume"],
+	[NEW_DATABASE, "database"],
+	[NEW_CACHE, "database"],
+]);
 const TOTAL_POLL_MS = 15_000;
 const RESOURCES_PARAMS = {
 	[DRAFT_PARAM]: parseAsString,
@@ -87,12 +97,15 @@ export function Resources() {
 	const createBlocked = limitReason(usage);
 	const total = (counted.data?.workspace?.resourceCount ?? 0) + drafts.length;
 	const { [DRAFT_PARAM]: draftId, [NEW_RESOURCE_PARAM]: newKind } = params;
-	const newService = newKind !== null && !TYPED_KINDS.has(newKind);
+	const storageType = newKind === null ? undefined : STORAGE_KINDS.get(newKind);
+	const newService = newKind !== null && newKind !== NEW_JOB && storageType === undefined;
 	const envParam = active === undefined ? {} : { env: active.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, envParam);
 	const jobHref = newJobPath(orgId, workspaceId, envParam);
 	const bucketHref = newBucketPath(orgId, workspaceId, envParam);
 	const volumeHref = newVolumePath(orgId, workspaceId, envParam);
+	const databaseHref = newDatabasePath(orgId, workspaceId, NEW_DATABASE, envParam);
+	const cacheHref = newDatabasePath(orgId, workspaceId, NEW_CACHE, envParam);
 
 	const body = (() => {
 		if (failure !== null) {
@@ -142,6 +155,8 @@ export function Resources() {
 								jobHref={jobHref}
 								bucketHref={bucketHref}
 								volumeHref={volumeHref}
+								databaseHref={databaseHref}
+								cacheHref={cacheHref}
 								disabled={createBlocked !== null || limitsRead.loading}
 								pending={createBlocked === null && limitsRead.loading}
 							/>
@@ -150,10 +165,11 @@ export function Resources() {
 				}
 			/>
 			{body}
-			{(newKind === NEW_BUCKET || newKind === NEW_VOLUME) && (
+			{storageType !== undefined && (
 				<NewStorage
 					key={newKind}
-					type={newKind === NEW_BUCKET ? "bucket" : "volume"}
+					type={storageType}
+					engine={newKind === NEW_CACHE ? DatabaseEngine.REDIS : undefined}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
