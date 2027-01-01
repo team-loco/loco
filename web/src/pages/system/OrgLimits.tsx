@@ -44,6 +44,7 @@ const LIMITS: LimitRow[] = [
 	{ key: "tokensPerEntity", label: "API tokens per user, organization, workspace or resource" },
 	{ key: "secretsPerEnvironment", label: "Secrets per environment" },
 	{ key: "bucketStorageGib", label: "Bucket storage per organization", unit: "GiB" },
+	{ key: "volumeStorageGib", label: "Volume storage per organization", unit: "GiB" },
 	{ key: "deploymentHistory", label: "Deployments kept per resource and environment" },
 	{ key: "buildHistory", label: "Builds kept per resource" },
 	{ key: "jobRunHistory", label: "Job runs kept per job and environment" },

@@ -55,10 +55,29 @@ describe("buildGraph", () => {
 		references: [{ variable: "API_URL", key: "PRIVATE_URL" }],
 	});
 
+	test("draws a line from a service to the volume it uses, whether references are read or not", () => {
+		const volume = create(ResourceSchema, {
+			id: "id-pgdata",
+			slug: "pgdata",
+			name: "pgdata",
+			type: ResourceType.VOLUME,
+			environments: [
+				{
+					environmentId: "env-1",
+					spec: { spec: { case: "volume", value: { region: "us", sizeGib: 10 } } },
+					volume: { usedBy: { resourceId: "id-web" } },
+				},
+			],
+		});
+		const graph = buildGraph([service("web", ["us"]), volume], [], "env-1");
+		expect(graph.edges).toEqual([{ kind: "volume", from: "id-web", to: "id-pgdata" }]);
+		expect(graph.nodes.find((n) => n.id === "id-pgdata")?.regions).toEqual(["us"]);
+	});
+
 	test("draws a line from the caller to what it reads", () => {
 		const outputs = [create(ResourceOutputsSchema, { resourceSlug: "api", usedBy: [usedBy("web")] })];
 		const graph = buildGraph([service("web", ["us"]), service("api", ["us"])], outputs, "env-1");
-		expect(graph.edges.map((e) => [e.from, e.to, e.unresolved])).toEqual([["id-web", "id-api", []]]);
+		expect(graph.edges).toMatchObject([{ from: "id-web", to: "id-api", unresolved: [] }]);
 	});
 
 	test("leaves out a line with an end the caller cannot read", () => {
@@ -73,7 +92,7 @@ describe("buildGraph", () => {
 		spec.value.regions["eu"] = create(RegionTargetSchema, { enabled: false });
 		const outputs = [create(ResourceOutputsSchema, { resourceSlug: "api", usedBy: [usedBy("web")] })];
 		const graph = buildGraph([service("web", ["eu", "us"]), api], outputs, "env-1");
-		expect(graph.edges[0]?.unresolved).toEqual(["eu"]);
+		expect(graph.edges[0]).toMatchObject({ unresolved: ["eu"] });
 	});
 
 	test("keeps a resource of another environment only while a line reaches it", () => {
@@ -82,7 +101,7 @@ describe("buildGraph", () => {
 		const outputs = [create(ResourceOutputsSchema, { resourceSlug: "api", usedBy: [usedBy("web")] })];
 		const graph = buildGraph(resources, outputs, "env-1");
 		expect(graph.nodes.map((n) => n.id)).toEqual(["id-api", "id-web"]);
-		expect(graph.edges[0]?.unresolved).toEqual(["us"]);
+		expect(graph.edges[0]).toMatchObject({ unresolved: ["us"] });
 	});
 });
 
