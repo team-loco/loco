@@ -582,6 +582,37 @@ func TestSetSecretsOfAnUnchangedValueChangesNothing(t *testing.T) {
 	}
 }
 
+func TestSetSecretsListsEachVersionOnceAfterADeadlock(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server := f.server(t, newTestKeyProvider(t, "k1"))
+	// A sequence keeps its value when a transaction rolls back, so only the first write deadlocks.
+	if _, err := f.pool.Exec(t.Context(), `
+		CREATE SEQUENCE secret_writes;
+		CREATE FUNCTION deadlock_once() RETURNS trigger LANGUAGE plpgsql AS $$
+		BEGIN
+			IF nextval('secret_writes') = 1 THEN
+				RAISE 'deadlock detected' USING ERRCODE = 'deadlock_detected';
+			END IF;
+			RETURN NEW;
+		END $$;
+		CREATE TRIGGER deadlock_once BEFORE INSERT ON secrets
+		FOR EACH STATEMENT EXECUTE FUNCTION deadlock_once()`); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+
+	resp := f.set(t, server, map[string]string{"A": "1", "B": "2"})
+
+	got := make([]string, 0, len(resp.GetVersions()))
+	for _, version := range resp.GetVersions() {
+		got = append(got, fmt.Sprintf("%s:%d", version.GetName(), version.GetVersion()))
+	}
+	slices.Sort(got)
+	if want := []string{"A:1", "B:1"}; !slices.Equal(got, want) {
+		t.Fatalf("versions = %v, want %v", got, want)
+	}
+}
+
 func TestSetSecretsRefusesAServiceOverItsAggregateLimit(t *testing.T) {
 	f := newSecretFixture(t)
 	provider := newTestKeyProvider(t, "k1")
