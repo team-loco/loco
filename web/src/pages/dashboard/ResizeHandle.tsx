@@ -9,6 +9,13 @@ const KEY_STEPS: Partial<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 
 
 interface Drag {
 	x: number;
+	/** The columns the widget covered as the drag started. */
+	drawn: number;
+	columnPx: number;
+}
+
+/** A dragged corner: how many columns from the widget's left edge, and how wide a column is. */
+export interface Pull {
 	columns: number;
 	columnPx: number;
 }
@@ -17,24 +24,31 @@ interface Drag {
 export function ResizeHandle({
 	label,
 	columns,
+	drawnColumns,
 	disabled,
 	onResize,
+	onPull,
 }: {
 	label: string;
 	columns: number;
+	/** The columns the widget covers: a tile in a row of five covers fewer than its own. */
+	drawnColumns: number;
 	disabled: boolean;
 	onResize: (columns: number) => void;
+	/** Where the dragged corner is; undefined once let go. */
+	onPull: (pull: Pull | undefined) => void;
 }) {
 	const dragRef = useRef<Drag | null>(null);
 	const [dragging, setDragging] = useState(false);
 	const width = `${columns.toString()} of ${ROW_COLUMNS.toString()} columns`;
+	const clamp = (next: number) => Math.min(ROW_COLUMNS, Math.max(MIN_COLUMNS, next));
 	const resize = (next: number) => {
-		const clamped = Math.min(ROW_COLUMNS, Math.max(MIN_COLUMNS, next));
-		if (!disabled && clamped !== columns) onResize(clamped);
+		if (!disabled && next !== columns) onResize(next);
 	};
 	const end = () => {
 		dragRef.current = null;
 		setDragging(false);
+		onPull(undefined);
 	};
 	return (
 		<div className="group/resize flex items-center gap-2">
@@ -63,19 +77,24 @@ export function ResizeHandle({
 					const step = KEY_STEPS[event.key];
 					if (step === undefined) return;
 					event.preventDefault();
-					resize(columns + step);
+					resize(clamp(columns + step));
 				}}
 				onPointerDown={(event) => {
 					const grid = event.currentTarget.closest("[data-columns]");
 					if (disabled || grid === null) return;
 					event.preventDefault();
 					event.currentTarget.setPointerCapture(event.pointerId);
-					dragRef.current = { x: event.clientX, columns, columnPx: grid.clientWidth / ROW_COLUMNS };
+					dragRef.current = { x: event.clientX, drawn: drawnColumns, columnPx: grid.clientWidth / ROW_COLUMNS };
 					setDragging(true);
 				}}
 				onPointerMove={(event) => {
 					const from = dragRef.current;
-					if (from !== null) resize(from.columns + Math.round((event.clientX - from.x) / from.columnPx));
+					if (from === null) return;
+					const reached = from.drawn + (event.clientX - from.x) / from.columnPx;
+					const least = Math.min(MIN_COLUMNS, from.drawn);
+					const pulled = Math.min(ROW_COLUMNS, Math.max(least, reached));
+					resize(clamp(Math.round(pulled)));
+					onPull({ columns: pulled, columnPx: from.columnPx });
 				}}
 				onLostPointerCapture={end}
 			>
