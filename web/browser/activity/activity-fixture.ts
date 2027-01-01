@@ -88,6 +88,5 @@ export function eventsApi() {
 					],
 				};
 			},
-			async *streamEvents() {},
 		});
 }

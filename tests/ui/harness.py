@@ -227,56 +227,23 @@ def wait_for_query(page, check):
     page.wait_for_url(lambda url: check(parse_qs(urlparse(url).query)))
 
 
-def observe_event_batches(page):
-    """Observe complete Connect JSON event and audit messages, forwarding original chunks unchanged."""
-    page.add_init_script("""
-window.__eventStreamBatches = 0;
-window.__eventStreamCursorById = {};
-const originalFetch = window.fetch;
-window.fetch = async (...args) => {
-  const response = await originalFetch(...args);
-  const url = args[0] instanceof Request ? args[0].url : String(args[0]);
-  const isEventStream = url.endsWith('/StreamEvents') || url.endsWith('/StreamAudit');
-  if (!isEventStream) return response;
-  if (!response.ok || response.body === null) return response;
-  let pending = new Uint8Array();
-  const body = response.body.pipeThrough(new TransformStream({
-    transform(chunk, controller) {
-      const joined = new Uint8Array(pending.length + chunk.length);
-      joined.set(pending);
-      joined.set(chunk, pending.length);
-      pending = joined;
-      while (pending.length >= 5) {
-        const size = new DataView(pending.buffer, pending.byteOffset).getUint32(1);
-        if (pending.length < 5 + size) break;
-        const flags = pending[0];
-        if (flags & 1) throw new Error('Expected uncompressed Connect JSON test messages');
-        if (!(flags & 2)) {
-          const message = JSON.parse(new TextDecoder().decode(pending.subarray(5, 5 + size)));
-          window.__eventStreamBatches++;
-          for (const event of message.events ?? message.records ?? []) {
-            window.__eventStreamCursorById[event.id] = message.cursor;
-          }
-        }
-        pending = pending.subarray(5 + size);
-      }
-      controller.enqueue(chunk);
-    },
-  }));
-  return new Response(body, {
-    status: response.status, statusText: response.statusText, headers: response.headers,
-  });
-};
-""")
+def expect_check(page, method, matches=lambda body: True):
+    """Waits for the page's next check for new rows, such as ListEvents with a follow_cursor, whose JSON response matches.
 
+    The checks the shell makes for its deploy toasts, which name event types, do not count.
+    """
 
-def event_stream_input(request):
-    """Read the unary request envelope used by the real Connect JSON stream."""
-    body = request.post_data_buffer
-    assert request.headers["content-type"].startswith("application/connect+json")
-    assert body[0] == 0
-    assert int.from_bytes(body[1:5], "big") == len(body) - 5
-    return json.loads(body[5:])
+    def is_check(response):
+        if not response.url.endswith(f"/{method}"):
+            return False
+        sent = response.request.post_data_json
+        return bool(sent.get("followCursor")) and not (
+            sent.get("types") or sent.get("includeTotalCount")
+        )
+
+    return page.expect_response(
+        lambda response: is_check(response) and matches(response.json()), timeout=15000
+    )
 
 
 def open_settings_group(page, name):

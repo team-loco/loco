@@ -31,12 +31,7 @@ test("delayed environments and metrics show loading states without repeating ide
 			})
 			.on(EnvironmentService, { listEnvironments: async () => await environments.response })
 			.on(ObservabilityService, { queryMetrics: async () => await metrics.response })
-			.on(EventService, {
-				listEvents: async () => await events.response,
-				async *streamEvents() {
-					yield await idleStream.response;
-				},
-			})
+			.on(EventService, { listEvents: async () => await events.response })
 			.on(DeploymentService, {
 				async *watchDeployment() {
 					yield await idleStream.response;

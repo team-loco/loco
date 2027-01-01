@@ -172,7 +172,7 @@ function jobApi() {
 			listOrgWorkspaces: () => ({ workspaces: [{ id: "ws-1", orgId: "org-1", name: "shared" }] }),
 		})
 		.on(EnvironmentService, { listEnvironments: () => ({ environments: [env] }) })
-		.on(EventService, { listEvents: () => ({}), async *streamEvents() {} })
+		.on(EventService, { listEvents: () => ({}) })
 		.on(SecretService, { listSecrets: () => ({}) })
 		.on(ObservabilityService, { queryMetrics: () => ({}) });
 }

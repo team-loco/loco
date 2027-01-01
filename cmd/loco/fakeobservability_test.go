@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -15,6 +16,8 @@ import (
 	"github.com/team-loco/loco/internal/rpcerr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
+
+var errFakeStreamDropped = errors.New("fakeapi: trace stream dropped")
 
 const (
 	fakeTraceAge = 10 * time.Second

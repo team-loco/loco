@@ -1,36 +1,26 @@
-# loco event list --follow prints history, then new events once each across dropped connections.
+# loco event list --follow prints history, then each new event once, across a failed check and a database failover.
 [windows] skip 'sends SIGINT'
 fakeapi seed app
 fakeapi resource worker
 
 exec loco event list --follow &follow&
-fakeapi wait StreamEvents
-fakeapi publish-event
-fakeapi drop-event-stream
-fakeapi wait StreamEvents 2
-fakeapi publish-event
-fakeapi drop-event-stream
-fakeapi wait StreamEvents 3
+fakeapi wait ListEvents 3
+fakeapi fail-event-check
+fakeapi save-event
+fakeapi save-event
+# The failed check, then events 5, 6 and 7 back to back.
+fakeapi wait ListEvents 7
+fakeapi save-event
+fakeapi fail-over-events
+# The check that asks for a reload, the list after it and the next check.
+fakeapi wait ListEvents 10
 kill -INT follow
 wait follow
-fakeapi event-stream-cursors '[4 6 7]'
 stdout -count=1 '^TIME +RESOURCE +TYPE'
 stdout -count=1 '^2026-10-09T12:05:00Z +app +event-5 +agent'
 stdout -count=1 '^2026-10-09T12:06:00Z +worker +event-6 +agent'
 stdout -count=1 '^2026-10-09T12:07:00Z +app +event-7 +agent'
-
-exec loco resource events app -f -o json &json&
-fakeapi wait StreamEvents 4
-fakeapi publish-event
-fakeapi publish-event
-fakeapi drop-event-stream
-fakeapi wait StreamEvents 5
-kill -INT json
-wait json
-stdout -count=1 '^\{"seq":"7".*"type":"event-7"'
-stdout -count=1 '^\{"seq":"9".*"type":"event-9"'
-! stdout 'event-8'
-! stdout '"events"'
+stdout -count=1 '^2026-10-09T12:08:00Z +worker +event-8 +agent'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

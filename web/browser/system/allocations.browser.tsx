@@ -29,7 +29,7 @@ test("workspace allocation sorting resets paging and resource search preserves w
 			listEnvironments: () => ({ environments: [{ id: "env-1", name: "production", slug: "production" }] }),
 		})
 		.on(ConfigService, { getConfig: () => ({}) })
-		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
+		.on(EventService, { listEvents: () => ({ events: [] }) })
 		.on(ObservabilityService, { queryMetrics: () => ({}), queryRequestMetrics: () => ({}) })
 		.on(ClusterAdminService, {
 			listWorkspaceAllocations: (request) => {

@@ -73,7 +73,7 @@ export function resourceFixture(regions = [WEST]) {
 				deployment: state.deployments.find((candidate) => candidate.id === deploymentId),
 			}),
 		})
-		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} });
+		.on(EventService, { listEvents: () => ({ events: [] }) });
 	return fixture;
 }
 

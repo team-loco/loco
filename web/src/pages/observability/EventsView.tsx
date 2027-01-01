@@ -20,7 +20,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { Pager } from "@/components/design/Pager";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { useEnvironments } from "@/hooks/useEnvironment";
-import { useEventSubscription } from "@/hooks/useEventSubscription";
+import { useNewRows } from "@/hooks/useNewRows";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";
 import { useNow } from "@/hooks/useNow";
 import { useHeldError } from "@/hooks/useHeldError";
@@ -53,8 +53,7 @@ const EVENTS_PARAMS = {
 	event: parseAsString,
 };
 const NOW_TICK_MS = 30_000;
-// With the stream, a burst of new events refreshes the page and the counts at most this often.
-const PAGE_REFRESH_MS = 2_000;
+// New events refresh the counts at most this often.
 const COUNT_REFRESH_MS = 10_000;
 const EVENT_KEYS = ["type", "severity", "region", "reason", "producer", "resource"] as const;
 
@@ -95,14 +94,18 @@ export function EventsView() {
 	const chips = EVENT_KEYS.flatMap((key) => liveTokens("events", tokens, key).filter((t) => !t.neg));
 	const resourceChips = chips.filter((t) => t.key === "resource");
 	const filter = eventFilter(chips);
-	const page = useTokenPage(listEvents, { ...base, filter, pageSize: params.size }, params.page, {
-		enabled,
-		placeholderData: keepPreviousData,
-	});
+	const list = { ...base, filter, pageSize: params.size };
+	const page = useTokenPage(
+		listEvents,
+		{ ...list, includeFollowCursor: true },
+		params.page,
+		{ enabled, placeholderData: keepPreviousData },
+		list,
+	);
 	const freshHistory = page.query.isSuccess && page.query.isFetchedAfterMount;
 	const historyReady = freshHistory && !page.query.isPlaceholderData;
-	const initialCursor = historyReady ? (page.query.data?.streamCursor ?? "") : "";
-	const stream = useEventStream({
+	const initialCursor = historyReady ? (page.query.data?.followCursor ?? "") : "";
+	const following = useNewEvents({
 		orgId,
 		workspaceId,
 		deploymentId,
@@ -193,7 +196,7 @@ export function EventsView() {
 					/>
 				}
 			/>
-			<EventStreamNotice error={stream.error} onRetry={stream.retry} />
+			<EventStreamNotice error={following.error} onRetry={following.retry} />
 		</>
 	);
 
@@ -260,9 +263,9 @@ export function EventsView() {
 							</ToggleGroupItem>
 						</ToggleGroup>
 						{filters}
-						{stream.newEvents > 0 && pager.onFirst !== null && (
+						{following.newEvents > 0 && pager.onFirst !== null && (
 							<Button variant="ghost" size="sm" onClick={pager.onFirst}>
-								{stream.newEvents === 1 ? "1 new event" : `${formatTotal(stream.newEvents)} new events`}
+								{following.newEvents === 1 ? "1 new event" : `${formatTotal(following.newEvents)} new events`}
 							</Button>
 						)}
 					</div>
@@ -322,11 +325,11 @@ export function EventsView() {
 }
 
 /**
- * Streams the environment's new events while on. On the first page a burst of events
- * refetches the page at most once per PAGE_REFRESH_MS and the counts at most once per COUNT_REFRESH_MS,
- * one request at a time; on later pages it counts the new events instead of moving rows under the reader.
+ * Checks for the environment's new events while on. On the first page new events refetch the page; on later
+ * pages it counts them and leaves the rows under the reader in place. The other counts refetch at most once per
+ * COUNT_REFRESH_MS.
  */
-function useEventStream({
+function useNewEvents({
 	orgId,
 	workspaceId,
 	deploymentId,
@@ -358,31 +361,33 @@ function useEventStream({
 	const key = `${scope}/${JSON.stringify(filter)}`;
 	const [viewed, setViewed] = useState({ scope, cursor: "" });
 
-	const invalidate = (counts: boolean) => async () => {
+	const invalidate = async (matches: (input: Partial<ListEventsRequest>) => boolean) => {
 		await queryClient.invalidateQueries({
 			queryKey: createConnectQueryKey({ schema: listEvents, cardinality: "finite" }),
 			predicate: (q) => {
 				const input = (q.queryKey[1] as { input?: Partial<ListEventsRequest> } | undefined)?.input;
-				return input?.readableResources === true && (input.pageSize === 1) === counts;
+				return input?.readableResources === true && matches(input);
 			},
 		});
 	};
-	const refreshPage = useCoalescedRefresh(invalidate(false), PAGE_REFRESH_MS, on, key);
-	const refreshCounts = useCoalescedRefresh(invalidate(true), COUNT_REFRESH_MS, on, key);
-	const subscription = useEventSubscription(
-		{
-			orgId,
-			workspaceId,
-			deploymentId,
-			environmentId,
-			readableResources: true,
-			...bounds,
+	const isArrivals = (input: Partial<ListEventsRequest>) => Boolean(input.followCursor);
+	const isCount = (input: Partial<ListEventsRequest>) => input.pageSize === 1 && !isArrivals(input);
+	const refreshCounts = useCoalescedRefresh(
+		async () => {
+			await invalidate(isCount);
 		},
+		COUNT_REFRESH_MS,
+		on,
+		key,
+	);
+	const following = useNewRows(
+		listEvents,
+		{ orgId, workspaceId, deploymentId, environmentId, readableResources: true, ...bounds },
 		on,
 		initialCursor,
-		() => {
+		async () => {
 			refreshCounts();
-			if (onFirstPage) refreshPage();
+			await invalidate((input) => (onFirstPage ? !isCount(input) : isArrivals(input)));
 		},
 	);
 	const historyReady = initialCursor !== "";
@@ -403,11 +408,12 @@ function useEventStream({
 			...bounds,
 			pageSize: 1,
 			includeTotalCount: true,
-			afterCursor: viewed.scope === scope ? viewed.cursor : "",
+			followCursor: viewed.scope === scope ? viewed.cursor : "",
 		},
 		{ enabled: countArrivals },
 	);
-	return { ...subscription, newEvents: received.data?.totalCount ?? 0 };
+	if (received.data?.reload) setViewed({ scope, cursor: received.data.followCursor });
+	return { ...following, newEvents: received.data?.totalCount ?? 0 };
 }
 
 /** The events the resource chips keep, of one severity or all, for the severity tabs. */

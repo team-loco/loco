@@ -6,7 +6,7 @@ import { EventService, type Event } from "@gen/loco/event/v1/event_pb";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useEffectEvent, useState } from "react";
 
-import { followEvents } from "@/lib/follow-events";
+import { NEW_ROWS_CHECK_MS, NEW_ROWS_PAGE_SIZE, readNewRows } from "@/hooks/useNewRows";
 import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 
 const DEPLOY_EVENT_TYPES = [
@@ -17,11 +17,12 @@ const DEPLOY_EVENT_TYPES = [
 	"resource.degraded",
 ];
 /**
- * Streams the environment's deployment events from the position the history ended at, while the tab is visible,
- * and hands each batch to `onEvents`. Each batch refetches the deployment lists on screen and turns the result on,
- * so the shell starts reading deployments only once one changes; a new deployment also refetches the resource
- * list, for its name, and the environment list, for which environments can be deleted.
- * A tab that becomes visible again reads that position anew, then refetches the deployments once to catch up.
+ * Checks for the environment's new deployment events while the tab is visible and hands them to `onEvents`, oldest
+ * first. New events refetch the deployment lists on screen and turn the result on, so the shell starts reading
+ * deployments only once one changes; a new deployment also refetches the resource list, for its name, and the
+ * environment list, for which environments can be deleted.
+ * A tab that becomes visible again starts from that moment and refetches the deployments once to catch up. A failed
+ * check is repeated at the next one.
  */
 export function useDeployEvents(
 	orgId: string | null,
@@ -48,45 +49,58 @@ export function useDeployEvents(
 				});
 			}
 		};
-		let abort: AbortController | null = null;
-		const open = (catchUp: boolean) => {
-			abort = new AbortController();
-			const scope = { orgId, workspaceId, environmentId, readableResources: true };
-			let boundary = "";
-			let reads = 0;
-			void followEvents(
-				async function* (cursor, signal) {
-					if (boundary === "") {
-						const retried = reads++ > 0;
-						boundary = (await client.listEvents({ ...scope, pageSize: 1 }, { signal })).streamCursor;
-						if (catchUp || retried) refetch([]);
-					}
-					yield* client.streamEvents({ ...scope, types: DEPLOY_EVENT_TYPES, cursor: cursor || boundary }, { signal });
-				},
-				(events) => {
-					handle(events);
-					refetch(events);
-				},
-				abort.signal,
-			);
+		const scope = { orgId, workspaceId, environmentId, readableResources: true };
+		let cursor = "";
+		// Whether deployments may have changed between the lists on screen and the next cursor.
+		let missed = false;
+		let request: AbortController | null = null;
+		const check = async () => {
+			if (document.hidden || request !== null) return;
+			const started = new AbortController();
+			request = started;
+			const first = cursor === "";
+			try {
+				const pages = first
+					? [await client.listEvents({ ...scope, pageSize: 1, includeFollowCursor: true }, { signal: started.signal })]
+					: await readNewRows(
+							cursor,
+							async (followCursor) =>
+								await client.listEvents(
+									{ ...scope, pageSize: NEW_ROWS_PAGE_SIZE, types: DEPLOY_EVENT_TYPES, followCursor },
+									{ signal: started.signal },
+								),
+						);
+				if (started.signal.aborted) return;
+				const events = first ? [] : pages.flatMap((page) => page.events.toReversed());
+				if (events.length > 0) handle(events);
+				if (events.length > 0 || missed || pages.some((page) => page.reload)) refetch(events);
+				cursor = pages.at(-1)!.followCursor;
+				missed = false;
+			} catch {
+				if (first) missed = true;
+			} finally {
+				if (request === started) request = null;
+			}
 		};
-		const close = () => {
-			abort?.abort();
-			abort = null;
+		const stop = () => {
+			request?.abort();
+			request = null;
 		};
-		// A hidden tab holds no stream; on return it streams from then on and refetches what changed meanwhile.
 		const onVisibility = () => {
-			if (document.hidden) {
-				close();
+			if (!document.hidden) {
+				void check();
 				return;
 			}
-			if (abort !== null) return;
-			open(true);
+			stop();
+			cursor = "";
+			missed = true;
 		};
-		if (!document.hidden) open(false);
+		void check();
+		const timer = setInterval(() => void check(), NEW_ROWS_CHECK_MS);
 		document.addEventListener("visibilitychange", onVisibility);
 		return () => {
-			close();
+			clearInterval(timer);
+			stop();
 			document.removeEventListener("visibilitychange", onVisibility);
 		};
 	}, [orgId, workspaceId, environmentId, transport, queryClient]);

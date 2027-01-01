@@ -200,7 +200,7 @@ export function dashboardApi() {
 			queryDeploymentBuckets: () => ({ buckets: [] }),
 		})
 		.on(BuildService, { listBuilds: () => ({}) })
-		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
+		.on(EventService, { listEvents: () => ({ events: [] }) })
 		.on(ObservabilityService, {
 			queryMetrics: () => ({ series: [] }),
 			queryRequestMetrics: () => ({ buckets: [] }),
