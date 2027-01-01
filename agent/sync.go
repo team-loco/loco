@@ -247,7 +247,12 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 			return ctx.Err()
 		})
 	}
-	if err := a.sendInventory(ctx, session, send); err != nil {
+	// Retries at the longest delay until the stream ends.
+	retry := newReconnectBackoff(a.cfg).DelayFunc()
+	err := retry.Until(ctx, true, true, func(ctx context.Context) (bool, error) {
+		return a.sendInventory(ctx, session, send), nil
+	})
+	if err != nil {
 		return err
 	}
 	detach := a.watcher.Attach(func(status *agentv1.PlacementStatus) {
@@ -280,15 +285,13 @@ func (a *Agent) reportInventory(ctx context.Context, session *syncSession, send 
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			err := a.sendInventory(ctx, session, send)
-			if err != nil {
-				slog.ErrorContext(ctx, "failed to build inventory", "error", err)
-			}
+			a.sendInventory(ctx, session, send)
 		}
 	}
 }
 
-func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) error {
+// sendInventory reports whether it sent the inventory. It logs and counts a failure.
+func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) bool {
 	sequence := session.buildStartSequence.Load()
 	err := a.builds.WithInventory(ctx, func(builds []*agentv1.InventoryBuild) error {
 		return a.watcher.WithInventory(ctx, func(inventory *agentv1.Inventory) error {
@@ -303,8 +306,9 @@ func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send fu
 	})
 	if err != nil && ctx.Err() == nil {
 		a.stats.inventoryFailures.Add(1)
+		slog.ErrorContext(ctx, "failed to send inventory", "error", err)
 	}
-	return err
+	return err == nil
 }
 
 func buildStatusRequest(status *agentv1.BuildStatus) *agentv1.SyncRequest {

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
@@ -116,6 +117,56 @@ func TestInventoryStopsAfterAFailedChunk(t *testing.T) {
 	}
 }
 
+// unlistableBuilds fails the inventories that failures counts down.
+type unlistableBuilds struct {
+	buildwatch.Disabled
+	failures int
+}
+
+func (b *unlistableBuilds) WithInventory(
+	ctx context.Context, fn func([]*agentv1.InventoryBuild) error,
+) error {
+	if b.failures > 0 {
+		b.failures--
+		return errors.New("list Builds: the Kubernetes API is unavailable")
+	}
+	return b.Disabled.WithInventory(ctx, fn)
+}
+
+func TestAStreamSendsItsInventoryAndStatusesAfterTheFirstReadsFail(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cfg := testConfig()
+	cfg.InventoryInterval = time.Hour
+	cfg.ReconnectBaseDelay = time.Millisecond
+	cfg.ReconnectMaxDelay = 2 * time.Millisecond
+	// The retries go on past the one that reaches the longest delay.
+	builds := &unlistableBuilds{failures: 5}
+	a := &Agent{cfg: cfg, builds: builds, watcher: bootstrapWatcher(t, ctx, 1), jobs: jobwatch.New(nil)}
+	session := &syncSession{outbound: make(chan *agentv1.SyncRequest), done: ctx.Done()}
+	ended := make(chan error, 1)
+	go func() { ended <- a.reportState(ctx, session) }()
+	receive := func() *agentv1.SyncRequest {
+		t.Helper()
+		select {
+		case msg := <-session.outbound:
+			return msg
+		case err := <-ended:
+			t.Fatalf("reporting ended before the inventory and statuses were sent: %v", err)
+			return nil
+		}
+	}
+	if msg := receive(); len(msg.GetInventoryChunk().GetEntries()) != 1 {
+		t.Fatalf("first message = %v, want the inventory of one Placement", msg)
+	}
+	if msg := receive(); msg.GetStatus() == nil {
+		t.Fatalf("second message = %v, want the Placement's status", msg)
+	}
+	cancel()
+	if err := <-ended; !errors.Is(err, context.Canceled) {
+		t.Fatalf("reporting ended with %v, want the stream's cancellation", err)
+	}
+}
+
 func TestInventorySequencesProcessedBuildStarts(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	a := &Agent{
@@ -137,13 +188,13 @@ func TestInventorySequencesProcessedBuildStarts(t *testing.T) {
 	}
 	check := func(want uint64) {
 		t.Helper()
-		if err := a.sendInventory(ctx, session, func(inventory *agentv1.Inventory) error {
+		if !a.sendInventory(ctx, session, func(inventory *agentv1.Inventory) error {
 			if got := inventory.GetBuildStartSequence(); got != want {
 				t.Fatalf("inventory sequence = %d, want %d", got, want)
 			}
 			return nil
-		}); err != nil {
-			t.Fatal(err)
+		}) {
+			t.Fatal("the inventory was not sent")
 		}
 	}
 	start(1)
