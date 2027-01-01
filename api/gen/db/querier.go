@@ -178,7 +178,8 @@ type Querier interface {
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
 	ExpireAuditRecords(ctx context.Context, arg ExpireAuditRecordsParams) ([]int64, error)
-	// Locks each build's resource before the build, in resource id order.
+	// Locks each build's resource before the build, in resource id order. A build's wait starts when it
+	// is recorded, which its ID holds; created_at, when it was requested, is never later and has the index.
 	ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error)
 	// Records what each waiting build, or only_id alone, waits for: its turn, or a cluster when its platform has none.
 	ExplainWaitingBuilds(ctx context.Context, arg ExplainWaitingBuildsParams) error
@@ -249,8 +250,8 @@ type Querier interface {
 	// The newest version of the resource in the environment that was not canceled.
 	GetLatestEnvironmentDeployment(ctx context.Context, arg GetLatestEnvironmentDeploymentParams) (Deployment, error)
 	GetLiveDeploymentForRegion(ctx context.Context, arg GetLiveDeploymentForRegionParams) (GetLiveDeploymentForRegionRow, error)
-	// A build of the resource from the same origin environment requested after the given one, other
-	// than a failed or canceled one.
+	// A build of the resource from the same origin environment requested after the given one that can
+	// still deploy: not a failed or canceled one, and an upload once its source arrived.
 	GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error)
 	GetOrgBucketStorage(ctx context.Context, orgID uuid.UUID) (GetOrgBucketStorageRow, error)
 	GetOrgByID(ctx context.Context, id uuid.UUID) (Organization, error)
@@ -294,7 +295,13 @@ type Querier interface {
 	GetWorkspaceByIDQuery(ctx context.Context, id uuid.UUID) (GetWorkspaceByIDQueryRow, error)
 	GetWorkspaceDefaultEnvironment(ctx context.Context, workspaceID uuid.UUID) (Environment, error)
 	GetWorkspaceOrganizationIDByResourceID(ctx context.Context, id uuid.UUID) (GetWorkspaceOrganizationIDByResourceIDRow, error)
+	// Whether the environment has a build of the resource requested at or after the time, an upload once
+	// its source arrived. A failed or canceled build counts: a push skipped for a newer build stays skipped.
+	HasBuildRequestedSince(ctx context.Context, arg HasBuildRequestedSinceParams) (bool, error)
 	HasInaccessibleAccountDeletionTokens(ctx context.Context, arg HasInaccessibleAccountDeletionTokensParams) (bool, error)
+	// Whether someone chose the resource's version in the environment at or after the time: by a rollback,
+	// or by a redeploy or an image that differs from the version deployed last before it.
+	HasOtherVersionDeployedSince(ctx context.Context, arg HasOtherVersionDeployedSinceParams) (bool, error)
 	HasScopeInOrg(ctx context.Context, arg HasScopeInOrgParams) (*bool, error)
 	InsertAuditRecord(ctx context.Context, arg InsertAuditRecordParams) (uuid.UUID, error)
 	InsertDeploymentActivity(ctx context.Context, arg InsertDeploymentActivityParams) error
@@ -310,10 +317,6 @@ type Querier interface {
 	IsLiveRegion(ctx context.Context, region string) (bool, error)
 	IsOrgMember(ctx context.Context, arg IsOrgMemberParams) (bool, error)
 	IsOrgMemberEmail(ctx context.Context, arg IsOrgMemberEmailParams) (bool, error)
-	// Whether someone chose another version for the environment after a push arrived: a build requested
-	// since, whatever became of it, or a deployment that returned to an earlier build or named an image.
-	// A build's first deployment is as old as the build.
-	IsPushReplaced(ctx context.Context, arg IsPushReplacedParams) (bool, error)
 	LinkGitHubInstallation(ctx context.Context, arg LinkGitHubInstallationParams) (GithubInstallation, error)
 	ListAPITokensForEntity(ctx context.Context, arg ListAPITokensForEntityParams) ([]ListAPITokensForEntityRow, error)
 	// Keep these predicates aligned with OrgAdminHasNoActiveSuccessor, which DeleteUser checks.

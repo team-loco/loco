@@ -227,6 +227,28 @@ func (w *GitHubPushWorker) Work(ctx context.Context, job *river.Job[GitHubPushAr
 	})
 }
 
+// hasVersionSince reports whether someone chose another version for the environment at or after since.
+func hasVersionSince(
+	ctx context.Context, qtx *genDb.Queries, resourceID, environmentID uuid.UUID, since time.Time,
+) (bool, error) {
+	built, err := qtx.HasBuildRequestedSince(ctx, genDb.HasBuildRequestedSinceParams{
+		ResourceID: resourceID, EnvironmentID: environmentID, Since: since,
+	})
+	if err != nil {
+		return false, fmt.Errorf("look for a build newer than the push: %w", err)
+	}
+	if built {
+		return true, nil
+	}
+	deployed, err := qtx.HasOtherVersionDeployedSince(ctx, genDb.HasOtherVersionDeployedSinceParams{
+		ResourceID: resourceID, EnvironmentID: environmentID, Since: since,
+	})
+	if err != nil {
+		return false, fmt.Errorf("look for a deployment newer than the push: %w", err)
+	}
+	return deployed, nil
+}
+
 // deploy builds the commit and deploys it in tx, unless the source stopped tracking the branch,
 // the environment got another version after the push arrived, or nothing runs there to replace.
 func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, job *river.Job[GitHubPushArgs]) error {
@@ -235,11 +257,9 @@ func (w *GitHubPushWorker) deploy(ctx context.Context, tx pgx.Tx, job *river.Job
 	if err != nil || !tracked {
 		return err
 	}
-	replaced, err := qtx.IsPushReplaced(ctx, genDb.IsPushReplacedParams{
-		ResourceID: target.resource.ID, EnvironmentID: target.env.ID, PushedAt: job.CreatedAt,
-	})
+	replaced, err := hasVersionSince(ctx, qtx, target.resource.ID, target.env.ID, job.CreatedAt)
 	if err != nil {
-		return fmt.Errorf("look for a version newer than the push: %w", err)
+		return err
 	}
 	if replaced {
 		slog.InfoContext(ctx, "push not deployed: the environment has a newer version",

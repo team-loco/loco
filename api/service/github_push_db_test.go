@@ -559,6 +559,19 @@ func TestGitHubPushStaysSkippedAfterTheNewerBuildFailed(t *testing.T) {
 	}
 }
 
+func TestGitHubPushDeploysDespiteAnUnfinishedUpload(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	f.create(t, 10)
+	f.work(t)
+	if got := f.deployedPushes(t); !slices.Equal(got, []string{pushSHA}) {
+		t.Fatalf("deployed pushes = %v, want %s", got, pushSHA)
+	}
+}
+
 func TestGitHubPushYieldsToAVersionDeployedAfterIt(t *testing.T) {
 	t.Parallel()
 	cases := map[string]struct {

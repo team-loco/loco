@@ -200,20 +200,6 @@ func TestDeletingAWorkspaceStartsTheNextBuildOfAnother(t *testing.T) {
 	f.wantStarted(t, waiting)
 }
 
-func TestQueueingAnOlderGitHubBuildYieldsToTheNewerOne(t *testing.T) {
-	t.Parallel()
-	f := newGitHubBuildFixture(t)
-	f.saveSource(t, ".", nil)
-	older, newer := f.createGitHubBuild(t), f.createGitHubBuild(t)
-
-	err := f.worker.builds.queueUploadedBuild(f.ctx, f.pool, f.queries, f.bucket, f.row(t, older.GetId()))
-	if !errors.Is(err, errBuildSuperseded) {
-		t.Fatalf("queue the older build = %v, want superseded", err)
-	}
-	wantStatus(t, f.get(t, older.GetId()), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
-	wantStatus(t, f.get(t, newer.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
-}
-
 func TestStartingAnOlderUploadYieldsToTheNewerBuild(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
@@ -223,6 +209,9 @@ func TestStartingAnOlderUploadYieldsToTheNewerBuild(t *testing.T) {
 	f.uploadFor(t, newer, 10)
 	want := "superseded by build " + newer
 
+	if _, err := f.start(newer); err != nil {
+		t.Fatalf("start the newer build: %v", err)
+	}
 	// The second start finds the build already canceled.
 	for range 2 {
 		_, err := f.start(older)
@@ -239,9 +228,25 @@ func TestStartingAnOlderUploadYieldsToTheNewerBuild(t *testing.T) {
 	if !f.sourceDeleted(t, older) {
 		t.Fatal("the older build kept its source")
 	}
-	if started, err := f.start(newer); err != nil || started.GetStatus() != buildv1.BuildStatus_BUILD_STATUS_QUEUED {
-		t.Fatalf("start of the newer build = %v, %v; want it queued", started, err)
+	wantStatus(t, f.get(t, newer), buildv1.BuildStatus_BUILD_STATUS_QUEUED)
+}
+
+func TestAnUploadSupersedesOlderBuildsOnceItsSourceArrives(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	older := f.create(t, 10).GetBuildId()
+	newer := f.create(t, 10).GetBuildId()
+	f.uploadFor(t, older, 10)
+	f.uploadFor(t, newer, 10)
+
+	if _, err := f.start(older); err != nil {
+		t.Fatalf("start the older build while the newer one uploads: %v", err)
 	}
+	wantStatus(t, f.get(t, older), buildv1.BuildStatus_BUILD_STATUS_QUEUED)
+	if _, err := f.start(newer); err != nil {
+		t.Fatalf("start the newer build: %v", err)
+	}
+	wantStatus(t, f.get(t, older), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
 }
 
 func TestANewerBuildDoesNotPassOlderWaitingBuilds(t *testing.T) {

@@ -351,6 +351,7 @@ WITH expired AS MATERIALIZED (
   SELECT e.id, e.resource_id FROM builds e
   WHERE e.status = 'awaiting_upload'
     AND e.created_at < $3
+    AND uuid_extract_timestamp(e.id) < $3
   ORDER BY e.created_at, e.id
   LIMIT $4
 ), locked AS MATERIALIZED (
@@ -372,7 +373,7 @@ RETURNING id, resource_id, source_type
 type ExpireAwaitingUploadBuildsParams struct {
 	DownloadMessage string    `json:"downloadMessage"`
 	Message         string    `json:"message"`
-	CreatedBefore   time.Time `json:"createdBefore"`
+	RecordedBefore  time.Time `json:"recordedBefore"`
 	MaxBuilds       int32     `json:"maxBuilds"`
 }
 
@@ -382,12 +383,13 @@ type ExpireAwaitingUploadBuildsRow struct {
 	SourceType string    `json:"sourceType"`
 }
 
-// Locks each build's resource before the build, in resource id order.
+// Locks each build's resource before the build, in resource id order. A build's wait starts when it
+// is recorded, which its ID holds; created_at, when it was requested, is never later and has the index.
 func (q *Queries) ExpireAwaitingUploadBuilds(ctx context.Context, arg ExpireAwaitingUploadBuildsParams) ([]ExpireAwaitingUploadBuildsRow, error) {
 	rows, err := q.db.Query(ctx, expireAwaitingUploadBuilds,
 		arg.DownloadMessage,
 		arg.Message,
-		arg.CreatedBefore,
+		arg.RecordedBefore,
 		arg.MaxBuilds,
 	)
 	if err != nil {
@@ -683,7 +685,7 @@ SELECT id FROM builds
 WHERE resource_id = $1
   AND origin_environment_id IS NOT DISTINCT FROM $2
   AND (created_at, id) > ($3::timestamptz, $4::uuid)
-  AND status IN ('awaiting_upload', 'queued', 'running', 'succeeded')
+  AND (status IN ('queued', 'running', 'succeeded') OR (status = 'awaiting_upload' AND source_type = 'github'))
 ORDER BY created_at DESC, id DESC
 LIMIT 1
 `
@@ -695,8 +697,8 @@ type GetNewerBuildParams struct {
 	ID                  uuid.UUID  `json:"id"`
 }
 
-// A build of the resource from the same origin environment requested after the given one, other
-// than a failed or canceled one.
+// A build of the resource from the same origin environment requested after the given one that can
+// still deploy: not a failed or canceled one, and an upload once its source arrived.
 func (q *Queries) GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, getNewerBuild,
 		arg.ResourceID,
@@ -707,6 +709,69 @@ func (q *Queries) GetNewerBuild(ctx context.Context, arg GetNewerBuildParams) (u
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const hasBuildRequestedSince = `-- name: HasBuildRequestedSince :one
+SELECT EXISTS (
+  SELECT 1 FROM builds
+  WHERE resource_id = $1
+    AND origin_environment_id = $2::uuid
+    AND created_at >= $3::timestamptz
+    AND NOT (source_type = 'upload' AND status = 'awaiting_upload')
+)
+`
+
+type HasBuildRequestedSinceParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Since         time.Time `json:"since"`
+}
+
+// Whether the environment has a build of the resource requested at or after the time, an upload once
+// its source arrived. A failed or canceled build counts: a push skipped for a newer build stays skipped.
+func (q *Queries) HasBuildRequestedSince(ctx context.Context, arg HasBuildRequestedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasBuildRequestedSince, arg.ResourceID, arg.EnvironmentID, arg.Since)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const hasOtherVersionDeployedSince = `-- name: HasOtherVersionDeployedSince :one
+WITH before AS (
+  SELECT build_id, image_repository, image_digest FROM deployment_requests
+  WHERE resource_id = $1
+    AND environment_id = $2::uuid
+    AND created_at < $3::timestamptz
+  ORDER BY created_at DESC, id DESC
+  LIMIT 1
+)
+SELECT EXISTS (
+  SELECT 1 FROM deployment_requests d
+  LEFT JOIN before ON true
+  WHERE d.resource_id = $1
+    AND d.environment_id = $2::uuid
+    AND d.created_at >= $3::timestamptz
+    AND (d.trigger = 'rollback' OR (
+      (d.trigger = 'redeploy' OR d.build_id IS NULL)
+      AND COALESCE(d.build_id::text, d.image_repository || '@' || d.image_digest) IS DISTINCT FROM
+          COALESCE(before.build_id::text, before.image_repository || '@' || before.image_digest)
+    ))
+)
+`
+
+type HasOtherVersionDeployedSinceParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Since         time.Time `json:"since"`
+}
+
+// Whether someone chose the resource's version in the environment at or after the time: by a rollback,
+// or by a redeploy or an image that differs from the version deployed last before it.
+func (q *Queries) HasOtherVersionDeployedSince(ctx context.Context, arg HasOtherVersionDeployedSinceParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasOtherVersionDeployedSince, arg.ResourceID, arg.EnvironmentID, arg.Since)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const isBuildDigestLive = `-- name: IsBuildDigestLive :one
@@ -739,45 +804,6 @@ func (q *Queries) IsBuildDigestLive(ctx context.Context, arg IsBuildDigestLivePa
 	var i IsBuildDigestLiveRow
 	err := row.Scan(&i.Building, &i.InUse)
 	return i, err
-}
-
-const isPushReplaced = `-- name: IsPushReplaced :one
-SELECT (EXISTS (
-  SELECT 1 FROM builds b
-  WHERE b.resource_id = $1
-    AND b.origin_environment_id = $2::uuid
-    AND b.created_at >= $3::timestamptz
-) OR EXISTS (
-  SELECT 1 FROM deployment_requests d
-  WHERE d.resource_id = $1
-    AND d.environment_id = $2::uuid
-    AND d.created_at >= $3::timestamptz
-    AND (d.build_id IS NULL OR d.source_deployment_id IS NOT NULL)
-    AND COALESCE(d.build_id::text, d.image_repository || '@' || d.image_digest) IS DISTINCT FROM (
-      SELECT COALESCE(p.build_id::text, p.image_repository || '@' || p.image_digest) FROM deployment_requests p
-      WHERE p.resource_id = $1
-        AND p.environment_id = $2::uuid
-        AND p.created_at < $3::timestamptz
-      ORDER BY p.created_at DESC, p.id DESC
-      LIMIT 1
-    )
-))::boolean AS replaced
-`
-
-type IsPushReplacedParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-	PushedAt      time.Time `json:"pushedAt"`
-}
-
-// Whether someone chose another version for the environment after a push arrived: a build requested
-// since, whatever became of it, or a deployment that returned to an earlier build or named an image.
-// A build's first deployment is as old as the build.
-func (q *Queries) IsPushReplaced(ctx context.Context, arg IsPushReplacedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isPushReplaced, arg.ResourceID, arg.EnvironmentID, arg.PushedAt)
-	var replaced bool
-	err := row.Scan(&replaced)
-	return replaced, err
 }
 
 const listActiveBuildSourceKeys = `-- name: ListActiveBuildSourceKeys :many

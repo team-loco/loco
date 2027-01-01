@@ -30,22 +30,6 @@ FROM scratch
 COPY main.go /
 -- app/main.go --
 package main
--- app/.dockerignore --
-node_modules
-!.env
-!.git
--- app/.env --
-SECRET=root
--- app/.env.local --
-SECRET=local
--- app/web/.env --
-SECRET=nested
--- app/web/index.js --
-console.log("app")
--- app/node_modules/left-pad/index.js --
-module.exports = 1
--- app/.git/HEAD --
-ref: refs/heads/main
 -- plan.json --
 {
   "revision": "7",

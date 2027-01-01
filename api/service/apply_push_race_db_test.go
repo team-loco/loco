@@ -173,6 +173,11 @@ func TestPushYieldsToARollbackMadeAfterIt(t *testing.T) {
 	}, r.adminScopes(t)...); err != nil {
 		t.Fatalf("roll back: %v", err)
 	}
+	// Pruning the history deletes the deployment a rollback returned to.
+	if _, err := r.pool.Exec(t.Context(),
+		"UPDATE deployment_requests SET source_deployment_id = NULL WHERE trigger = 'rollback'"); err != nil {
+		t.Fatal(err)
+	}
 	r.runPush(t)
 
 	if pushed := r.pushBuilds(t); len(pushed) != 0 {

@@ -111,40 +111,50 @@ WHERE id = sqlc.arg(id)
   AND status = 'awaiting_upload';
 
 -- name: GetNewerBuild :one
--- A build of the resource from the same origin environment requested after the given one, other
--- than a failed or canceled one.
+-- A build of the resource from the same origin environment requested after the given one that can
+-- still deploy: not a failed or canceled one, and an upload once its source arrived.
 SELECT id FROM builds
 WHERE resource_id = sqlc.arg(resource_id)
   AND origin_environment_id IS NOT DISTINCT FROM sqlc.narg(origin_environment_id)
   AND (created_at, id) > (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
-  AND status IN ('awaiting_upload', 'queued', 'running', 'succeeded')
+  AND (status IN ('queued', 'running', 'succeeded') OR (status = 'awaiting_upload' AND source_type = 'github'))
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
--- name: IsPushReplaced :one
--- Whether someone chose another version for the environment after a push arrived: a build requested
--- since, whatever became of it, or a deployment that returned to an earlier build or named an image.
--- A build's first deployment is as old as the build.
-SELECT (EXISTS (
-  SELECT 1 FROM builds b
-  WHERE b.resource_id = sqlc.arg(resource_id)
-    AND b.origin_environment_id = sqlc.arg(environment_id)::uuid
-    AND b.created_at >= sqlc.arg(pushed_at)::timestamptz
-) OR EXISTS (
+-- name: HasBuildRequestedSince :one
+-- Whether the environment has a build of the resource requested at or after the time, an upload once
+-- its source arrived. A failed or canceled build counts: a push skipped for a newer build stays skipped.
+SELECT EXISTS (
+  SELECT 1 FROM builds
+  WHERE resource_id = sqlc.arg(resource_id)
+    AND origin_environment_id = sqlc.arg(environment_id)::uuid
+    AND created_at >= sqlc.arg(since)::timestamptz
+    AND NOT (source_type = 'upload' AND status = 'awaiting_upload')
+);
+
+-- name: HasOtherVersionDeployedSince :one
+-- Whether someone chose the resource's version in the environment at or after the time: by a rollback,
+-- or by a redeploy or an image that differs from the version deployed last before it.
+WITH before AS (
+  SELECT build_id, image_repository, image_digest FROM deployment_requests
+  WHERE resource_id = sqlc.arg(resource_id)
+    AND environment_id = sqlc.arg(environment_id)::uuid
+    AND created_at < sqlc.arg(since)::timestamptz
+  ORDER BY created_at DESC, id DESC
+  LIMIT 1
+)
+SELECT EXISTS (
   SELECT 1 FROM deployment_requests d
+  LEFT JOIN before ON true
   WHERE d.resource_id = sqlc.arg(resource_id)
     AND d.environment_id = sqlc.arg(environment_id)::uuid
-    AND d.created_at >= sqlc.arg(pushed_at)::timestamptz
-    AND (d.build_id IS NULL OR d.source_deployment_id IS NOT NULL)
-    AND COALESCE(d.build_id::text, d.image_repository || '@' || d.image_digest) IS DISTINCT FROM (
-      SELECT COALESCE(p.build_id::text, p.image_repository || '@' || p.image_digest) FROM deployment_requests p
-      WHERE p.resource_id = sqlc.arg(resource_id)
-        AND p.environment_id = sqlc.arg(environment_id)::uuid
-        AND p.created_at < sqlc.arg(pushed_at)::timestamptz
-      ORDER BY p.created_at DESC, p.id DESC
-      LIMIT 1
-    )
-))::boolean AS replaced;
+    AND d.created_at >= sqlc.arg(since)::timestamptz
+    AND (d.trigger = 'rollback' OR (
+      (d.trigger = 'redeploy' OR d.build_id IS NULL)
+      AND COALESCE(d.build_id::text, d.image_repository || '@' || d.image_digest) IS DISTINCT FROM
+          COALESCE(before.build_id::text, before.image_repository || '@' || before.image_digest)
+    ))
+);
 
 -- name: FailAwaitingBuild :one
 UPDATE builds
@@ -376,11 +386,13 @@ WHERE builds.cluster_id = sqlc.arg(cluster_id)
 RETURNING id, source_key, resource_id;
 
 -- name: ExpireAwaitingUploadBuilds :many
--- Locks each build's resource before the build, in resource id order.
+-- Locks each build's resource before the build, in resource id order. A build's wait starts when it
+-- is recorded, which its ID holds; created_at, when it was requested, is never later and has the index.
 WITH expired AS MATERIALIZED (
   SELECT e.id, e.resource_id FROM builds e
   WHERE e.status = 'awaiting_upload'
-    AND e.created_at < sqlc.arg(created_before)
+    AND e.created_at < sqlc.arg(recorded_before)
+    AND uuid_extract_timestamp(e.id) < sqlc.arg(recorded_before)
   ORDER BY e.created_at, e.id
   LIMIT sqlc.arg(max_builds)
 ), locked AS MATERIALIZED (
