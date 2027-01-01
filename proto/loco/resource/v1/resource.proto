@@ -755,6 +755,8 @@ message RegionInfo {
   bool volumes = 6;
   // The largest volume that fits on that cluster, as it last reported. Unset when it does not know.
   optional int64 volume_largest_free_bytes = 7;
+  // Whether that cluster backs up its volumes every day. False when it has none.
+  bool volume_backups = 8;
 }
 
 // RegionCluster is the cluster that represents a region in ListRegions.

@@ -183,7 +183,7 @@ Each [preview environment](../deployment/previews.md) gets its own empty volume 
 
 ## Limits
 
-- **The region is fixed.** A volume stays in the region it was created in. To move the data, create a volume under a new name in the new region and copy it with the database's own tools, such as `pg_dump` and `pg_restore`.
+- **The region is fixed.** A volume stays in the region it was created in. `loco region list` shows which regions can hold volumes and which back them up. To move the data, create a volume under a new name in the new region and copy it with the database's own tools, such as `pg_dump` and `pg_restore`.
 - **Backups depend on the region.** A region without [backup storage](#backups) makes no backups. Back a database up yourself there, for example with a [job](../deployment/loco-yaml.md#jobs) that runs `pg_dump` and uploads the result to a bucket.
 - **The cluster's disk.** The service runs where its volume is. While that cluster takes no deploys, a deploy of the service fails and says so; Loco never starts it in another place with an empty disk.
 - **Not every region has volumes.** Creating one in a region whose operator has not [turned volumes on](../reference/installation.md#volumes) is refused.

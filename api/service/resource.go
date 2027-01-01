@@ -960,6 +960,7 @@ func (s *ResourceServer) ListRegions(
 				Builds: runsBuilds(cluster.Role),
 			},
 			Volumes:                cluster.Volumes,
+			VolumeBackups:          cluster.VolumeBackups,
 			VolumeLargestFreeBytes: cluster.VolumeLargestFreeBytes,
 		})
 	}

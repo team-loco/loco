@@ -53,6 +53,11 @@ func TestListRegionsUsesTheSameEligibleClustersForEveryEnvironment(t *testing.T)
 		t.Fatal(err)
 	}
 	f.addRegionCluster(t)
+	if _, err := f.pool.Exec(
+		t.Context(), "UPDATE clusters SET volumes = true, volume_backups = region = $1", testRegion,
+	); err != nil {
+		t.Fatal(err)
+	}
 	staging := f.addStagingEnvironment(t)
 	server := NewResourceServer(
 		f.pool,
@@ -78,6 +83,9 @@ func TestListRegionsUsesTheSameEligibleClustersForEveryEnvironment(t *testing.T)
 		if region.GetHealthStatus() != "healthy" ||
 			region.GetAvailability() != resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE {
 			t.Fatalf("region = %v, want a healthy available worker", region)
+		}
+		if want := region.GetRegion() == testRegion; region.GetVolumeBackups() != want {
+			t.Errorf("%s backs up volumes = %t, want %t", region.GetRegion(), region.GetVolumeBackups(), want)
 		}
 	}
 	stagingRegions := listRegions(t, server, scopes, staging.String())

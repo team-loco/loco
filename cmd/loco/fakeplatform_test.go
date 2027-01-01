@@ -417,8 +417,14 @@ func (s *fakeResourceService) ListRegions(
 	}
 	regions := []*resourcev1.RegionInfo{
 		{Region: fakeSecondaryRegion},
-		{Region: fakeDefaultRegion, Availability: resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE},
-		{Region: fakeFullRegion, Availability: resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL},
+		{
+			Region: fakeDefaultRegion, Availability: resourcev1.RegionAvailability_REGION_AVAILABILITY_AVAILABLE,
+			Volumes: true, VolumeBackups: true,
+		},
+		{
+			Region: fakeFullRegion, Availability: resourcev1.RegionAvailability_REGION_AVAILABILITY_FULL,
+			Volumes: true,
+		},
 	}
 	return &resourcev1.ListRegionsResponse{Regions: regions}, nil
 }

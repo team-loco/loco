@@ -2894,8 +2894,10 @@ type RegionInfo struct {
 	Volumes bool `protobuf:"varint,6,opt,name=volumes,proto3" json:"volumes,omitempty"`
 	// The largest volume that fits on that cluster, as it last reported. Unset when it does not know.
 	VolumeLargestFreeBytes *int64 `protobuf:"varint,7,opt,name=volume_largest_free_bytes,json=volumeLargestFreeBytes,proto3,oneof" json:"volume_largest_free_bytes,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Whether that cluster backs up its volumes every day. False when it has none.
+	VolumeBackups bool `protobuf:"varint,8,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RegionInfo) Reset() {
@@ -2968,6 +2970,13 @@ func (x *RegionInfo) GetVolumeLargestFreeBytes() int64 {
 		return *x.VolumeLargestFreeBytes
 	}
 	return 0
+}
+
+func (x *RegionInfo) GetVolumeBackups() bool {
+	if x != nil {
+		return x.VolumeBackups
+	}
+	return false
 }
 
 // RegionCluster is the cluster that represents a region in ListRegions.
@@ -7591,7 +7600,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x15DeleteResourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\"\x18\n" +
-	"\x16DeleteResourceResponse\"\xc6\x02\n" +
+	"\x16DeleteResourceResponse\"\xed\x02\n" +
 	"\n" +
 	"RegionInfo\x12\x16\n" +
 	"\x06region\x18\x01 \x01(\tR\x06region\x12#\n" +
@@ -7599,7 +7608,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\favailability\x18\x04 \x01(\x0e2$.loco.resource.v1.RegionAvailabilityR\favailability\x129\n" +
 	"\acluster\x18\x05 \x01(\v2\x1f.loco.resource.v1.RegionClusterR\acluster\x12\x18\n" +
 	"\avolumes\x18\x06 \x01(\bR\avolumes\x12>\n" +
-	"\x19volume_largest_free_bytes\x18\a \x01(\x03H\x00R\x16volumeLargestFreeBytes\x88\x01\x01B\x1c\n" +
+	"\x19volume_largest_free_bytes\x18\a \x01(\x03H\x00R\x16volumeLargestFreeBytes\x88\x01\x01\x12%\n" +
+	"\x0evolume_backups\x18\b \x01(\bR\rvolumeBackupsB\x1c\n" +
 	"\x1a_volume_largest_free_bytes\"K\n" +
 	"\rRegionCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
