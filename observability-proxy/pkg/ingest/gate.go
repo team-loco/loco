@@ -35,6 +35,9 @@ var (
 	errJWKSRecent = errors.New("token signed by an unknown key and the JWKS was refreshed recently")
 )
 
+// maxAnswerBytes is the largest API answer the gate reads; ListPlacementWindows grows with the workspaces on a cluster.
+const maxAnswerBytes = 16 << 20
+
 type GateConfig struct {
 	ControlPlaneURL     string
 	RequestTimeout      time.Duration
@@ -89,7 +92,7 @@ type clusterPlacements struct {
 
 func NewGate(cfg GateConfig) *Gate {
 	httpClient := &http.Client{Timeout: cfg.RequestTimeout}
-	transport := connecthttp.NewTransport(httpClient, cfg.ControlPlaneURL)
+	transport := connecthttp.NewTransport(httpClient, cfg.ControlPlaneURL, connecthttp.WithReadMaxBytes(maxAnswerBytes))
 	client := ingestv1connect.NewIngestServiceClient(connect.NewClient(transport, rpc.RequestIDInterceptor))
 	return &Gate{
 		cfg:        cfg,
