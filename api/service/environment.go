@@ -397,6 +397,9 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		if previewErr := s.tearDownBasePreviews(ctx, tx, envID); previewErr != nil {
 			return previewErr
 		}
+		if _, lockErr := qtx.LockWorkspaceResources(ctx, existing.WorkspaceID); lockErr != nil {
+			return fmt.Errorf("lock workspace resources: %w", lockErr)
+		}
 		// Those of resources that left the environment.
 		if deleteErr := qtx.DeleteEnvironmentDeployments(ctx, envID); deleteErr != nil {
 			return fmt.Errorf("delete the environment's deployments: %w", deleteErr)
