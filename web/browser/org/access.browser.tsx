@@ -298,6 +298,30 @@ test("changing a member's workspace access sets their scopes in one request and 
 	expect(api.requests(WorkspaceService, "createMember")).toMatchObject([{ scopes: ["read", "write"] }]);
 });
 
+test("the access drawer shows the listed level over an older answer about the member", async () => {
+	const person = (scopes: string[]) =>
+		create(OrgPersonSchema, {
+			person: { case: "member", value: { user: { id: "member", name: "Max", email: "max@example.test" } } },
+			workspaces: [{ workspaceId: "ws-shared", workspaceName: "shared", scopes }],
+		});
+	const api = orgApi().on(OrgService, {
+		listOrgPeople: ({ query }) => ({
+			people: [person(query === "" ? ["read", "write"] : ["read"])],
+			memberCount: 1,
+			totalCount: 1,
+		}),
+	});
+	await team(api, "?access=member&af=all");
+	const level = page
+		.getByRole("group", { name: "Access to shared", exact: true })
+		.getByRole("button", { name: "Write", exact: true });
+	await expect
+		.poll(() => api.requests(OrgService, "listOrgPeople").map(({ query }) => query))
+		.toContain("max@example.test");
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	await expect.element(level).toHaveAttribute("aria-pressed", "true");
+});
+
 test("the access drawer stays open when a change takes the member out of the filtered list", async () => {
 	let scopes = ["read"];
 	const api = orgApi()

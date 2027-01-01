@@ -136,7 +136,7 @@ export function Team() {
 		{ enabled: accessId !== null && editing?.id === accessId },
 	);
 	const openedRows = useMemo(() => teamRows(opened.data?.people ?? []), [opened.data]);
-	const accessMember = memberIn(openedRows, accessId) ?? listed ?? null;
+	const accessMember = listed ?? memberIn(openedRows, accessId) ?? null;
 	const justYou = counted !== undefined && counted.memberCount <= 1 && counted.invitationCount === 0;
 	const peopleError = useHeldRead(people.query);
 	const error = data.orgError ?? peopleError;
