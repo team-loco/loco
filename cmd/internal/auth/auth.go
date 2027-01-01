@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/internal/rpc"
+	"github.com/team-loco/loco/internal/sleep"
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/keychain"
@@ -22,7 +23,12 @@ var (
 	ErrLoginRequired = errors.New("login required - please run 'loco login'")
 )
 
-const refreshWindow = 5 * time.Minute
+const (
+	refreshWindow = 5 * time.Minute
+	// renewalWait is how long another process gets to store the tokens it renewed.
+	renewalWait     = 5 * time.Second
+	renewalInterval = 100 * time.Millisecond
+)
 
 // Login holds the clients for an authenticated command.
 type Login struct {
@@ -107,9 +113,7 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 	slog.Debug("attempting silent token refresh")
 	refreshed, err := refreshLocoToken(ctx, apiHost, locoToken.RefreshToken, store)
 	if connect.CodeOf(err) == connect.CodeAborted {
-		// Another process refreshed the session first and stored its tokens.
-		stored, getErr := store.Get()
-		if getErr == nil && stored.Host == apiHost && stored.RefreshToken != locoToken.RefreshToken {
+		if stored := awaitRenewal(ctx, store, locoToken); stored != nil {
 			return stored, nil
 		}
 	}
@@ -117,6 +121,22 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 		return nil, fmt.Errorf("token expired and refresh failed. Please re-login via `loco login`: %w", err)
 	}
 	return refreshed, nil
+}
+
+// awaitRenewal returns the tokens of another process that is renewing old, or nil when it stores none in time.
+// Sending old's refresh token again later would end the session.
+func awaitRenewal(ctx context.Context, store keychain.TokenStore, old *keychain.UserToken) *keychain.UserToken {
+	ctx, cancel := context.WithTimeout(ctx, renewalWait)
+	defer cancel()
+	for {
+		stored, err := store.Get()
+		if err == nil && stored.Host == old.Host && stored.RefreshToken != old.RefreshToken {
+			return stored
+		}
+		if sleep.For(ctx, renewalInterval) != nil {
+			return nil
+		}
+	}
 }
 
 // refreshLocoToken calls the RefreshCLIToken RPC using the stored refresh token,

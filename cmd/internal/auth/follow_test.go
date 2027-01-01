@@ -27,7 +27,8 @@ const (
 	renewedToken = "renewed"
 )
 
-// expiringAPI ends the tail of startToken after one line, and sends one line to renewedToken.
+// expiringAPI ends the tail of startToken after one line, and sends one line to renewedToken, whose tail it
+// ends too with refuseAll.
 type expiringAPI struct {
 	authv1connect.UnimplementedAuthServiceHandler
 	observabilityv1connect.UnimplementedObservabilityServiceHandler
@@ -35,6 +36,7 @@ type expiringAPI struct {
 	store     *memoryStore
 	expiresAt time.Time
 	revoked   bool
+	refuseAll bool
 	cursors   []string
 }
 
@@ -70,6 +72,9 @@ func (a *expiringAPI) TailLogs(
 		a.store.token = &stored
 		return connect.NewError(connect.CodeUnauthenticated, "expired")
 	}
+	if a.refuseAll {
+		return connect.NewError(connect.CodeUnauthenticated, "refused")
+	}
 	<-ctx.Done()
 	return nil
 }
@@ -80,16 +85,26 @@ func TestFollowingLogsOutlivesTheAccessToken(t *testing.T) {
 		name      string
 		expiresAt time.Time
 		revoked   bool
+		refuseAll bool
 		want      []string
 		wantErr   bool
 	}{
 		{name: "expired", expiresAt: past, want: []string{startToken, renewedToken}},
 		{name: "session revoked", expiresAt: past, revoked: true, want: []string{startToken}, wantErr: true},
+		{
+			name: "renewed token refused", expiresAt: past, refuseAll: true,
+			want: []string{startToken, renewedToken}, wantErr: true,
+		},
 		{name: "refused before it expires", expiresAt: time.Now().Add(time.Hour), want: []string{startToken}, wantErr: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			store := &memoryStore{}
-			handler := &expiringAPI{store: store, expiresAt: test.expiresAt, revoked: test.revoked}
+			handler := &expiringAPI{
+				store:     store,
+				expiresAt: test.expiresAt,
+				revoked:   test.revoked,
+				refuseAll: test.refuseAll,
+			}
 			server := connect.NewServer()
 			authv1connect.RegisterAuthServiceHandler(server, handler)
 			observabilityv1connect.RegisterObservabilityServiceHandler(server, handler)
@@ -110,7 +125,7 @@ func TestFollowingLogsOutlivesTheAccessToken(t *testing.T) {
 			var got []string
 			emit := func(entry *observabilityv1.LogEntry) error {
 				got = append(got, entry.GetBody())
-				if entry.GetBody() == renewedToken {
+				if entry.GetBody() == renewedToken && !test.refuseAll {
 					stop()
 				}
 				return nil
