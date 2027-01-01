@@ -17,6 +17,8 @@ import { DeployLatest } from "./DeployLatest";
 import { DeployStored } from "./DeployStored";
 import type { RegionView } from "./model";
 
+const LOCO_DEPLOY = <InlineCode>loco deploy</InlineCode>;
+
 /** What can deploy the resource: its stored image, a new build of its repository, or only the CLI; unknown until read. */
 type Way = "unknown" | "stored" | "latest" | "cli";
 
@@ -63,11 +65,10 @@ export function NotDeployedYet({
 }) {
 	const [newest] = deployments;
 	const { way, error, retry } = useWayToDeploy(resourceId, environmentId, stored);
-	const buildId = newest === undefined ? undefined : deploymentBuildId(newest);
 	const buildFailed = newest !== undefined && deploymentProblem(newest)?.reason === "build_failed";
-	const toBuild = buildFailed && buildId !== undefined;
+	const failedBuild = buildFailed ? deploymentBuildId(newest) : undefined;
 	// The build's times bound the link to its logs.
-	const failed = useQuery(getBuild, { buildId: buildId ?? "" }, { enabled: toBuild });
+	const failed = useQuery(getBuild, { buildId: failedBuild ?? "" }, { enabled: failedBuild !== undefined });
 	const scope = environmentId === undefined ? undefined : { workspaceId, resourceId, environmentId };
 	let deploy = null;
 	if (scope !== undefined && way === "stored") deploy = <DeployStored {...scope} name={name} canWrite={canWrite} />;
@@ -75,21 +76,11 @@ export function NotDeployedYet({
 		deploy = <DeployLatest {...scope} regions={regions} canWrite={canWrite} className="" />;
 	const problem = error !== null && <PartialError title="Couldn’t check how to deploy" error={error} onRetry={retry} />;
 
-	if (newest === undefined || !toBuild) {
+	if (newest === undefined || failedBuild === undefined) {
 		let hint = null;
 		if (!canWrite) hint = "Deploying it needs write access.";
-		else if (way === "cli")
-			hint = (
-				<>
-					Run <InlineCode>loco deploy</InlineCode> to deploy it.
-				</>
-			);
-		else if (way !== "unknown")
-			hint = (
-				<>
-					Deploy it here, or run <InlineCode>loco deploy</InlineCode>.
-				</>
-			);
+		else if (way === "cli") hint = <>Run {LOCO_DEPLOY} to deploy it.</>;
+		else if (way !== "unknown") hint = <>Deploy it here, or run {LOCO_DEPLOY}.</>;
 		return (
 			<EmptyState title={newest === undefined ? "Not deployed yet" : "Not running"} action={deploy}>
 				{hint}
@@ -98,7 +89,7 @@ export function NotDeployedYet({
 		);
 	}
 
-	const href = buildLogsHref(buildId, failed.data?.build);
+	const href = buildLogsHref(failedBuild, failed.data?.build);
 	return (
 		<EmptyState
 			title={deployments.length === 1 ? "The first deployment failed" : "The last deployment failed"}
@@ -114,11 +105,7 @@ export function NotDeployedYet({
 			}
 		>
 			<span className="block">{deploymentMessage(newest)}</span>
-			{canWrite && way === "cli" && (
-				<span className="block">
-					Run <InlineCode>loco deploy</InlineCode> to try again.
-				</span>
-			)}
+			{canWrite && way === "cli" && <span className="block">Run {LOCO_DEPLOY} to try again.</span>}
 			{problem}
 		</EmptyState>
 	);

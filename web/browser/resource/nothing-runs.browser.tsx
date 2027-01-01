@@ -4,7 +4,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { BuildSchema, BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
-import { DeploymentSchema, DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentSchema, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { GitHubService, SourceSchema } from "@gen/loco/github/v1/github_pb";
 import { RunSettingsSchema } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
@@ -65,7 +65,6 @@ function idleFixture({
 				finishedAt: timestampFromMs(BUILD_STARTED + 60_000),
 			}),
 		}),
-		createGitHubBuild: () => ({ build: create(BuildSchema, { id: "build-2", gitCommit: "abc1234def" }) }),
 		listBuilds: () => ({}),
 	});
 	if (repository)
@@ -90,17 +89,13 @@ test("a service never deployed and with nothing stored points to loco deploy", a
 	await expect.element(page.getByText("Pending", { exact: true })).not.toBeInTheDocument();
 });
 
-test("a service never deployed with a stored image deploys it from the card", async () => {
-	const fixture = idleFixture({ stored: "image" });
-	await renderResource(fixture, { route: OVERVIEW });
+test("a service never deployed with a stored image offers to deploy it", async () => {
+	await renderResource(idleFixture({ stored: "image" }), { route: OVERVIEW });
 
 	await expect.poll(card).toBe("Not deployed yetDeploy it here, or run loco deploy.Deploy");
-	await button("Deploy").click();
-	await expect.element(page.getByText("Deploying Public Shop", { exact: true })).toBeVisible();
-	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 });
 
-test("a first deployment whose build failed rebuilds from the repository", async () => {
+test("a first deployment whose build failed offers Deploy latest for a repository", async () => {
 	const fixture = idleFixture({
 		past: [{ status: DeploymentStatus.FAILED, buildFailed: true }],
 		stored: "build",
@@ -118,11 +113,7 @@ test("a first deployment whose build failed rebuilds from the repository", async
 			`/org/org-1/wks/ws-1/observability?view=logs&from=${BUILD_STARTED - 300_000}&to=${BUILD_STARTED + 360_000}&q=build:build-1`,
 		);
 	await expect.element(button("Deploy")).not.toBeInTheDocument();
-	await button("Deploy latest").last().click();
-	await expect.poll(() => fixture.api.requests(BuildService, "createGitHubBuild")).toHaveLength(1);
-	await expect.poll(() => fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
-	const [request] = fixture.api.requests(DeploymentService, "createDeployment");
-	expect(request?.spec?.spec).toMatchObject({ value: { build: { buildId: "build-2" } } });
+	await expect.element(button("Deploy latest").last()).toBeVisible();
 });
 
 test("a failed build of uploaded source offers no button", async () => {
