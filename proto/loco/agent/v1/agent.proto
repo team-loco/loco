@@ -332,13 +332,14 @@ message KeepWorkspaces {
 message JobRunAck {
   string job_uid = 1;
   // The outcome the control plane holds for the run after the commit: the reported one, the
-  // terminal one it already held, or CANCELED when the run's resource or placement is gone and the
-  // report was dropped.
+  // terminal one it already held, or CANCELED when the run's resource, environment or placement is
+  // gone and the report was dropped.
   loco.deployment.v1.JobRunOutcome outcome = 2;
 }
 
-// JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, echoed as
-// reported; the agent drops them from the placement's status.
+// JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, or dropped them
+// because their resource, environment or placement is gone. It echoes them as reported, and the
+// agent removes them from the placement's status.
 message JobMissedAck {
   string placement_id = 1;
   repeated JobMissedTick ticks = 2;

@@ -86,7 +86,7 @@ func (ss *syncSession) recordJobHeldDeployments(
 }
 
 // recordJobRun saves a run report and returns the outcome the run holds after the commit. A
-// report whose placement, resource or manual run is gone is dropped and answered as canceled.
+// report whose placement, environment, resource or manual run is gone is dropped and answered as canceled.
 func (s *AgentServer) recordJobRun(
 	ctx context.Context,
 	clusterID uuid.UUID,
@@ -211,8 +211,8 @@ func (s *AgentServer) recordJobMissed(
 	return nil
 }
 
-// lockJobPlacement locks the job placement a report names and reports whether it exists; a
-// placement that is gone or not a job's is not found. A report from a stream the cluster
+// lockJobPlacement locks the job placement a report names and reports whether it exists; a placement
+// that is gone, not a job's or of a deleted environment is not found. A report from a stream the cluster
 // has since replaced fails, so it is never acknowledged.
 func lockJobPlacement(
 	ctx context.Context,
@@ -230,8 +230,16 @@ func lockJobPlacement(
 	if err != nil {
 		return genDb.GetJobPlacementRow{}, false, fmt.Errorf("lock job placement: %w", err)
 	}
-	if err := lockSyncGeneration(ctx, qtx, clusterID, generation); err != nil {
+	if err = lockSyncGeneration(ctx, qtx, clusterID, generation); err != nil {
 		return genDb.GetJobPlacementRow{}, false, err
+	}
+	// The resource's lock holds off the environment's deletion, so this read starts after that lock.
+	_, err = qtx.GetEnvironmentByID(ctx, placement.EnvironmentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return genDb.GetJobPlacementRow{}, false, nil
+	}
+	if err != nil {
+		return genDb.GetJobPlacementRow{}, false, fmt.Errorf("get the job's environment: %w", err)
 	}
 	return placement, placement.ResourceType == genDb.ResourceTypeJob, nil
 }

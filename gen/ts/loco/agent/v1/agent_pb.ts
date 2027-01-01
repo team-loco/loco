@@ -1777,8 +1777,8 @@ export type JobRunAck = Message<"loco.agent.v1.JobRunAck"> & {
 
   /**
    * The outcome the control plane holds for the run after the commit: the reported one, the
-   * terminal one it already held, or CANCELED when the run's resource or placement is gone and the
-   * report was dropped.
+   * terminal one it already held, or CANCELED when the run's resource, environment or placement is
+   * gone and the report was dropped.
    *
    * @generated from field: loco.deployment.v1.JobRunOutcome outcome = 2;
    */
@@ -1799,8 +1799,8 @@ export type JobRunAckJson = {
 
   /**
    * The outcome the control plane holds for the run after the commit: the reported one, the
-   * terminal one it already held, or CANCELED when the run's resource or placement is gone and the
-   * report was dropped.
+   * terminal one it already held, or CANCELED when the run's resource, environment or placement is
+   * gone and the report was dropped.
    *
    * @generated from field: loco.deployment.v1.JobRunOutcome outcome = 2;
    */
@@ -1815,8 +1815,9 @@ export const JobRunAckSchema: GenMessage<JobRunAck, {jsonType: JobRunAckJson}> =
   messageDesc(file_loco_agent_v1_agent, 19);
 
 /**
- * JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, echoed as
- * reported; the agent drops them from the placement's status.
+ * JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, or dropped them
+ * because their resource, environment or placement is gone. It echoes them as reported, and the
+ * agent removes them from the placement's status.
  *
  * @generated from message loco.agent.v1.JobMissedAck
  */
@@ -1843,8 +1844,9 @@ export type JobMissedAck = Message<"loco.agent.v1.JobMissedAck"> & {
 };
 
 /**
- * JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, echoed as
- * reported; the agent drops them from the placement's status.
+ * JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, or dropped them
+ * because their resource, environment or placement is gone. It echoes them as reported, and the
+ * agent removes them from the placement's status.
  *
  * @generated from message loco.agent.v1.JobMissedAck
  */
