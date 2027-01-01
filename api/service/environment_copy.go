@@ -20,6 +20,7 @@ import (
 	"github.com/team-loco/loco/api/pkg/secretkeys"
 	"github.com/team-loco/loco/api/pkg/varref"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
@@ -179,17 +180,22 @@ func (s *EnvironmentServer) createEmptyVolume(
 	if err != nil {
 		return err
 	}
+	spec := &deploymentv1.VolumeSpec{Region: source.spec.GetRegion(), SizeGib: source.spec.GetSizeGib()}
+	stored, err := deploymentSpecJSON(spec)
+	if err != nil {
+		return err
+	}
 	resource, err := qtx.GetResourceByID(ctx, volumeID)
 	if err != nil {
 		return fmt.Errorf("get volume resource: %w", err)
 	}
 	if _, err = qtx.UpsertResourceEnvironment(ctx, genDb.UpsertResourceEnvironmentParams{
 		ResourceID: volumeID, EnvironmentID: c.target.ID, WorkspaceID: resource.WorkspaceID,
-		Spec: source.Spec, SpecVersion: specVersion,
+		Spec: stored, SpecVersion: specVersion,
 	}); err != nil {
 		return fmt.Errorf("create volume settings: %w", err)
 	}
-	_, err = s.placer.createVolume(ctx, qtx, resource, c.target.ID, source.spec)
+	_, err = s.placer.createVolume(ctx, qtx, resource, c.target.ID, spec)
 	return err
 }
 

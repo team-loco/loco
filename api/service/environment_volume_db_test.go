@@ -110,6 +110,17 @@ func TestAServiceNotAddedForItsVolumeLeavesNothing(t *testing.T) {
 			},
 			code: connect.CodeFailedPrecondition, detail: "restore it first",
 		},
+		"staging's volume is in another region": {
+			prepare: func(t *testing.T, f *volumeFixture, staging uuid.UUID) {
+				t.Helper()
+				f.leaveVolumeIn(t, staging)
+				f.exec(t, "UPDATE resource_environments SET spec = jsonb_set(spec, '{region}', to_jsonb($3::text)) "+
+					"WHERE resource_id = $1 AND environment_id = $2", f.volumeID, staging, otherRegion)
+				f.exec(t, "UPDATE placements SET region = $3, cluster_id = $4 WHERE resource_id = $1 AND environment_id = $2",
+					f.volumeID, staging, otherRegion, f.otherCluster)
+			},
+			code: connect.CodeFailedPrecondition, detail: testVolumeSlug + " is in " + otherRegion,
+		},
 		"another service uses staging's volume": {
 			prepare: func(t *testing.T, f *volumeFixture, staging uuid.UUID) {
 				t.Helper()
