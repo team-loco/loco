@@ -78,8 +78,8 @@ func (DatabaseEngine) EnumDescriptor() ([]byte, []int) {
 type CreateDatabaseRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	// The label the dashboard shows, unique in the workspace. The slug derived from it is at most 58
-	// characters, which leaves room for the volume's.
+	// The label the dashboard shows. Other services connect by the slug derived from it, which starts with a
+	// letter from a to z, has at most 58 characters and is unique in the workspace.
 	Name   string         `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
 	Engine DatabaseEngine `protobuf:"varint,3,opt,name=engine,proto3,enum=loco.database.v1.DatabaseEngine" json:"engine,omitempty"`
 	Region string         `protobuf:"bytes,4,opt,name=region,proto3" json:"region,omitempty"`

@@ -23,8 +23,8 @@ export type CreateDatabaseRequest = Message<"loco.database.v1.CreateDatabaseRequ
   environmentId: string;
 
   /**
-   * The label the dashboard shows, unique in the workspace. The slug derived from it is at most 58
-   * characters, which leaves room for the volume's.
+   * The label the dashboard shows. Other services connect by the slug derived from it, which starts with a
+   * letter from a to z, has at most 58 characters and is unique in the workspace.
    *
    * @generated from field: string name = 2;
    */
@@ -58,8 +58,8 @@ export type CreateDatabaseRequestJson = {
   environmentId?: string;
 
   /**
-   * The label the dashboard shows, unique in the workspace. The slug derived from it is at most 58
-   * characters, which leaves room for the volume's.
+   * The label the dashboard shows. Other services connect by the slug derived from it, which starts with a
+   * letter from a to z, has at most 58 characters and is unique in the workspace.
    *
    * @generated from field: string name = 2;
    */
@@ -179,9 +179,13 @@ export const DatabaseService: GenService<{
    * engine with one replica and no domain, a volume named <slug>-data that holds its files, and a secret
    * named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services
    * connect with ${{ <slug>.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it
-   * fails, none. It fails with ALREADY_EXISTS when one of the names is taken, and with FAILED_PRECONDITION
-   * when the region's cluster has no storage or no room for the volume. Deleting the service keeps the volume
-   * and the secret.
+   * fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION
+   * when the region's cluster has no storage or no room for the volume, and with UNAVAILABLE when the registry
+   * of the engine's image does not answer. Deleting the service keeps the volume and the secret.
+   *
+   * The environments of a workspace share their names: a database of one environment takes its name in all of
+   * them. Do not add its service to another environment with EnvironmentService.AddResource: the service comes
+   * without its volume, and its data goes with its replica.
    *
    * @generated from rpc loco.database.v1.DatabaseService.CreateDatabase
    */

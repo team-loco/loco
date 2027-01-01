@@ -45,9 +45,13 @@ type DatabaseServiceClient interface {
 	// engine with one replica and no domain, a volume named <slug>-data that holds its files, and a secret
 	// named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services
 	// connect with ${{ <slug>.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it
-	// fails, none. It fails with ALREADY_EXISTS when one of the names is taken, and with FAILED_PRECONDITION
-	// when the region's cluster has no storage or no room for the volume. Deleting the service keeps the volume
-	// and the secret.
+	// fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION
+	// when the region's cluster has no storage or no room for the volume, and with UNAVAILABLE when the registry
+	// of the engine's image does not answer. Deleting the service keeps the volume and the secret.
+	//
+	// The environments of a workspace share their names: a database of one environment takes its name in all of
+	// them. Do not add its service to another environment with EnvironmentService.AddResource: the service comes
+	// without its volume, and its data goes with its replica.
 	CreateDatabase(context.Context, *v1.CreateDatabaseRequest) (*v1.CreateDatabaseResponse, error)
 }
 
@@ -63,9 +67,13 @@ type DatabaseServiceHandler interface {
 	// engine with one replica and no domain, a volume named <slug>-data that holds its files, and a secret
 	// named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services
 	// connect with ${{ <slug>.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it
-	// fails, none. It fails with ALREADY_EXISTS when one of the names is taken, and with FAILED_PRECONDITION
-	// when the region's cluster has no storage or no room for the volume. Deleting the service keeps the volume
-	// and the secret.
+	// fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION
+	// when the region's cluster has no storage or no room for the volume, and with UNAVAILABLE when the registry
+	// of the engine's image does not answer. Deleting the service keeps the volume and the secret.
+	//
+	// The environments of a workspace share their names: a database of one environment takes its name in all of
+	// them. Do not add its service to another environment with EnvironmentService.AddResource: the service comes
+	// without its volume, and its data goes with its replica.
 	CreateDatabase(context.Context, *v1.CreateDatabaseRequest) (*v1.CreateDatabaseResponse, error)
 }
 
