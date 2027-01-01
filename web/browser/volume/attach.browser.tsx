@@ -417,3 +417,38 @@ test("a service's volume section says when restoring its volume failed", async (
 	await expect.element(page.getByText("the restore was refused", { exact: true })).toBeVisible();
 	await expect.element(page.getByText(/files are being restored/)).not.toBeInTheDocument();
 });
+
+const WARNING =
+	"The image stores files in /data, which is outside the volume at /var/lib/postgresql. Files in /data are deleted with the replica.";
+
+test.each([ResourceType.SERVICE, ResourceType.JOB])(
+	"the API's warning about the volume of type %s appears with it and goes with it",
+	async (type) => {
+		const fixture = attachFixture(type);
+		const environment = fixture.state.resource.environments[0]!;
+		fixture.api.on(ResourceService, {
+			updateResource: ({ run }) => {
+				if (run === undefined) return {};
+				environment.run = run;
+				environment.volumeWarnings = run.volume === undefined ? [] : [WARNING];
+				return {};
+			},
+		});
+		await renderSettings(fixture, "compute");
+		await expect.element(page.getByText("No volume.")).toBeVisible();
+		await expect.element(page.getByText(WARNING)).not.toBeInTheDocument();
+		await fillAttach();
+		await confirmMove();
+		await expect.element(page.getByRole("region", { name: "Volume" }).getByText(WARNING)).toBeVisible();
+		await page.getByRole("button", { name: "Detach", exact: true }).click();
+		await page.getByRole("alertdialog").getByRole("button", { name: "Detach", exact: true }).click();
+		await expect.element(page.getByText(WARNING)).not.toBeInTheDocument();
+	},
+);
+
+test("the volume's warning shows under the image, where settings open", async () => {
+	const fixture = attachFixture();
+	fixture.state.resource.environments[0]!.volumeWarnings = [WARNING];
+	await renderSettings(fixture);
+	await expect.element(page.getByRole("region", { name: "Deploy from" }).getByText(WARNING)).toBeVisible();
+});

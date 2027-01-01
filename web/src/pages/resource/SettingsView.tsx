@@ -27,6 +27,7 @@ import { isWorker, resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
 import { mountedVolume } from "@/lib/volume";
 import { VolumeAttachment } from "@/pages/volume/VolumeAttachment";
+import { VolumeWarnings } from "@/pages/volume/VolumeWarnings";
 
 import { ServingBanner } from "./Banners";
 import { MANAGED_NOTICE_ID, ManagedNotice } from "./ManagedNotice";
@@ -344,6 +345,7 @@ export function SettingsView({
 					<Notice tone="info">Your image change won't be saved, because this service builds from a repository.</Notice>
 				)}
 				{imageEditable && <ImageSection {...props} />}
+				<VolumeWarnings resource={resource} environmentId={environmentId} />
 			</>
 		),
 		command: <CommandSection {...props} workspaceId={resource.workspaceId} railpack={railpack} />,
