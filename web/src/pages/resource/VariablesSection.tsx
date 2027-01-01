@@ -38,10 +38,12 @@ import { addedProblems, plainEnv, type AddedVariable, type SettingsDraft } from 
 import { SectionBody } from "./SettingsSections";
 import {
 	HIDDEN,
+	offeredOutputs,
 	referenceGroups,
 	referenceKey,
 	referenceOf,
 	resolveReferences,
+	shownOutput,
 	stagedVariable,
 	type AddVariableState,
 	type ReferenceContext,
@@ -305,7 +307,7 @@ function ConnectionVariables({
 						>
 							<span className="font-mono font-medium">{output.key}</span>
 							<span className="col-span-full row-start-2 font-mono break-all text-fg2 md:col-span-1 md:row-start-auto">
-								{output.value}
+								{shownOutput(output.value)}
 							</span>
 							<span className="col-span-full row-start-3 flex min-w-0 items-center gap-0.5 md:col-span-1 md:row-start-auto">
 								<Button
@@ -568,7 +570,7 @@ export function VariablesSection({
 			{me !== undefined && (
 				<ConnectionVariables
 					resourceSlug={resourceSlug}
-					outputs={me.outputs.filter((output) => output.builtIn)}
+					outputs={offeredOutputs(me.outputs)}
 					usedBy={me.usedBy.map((user) => user.resourceSlug)}
 					targets={useInTargets}
 				/>

@@ -175,6 +175,21 @@ test("a region selection stays checked and deleting a running resource requires 
 	expect(fixture.api.requests(ResourceService, "deleteResource")).toHaveLength(0);
 });
 
+test("deleting a service from its row says what stays", async () => {
+	const fixture = historyFixture();
+	fixture.api.on(ResourceService, {
+		listWorkspaceResources: (request) => ({
+			resources: [ResourceType.UNSPECIFIED, fixture.resource.type].includes(request.type) ? [fixture.resource] : [],
+			totalCount: 1,
+		}),
+	});
+	await setup("resources", desktop, fixture.api);
+	await page.getByRole("button", { name: "Actions for history-pilot", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
+	const kept = "A volume it uses stays with its files, and so do the environment's secrets.";
+	await expect.element(page.getByRole("alertdialog").getByText(kept, { exact: false })).toBeVisible();
+});
+
 test("a writer sees why deleting a resource from its row needs admin access", async () => {
 	const fixture = historyFixture();
 	fixture.api.on(TokenService, {

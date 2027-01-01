@@ -78,6 +78,7 @@ import {
 import { MetricsPanel } from "@/pages/resource/MetricsPanel";
 import { ResourceHeader } from "@/pages/resource/ResourceHeader";
 import { ResourceSkeleton } from "@/pages/resource/ResourceSkeleton";
+import { ConnectSection } from "@/pages/resource/ConnectSection";
 import { DeploymentProgress } from "@/pages/resource/DeploymentProgress";
 import { queryStr, quoteValue } from "@/pages/observability/query";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
@@ -252,6 +253,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const environment = environmentStatus(resource, environmentId);
 	const configuration = resourceConfiguration(resource, environmentId ?? "");
 	const notInEnvironment = environmentId !== undefined && configuration === undefined;
+	// The environment whose outputs say how to connect to this service.
+	const connects = canListResources && resource.type === ResourceType.SERVICE;
+	const connectEnvironmentId = connects ? environmentId : undefined;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const regions = buildRegions(resource, deployments, environmentId ?? "", environment, currentDeployments);
 	const deployed = regions.filter(isDeployed);
@@ -551,6 +555,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						onCompare={compareSpecs}
 						onRollback={openRollback}
 					/>
+					{connectEnvironmentId !== undefined && (
+						<ConnectSection resourceId={resource.id} environmentId={connectEnvironmentId} />
+					)}
 					{deployed.length > 0 && environmentId !== undefined ? (
 						<MetricsPanel
 							nowMs={nowMs}

@@ -85,6 +85,7 @@ import { deployErrorText, useDraftDeploy } from "@/hooks/useDraftDeploy";
 import { servicePlan } from "@/lib/deploy-plan";
 import { SourceFields } from "@/pages/resource/SourceFields";
 import { BucketForm } from "./BucketForm";
+import { DatabaseForm } from "./DatabaseForm";
 import { VolumeForm } from "./VolumeForm";
 import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
 import { JobForm } from "./JobForm";
@@ -521,7 +522,7 @@ function DraftPanel({
 						Draft
 					</span>
 				</div>
-				{draft !== undefined && (
+				{draft !== undefined && draft.type !== "database" && (
 					<InlineInput
 						aria-label="Description"
 						disabled={locked}
@@ -573,48 +574,49 @@ function DraftPanel({
 				</SheetBody>
 			);
 		}
-		if (draft.type === "bucket") {
+		if (isStorageDraft(draft)) {
+			const shared = {
+				workspaceId,
+				env,
+				regions: regionsQuery.data.regions,
+				defaultRegion: config.defaultRegion,
+				holder: taken.holder(draft),
+				onCreated: (resourceId: string) => {
+					store.discard(draft.id);
+					toast.success(withCode`Created ${draft.name}`);
+					void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
+				},
+				onDiscard: () => {
+					setDiscarding(true);
+				},
+			};
+			if (draft.type === "bucket")
+				return (
+					<BucketForm
+						{...shared}
+						draft={draft}
+						onEdit={(edits) => {
+							persist(store.editBucket(draft.id, edits));
+						}}
+					/>
+				);
+			if (draft.type === "volume")
+				return (
+					<VolumeForm
+						{...shared}
+						draft={draft}
+						onEdit={(edits) => {
+							persist(store.editVolume(draft.id, edits));
+						}}
+					/>
+				);
 			return (
-				<BucketForm
-					workspaceId={workspaceId}
-					env={env}
+				<DatabaseForm
+					{...shared}
 					draft={draft}
-					regions={regionsQuery.data.regions}
-					defaultRegion={config.defaultRegion}
-					holder={taken.holder(draft)}
+					engines={config.databases}
 					onEdit={(edits) => {
-						persist(store.editBucket(draft.id, edits));
-					}}
-					onCreated={(resourceId) => {
-						store.discard(draft.id);
-						toast.success(withCode`Created ${draft.name}`);
-						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
-					}}
-					onDiscard={() => {
-						setDiscarding(true);
-					}}
-				/>
-			);
-		}
-		if (draft.type === "volume") {
-			return (
-				<VolumeForm
-					workspaceId={workspaceId}
-					env={env}
-					draft={draft}
-					regions={regionsQuery.data.regions}
-					defaultRegion={config.defaultRegion}
-					holder={taken.holder(draft)}
-					onEdit={(edits) => {
-						persist(store.editVolume(draft.id, edits));
-					}}
-					onCreated={(resourceId) => {
-						store.discard(draft.id);
-						toast.success(withCode`Created ${draft.name}`);
-						void navigate(resourcePath(orgId, workspaceId, resourceId, { env: env.slug }));
-					}}
-					onDiscard={() => {
-						setDiscarding(true);
+						persist(store.editDatabase(draft.id, edits));
 					}}
 				/>
 			);

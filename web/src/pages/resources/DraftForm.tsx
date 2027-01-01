@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
+import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { Button } from "@/components/design/Button";
 import { InlineCode } from "@/components/design/InlineCode";
@@ -12,7 +13,18 @@ import { FooterError } from "./DrawerSection";
 
 type CreateInput = Parameters<ReturnType<typeof useStorageCreate>["create"]>[0];
 
-/** The form of a bucket or volume draft: its sections and footer. The draft panel supplies the header. */
+/** What the forms of stored data share. */
+export interface StorageFormProps {
+	workspaceId: string;
+	env: Environment;
+	regions: RegionInfo[];
+	defaultRegion: string;
+	holder: string | null;
+	onCreated: (resourceId: string) => void;
+	onDiscard: () => void;
+}
+
+/** The form of a bucket, volume or database draft: its sections and footer. The draft panel supplies the header. */
 export function DraftForm({
 	workspaceId,
 	env,

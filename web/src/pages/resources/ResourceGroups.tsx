@@ -18,6 +18,7 @@ import { shownDrafts, useResourceGroup } from "./query";
 import { regionNames } from "./table";
 import { ResourceSearch, StatusFilter } from "./ResourceFilters";
 import { ServicesGroup, WorkspaceBuilds } from "./ResourceList";
+import { draftListType } from "@/lib/drafts";
 import { ALL, typeOptions, type GroupKind } from "./table";
 import { useResourceView } from "./useResourceView";
 
@@ -69,7 +70,7 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 	const groupsRead = groups.every((group) => !group.loading && group.error === null);
 	const settled = groupsRead && !view.draftsPending;
 	const nothingMatches = settled && drafts.length === 0 && groups.every((group) => group.resources.length === 0);
-	const draftsOf = (kind: GroupKind) => drafts.filter((row) => row.draft.type === kind);
+	const draftsOf = (kind: GroupKind) => drafts.filter((row) => draftListType(row.draft) === kind);
 	return (
 		<Section
 			filters={

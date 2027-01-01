@@ -7,8 +7,10 @@ import {
 	ChevronRightIcon,
 	CirclePlayIcon,
 	CopyIcon,
+	DatabaseIcon,
 	GitBranchIcon,
 	HardDriveIcon,
+	ZapIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
@@ -26,9 +28,12 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { signInCommand } from "@/lib/cli-commands";
 import { blockedNotice } from "@/lib/new-resource";
 import {
+	NEW_CACHE,
+	NEW_DATABASE,
 	NEW_REPOSITORY,
 	NEW_SOURCE_PARAM,
 	newBucketPath,
+	newDatabasePath,
 	newJobPath,
 	newResourcePath,
 	newVolumePath,
@@ -84,6 +89,18 @@ export function EmptyWorkspace() {
 							href={newJobPath(orgId, workspaceId, env)}
 						/>
 						<TypeRow
+							icon={<DatabaseIcon />}
+							title="Database"
+							description="PostgreSQL, Redis or MongoDB with its own disk"
+							href={newDatabasePath(orgId, workspaceId, NEW_DATABASE, env)}
+						/>
+						<TypeRow
+							icon={<ZapIcon />}
+							title="Cache"
+							description="Redis with its own disk"
+							href={newDatabasePath(orgId, workspaceId, NEW_CACHE, env)}
+						/>
+						<TypeRow
 							icon={<ArchiveIcon />}
 							title="Bucket"
 							description="Store files with an S3-compatible API"
@@ -92,7 +109,7 @@ export function EmptyWorkspace() {
 						<TypeRow
 							icon={<HardDriveIcon />}
 							title="Volume"
-							description="A disk that keeps its files, for a database such as Postgres"
+							description="A disk that keeps files for a service or job"
 							href={newVolumePath(orgId, workspaceId, env)}
 						/>
 					</ul>

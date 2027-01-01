@@ -6,10 +6,17 @@ import {
 	type RegionTarget,
 	type Resource,
 	type ResourceSpec,
+	ResourceType,
 	type VolumeState,
 } from "@gen/loco/resource/v1/resource_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
+
+/** What a person can do to free a volume that an older version of a service or job still runs with. */
+export function volumeFreeSteps(userType: ResourceType): string {
+	if (userType === ResourceType.JOB) return "cancel the job's run, or delete the job";
+	return "deploy a version that starts successfully, or delete the service";
+}
 
 /** The disk configuration of a volume in an environment. */
 export function configuredVolume(resource: Resource, environmentId: string): VolumeSpec | undefined {

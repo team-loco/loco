@@ -20,17 +20,15 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 
-const SOON: { label: string; icon: ReactNode }[] = [
-	{ label: "Database", icon: <DatabaseIcon /> },
-	{ label: "Cache", icon: <ZapIcon /> },
-	{ label: "Queue", icon: <ListOrderedIcon /> },
-];
+const SOON: { label: string; icon: ReactNode }[] = [{ label: "Queue", icon: <ListOrderedIcon /> }];
 
 export function NewResourceMenu({
 	serviceHref,
 	jobHref,
 	bucketHref,
 	volumeHref,
+	databaseHref,
+	cacheHref,
 	disabled,
 	pending = false,
 }: {
@@ -38,6 +36,8 @@ export function NewResourceMenu({
 	jobHref: string;
 	bucketHref: string;
 	volumeHref: string;
+	databaseHref: string;
+	cacheHref: string;
 	disabled: boolean;
 	/** The action is inert only until a limit is known, so it keeps its enabled look. */
 	pending?: boolean;
@@ -45,6 +45,8 @@ export function NewResourceMenu({
 	const links = [
 		{ href: serviceHref, label: "New service", icon: <ServerIcon /> },
 		{ href: jobHref, label: "New job", icon: <CirclePlayIcon /> },
+		{ href: databaseHref, label: "New database", icon: <DatabaseIcon /> },
+		{ href: cacheHref, label: "New cache", icon: <ZapIcon /> },
 		{ href: bucketHref, label: "New bucket", icon: <ArchiveIcon /> },
 		{ href: volumeHref, label: "New volume", icon: <HardDriveIcon /> },
 	];

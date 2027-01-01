@@ -1,3 +1,4 @@
+import type { DatabaseEngine } from "@gen/loco/database/v1/database_pb";
 import type { FailedDeploy } from "@/lib/first-deploy";
 import type { SourceForm, SourceProgress } from "@/lib/github-source";
 import type { JobSettings } from "@/lib/job-form";
@@ -72,16 +73,33 @@ export interface VolumeDraft extends DraftBase {
 	edits: VolumeEdits;
 }
 
+export interface DatabaseEdits {
+	engine?: DatabaseEngine;
+	region?: string;
+	/** As typed; the engine's suggested size until then. */
+	sizeGib?: string;
+}
+
+export interface DatabaseDraft extends DraftBase {
+	type: "database";
+	edits: DatabaseEdits;
+}
+
 /** A draft of a resource that runs a container. */
 export type ImageDraft = ServiceDraft | JobDraft;
 
-/** A draft of a resource that stores data and runs no image. */
-export type StorageDraft = BucketDraft | VolumeDraft;
+/** A draft of a resource that stores data, whose image the user does not choose. */
+export type StorageDraft = BucketDraft | VolumeDraft | DatabaseDraft;
 
 export type Draft = ImageDraft | StorageDraft;
 
 export function isStorageDraft(draft: Draft): draft is StorageDraft {
-	return draft.type === "bucket" || draft.type === "volume";
+	return draft.type === "bucket" || draft.type === "volume" || draft.type === "database";
+}
+
+/** The group of the resource list a draft shows in: a database is a service. */
+export function draftListType(draft: Draft): Exclude<Draft["type"], "database"> {
+	return draft.type === "database" ? "service" : draft.type;
 }
 
 const KEY_PREFIX = "loco:drafts:v1";
@@ -96,9 +114,9 @@ function isEntries(value: unknown): boolean {
 	return value === undefined || (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
 }
 
-/** A bucket or volume, or a service or job with the image it runs. */
+/** A bucket, volume or database, or a service or job with the image it runs. */
 function hasTypeFields({ type, image }: Record<string, unknown>): boolean {
-	if (type === "bucket" || type === "volume") return true;
+	if (type === "bucket" || type === "volume" || type === "database") return true;
 	const runsImage = type === "service" || type === "job";
 	return runsImage && typeof image === "string";
 }
@@ -143,6 +161,10 @@ export function editVolumeDraft(drafts: readonly Draft[], id: string, edits: Vol
 	return mapDraft(drafts, id, (d) => (d.type === "volume" ? { ...d, edits: { ...d.edits, ...edits } } : d));
 }
 
+export function editDatabaseDraft(drafts: readonly Draft[], id: string, edits: DatabaseEdits): Draft[] {
+	return mapDraft(drafts, id, (d) => (d.type === "database" ? { ...d, edits: { ...d.edits, ...edits } } : d));
+}
+
 export function editJobDraft(drafts: readonly Draft[], id: string, edits: JobEdits): Draft[] {
 	return mapDraft(drafts, id, (d) => (d.type === "job" ? { ...d, edits: { ...d.edits, ...edits } } : d));
 }
@@ -152,7 +174,7 @@ export function setDraftRetained(drafts: readonly Draft[], id: string, retained:
 }
 
 export function setDraftDescription(drafts: readonly Draft[], id: string, description: string): Draft[] {
-	return mapDraft(drafts, id, (d) => ({ ...d, edits: { ...d.edits, description } }));
+	return mapDraft(drafts, id, (d) => (d.type === "database" ? d : { ...d, edits: { ...d.edits, description } }));
 }
 
 export function setDraftImage(drafts: readonly Draft[], id: string, image: string): Draft[] {
@@ -186,7 +208,7 @@ export function draftRegions(draft: ServiceDraft | JobDraft, defaultRegion: stri
 	return draft.edits.regions ?? draft.progress?.regions ?? defaultRegions(defaultRegion);
 }
 
-/** The chosen or default region of a bucket or volume draft, else none where the region list rules it out. */
+/** The chosen or default region of a storage draft, else none where the region list rules it out. */
 export function storageRegion(
 	draft: StorageDraft,
 	regions: readonly RegionInfo[] | undefined,
@@ -194,7 +216,7 @@ export function storageRegion(
 ): string {
 	const wanted = draft.edits.region ?? defaultRegion;
 	if (regions === undefined) return wanted;
-	if (draft.type === "volume") return suggestedVolumeRegion(regions, wanted);
+	if (draft.type !== "bucket") return suggestedVolumeRegion(regions, wanted);
 	const online = regions.some((info) => info.region === wanted && info.availability !== RegionAvailability.OFFLINE);
 	return online ? wanted : "";
 }
@@ -251,7 +273,7 @@ export function draftRepository(draft: Draft): string | undefined {
 	return isStorageDraft(draft) ? undefined : draft.edits.source?.repository;
 }
 
-/** What a draft deploys, for lists: its repository or its image's name; a bucket or volume deploys none. */
+/** What a draft deploys, for lists: its repository or its image's name; a draft of stored data has neither. */
 export function draftSource(draft: Draft): string {
 	if (isStorageDraft(draft)) return "";
 	return draftRepository(draft) ?? imageName(draft.image);

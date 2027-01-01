@@ -1,6 +1,7 @@
-import { ArchiveIcon, CirclePlayIcon, HardDriveIcon, ServerIcon } from "lucide-react";
+import { ArchiveIcon, CirclePlayIcon, DatabaseIcon, HardDriveIcon, ServerIcon } from "lucide-react";
 
 const TYPES = {
+	database: { label: "Database", icon: <DatabaseIcon className="size-4" /> },
 	service: { label: "Service", icon: <ServerIcon className="size-4" /> },
 	job: { label: "Job", icon: <CirclePlayIcon className="size-4" /> },
 	bucket: { label: "Bucket", icon: <ArchiveIcon className="size-4" /> },

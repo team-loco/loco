@@ -1,8 +1,9 @@
 import { create } from "@bufbuild/protobuf";
 import { describe, expect, test } from "bun:test";
+import { ResourceOutputSchema, ResourceOutputsSchema } from "@gen/loco/resource/v1/resource_pb";
 import { DeploymentPlacementSchema, DeploymentSchema, type Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
-import { referenceKey, regionsWithDifferentVariables, resolveReferences } from "./variables";
+import { referenceGroups, referenceKey, regionsWithDifferentVariables, resolveReferences } from "./variables";
 
 function running(region: string, env: Record<string, string>) {
 	const current: Deployment = create(DeploymentSchema, {
@@ -71,5 +72,25 @@ describe("referenceKey", () => {
 		expect(referenceKey("secrets", "STRIPE_KEY")).toBe("STRIPE_KEY");
 		expect(referenceKey("auth-api", "PRIVATE_URL")).toBe("AUTH_API_URL");
 		expect(referenceKey("api", "PORT")).toBe("API_PORT");
+	});
+});
+
+describe("referenceGroups", () => {
+	test("offers connection variables before built-in outputs, with their secrets hidden, and no other variable", () => {
+		const value = "postgres://u:${{ secrets.DB_PASSWORD }}@db:5432";
+		const db = create(ResourceOutputsSchema, {
+			resourceId: "r",
+			resourceSlug: "db",
+			outputs: [
+				create(ResourceOutputSchema, { key: "PORT", value: "5432", builtIn: true }),
+				create(ResourceOutputSchema, { key: "DATABASE_URL", value, connection: true }),
+				create(ResourceOutputSchema, { key: "LOG_LEVEL", value: "info" }),
+			],
+		});
+		const [group] = referenceGroups("production", [], [db]);
+		expect(group?.items.map((item) => [item.ref, item.value])).toEqual([
+			["${{ db.DATABASE_URL }}", "postgres://u:••••@db:5432"],
+			["${{ db.PORT }}", "5432"],
+		]);
 	});
 });

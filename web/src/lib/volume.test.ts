@@ -6,6 +6,7 @@ import {
 	RegionAvailability,
 	RegionInfoSchema,
 	ResourceSpecSchema,
+	ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 
 import {
@@ -16,6 +17,7 @@ import {
 	restoreSizeError,
 	sizeError,
 	suggestedVolumeRegion,
+	volumeFreeSteps,
 } from "./volume";
 
 describe("sizeError", () => {
@@ -116,4 +118,11 @@ test("a volume may have backups until its region says it has none", () => {
 	const heard = { regionReportedAt: { seconds: 1n } };
 	expect(mayHaveBackups(create(ListVolumeBackupsResponseSchema, heard))).toBe(false);
 	expect(mayHaveBackups(create(ListVolumeBackupsResponseSchema, { ...heard, enabled: true }))).toBe(true);
+});
+
+test("a held volume names the steps that fit its user", () => {
+	expect(volumeFreeSteps(ResourceType.SERVICE)).toBe(
+		"deploy a version that starts successfully, or delete the service",
+	);
+	expect(volumeFreeSteps(ResourceType.JOB)).toBe("cancel the job's run, or delete the job");
 });

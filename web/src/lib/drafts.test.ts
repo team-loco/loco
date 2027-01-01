@@ -1,3 +1,4 @@
+import { DatabaseEngine } from "@gen/loco/database/v1/database_pb";
 import { describe, expect, test } from "bun:test";
 
 import { create } from "@bufbuild/protobuf";
@@ -10,6 +11,7 @@ import {
 	draftSearchFields,
 	setDraftDescription,
 	draftIsPublic,
+	draftListType,
 	draftRegions,
 	draftSource,
 	draftSizing,
@@ -18,6 +20,7 @@ import {
 	parseDrafts,
 	removeDraft,
 	type BucketDraft,
+	type Draft,
 	type ServiceDraft,
 	jobSettings,
 	setDraftImage,
@@ -127,7 +130,20 @@ describe("bucket drafts", () => {
 
 	test("a draft without a known type is dropped", () => {
 		const { type: _type, ...untyped } = bucket("a");
-		expect(parseDrafts([untyped, { ...bucket("b"), type: "database" }])).toEqual([]);
+		expect(parseDrafts([untyped, { ...bucket("b"), type: "queue" }])).toEqual([]);
+	});
+
+	test("a database draft is stored and read back, and lists with the services", () => {
+		const database: Draft = {
+			type: "database",
+			id: "d",
+			name: "d",
+			slug: "d",
+			createdMs: 1,
+			edits: { engine: DatabaseEngine.REDIS },
+		};
+		expect(parseDrafts(JSON.parse(JSON.stringify([database])))).toEqual([database]);
+		expect(draftListType(database)).toBe("service");
 	});
 
 	test("the region is the chosen one, else the default, where it is listed and online, else none", () => {
@@ -150,7 +166,7 @@ describe("bucket drafts", () => {
 		expect(edited[0]?.edits).toEqual({ region: "us-ca-1" });
 		expect(edited[1]).toEqual(draft("b"));
 		const described = setDraftDescription(setDraftDescription(drafts, "a", "files"), "b", "web");
-		expect(described.map((d) => d.edits.description)).toEqual(["files", "web"]);
+		expect(described.map((d) => d.type !== "database" && d.edits.description)).toEqual(["files", "web"]);
 	});
 
 	test("have no sizing and list under the word bucket", () => {

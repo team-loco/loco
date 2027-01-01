@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { DatabaseEngine } from "@gen/loco/database/v1/database_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
@@ -21,11 +22,15 @@ const MAX_NAME_LENGTH = 63;
 const KINDS = {
 	bucket: { title: "New bucket", placeholder: "uploads" },
 	volume: { title: "New volume", placeholder: "pgdata" },
+	database: { title: "New database", placeholder: "orders-db" },
+	cache: { title: "New cache", placeholder: "sessions" },
 };
 
-/** Names a new bucket or volume and saves its draft. */
+/** Names a new bucket, volume or database and saves its draft. */
 export function NewStorage({
 	type,
+	cache = false,
+	engine,
 	orgId,
 	workspaceId,
 	env,
@@ -34,6 +39,10 @@ export function NewStorage({
 	onCreated,
 }: {
 	type: StorageDraft["type"];
+	/** Names the database as a cache. */
+	cache?: boolean;
+	/** The engine a database draft starts with. */
+	engine?: DatabaseEngine | undefined;
 	orgId: string;
 	workspaceId: string;
 	env: Environment | undefined;
@@ -41,6 +50,7 @@ export function NewStorage({
 	onClose: () => void;
 	onCreated: (draftId: string) => void;
 }) {
+	const kind = KINDS[cache ? "cache" : type];
 	const store = useDrafts(orgId, workspaceId, env?.id);
 	const scopes = useMyScopes();
 	const [name, setName] = useState("");
@@ -63,7 +73,7 @@ export function NewStorage({
 				title={
 					<span className="flex items-center gap-2.5">
 						<TypeChip type={type} />
-						{KINDS[type].title}
+						{kind.title}
 					</span>
 				}
 				titleClassName="text-[20px] font-normal tracking-[-0.02em]"
@@ -88,14 +98,11 @@ export function NewStorage({
 							e.preventDefault();
 							if (!ready) return;
 							const id = crypto.randomUUID();
-							const draft: StorageDraft = {
-								type,
-								id,
-								name: name.trim(),
-								slug: slugOf(name),
-								createdMs: Date.now(),
-								edits: {},
-							};
+							const base = { id, name: name.trim(), slug: slugOf(name), createdMs: Date.now() };
+							const draft: StorageDraft =
+								type === "database"
+									? { ...base, type, edits: engine === undefined ? {} : { engine } }
+									: { ...base, type, edits: {} };
 							if (store.create(draft)) {
 								continuedRef.current = true;
 								onCreated(id);
@@ -108,7 +115,7 @@ export function NewStorage({
 									autoFocus
 									value={name}
 									className="h-9"
-									placeholder={KINDS[type].placeholder}
+									placeholder={kind.placeholder}
 									maxLength={MAX_NAME_LENGTH}
 									autoComplete="off"
 									aria-invalid={shownProblem !== null}

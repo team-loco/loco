@@ -18,7 +18,7 @@ import { isRevisionConflict } from "@/lib/github-source";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
-import { configuredVolume, sizeError, sizeLabel, volumeState } from "@/lib/volume";
+import { configuredVolume, sizeError, sizeLabel, volumeState, volumeFreeSteps } from "@/lib/volume";
 import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
@@ -136,7 +136,7 @@ export function VolumeSettingsView({
 	let deleteBlocked: string | null = null;
 	if (!canDelete) deleteBlocked = NEEDS_ADMIN;
 	else if (user?.detached === true)
-		deleteBlocked = `${user.resourceName} still runs a version with this volume. Delete it once that version stops.`;
+		deleteBlocked = `${user.resourceName} still runs a version with this volume. To free it, ${volumeFreeSteps(user.resourceType)}.`;
 	else if (user !== undefined) deleteBlocked = `${user.resourceName} uses this volume. Detach it first.`;
 	let deleteNote = `You can restore a deleted volume for ${retention ?? "a limited time"}.`;
 	if (deletion === "now") deleteNote = "Delete the volume and its files right away. This can't be undone.";

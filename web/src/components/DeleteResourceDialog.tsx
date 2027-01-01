@@ -26,7 +26,7 @@ export function DeleteResourceDialog({
 	const text =
 		resource.type === ResourceType.BUCKET
 			? BUCKET_DELETE_TEXT
-			: `${running}Deleting it stops its compute right away and releases its domains in every environment. Its logs, metrics and traces may stay queryable for a while. This can't be undone.`;
+			: `${running}Deleting it stops its compute right away and releases its domains in every environment. Its logs, metrics and traces may stay queryable for a while. A volume it uses stays with its files, and so do the environment's secrets. This can't be undone.`;
 	return (
 		<ConfirmDeleteDialog
 			open={open}

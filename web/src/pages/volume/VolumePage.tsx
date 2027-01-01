@@ -22,7 +22,7 @@ import { environmentStatus, failureNotice } from "@/lib/resource-status";
 import { resourcePath, resourcesPath, withEnv } from "@/lib/routes";
 import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { configuredVolume, mayHaveBackups, sizeLabel, volumeState } from "@/lib/volume";
+import { configuredVolume, mayHaveBackups, sizeLabel, volumeState, volumeFreeSteps } from "@/lib/volume";
 import { dayLabel } from "@/pages/bucket/bucket-page";
 import { StorageHeader } from "@/pages/resource/StorageHeader";
 
@@ -224,7 +224,7 @@ export function VolumePage({
 					{user?.detached === true && (
 						<p className="m-0 text-[13px] text-fg3">
 							<InlineCode>{user.resourceName}</InlineCode> is detached and still runs a version that uses this volume.
-							You can delete it once that version stops.
+							To free it, {volumeFreeSteps(user.resourceType)}.
 						</p>
 					)}
 					<VolumeUsageSection resourceId={resource.id} environmentId={shown.environmentId} />

@@ -15,7 +15,7 @@ import {
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { resourcesPollMs } from "@/hooks/useWorkspaceDeployments";
 import { tokenPager } from "@/lib/paging";
-import { draftSearchFields, type Draft } from "@/lib/drafts";
+import { draftListType, draftSearchFields, type Draft } from "@/lib/drafts";
 import type { Sort } from "@/lib/sort-parser";
 
 import { ALL, DRAFT, GROUP_PAGE_SIZES, GROUP_PARAMS, NOT_DEPLOYED, STATUS_FILTERS, type GroupKind } from "./table";
@@ -64,7 +64,7 @@ export function shownDrafts<T extends { draft: Draft }>(
 	if (filter.status !== ALL && filter.status !== DRAFT) return [];
 	const q = filter.query.trim().toLowerCase();
 	return drafts.filter((d) => {
-		if (filter.type !== undefined && filter.type !== ALL && filter.type !== d.draft.type) return false;
+		if (filter.type !== undefined && filter.type !== ALL && filter.type !== draftListType(d.draft)) return false;
 		const names = regions(d);
 		if (filter.region !== ALL && !names.includes(filter.region)) return false;
 		return q === "" || [d.draft.name, ...draftSearchFields(d.draft), ...names].some((f) => f.toLowerCase().includes(q));
