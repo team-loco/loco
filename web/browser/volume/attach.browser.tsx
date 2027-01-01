@@ -1,19 +1,24 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import {
+	EnvironmentStatusSchema,
 	RegionAvailability,
 	RegionTargetSchema,
 	ResourceSchema,
 	ResourceService,
 	ResourceSpecSchema,
+	ResourceStatus,
 	ResourceType,
 	RunSettingsSchema,
+	VolumeStateSchema,
 	type RegionTarget,
 } from "@gen/loco/resource/v1/resource_pb";
+import { REFRESH_MS } from "@/pages/resource/model";
 
+import { holdIntervals } from "../fixture";
 import { WEST, field, renderSettings, settingsFixture } from "../settings/settings-fixture";
 
 const VOLUME_REGION = "us-va-1";
@@ -375,4 +380,40 @@ test("detaching saves the run settings without the volume", async () => {
 	await expect.poll(() => updates(fixture)).toHaveLength(1);
 	expect(updates(fixture)[0]?.run?.volume).toBeUndefined();
 	expect(updates(fixture)[0]?.run?.env).toEqual({ LOG_LEVEL: "info" });
+});
+
+test("a service's volume section says its volume is being restored until it is", async () => {
+	holdIntervals();
+	const fixture = attachedFixture();
+	const environment = fixture.volume.environments[0]!;
+	environment.volume = create(VolumeStateSchema, { restoring: true });
+	await renderSettings(fixture, "compute");
+	const notice = page.getByText("The volume's files are being restored.", { exact: false });
+	await expect.element(notice).toBeVisible();
+	environment.volume = create(VolumeStateSchema, {});
+	await vi.advanceTimersByTimeAsync(REFRESH_MS);
+	await expect.element(notice).not.toBeInTheDocument();
+});
+
+test("a service's volume section says when restoring its volume failed", async () => {
+	const fixture = attachedFixture();
+	fixture.volume.environments[0]!.volume = create(VolumeStateSchema, { restoring: true });
+	fixture.volume.environmentStatuses = [
+		create(EnvironmentStatusSchema, {
+			environmentId: fixture.volume.environments[0]!.environmentId,
+			status: ResourceStatus.UNAVAILABLE,
+			regions: [
+				{
+					region: VOLUME_REGION,
+					status: ResourceStatus.UNAVAILABLE,
+					message: "Loco could not set up the disk.",
+					detail: "the restore was refused",
+				},
+			],
+		}),
+	];
+	await renderSettings(fixture, "compute");
+	await expect.element(page.getByText(/^Restoring the volume's files failed/)).toBeVisible();
+	await expect.element(page.getByText("the restore was refused", { exact: true })).toBeVisible();
+	await expect.element(page.getByText(/files are being restored/)).not.toBeInTheDocument();
 });

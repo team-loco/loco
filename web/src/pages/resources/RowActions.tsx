@@ -353,6 +353,7 @@ function VolumeActions({ row }: { row: ResourceRow }) {
 					open={confirming}
 					onOpenChange={setConfirming}
 					resource={resource}
+					environmentId={env.id}
 					environmentName={env.name}
 					deletion={deletion.deletion}
 					pending={deletion.deletePending}
