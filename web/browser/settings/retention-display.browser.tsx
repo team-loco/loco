@@ -98,7 +98,7 @@ test("bucket storage shows what every bucket stores against the organization's l
 
 test("volume storage shows what the organization's volume sizes add up to against its limit", async () => {
 	await renderLimits(0, 7776000n, { limits: { volumeStorageGib: 100 }, volumeSizeGib: 30n });
-	await expect.element(limitCell("Volume storage", 2)).toMatchTextContent(/^30$/);
+	await expect.element(limitCell("Volume storage", 2)).toMatchTextContent(/^30 GiB$/);
 	await expect.element(retentionValue("Volume storage")).toMatchTextContent(/^100 GiB$/);
 });
 

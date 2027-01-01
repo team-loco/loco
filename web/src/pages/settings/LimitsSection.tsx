@@ -79,7 +79,8 @@ function volumeStorageRow(limits: OrgLimits | undefined): Row {
 		unit: "GiB",
 		used: limits === undefined ? undefined : Number(limits.volumeSizeGib),
 	};
-	return limitRow(row, limits);
+	const counted = limitRow(row, limits);
+	return row.used === undefined ? counted : { ...counted, used: `${formatCount(row.used)} GiB` };
 }
 
 const HISTORY = "History kept";
