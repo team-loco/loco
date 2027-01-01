@@ -51,7 +51,7 @@ func AddFlags(cmd *cobra.Command) {
 	cmd.Flags().Bool("device", false, "Sign in with a code from another device, for machines without a browser")
 }
 
-// Run signs in unless the store holds a session for APIHost that is valid for another hour.
+// Run signs in unless the store holds a session for APIHost that is valid for another hour and that the API accepts.
 func Run(ctx context.Context, opts Options) error {
 	t, err := opts.Store.Get()
 	if err != nil && !errors.Is(err, keychain.ErrNotFound) {
@@ -60,19 +60,19 @@ func Run(ctx context.Context, opts Options) error {
 	if err == nil && t.Host != opts.APIHost {
 		slog.Debug("stored token belongs to another host", "token_host", t.Host, "host", opts.APIHost)
 	}
+	httpClient := rpc.NewHTTPClient()
 	if err == nil && t.Host == opts.APIHost {
-		if !t.ExpiresAt.Before(time.Now().Add(1 * time.Hour)) {
+		if !t.ExpiresAt.Before(time.Now().Add(1*time.Hour)) && !refused(ctx, httpClient, t) {
 			checkmark := lipgloss.NewStyle().Foreground(ui.Ok).Render("✔")
 			message := lipgloss.NewStyle().Bold(true).Foreground(ui.Accent).Render("Already logged in!")
 			subtext := lipgloss.NewStyle().Foreground(ui.Fg2).Render("You can continue using loco")
 			_, err = lipgloss.Printf("%s %s\n%s\n", checkmark, message, subtext)
 			return err
 		}
-		slog.Debug("token is expired or will expire soon", "expires_at", t.ExpiresAt)
+		slog.Debug("token is refused, expired or will expire soon", "expires_at", t.ExpiresAt)
 	} else {
 		slog.Debug("no token found in keychain", "error", err)
 	}
-	httpClient := rpc.NewHTTPClient()
 	clients := rpc.NewHTTPClients(httpClient, opts.APIHost, "")
 	config, err := clients.Config.GetConfig(ctx, &configv1.GetConfigRequest{})
 	if err != nil {
@@ -85,6 +85,12 @@ func Run(ctx context.Context, opts Options) error {
 		return fmt.Errorf("login to %s failed: %w", opts.APIHost, err)
 	}
 	return nil
+}
+
+// refused reports whether the API answers that token is not signed in.
+func refused(ctx context.Context, httpClient *http.Client, token *keychain.UserToken) bool {
+	_, err := rpc.NewHTTPClients(httpClient, token.Host, token.Token).User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
+	return connect.CodeOf(err) == connect.CodeUnauthenticated
 }
 
 // userAgent names the CLI, its version, the system and the host, as `loco/v1.2.3 (darwin arm64; build-box)`:
