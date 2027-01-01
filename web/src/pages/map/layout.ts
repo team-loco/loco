@@ -1,5 +1,5 @@
-import type { ElkNode } from "elkjs/lib/elk-api";
-import ELK from "elkjs/lib/elk.bundled.js";
+import ELK, { type ElkNode } from "elkjs/lib/elk-api.js";
+import workerUrl from "elkjs/lib/elk-worker.min.js" with { type: "file" };
 
 import { laidOut } from "./arrange";
 import { CARD_SIZE, COLUMN_GAP, ROW_GAP, lineKey, type Line, type MapLayout, type Point } from "./geometry";
@@ -8,7 +8,28 @@ import { compare, type Link } from "./route";
 /** Columns the grid of unconnected boxes has at least. */
 const GRID_COLUMNS = 4;
 
-const elk = new ELK();
+/**
+ * ELK in a worker of its own, off the main thread: hundreds of boxes take seconds. The library says nothing when the
+ * worker fails, so `failed` does.
+ */
+function start() {
+	const worker = new Worker(workerUrl);
+	const failed = new Promise<never>((_, reject) => {
+		worker.addEventListener("error", () => {
+			started = undefined;
+			worker.terminate();
+			reject(new Error("The layout worker stopped"));
+		});
+	});
+	return { elk: new ELK({ workerFactory: () => worker }), failed };
+}
+
+let started: ReturnType<typeof start> | undefined;
+
+async function inWorker(input: ElkNode) {
+	const { elk, failed } = (started ??= start());
+	return await Promise.race([elk.layout(input), failed]);
+}
 
 interface Box {
 	id: string;
@@ -79,7 +100,7 @@ async function connect(ids: readonly string[], links: readonly Link[]) {
 		})),
 		edges: links.map((link) => ({ id: lineKey(link.from, link.to), sources: [out(link)], targets: [into(link.to)] })),
 	};
-	const graph = await elk.layout(input);
+	const graph = await inWorker(input);
 	const at = new Map(graph.children!.map((node) => [node.id, { x: node.x!, y: node.y! }]));
 	const place = places(ids, links, (id) => at.get(id)!);
 	const drawn = new Map(

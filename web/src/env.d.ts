@@ -17,6 +17,11 @@ interface Window {
 	locoConfig?: { apiURL?: string; docsURL?: string };
 }
 
+declare module "*.min.js" {
+	const url: string;
+	export default url;
+}
+
 declare module "*.md?raw" {
 	const text: string;
 	export default text;
