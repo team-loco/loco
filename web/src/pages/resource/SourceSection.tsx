@@ -34,7 +34,7 @@ import {
 } from "@/lib/github-source";
 import { KeyValues } from "@/pages/settings/parts";
 
-import { buildStatusStyle, GITHUB_SOURCE } from "./builds";
+import { buildMessage, buildStatusStyle, GITHUB_SOURCE } from "./builds";
 import { SourceFields } from "./SourceFields";
 import { SectionBody } from "./SettingsSections";
 import { useResourceBuilds } from "./useBuilds";
@@ -227,7 +227,10 @@ function SavedSource({
 						) : (
 							<span key="build" className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
 								<InlineCode>{shortSha(lastBuild.gitCommit ?? "")}</InlineCode>
-								<StatusBadge {...buildStatusStyle(lastBuild.status, lastBuild.sourceType)} />
+								<StatusBadge
+									{...buildStatusStyle(lastBuild.status, lastBuild.sourceType)}
+									reason={buildMessage(lastBuild)}
+								/>
 								{lastBuild.gitCommitMessage !== undefined && (
 									<span className="min-w-0 truncate text-fg3">{lastBuild.gitCommitMessage}</span>
 								)}

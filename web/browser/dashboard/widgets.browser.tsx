@@ -365,6 +365,7 @@ test("hovering a failed rollout's status shows how many failed and the first rea
 	});
 	await setup("dashboard", desktop, api);
 	await table().getByText("Failed", { exact: true }).hover();
-	await expect.element(page.getByText("Out of memory")).toBeVisible();
-	await expect.poll(() => page.getByText("2 failed").elements()).toHaveLength(2);
+	await expect
+		.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent)
+		.toBe("2 failed\nOut of memory");
 });

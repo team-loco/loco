@@ -3,6 +3,7 @@ import { KeyRoundIcon } from "lucide-react";
 import { CellText } from "./DataTable";
 import { RegionChips } from "./PlacementChips";
 import { DeploymentStatusBadge } from "./StatusBadge";
+import { deploymentMessage } from "@/hooks/deployment-watch";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { formatRelative, formatStarted, readyMs } from "@/lib/time";
 
@@ -66,7 +67,11 @@ export function DeploymentWhen({ deployment, nowMs }: { deployment: Deployment; 
 
 export function DeploymentStatusCell({ deployment }: { deployment: Deployment }) {
 	return (
-		<DeploymentStatusBadge phase={deployment.status} superseded={deployment.status === DeploymentStatus.SUPERSEDED} />
+		<DeploymentStatusBadge
+			phase={deployment.status}
+			superseded={deployment.status === DeploymentStatus.SUPERSEDED}
+			reason={deploymentMessage(deployment)}
+		/>
 	);
 }
 

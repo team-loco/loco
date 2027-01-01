@@ -85,7 +85,7 @@ func (s *fakeDeploymentService) WatchDeployment(
 			placement.Status = deploymentv1.PlacementStatus_PLACEMENT_STATUS_FAILED
 			placement.Problem = &deploymentv1.Problem{
 				Reason:  "build_failed",
-				Message: "The build failed.",
+				Message: "The build failed. Check the build logs for details.",
 				Detail:  fakeBuildFailure,
 			}
 		}

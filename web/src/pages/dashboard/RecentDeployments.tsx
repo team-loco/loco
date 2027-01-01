@@ -22,7 +22,6 @@ import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deploymentMessage } from "@/hooks/deployment-watch";
 import {
 	deploymentHeadline,
@@ -110,23 +109,6 @@ function rolloutMessage(rollout: Rollout): string {
 	return rolloutProblem(rollout) ?? rolloutTitle(rollout);
 }
 
-/** What a failed or degraded status badge explains on hover, so the reason shows without the Message column. */
-function StatusReason({ lines, children }: { lines: string[]; children: ReactNode }): ReactNode {
-	if (lines.length === 0) return children;
-	return (
-		<Tooltip>
-			<TooltipTrigger render={<span className="inline-flex" />}>{children}</TooltipTrigger>
-			<TooltipContent>
-				<div className="flex max-w-80 flex-col gap-0.5">
-					{lines.map((line) => (
-						<div key={line}>{line}</div>
-					))}
-				</div>
-			</TooltipContent>
-		</Tooltip>
-	);
-}
-
 function isProblem(status: DeploymentStatus): boolean {
 	return status === DeploymentStatus.FAILED || status === DeploymentStatus.DEGRADED;
 }
@@ -190,9 +172,11 @@ function rolloutColumns({
 				? [failed > 0 ? `${failed.toString()} failed` : "", rolloutProblem(rollout) ?? ""].filter((line) => line !== "")
 				: [];
 			return (
-				<StatusReason lines={lines}>
-					<DeploymentStatusBadge phase={status} superseded={status === DeploymentStatus.SUPERSEDED} />
-				</StatusReason>
+				<DeploymentStatusBadge
+					phase={status}
+					superseded={status === DeploymentStatus.SUPERSEDED}
+					reason={lines.join("\n")}
+				/>
 			);
 		},
 		resource: (rollout) => (
@@ -223,12 +207,7 @@ function rolloutColumns({
 			cell: (context): ReactNode => {
 				const { rollout, member } = context.row.original;
 				if (rollout !== undefined) return summary(rollout);
-				const reason = isProblem(context.row.original.deployment.status)
-					? deploymentMessage(context.row.original.deployment)
-					: "";
-				const shown = flexRender(single, context);
-				const cell =
-					column.id === "status" ? <StatusReason lines={reason === "" ? [] : [reason]}>{shown}</StatusReason> : shown;
+				const cell = flexRender(single, context);
 				const indented = member === true && column.id === "resource";
 				return indented ? <span className="flex min-w-0 pl-[30px]">{cell}</span> : cell;
 			},

@@ -25,7 +25,7 @@ var problems = []struct {
 	Reason  ProblemReason
 	Message string
 }{
-	{ProblemBuildFailed, "The build failed."},
+	{ProblemBuildFailed, "The build failed. Check the build logs for details."},
 	{ProblemApplyFailed, "Loco could not apply the deployment to the cluster."},
 	{ProblemReconcileFailed, "The controller could not reconcile the deployment resources."},
 	{ProblemRestartsExhausted, "A replica restarted more often than its restart policy allows. " +

@@ -18,6 +18,7 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { configuredJob, isManualJob } from "@/lib/job";
 import { resourcePath, resourcesPath } from "@/lib/routes";
 import { DAY_MS, formatRelative, maybeTsMs } from "@/lib/time";
+import { ReasonTooltip } from "@/components/design/ReasonTooltip";
 import { OutcomeBadge } from "@/pages/job/OutcomeBadge";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
@@ -35,10 +36,15 @@ const PENDING = <Skeleton className="h-3 w-16" />;
 function LastRun({ run, href }: { run: JobRun | undefined; href: string }) {
 	if (run === undefined) return <span className="text-fg3">No runs yet</span>;
 	return (
-		<Link to={`${href}&run=${run.id}`}>
-			<span className="sr-only">Open the last run: </span>
-			<OutcomeBadge outcome={run.outcome} attempts={run.attemptCount} />
-		</Link>
+		<ReasonTooltip
+			reason={run.message}
+			trigger={
+				<Link to={`${href}&run=${run.id}`}>
+					<span className="sr-only">Open the last run: </span>
+					<OutcomeBadge outcome={run.outcome} attempts={run.attemptCount} />
+				</Link>
+			}
+		/>
 	);
 }
 
