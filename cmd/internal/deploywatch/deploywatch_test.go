@@ -18,21 +18,23 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 )
 
+type watchStream = deploymentv1connect.DeploymentServiceWatchDeploymentServerStream
+
 // watchServer answers the nth WatchDeployment call, counted from 0, with watch.
 type watchServer struct {
 	deploymentv1connect.UnimplementedDeploymentServiceHandler
 
-	watch    func(call int, stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream) error
+	watch    func(ctx context.Context, call int, stream watchStream) error
 	afterSeq []int64
 }
 
 func (s *watchServer) WatchDeployment(
-	_ context.Context,
+	ctx context.Context,
 	req *deploymentv1.WatchDeploymentRequest,
-	stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream,
+	stream watchStream,
 ) error {
 	s.afterSeq = append(s.afterSeq, req.GetAfterSeq())
-	return s.watch(len(s.afterSeq)-1, stream)
+	return s.watch(ctx, len(s.afterSeq)-1, stream)
 }
 
 func (s *watchServer) server() *connect.Server {
@@ -66,7 +68,7 @@ func deploying(seq int64) *deploymentv1.WatchDeploymentResponse {
 
 func TestFollowResumesAfterStreamReset(t *testing.T) {
 	service := &watchServer{
-		watch: func(call int, stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream) error {
+		watch: func(_ context.Context, call int, stream watchStream) error {
 			if call == 0 {
 				if err := stream.Send(deploying(7)); err != nil {
 					return err
@@ -90,7 +92,7 @@ func TestFollowResumesAfterStreamReset(t *testing.T) {
 
 func TestFollowStopsOnAPIInternalError(t *testing.T) {
 	service := &watchServer{
-		watch: func(int, deploymentv1connect.DeploymentServiceWatchDeploymentServerStream) error {
+		watch: func(context.Context, int, watchStream) error {
 			return connect.NewError(
 				connect.CodeInternal, "stream error: stream ID 1; INTERNAL_ERROR; received from peer",
 			)
@@ -104,30 +106,41 @@ func TestFollowStopsOnAPIInternalError(t *testing.T) {
 }
 
 func TestFollowGivesUpWhenNoStreamDelivers(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		// The first stream outlives reconnectTimeout before it drops.
-		const quiet = 2 * reconnectTimeout
-		service := &watchServer{
-			watch: func(call int, stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream) error {
-				if call == 0 {
-					if err := stream.Send(deploying(1)); err != nil {
-						return err
-					}
-					time.Sleep(quiet)
+	for name, retry := range map[string]func(ctx context.Context) error{
+		"new streams fail": func(context.Context) error { return connect.NewError(connect.CodeUnavailable, "down") },
+		"a new stream hangs": func(ctx context.Context) error {
+			<-ctx.Done()
+			return ctx.Err()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				// The first stream outlives reconnectTimeout before it drops.
+				const quiet = 2 * reconnectTimeout
+				service := &watchServer{
+					watch: func(ctx context.Context, call int, stream watchStream) error {
+						if call > 0 {
+							return retry(ctx)
+						}
+						if err := stream.Send(deploying(1)); err != nil {
+							return err
+						}
+						time.Sleep(quiet)
+						return connect.NewError(connect.CodeUnavailable, "dropped")
+					},
 				}
-				return connect.NewError(connect.CodeUnavailable, "down")
-			},
-		}
-		ctx, cancel := context.WithTimeout(t.Context(), 10*reconnectTimeout)
-		defer cancel()
-		client := deploymentv1connect.NewDeploymentServiceClient(
-			connect.NewClient(connectinprocess.New(service.server())),
-		)
-		start := time.Now()
+				ctx, cancel := context.WithTimeout(t.Context(), 10*reconnectTimeout)
+				defer cancel()
+				client := deploymentv1connect.NewDeploymentServiceClient(
+					connect.NewClient(connectinprocess.New(service.server())),
+				)
+				start := time.Now()
 
-		_, err := Follow(ctx, client, "dep", ignoreEvent)
+				_, err := Follow(ctx, client, "dep", ignoreEvent)
 
-		require.Equal(t, connect.CodeUnavailable, connect.CodeOf(err))
-		require.InDelta(t, quiet+reconnectTimeout, time.Since(start), float64(2*retryDelay))
-	})
+				require.ErrorContains(t, err, "could not reconnect for 5m0s")
+				require.Equal(t, quiet+reconnectTimeout, time.Since(start))
+			})
+		})
+	}
 }

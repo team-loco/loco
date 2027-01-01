@@ -17,7 +17,7 @@ import (
 
 const (
 	retryDelay = time.Second
-	// reconnectTimeout is how long new streams may fail without delivering an event.
+	// reconnectTimeout is how long new streams may go without delivering an event.
 	reconnectTimeout = 5 * time.Minute
 )
 
@@ -32,11 +32,16 @@ func Follow(
 	onEvent func(*deploymentv1.WatchDeploymentResponse) error,
 ) (*deploymentv1.Deployment, error) {
 	var cursor int64
-	// failingSince is when streams started to fail without an event in between, or zero.
-	var failingSince time.Time
+	// streams ends with ctx, and when silence runs out. silence runs from the start and
+	// from each drop until the next event.
+	streams, giveUp := context.WithCancel(ctx)
+	defer giveUp()
+	silence := time.AfterFunc(reconnectTimeout, giveUp)
+	defer silence.Stop()
+	delivering := false
 	for {
 		stream, err := client.WatchDeployment(
-			ctx,
+			streams,
 			&deploymentv1.WatchDeploymentRequest{DeploymentId: id, AfterSeq: cursor},
 		)
 		if err == nil {
@@ -46,7 +51,8 @@ func Follow(
 					err = errors.Join(receiveErr, stream.Close())
 					break
 				}
-				failingSince = time.Time{}
+				silence.Stop()
+				delivering = true
 				for _, entry := range event.GetActivity() {
 					cursor = entry.GetSeq()
 				}
@@ -58,20 +64,22 @@ func Follow(
 				}
 			}
 		}
+		if streams.Err() == nil && !retryable(err) {
+			return nil, fmt.Errorf("watch deployment %s: %w", id, err)
+		}
+		if delivering {
+			silence.Reset(reconnectTimeout)
+			delivering = false
+		}
+		select {
+		case <-time.After(retryDelay):
+			continue
+		case <-streams.Done():
+		}
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("watch deployment %s: %w", id, ctx.Err())
 		}
-		if failingSince.IsZero() {
-			failingSince = time.Now()
-		}
-		if !retryable(err) || time.Since(failingSince) >= reconnectTimeout {
-			return nil, fmt.Errorf("watch deployment %s: %w", id, err)
-		}
-		select {
-		case <-ctx.Done():
-			return nil, fmt.Errorf("watch deployment %s: %w", id, ctx.Err())
-		case <-time.After(retryDelay):
-		}
+		return nil, fmt.Errorf("watch deployment %s: could not reconnect for %s: %w", id, reconnectTimeout, err)
 	}
 }
 
