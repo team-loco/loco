@@ -1,4 +1,6 @@
+import type { MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ConfigService, type GetConfigResponseSchema } from "@gen/loco/config/v1/config_pb";
 import { RegionAvailability, ResourceService } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
@@ -6,10 +8,19 @@ import { draftsKey } from "@/lib/drafts";
 
 import { dashboardApi, desktop, setup } from "./dashboard-fixture";
 
-function saveDraft(type: "bucket" | "volume", name: string, region: string) {
+function saveDraft(type: "bucket" | "volume", name: string, region?: string) {
 	localStorage.setItem(
 		draftsKey("org-1", "wks-1", "env-1"),
-		JSON.stringify([{ id: `draft-${name}`, type, name, slug: name, createdMs: Date.now(), edits: { region } }]),
+		JSON.stringify([
+			{
+				id: `draft-${name}`,
+				type,
+				name,
+				slug: name,
+				createdMs: Date.now(),
+				edits: region === undefined ? {} : { region },
+			},
+		]),
 	);
 }
 
@@ -45,4 +56,28 @@ test("a draft keeps its chosen region when the regions can't be read", async () 
 	});
 	await setup("resources", desktop, api);
 	await expect.element(draftRow()).toMatchTextContent("us-va-1");
+});
+
+const noResources = { listWorkspaceResources: () => ({ resources: [], totalCount: 0 }) };
+
+test("a region filter shows the drafts in that region", async () => {
+	saveDraft("volume", "spare", "us-va-1");
+	const api = dashboardApi().on(ResourceService, { ...noResources, listRegions: () => regions(true) });
+	await setup("resources", desktop, api, "?env=production&region=us-va-1");
+	await expect.element(draftRow()).toBeVisible();
+});
+
+test("a region filter finds no match only once a draft's default region is known", async () => {
+	saveDraft("volume", "spare");
+	const api = dashboardApi();
+	const config = api.hold<MessageInitShape<typeof GetConfigResponseSchema>>();
+	api
+		.on(ConfigService, { getConfig: async () => await config.response })
+		.on(ResourceService, { ...noResources, listRegions: () => regions(true) });
+	await setup("resources", desktop, api, "?env=production&region=us-va-1");
+	await expect.poll(() => api.requests(ResourceService, "listWorkspaceResources").length).toBeGreaterThan(0);
+	const noMatch = page.getByText("No resources match", { exact: false });
+	await expect.element(noMatch).not.toBeInTheDocument();
+	config.release({ defaultRegion: "us-va-1" });
+	await expect.element(draftRow()).toBeVisible();
 });
