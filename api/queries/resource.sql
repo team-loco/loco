@@ -57,6 +57,7 @@ SELECT workspace_id FROM resources WHERE id = $1;
 -- store_hostnames is the same on every row: the hostname of every cluster's object store that has one.
 SELECT DISTINCT ON (region) id, name, region, provider, is_active, is_default, endpoint, health_status,
        last_heartbeat, agent_version, created_at, updated_at, domains, object_store,
+       volumes, volume_largest_free_bytes,
        ARRAY(SELECT o.object_store_hostname FROM clusters o
              WHERE o.removed_at IS NULL AND o.object_store_hostname <> '')::text[] AS store_hostnames
 FROM clusters JOIN cluster_heartbeats ON cluster_id = id
@@ -117,7 +118,7 @@ SELECT r.workspace_id, w.org_id FROM resources r JOIN workspaces w ON r.workspac
 -- name: ListWorkspacePlannedResources :many
 SELECT r.id, r.workspace_id, r.slug, r.name, r.type, r.description, r.partial, r.created_by, r.created_at, r.updated_at
 FROM resources r
-WHERE r.workspace_id = $1 AND r.type IN ('service', 'job', 'bucket')
+WHERE r.workspace_id = $1 AND r.type IN ('service', 'job', 'bucket', 'volume')
 ORDER BY r.slug ASC;
 
 -- name: WorkspaceHoldsAnyResource :one

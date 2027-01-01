@@ -113,6 +113,12 @@ const (
 	// ResourceServiceAbortBucketUploadProcedure is the procedure name of the ResourceService's
 	// AbortBucketUpload RPC.
 	ResourceServiceAbortBucketUploadProcedure = "/loco.resource.v1.ResourceService/AbortBucketUpload"
+	// ResourceServiceDeleteVolumeProcedure is the procedure name of the ResourceService's DeleteVolume
+	// RPC.
+	ResourceServiceDeleteVolumeProcedure = "/loco.resource.v1.ResourceService/DeleteVolume"
+	// ResourceServiceRestoreVolumeProcedure is the procedure name of the ResourceService's
+	// RestoreVolume RPC.
+	ResourceServiceRestoreVolumeProcedure = "/loco.resource.v1.ResourceService/RestoreVolume"
 )
 
 var (
@@ -326,6 +332,20 @@ var (
 			Procedure:  ResourceServiceAbortBucketUploadProcedure,
 		}
 	})
+	resourceServiceDeleteVolumeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("DeleteVolume"),
+			Procedure:  ResourceServiceDeleteVolumeProcedure,
+		}
+	})
+	resourceServiceRestoreVolumeSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("RestoreVolume"),
+			Procedure:  ResourceServiceRestoreVolumeProcedure,
+		}
+	})
 )
 
 // ResourceServiceClient is a client for the loco.resource.v1.ResourceService service.
@@ -338,7 +358,7 @@ type ResourceServiceClient interface {
 	// UpdateResource updates a resource configuration.
 	UpdateResource(context.Context, *v1.UpdateResourceRequest) (*v1.UpdateResourceResponse, error)
 	// DeleteResource deletes a resource. It fails while the variables of another resource refer to it
-	// in an environment that is not a preview.
+	// in an environment that is not a preview. DeleteVolume deletes a volume.
 	DeleteResource(context.Context, *v1.DeleteResourceRequest) (*v1.DeleteResourceResponse, error)
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,
@@ -430,6 +450,15 @@ type ResourceServiceClient interface {
 	// AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist
 	// succeeds.
 	AbortBucketUpload(context.Context, *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error)
+	// Volume operations
+	// DeleteVolume deletes a volume in one environment. It fails with FailedPrecondition while a
+	// service or job mounts the volume. Loco keeps the disk for 48 hours, in which RestoreVolume brings
+	// the volume back; a preview environment's volume is deleted at once. Deleting a volume that is
+	// already being deleted changes nothing unless the request sets skip_retention.
+	DeleteVolume(context.Context, *v1.DeleteVolumeRequest) (*v1.DeleteVolumeResponse, error)
+	// RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours
+	// ago. It fails with FailedPrecondition when the volume is not being deleted.
+	RestoreVolume(context.Context, *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error)
 }
 
 // NewResourceServiceClient constructs a client for the loco.resource.v1.ResourceService service.
@@ -448,7 +477,7 @@ type ResourceServiceHandler interface {
 	// UpdateResource updates a resource configuration.
 	UpdateResource(context.Context, *v1.UpdateResourceRequest) (*v1.UpdateResourceResponse, error)
 	// DeleteResource deletes a resource. It fails while the variables of another resource refer to it
-	// in an environment that is not a preview.
+	// in an environment that is not a preview. DeleteVolume deletes a volume.
 	DeleteResource(context.Context, *v1.DeleteResourceRequest) (*v1.DeleteResourceResponse, error)
 	// ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
 	// A caller who cannot list the workspace gets the resources of it that GetResource would return,
@@ -540,6 +569,15 @@ type ResourceServiceHandler interface {
 	// AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist
 	// succeeds.
 	AbortBucketUpload(context.Context, *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error)
+	// Volume operations
+	// DeleteVolume deletes a volume in one environment. It fails with FailedPrecondition while a
+	// service or job mounts the volume. Loco keeps the disk for 48 hours, in which RestoreVolume brings
+	// the volume back; a preview environment's volume is deleted at once. Deleting a volume that is
+	// already being deleted changes nothing unless the request sets skip_retention.
+	DeleteVolume(context.Context, *v1.DeleteVolumeRequest) (*v1.DeleteVolumeResponse, error)
+	// RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours
+	// ago. It fails with FailedPrecondition when the volume is not being deleted.
+	RestoreVolume(context.Context, *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error)
 }
 
 // RegisterResourceServiceHandler registers svc as the loco.resource.v1.ResourceService
@@ -577,6 +615,8 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceSignBucketUploadPartsSpec(), Handler: adapter.signBucketUploadParts},
 		connect.Method{Spec: resourceServiceCompleteBucketUploadSpec(), Handler: adapter.completeBucketUpload},
 		connect.Method{Spec: resourceServiceAbortBucketUploadSpec(), Handler: adapter.abortBucketUpload},
+		connect.Method{Spec: resourceServiceDeleteVolumeSpec(), Handler: adapter.deleteVolume},
+		connect.Method{Spec: resourceServiceRestoreVolumeSpec(), Handler: adapter.restoreVolume},
 	)
 }
 
@@ -701,6 +741,14 @@ func (UnimplementedResourceServiceHandler) CompleteBucketUpload(context.Context,
 
 func (UnimplementedResourceServiceHandler) AbortBucketUpload(context.Context, *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.AbortBucketUpload is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) DeleteVolume(context.Context, *v1.DeleteVolumeRequest) (*v1.DeleteVolumeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.DeleteVolume is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) RestoreVolume(context.Context, *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.RestoreVolume is not implemented")
 }
 
 type resourceServiceClient struct {
@@ -942,6 +990,22 @@ func (c *resourceServiceClient) CompleteBucketUpload(ctx context.Context, req *v
 func (c *resourceServiceClient) AbortBucketUpload(ctx context.Context, req *v1.AbortBucketUploadRequest) (*v1.AbortBucketUploadResponse, error) {
 	var res v1.AbortBucketUploadResponse
 	if err := c.client.CallUnary(ctx, resourceServiceAbortBucketUploadSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) DeleteVolume(ctx context.Context, req *v1.DeleteVolumeRequest) (*v1.DeleteVolumeResponse, error) {
+	var res v1.DeleteVolumeResponse
+	if err := c.client.CallUnary(ctx, resourceServiceDeleteVolumeSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) RestoreVolume(ctx context.Context, req *v1.RestoreVolumeRequest) (*v1.RestoreVolumeResponse, error) {
+	var res v1.RestoreVolumeResponse
+	if err := c.client.CallUnary(ctx, resourceServiceRestoreVolumeSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1303,6 +1367,30 @@ func (h resourceServiceHandler) abortBucketUpload(ctx context.Context, _ connect
 		return err
 	}
 	res, err := h.svc.AbortBucketUpload(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) deleteVolume(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.DeleteVolumeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.DeleteVolume(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) restoreVolume(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.RestoreVolumeRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.RestoreVolume(ctx, &req)
 	if err != nil {
 		return err
 	}

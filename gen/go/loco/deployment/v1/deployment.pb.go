@@ -621,6 +621,9 @@ type ServiceDeploymentSpec struct {
 	// Filled from this environment's desired configuration when recording the snapshot.
 	// Rollbacks and placement reconciliation keep this policy even if configuration changes.
 	FailurePolicy *FailurePolicy `protobuf:"bytes,19,opt,name=failure_policy,json=failurePolicy,proto3" json:"failure_policy,omitempty"`
+	// The volume the service mounts. In a request, without it the service keeps the volume attached to
+	// it in the environment; UpdateResource detaches one.
+	Volume        *VolumeMount `protobuf:"bytes,20,opt,name=volume,proto3" json:"volume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -728,6 +731,13 @@ func (x *ServiceDeploymentSpec) GetRegions() map[string]*RegionDeploymentTarget 
 func (x *ServiceDeploymentSpec) GetFailurePolicy() *FailurePolicy {
 	if x != nil {
 		return x.FailurePolicy
+	}
+	return nil
+}
+
+func (x *ServiceDeploymentSpec) GetVolume() *VolumeMount {
+	if x != nil {
+		return x.Volume
 	}
 	return nil
 }
@@ -892,7 +902,9 @@ type JobDeploymentSpec struct {
 	// How long a run may take, retries included, before Loco stops it as timed out.
 	TimeoutSeconds *int32 `protobuf:"varint,10,opt,name=timeout_seconds,json=timeoutSeconds,proto3,oneof" json:"timeout_seconds,omitempty"`
 	// How many times a failed run starts again.
-	Retries       *int32 `protobuf:"varint,11,opt,name=retries,proto3,oneof" json:"retries,omitempty"`
+	Retries *int32 `protobuf:"varint,11,opt,name=retries,proto3,oneof" json:"retries,omitempty"`
+	// The volume each run mounts, as in ServiceDeploymentSpec.volume.
+	Volume        *VolumeMount `protobuf:"bytes,12,opt,name=volume,proto3" json:"volume,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1004,6 +1016,13 @@ func (x *JobDeploymentSpec) GetRetries() int32 {
 	return 0
 }
 
+func (x *JobDeploymentSpec) GetVolume() *VolumeMount {
+	if x != nil {
+		return x.Volume
+	}
+	return nil
+}
+
 // DeploymentSpec is the immutable runtime snapshot for a deployment.
 // Uses oneof to support different resource types.
 type DeploymentSpec struct {
@@ -1013,6 +1032,7 @@ type DeploymentSpec struct {
 	//	*DeploymentSpec_Service
 	//	*DeploymentSpec_Job
 	//	*DeploymentSpec_Bucket
+	//	*DeploymentSpec_Volume
 	Spec          isDeploymentSpec_Spec `protobuf_oneof:"spec"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1082,6 +1102,15 @@ func (x *DeploymentSpec) GetBucket() *BucketSpec {
 	return nil
 }
 
+func (x *DeploymentSpec) GetVolume() *VolumeSpec {
+	if x != nil {
+		if x, ok := x.Spec.(*DeploymentSpec_Volume); ok {
+			return x.Volume
+		}
+	}
+	return nil
+}
+
 type isDeploymentSpec_Spec interface {
 	isDeploymentSpec_Spec()
 }
@@ -1098,11 +1127,17 @@ type DeploymentSpec_Bucket struct {
 	Bucket *BucketSpec `protobuf:"bytes,3,opt,name=bucket,proto3,oneof"`
 }
 
+type DeploymentSpec_Volume struct {
+	Volume *VolumeSpec `protobuf:"bytes,4,opt,name=volume,proto3,oneof"`
+}
+
 func (*DeploymentSpec_Service) isDeploymentSpec_Spec() {}
 
 func (*DeploymentSpec_Job) isDeploymentSpec_Spec() {}
 
 func (*DeploymentSpec_Bucket) isDeploymentSpec_Spec() {}
+
+func (*DeploymentSpec_Volume) isDeploymentSpec_Spec() {}
 
 // Deployment is one rollout request for a resource in an environment. It fans out to one
 // placement per target region; the status aggregates the placements.
@@ -3550,7 +3585,7 @@ var File_loco_deployment_v1_deployment_proto protoreflect.FileDescriptor
 
 const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\n" +
-	"#loco/deployment/v1/deployment.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\x1a\x1floco/deployment/v1/bucket.proto\"\x80\x02\n" +
+	"#loco/deployment/v1/deployment.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\x1a google/protobuf/field_mask.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x19loco/audit/v1/audit.proto\x1a\x1floco/deployment/v1/bucket.proto\x1a\x1floco/deployment/v1/volume.proto\"\x80\x02\n" +
 	"\x11HealthCheckConfig\x12\x1b\n" +
 	"\x04path\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04path\x122\n" +
 	"\x15initial_delay_seconds\x18\x02 \x01(\x05R\x13initialDelaySeconds\x122\n" +
@@ -3577,7 +3612,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"injectOtel\x88\x01\x01\x125\n" +
 	"\x0etrace_sampling\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00H\x01R\rtraceSampling\x88\x01\x01B\x0e\n" +
 	"\f_inject_otelB\x11\n" +
-	"\x0f_trace_sampling\"\x90\b\n" +
+	"\x0f_trace_sampling\"\xc9\b\n" +
 	"\x15ServiceDeploymentSpec\x12=\n" +
 	"\x05build\x18\x01 \x01(\v2\x1f.loco.deployment.v1.BuildSourceB\x06\xbaH\x03\xc8\x01\x01R\x05build\x12M\n" +
 	"\fhealth_check\x18\x02 \x01(\v2%.loco.deployment.v1.HealthCheckConfigH\x00R\vhealthCheck\x88\x01\x01\x12D\n" +
@@ -3590,7 +3625,8 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\acommand\x18\x10 \x03(\tB\x0e\xbaH\v\x92\x01\b\x10d\"\x04r\x02\x10\x01R\acommand\x12\x1c\n" +
 	"\x04args\x18\x11 \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x04args\x12P\n" +
 	"\aregions\x18\x12 \x03(\v26.loco.deployment.v1.ServiceDeploymentSpec.RegionsEntryR\aregions\x12H\n" +
-	"\x0efailure_policy\x18\x13 \x01(\v2!.loco.deployment.v1.FailurePolicyR\rfailurePolicy\x1a6\n" +
+	"\x0efailure_policy\x18\x13 \x01(\v2!.loco.deployment.v1.FailurePolicyR\rfailurePolicy\x127\n" +
+	"\x06volume\x18\x14 \x01(\v2\x1f.loco.deployment.v1.VolumeMountR\x06volume\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1af\n" +
@@ -3618,7 +3654,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\x0eServiceRouting\x12\x1f\n" +
 	"\vpath_prefix\x18\x01 \x01(\tR\n" +
 	"pathPrefix\x12!\n" +
-	"\fidle_timeout\x18\x02 \x01(\x05R\vidleTimeout\"\x98\x06\n" +
+	"\fidle_timeout\x18\x02 \x01(\x05R\vidleTimeout\"\xd1\x06\n" +
 	"\x11JobDeploymentSpec\x12=\n" +
 	"\x05build\x18\x01 \x01(\v2\x1f.loco.deployment.v1.BuildSourceB\x06\xbaH\x03\xc8\x01\x01R\x05build\x12@\n" +
 	"\x03env\x18\x02 \x03(\v2..loco.deployment.v1.JobDeploymentSpec.EnvEntryR\x03env\x12(\n" +
@@ -3631,7 +3667,8 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\ttime_zone\x18\t \x01(\tB\a\xbaH\x04r\x02\x18@R\btimeZone\x129\n" +
 	"\x0ftimeout_seconds\x18\n" +
 	" \x01(\x05B\v\xbaH\b\x1a\x06\x18\x80\xa3\x05(\x01H\x01R\x0etimeoutSeconds\x88\x01\x01\x12(\n" +
-	"\aretries\x18\v \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x05(\x00H\x02R\aretries\x88\x01\x01\x1a6\n" +
+	"\aretries\x18\v \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x05(\x00H\x02R\aretries\x88\x01\x01\x127\n" +
+	"\x06volume\x18\f \x01(\v2\x1f.loco.deployment.v1.VolumeMountR\x06volume\x1a6\n" +
 	"\bEnvEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1af\n" +
@@ -3641,11 +3678,12 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\t_scheduleB\x12\n" +
 	"\x10_timeout_secondsB\n" +
 	"\n" +
-	"\b_retries\"\xd4\x01\n" +
+	"\b_retries\"\x8e\x02\n" +
 	"\x0eDeploymentSpec\x12E\n" +
 	"\aservice\x18\x01 \x01(\v2).loco.deployment.v1.ServiceDeploymentSpecH\x00R\aservice\x129\n" +
 	"\x03job\x18\x02 \x01(\v2%.loco.deployment.v1.JobDeploymentSpecH\x00R\x03job\x128\n" +
-	"\x06bucket\x18\x03 \x01(\v2\x1e.loco.deployment.v1.BucketSpecH\x00R\x06bucketB\x06\n" +
+	"\x06bucket\x18\x03 \x01(\v2\x1e.loco.deployment.v1.BucketSpecH\x00R\x06bucket\x128\n" +
+	"\x06volume\x18\x04 \x01(\v2\x1e.loco.deployment.v1.VolumeSpecH\x00R\x06volumeB\x06\n" +
 	"\x04spec\"\xf1\a\n" +
 	"\n" +
 	"Deployment\x12\x0e\n" +
@@ -3992,10 +4030,12 @@ var file_loco_deployment_v1_deployment_proto_goTypes = []any{
 	nil,                                       // 47: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
 	nil,                                       // 48: loco.deployment.v1.JobDeploymentSpec.EnvEntry
 	nil,                                       // 49: loco.deployment.v1.JobDeploymentSpec.RegionsEntry
-	(*BucketSpec)(nil),                        // 50: loco.deployment.v1.BucketSpec
-	(*timestamppb.Timestamp)(nil),             // 51: google.protobuf.Timestamp
-	(*v1.PrincipalSnapshot)(nil),              // 52: loco.audit.v1.PrincipalSnapshot
-	(*fieldmaskpb.FieldMask)(nil),             // 53: google.protobuf.FieldMask
+	(*VolumeMount)(nil),                       // 50: loco.deployment.v1.VolumeMount
+	(*BucketSpec)(nil),                        // 51: loco.deployment.v1.BucketSpec
+	(*VolumeSpec)(nil),                        // 52: loco.deployment.v1.VolumeSpec
+	(*timestamppb.Timestamp)(nil),             // 53: google.protobuf.Timestamp
+	(*v1.PrincipalSnapshot)(nil),              // 54: loco.audit.v1.PrincipalSnapshot
+	(*fieldmaskpb.FieldMask)(nil),             // 55: google.protobuf.FieldMask
 }
 var file_loco_deployment_v1_deployment_proto_depIdxs = []int32{
 	7,  // 0: loco.deployment.v1.ServiceDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
@@ -4005,94 +4045,97 @@ var file_loco_deployment_v1_deployment_proto_depIdxs = []int32{
 	8,  // 4: loco.deployment.v1.ServiceDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
 	47, // 5: loco.deployment.v1.ServiceDeploymentSpec.regions:type_name -> loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
 	28, // 6: loco.deployment.v1.ServiceDeploymentSpec.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	6,  // 7: loco.deployment.v1.RegionDeploymentTarget.scalers:type_name -> loco.deployment.v1.Scalers
-	7,  // 8: loco.deployment.v1.JobDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
-	48, // 9: loco.deployment.v1.JobDeploymentSpec.env:type_name -> loco.deployment.v1.JobDeploymentSpec.EnvEntry
-	8,  // 10: loco.deployment.v1.JobDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	49, // 11: loco.deployment.v1.JobDeploymentSpec.regions:type_name -> loco.deployment.v1.JobDeploymentSpec.RegionsEntry
-	9,  // 12: loco.deployment.v1.DeploymentSpec.service:type_name -> loco.deployment.v1.ServiceDeploymentSpec
-	12, // 13: loco.deployment.v1.DeploymentSpec.job:type_name -> loco.deployment.v1.JobDeploymentSpec
-	50, // 14: loco.deployment.v1.DeploymentSpec.bucket:type_name -> loco.deployment.v1.BucketSpec
-	0,  // 15: loco.deployment.v1.Deployment.status:type_name -> loco.deployment.v1.DeploymentStatus
-	51, // 16: loco.deployment.v1.Deployment.created_at:type_name -> google.protobuf.Timestamp
-	51, // 17: loco.deployment.v1.Deployment.started_at:type_name -> google.protobuf.Timestamp
-	51, // 18: loco.deployment.v1.Deployment.completed_at:type_name -> google.protobuf.Timestamp
-	51, // 19: loco.deployment.v1.Deployment.updated_at:type_name -> google.protobuf.Timestamp
-	13, // 20: loco.deployment.v1.Deployment.spec:type_name -> loco.deployment.v1.DeploymentSpec
-	45, // 21: loco.deployment.v1.Deployment.commit:type_name -> loco.deployment.v1.SourceCommit
-	15, // 22: loco.deployment.v1.Deployment.placements:type_name -> loco.deployment.v1.DeploymentPlacement
-	2,  // 23: loco.deployment.v1.Deployment.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
-	7,  // 24: loco.deployment.v1.Deployment.build:type_name -> loco.deployment.v1.BuildSource
-	52, // 25: loco.deployment.v1.Deployment.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	52, // 26: loco.deployment.v1.Deployment.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	1,  // 27: loco.deployment.v1.DeploymentPlacement.status:type_name -> loco.deployment.v1.PlacementStatus
-	51, // 28: loco.deployment.v1.DeploymentPlacement.started_at:type_name -> google.protobuf.Timestamp
-	51, // 29: loco.deployment.v1.DeploymentPlacement.completed_at:type_name -> google.protobuf.Timestamp
-	32, // 30: loco.deployment.v1.DeploymentPlacement.problem:type_name -> loco.deployment.v1.Problem
-	27, // 31: loco.deployment.v1.DeploymentPlacement.replicas:type_name -> loco.deployment.v1.Replica
-	13, // 32: loco.deployment.v1.CreateDeploymentRequest.spec:type_name -> loco.deployment.v1.DeploymentSpec
-	45, // 33: loco.deployment.v1.CreateDeploymentRequest.commit:type_name -> loco.deployment.v1.SourceCommit
-	2,  // 34: loco.deployment.v1.CreateDeploymentRequest.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
-	53, // 35: loco.deployment.v1.CreateDeploymentRequest.save_mask:type_name -> google.protobuf.FieldMask
-	7,  // 36: loco.deployment.v1.CreateDeploymentResponse.build:type_name -> loco.deployment.v1.BuildSource
-	14, // 37: loco.deployment.v1.GetDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
-	51, // 38: loco.deployment.v1.ListDeploymentsRequest.start_time:type_name -> google.protobuf.Timestamp
-	51, // 39: loco.deployment.v1.ListDeploymentsRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 40: loco.deployment.v1.ListDeploymentsRequest.statuses:type_name -> loco.deployment.v1.DeploymentStatus
-	3,  // 41: loco.deployment.v1.ListDeploymentsRequest.view:type_name -> loco.deployment.v1.DeploymentListView
-	14, // 42: loco.deployment.v1.ListDeploymentsResponse.deployments:type_name -> loco.deployment.v1.Deployment
-	51, // 43: loco.deployment.v1.QueryDeploymentBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
-	51, // 44: loco.deployment.v1.QueryDeploymentBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
-	24, // 45: loco.deployment.v1.QueryDeploymentBucketsResponse.buckets:type_name -> loco.deployment.v1.DeploymentBucket
-	51, // 46: loco.deployment.v1.DeploymentBucket.mean_created_at:type_name -> google.protobuf.Timestamp
-	25, // 47: loco.deployment.v1.DeploymentBucket.status_counts:type_name -> loco.deployment.v1.DeploymentStatusCount
-	26, // 48: loco.deployment.v1.DeploymentBucket.deployments:type_name -> loco.deployment.v1.DeploymentBucketEntry
-	0,  // 49: loco.deployment.v1.DeploymentStatusCount.status:type_name -> loco.deployment.v1.DeploymentStatus
-	0,  // 50: loco.deployment.v1.DeploymentBucketEntry.status:type_name -> loco.deployment.v1.DeploymentStatus
-	51, // 51: loco.deployment.v1.DeploymentBucketEntry.created_at:type_name -> google.protobuf.Timestamp
-	51, // 52: loco.deployment.v1.Replica.state_since:type_name -> google.protobuf.Timestamp
-	51, // 53: loco.deployment.v1.Replica.state_deadline:type_name -> google.protobuf.Timestamp
-	51, // 54: loco.deployment.v1.Replica.started_at:type_name -> google.protobuf.Timestamp
-	30, // 55: loco.deployment.v1.Replica.last_exit:type_name -> loco.deployment.v1.ReplicaExit
-	51, // 56: loco.deployment.v1.Replica.restarts_at:type_name -> google.protobuf.Timestamp
-	29, // 57: loco.deployment.v1.Replica.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
-	28, // 58: loco.deployment.v1.Replica.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	4,  // 59: loco.deployment.v1.FailurePolicy.restart_policy:type_name -> loco.deployment.v1.RestartPolicy
-	51, // 60: loco.deployment.v1.ReplicaRestart.at:type_name -> google.protobuf.Timestamp
-	51, // 61: loco.deployment.v1.ReplicaExit.finished_at:type_name -> google.protobuf.Timestamp
-	51, // 62: loco.deployment.v1.Problem.since:type_name -> google.protobuf.Timestamp
-	31, // 63: loco.deployment.v1.Problem.facts:type_name -> loco.deployment.v1.ProblemFacts
-	51, // 64: loco.deployment.v1.Activity.at:type_name -> google.protobuf.Timestamp
-	31, // 65: loco.deployment.v1.Activity.facts:type_name -> loco.deployment.v1.ProblemFacts
-	14, // 66: loco.deployment.v1.WatchDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
-	33, // 67: loco.deployment.v1.WatchDeploymentResponse.activity:type_name -> loco.deployment.v1.Activity
-	42, // 68: loco.deployment.v1.GetDeploymentCancelImpactResponse.finished_regions:type_name -> loco.deployment.v1.FinishedRegion
-	14, // 69: loco.deployment.v1.FinishedRegion.previous:type_name -> loco.deployment.v1.Deployment
-	10, // 70: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
-	10, // 71: loco.deployment.v1.JobDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
-	16, // 72: loco.deployment.v1.DeploymentService.CreateDeployment:input_type -> loco.deployment.v1.CreateDeploymentRequest
-	18, // 73: loco.deployment.v1.DeploymentService.GetDeployment:input_type -> loco.deployment.v1.GetDeploymentRequest
-	20, // 74: loco.deployment.v1.DeploymentService.ListDeployments:input_type -> loco.deployment.v1.ListDeploymentsRequest
-	22, // 75: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:input_type -> loco.deployment.v1.QueryDeploymentBucketsRequest
-	34, // 76: loco.deployment.v1.DeploymentService.WatchDeployment:input_type -> loco.deployment.v1.WatchDeploymentRequest
-	36, // 77: loco.deployment.v1.DeploymentService.DeleteDeployment:input_type -> loco.deployment.v1.DeleteDeploymentRequest
-	38, // 78: loco.deployment.v1.DeploymentService.CancelDeployment:input_type -> loco.deployment.v1.CancelDeploymentRequest
-	40, // 79: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:input_type -> loco.deployment.v1.GetDeploymentCancelImpactRequest
-	43, // 80: loco.deployment.v1.DeploymentService.ResolveImage:input_type -> loco.deployment.v1.ResolveImageRequest
-	17, // 81: loco.deployment.v1.DeploymentService.CreateDeployment:output_type -> loco.deployment.v1.CreateDeploymentResponse
-	19, // 82: loco.deployment.v1.DeploymentService.GetDeployment:output_type -> loco.deployment.v1.GetDeploymentResponse
-	21, // 83: loco.deployment.v1.DeploymentService.ListDeployments:output_type -> loco.deployment.v1.ListDeploymentsResponse
-	23, // 84: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:output_type -> loco.deployment.v1.QueryDeploymentBucketsResponse
-	35, // 85: loco.deployment.v1.DeploymentService.WatchDeployment:output_type -> loco.deployment.v1.WatchDeploymentResponse
-	37, // 86: loco.deployment.v1.DeploymentService.DeleteDeployment:output_type -> loco.deployment.v1.DeleteDeploymentResponse
-	39, // 87: loco.deployment.v1.DeploymentService.CancelDeployment:output_type -> loco.deployment.v1.CancelDeploymentResponse
-	41, // 88: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:output_type -> loco.deployment.v1.GetDeploymentCancelImpactResponse
-	44, // 89: loco.deployment.v1.DeploymentService.ResolveImage:output_type -> loco.deployment.v1.ResolveImageResponse
-	81, // [81:90] is the sub-list for method output_type
-	72, // [72:81] is the sub-list for method input_type
-	72, // [72:72] is the sub-list for extension type_name
-	72, // [72:72] is the sub-list for extension extendee
-	0,  // [0:72] is the sub-list for field type_name
+	50, // 7: loco.deployment.v1.ServiceDeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeMount
+	6,  // 8: loco.deployment.v1.RegionDeploymentTarget.scalers:type_name -> loco.deployment.v1.Scalers
+	7,  // 9: loco.deployment.v1.JobDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
+	48, // 10: loco.deployment.v1.JobDeploymentSpec.env:type_name -> loco.deployment.v1.JobDeploymentSpec.EnvEntry
+	8,  // 11: loco.deployment.v1.JobDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	49, // 12: loco.deployment.v1.JobDeploymentSpec.regions:type_name -> loco.deployment.v1.JobDeploymentSpec.RegionsEntry
+	50, // 13: loco.deployment.v1.JobDeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeMount
+	9,  // 14: loco.deployment.v1.DeploymentSpec.service:type_name -> loco.deployment.v1.ServiceDeploymentSpec
+	12, // 15: loco.deployment.v1.DeploymentSpec.job:type_name -> loco.deployment.v1.JobDeploymentSpec
+	51, // 16: loco.deployment.v1.DeploymentSpec.bucket:type_name -> loco.deployment.v1.BucketSpec
+	52, // 17: loco.deployment.v1.DeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeSpec
+	0,  // 18: loco.deployment.v1.Deployment.status:type_name -> loco.deployment.v1.DeploymentStatus
+	53, // 19: loco.deployment.v1.Deployment.created_at:type_name -> google.protobuf.Timestamp
+	53, // 20: loco.deployment.v1.Deployment.started_at:type_name -> google.protobuf.Timestamp
+	53, // 21: loco.deployment.v1.Deployment.completed_at:type_name -> google.protobuf.Timestamp
+	53, // 22: loco.deployment.v1.Deployment.updated_at:type_name -> google.protobuf.Timestamp
+	13, // 23: loco.deployment.v1.Deployment.spec:type_name -> loco.deployment.v1.DeploymentSpec
+	45, // 24: loco.deployment.v1.Deployment.commit:type_name -> loco.deployment.v1.SourceCommit
+	15, // 25: loco.deployment.v1.Deployment.placements:type_name -> loco.deployment.v1.DeploymentPlacement
+	2,  // 26: loco.deployment.v1.Deployment.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
+	7,  // 27: loco.deployment.v1.Deployment.build:type_name -> loco.deployment.v1.BuildSource
+	54, // 28: loco.deployment.v1.Deployment.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	54, // 29: loco.deployment.v1.Deployment.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	1,  // 30: loco.deployment.v1.DeploymentPlacement.status:type_name -> loco.deployment.v1.PlacementStatus
+	53, // 31: loco.deployment.v1.DeploymentPlacement.started_at:type_name -> google.protobuf.Timestamp
+	53, // 32: loco.deployment.v1.DeploymentPlacement.completed_at:type_name -> google.protobuf.Timestamp
+	32, // 33: loco.deployment.v1.DeploymentPlacement.problem:type_name -> loco.deployment.v1.Problem
+	27, // 34: loco.deployment.v1.DeploymentPlacement.replicas:type_name -> loco.deployment.v1.Replica
+	13, // 35: loco.deployment.v1.CreateDeploymentRequest.spec:type_name -> loco.deployment.v1.DeploymentSpec
+	45, // 36: loco.deployment.v1.CreateDeploymentRequest.commit:type_name -> loco.deployment.v1.SourceCommit
+	2,  // 37: loco.deployment.v1.CreateDeploymentRequest.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
+	55, // 38: loco.deployment.v1.CreateDeploymentRequest.save_mask:type_name -> google.protobuf.FieldMask
+	7,  // 39: loco.deployment.v1.CreateDeploymentResponse.build:type_name -> loco.deployment.v1.BuildSource
+	14, // 40: loco.deployment.v1.GetDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
+	53, // 41: loco.deployment.v1.ListDeploymentsRequest.start_time:type_name -> google.protobuf.Timestamp
+	53, // 42: loco.deployment.v1.ListDeploymentsRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 43: loco.deployment.v1.ListDeploymentsRequest.statuses:type_name -> loco.deployment.v1.DeploymentStatus
+	3,  // 44: loco.deployment.v1.ListDeploymentsRequest.view:type_name -> loco.deployment.v1.DeploymentListView
+	14, // 45: loco.deployment.v1.ListDeploymentsResponse.deployments:type_name -> loco.deployment.v1.Deployment
+	53, // 46: loco.deployment.v1.QueryDeploymentBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
+	53, // 47: loco.deployment.v1.QueryDeploymentBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
+	24, // 48: loco.deployment.v1.QueryDeploymentBucketsResponse.buckets:type_name -> loco.deployment.v1.DeploymentBucket
+	53, // 49: loco.deployment.v1.DeploymentBucket.mean_created_at:type_name -> google.protobuf.Timestamp
+	25, // 50: loco.deployment.v1.DeploymentBucket.status_counts:type_name -> loco.deployment.v1.DeploymentStatusCount
+	26, // 51: loco.deployment.v1.DeploymentBucket.deployments:type_name -> loco.deployment.v1.DeploymentBucketEntry
+	0,  // 52: loco.deployment.v1.DeploymentStatusCount.status:type_name -> loco.deployment.v1.DeploymentStatus
+	0,  // 53: loco.deployment.v1.DeploymentBucketEntry.status:type_name -> loco.deployment.v1.DeploymentStatus
+	53, // 54: loco.deployment.v1.DeploymentBucketEntry.created_at:type_name -> google.protobuf.Timestamp
+	53, // 55: loco.deployment.v1.Replica.state_since:type_name -> google.protobuf.Timestamp
+	53, // 56: loco.deployment.v1.Replica.state_deadline:type_name -> google.protobuf.Timestamp
+	53, // 57: loco.deployment.v1.Replica.started_at:type_name -> google.protobuf.Timestamp
+	30, // 58: loco.deployment.v1.Replica.last_exit:type_name -> loco.deployment.v1.ReplicaExit
+	53, // 59: loco.deployment.v1.Replica.restarts_at:type_name -> google.protobuf.Timestamp
+	29, // 60: loco.deployment.v1.Replica.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
+	28, // 61: loco.deployment.v1.Replica.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	4,  // 62: loco.deployment.v1.FailurePolicy.restart_policy:type_name -> loco.deployment.v1.RestartPolicy
+	53, // 63: loco.deployment.v1.ReplicaRestart.at:type_name -> google.protobuf.Timestamp
+	53, // 64: loco.deployment.v1.ReplicaExit.finished_at:type_name -> google.protobuf.Timestamp
+	53, // 65: loco.deployment.v1.Problem.since:type_name -> google.protobuf.Timestamp
+	31, // 66: loco.deployment.v1.Problem.facts:type_name -> loco.deployment.v1.ProblemFacts
+	53, // 67: loco.deployment.v1.Activity.at:type_name -> google.protobuf.Timestamp
+	31, // 68: loco.deployment.v1.Activity.facts:type_name -> loco.deployment.v1.ProblemFacts
+	14, // 69: loco.deployment.v1.WatchDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
+	33, // 70: loco.deployment.v1.WatchDeploymentResponse.activity:type_name -> loco.deployment.v1.Activity
+	42, // 71: loco.deployment.v1.GetDeploymentCancelImpactResponse.finished_regions:type_name -> loco.deployment.v1.FinishedRegion
+	14, // 72: loco.deployment.v1.FinishedRegion.previous:type_name -> loco.deployment.v1.Deployment
+	10, // 73: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
+	10, // 74: loco.deployment.v1.JobDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
+	16, // 75: loco.deployment.v1.DeploymentService.CreateDeployment:input_type -> loco.deployment.v1.CreateDeploymentRequest
+	18, // 76: loco.deployment.v1.DeploymentService.GetDeployment:input_type -> loco.deployment.v1.GetDeploymentRequest
+	20, // 77: loco.deployment.v1.DeploymentService.ListDeployments:input_type -> loco.deployment.v1.ListDeploymentsRequest
+	22, // 78: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:input_type -> loco.deployment.v1.QueryDeploymentBucketsRequest
+	34, // 79: loco.deployment.v1.DeploymentService.WatchDeployment:input_type -> loco.deployment.v1.WatchDeploymentRequest
+	36, // 80: loco.deployment.v1.DeploymentService.DeleteDeployment:input_type -> loco.deployment.v1.DeleteDeploymentRequest
+	38, // 81: loco.deployment.v1.DeploymentService.CancelDeployment:input_type -> loco.deployment.v1.CancelDeploymentRequest
+	40, // 82: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:input_type -> loco.deployment.v1.GetDeploymentCancelImpactRequest
+	43, // 83: loco.deployment.v1.DeploymentService.ResolveImage:input_type -> loco.deployment.v1.ResolveImageRequest
+	17, // 84: loco.deployment.v1.DeploymentService.CreateDeployment:output_type -> loco.deployment.v1.CreateDeploymentResponse
+	19, // 85: loco.deployment.v1.DeploymentService.GetDeployment:output_type -> loco.deployment.v1.GetDeploymentResponse
+	21, // 86: loco.deployment.v1.DeploymentService.ListDeployments:output_type -> loco.deployment.v1.ListDeploymentsResponse
+	23, // 87: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:output_type -> loco.deployment.v1.QueryDeploymentBucketsResponse
+	35, // 88: loco.deployment.v1.DeploymentService.WatchDeployment:output_type -> loco.deployment.v1.WatchDeploymentResponse
+	37, // 89: loco.deployment.v1.DeploymentService.DeleteDeployment:output_type -> loco.deployment.v1.DeleteDeploymentResponse
+	39, // 90: loco.deployment.v1.DeploymentService.CancelDeployment:output_type -> loco.deployment.v1.CancelDeploymentResponse
+	41, // 91: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:output_type -> loco.deployment.v1.GetDeploymentCancelImpactResponse
+	44, // 92: loco.deployment.v1.DeploymentService.ResolveImage:output_type -> loco.deployment.v1.ResolveImageResponse
+	84, // [84:93] is the sub-list for method output_type
+	75, // [75:84] is the sub-list for method input_type
+	75, // [75:75] is the sub-list for extension type_name
+	75, // [75:75] is the sub-list for extension extendee
+	0,  // [0:75] is the sub-list for field type_name
 }
 
 func init() { file_loco_deployment_v1_deployment_proto_init() }
@@ -4101,6 +4144,7 @@ func file_loco_deployment_v1_deployment_proto_init() {
 		return
 	}
 	file_loco_deployment_v1_bucket_proto_init()
+	file_loco_deployment_v1_volume_proto_init()
 	file_loco_deployment_v1_deployment_proto_msgTypes[1].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[2].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[3].OneofWrappers = []any{}
@@ -4111,6 +4155,7 @@ func file_loco_deployment_v1_deployment_proto_init() {
 		(*DeploymentSpec_Service)(nil),
 		(*DeploymentSpec_Job)(nil),
 		(*DeploymentSpec_Bucket)(nil),
+		(*DeploymentSpec_Volume)(nil),
 	}
 	file_loco_deployment_v1_deployment_proto_msgTypes[9].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[10].OneofWrappers = []any{}

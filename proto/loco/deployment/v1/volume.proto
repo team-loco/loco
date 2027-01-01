@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package loco.deployment.v1;
+
+import "buf/validate/validate.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1";
+
+// VolumeSpec is a volume's configuration in one environment: its desired configuration and the
+// snapshot each of its deployments records.
+message VolumeSpec {
+  // The one region the volume stores its files in, fixed once the volume exists.
+  string region = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 63
+  }];
+  // The disk's size in gibibytes. It only grows.
+  int32 size_gib = 2 [(buf.validate.field).int32.gte = 1];
+}
+
+// VolumeMount is the volume a service or job reads and writes, and where its container sees it. The
+// resource runs one replica in the volume's region, and a deploy stops the running replica before
+// it starts the new one.
+message VolumeMount {
+  // The resource ID of a volume of the same workspace, which must exist in the same environment.
+  string volume_id = 1 [(buf.validate.field).string.uuid = true];
+  // The absolute path of the folder the container sees the volume at, such as /data.
+  string path = 2 [
+    (buf.validate.field).string.max_len = 1024,
+    (buf.validate.field).cel = {
+      id: "volume_mount.path"
+      message: "path must be an absolute path below /, such as /data, without \":\", \"..\" or a trailing \"/\""
+      expression: "this.matches('^(/[^/:]+)+$') && !this.matches('/[.]{1,2}(/|$)')"
+    }
+  ];
+  // The numeric user and group the container runs as, which own the volume's files. Without it the
+  // container runs as the image's user.
+  optional int64 user = 3 [(buf.validate.field).int64 = {
+    gte: 1
+    lte: 65535
+  }];
+}

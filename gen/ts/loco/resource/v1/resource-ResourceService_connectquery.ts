@@ -32,7 +32,7 @@ export const updateResource = ResourceService.method.updateResource;
 
 /**
  * DeleteResource deletes a resource. It fails while the variables of another resource refer to it
- * in an environment that is not a preview.
+ * in an environment that is not a preview. DeleteVolume deletes a volume.
  *
  * @generated from rpc loco.resource.v1.ResourceService.DeleteResource
  */
@@ -252,3 +252,22 @@ export const completeBucketUpload = ResourceService.method.completeBucketUpload;
  * @generated from rpc loco.resource.v1.ResourceService.AbortBucketUpload
  */
 export const abortBucketUpload = ResourceService.method.abortBucketUpload;
+
+/**
+ * Volume operations
+ * DeleteVolume deletes a volume in one environment. It fails with FailedPrecondition while a
+ * service or job mounts the volume. Loco keeps the disk for 48 hours, in which RestoreVolume brings
+ * the volume back; a preview environment's volume is deleted at once. Deleting a volume that is
+ * already being deleted changes nothing unless the request sets skip_retention.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.DeleteVolume
+ */
+export const deleteVolume = ResourceService.method.deleteVolume;
+
+/**
+ * RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours
+ * ago. It fails with FailedPrecondition when the volume is not being deleted.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.RestoreVolume
+ */
+export const restoreVolume = ResourceService.method.restoreVolume;

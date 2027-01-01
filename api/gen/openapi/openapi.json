@@ -8856,7 +8856,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "DeleteResource",
-        "description": "DeleteResource deletes a resource. It fails while the variables of another resource refer to it\n in an environment that is not a preview.",
+        "description": "DeleteResource deletes a resource. It fails while the variables of another resource refer to it\n in an environment that is not a preview. DeleteVolume deletes a volume.",
         "operationId": "loco.resource.v1.ResourceService.DeleteResource",
         "parameters": [
           {
@@ -8905,6 +8905,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.DeleteResourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/DeleteVolume": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "DeleteVolume",
+        "description": "Volume operations\n DeleteVolume deletes a volume in one environment. It fails with FailedPrecondition while a\n service or job mounts the volume. Loco keeps the disk for 48 hours, in which RestoreVolume brings\n the volume back; a preview environment's volume is deleted at once. Deleting a volume that is\n already being deleted changes nothing unless the request sets skip_retention.",
+        "operationId": "loco.resource.v1.ResourceService.DeleteVolume",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.DeleteVolumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.DeleteVolumeResponse"
                 }
               }
             }
@@ -9834,6 +9896,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.RestartResourceResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/RestoreVolume": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "RestoreVolume",
+        "description": "RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours\n ago. It fails with FailedPrecondition when the volume is not being deleted.",
+        "operationId": "loco.resource.v1.ResourceService.RestoreVolume",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.RestoreVolumeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.RestoreVolumeResponse"
                 }
               }
             }
@@ -17715,6 +17839,12 @@
             "title": "concurrent_builds_per_org",
             "format": "int32",
             "description": "concurrent_builds_per_org is how many builds of the organization run at once, across its\n workspaces and environments. A build past it stays queued until another one finishes."
+          },
+          "volumeStorageGib": {
+            "type": "integer",
+            "title": "volume_storage_gib",
+            "format": "int32",
+            "description": "volume_storage_gib is how many gibibytes the sizes of every volume of the organization may add up\n to, across its workspaces, environments and regions. A volume counts until its disk is deleted."
           }
         },
         "title": "CountLimits",
@@ -18651,8 +18781,26 @@
             },
             {
               "required": [
+                "service",
+                "volume"
+              ]
+            },
+            {
+              "required": [
                 "job",
                 "bucket"
+              ]
+            },
+            {
+              "required": [
+                "job",
+                "volume"
+              ]
+            },
+            {
+              "required": [
+                "bucket",
+                "volume"
               ]
             }
           ]
@@ -18669,11 +18817,15 @@
           "bucket": {
             "title": "bucket",
             "$ref": "#/components/schemas/loco.deployment.v1.BucketSpec"
+          },
+          "volume": {
+            "title": "volume",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeSpec"
           }
         },
         "title": "DeploymentSpec",
         "additionalProperties": false,
-        "description": "DeploymentSpec is the immutable runtime snapshot for a deployment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job`, `bucket` may be set."
+        "description": "DeploymentSpec is the immutable runtime snapshot for a deployment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job`, `bucket`, `volume` may be set."
       },
       "loco.deployment.v1.DeploymentStatus": {
         "type": "string",
@@ -18940,6 +19092,11 @@
             "minimum": 0,
             "format": "int32",
             "description": "How many times a failed run starts again."
+          },
+          "volume": {
+            "title": "volume",
+            "description": "The volume each run mounts, as in ServiceDeploymentSpec.volume.",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeMount"
           }
         },
         "title": "JobDeploymentSpec",
@@ -19939,6 +20096,11 @@
             "title": "failure_policy",
             "description": "Filled from this environment's desired configuration when recording the snapshot.\n Rollbacks and placement reconciliation keep this policy even if configuration changes.",
             "$ref": "#/components/schemas/loco.deployment.v1.FailurePolicy"
+          },
+          "volume": {
+            "title": "volume",
+            "description": "The volume the service mounts. In a request, without it the service keeps the volume attached to\n it in the environment; UpdateResource detaches one.",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeMount"
           }
         },
         "title": "ServiceDeploymentSpec",
@@ -19986,6 +20148,57 @@
         "title": "SourceCommit",
         "additionalProperties": false,
         "description": "SourceCommit is client-reported metadata, not a verified source identity."
+      },
+      "loco.deployment.v1.VolumeMount": {
+        "type": "object",
+        "properties": {
+          "volumeId": {
+            "type": "string",
+            "title": "volume_id",
+            "format": "uuid",
+            "description": "The resource ID of a volume of the same workspace, which must exist in the same environment."
+          },
+          "path": {
+            "type": "string",
+            "title": "path",
+            "maxLength": 1024,
+            "description": "The absolute path of the folder the container sees the volume at, such as /data.\npath must be an absolute path below /, such as /data, without \":\", \"..\" or a trailing \"/\"\n"
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "user",
+            "format": "int64",
+            "description": "The numeric user and group the container runs as, which own the volume's files. Without it the\n container runs as the image's user.\nint64.lte = 65535\nint64.gte = 1\n"
+          }
+        },
+        "title": "VolumeMount",
+        "additionalProperties": false,
+        "description": "VolumeMount is the volume a service or job reads and writes, and where its container sees it. The\n resource runs one replica in the volume's region, and a deploy stops the running replica before\n it starts the new one."
+      },
+      "loco.deployment.v1.VolumeSpec": {
+        "type": "object",
+        "properties": {
+          "region": {
+            "type": "string",
+            "title": "region",
+            "maxLength": 63,
+            "minLength": 1,
+            "description": "The one region the volume stores its files in, fixed once the volume exists."
+          },
+          "sizeGib": {
+            "type": "integer",
+            "title": "size_gib",
+            "minimum": 1,
+            "format": "int32",
+            "description": "The disk's size in gibibytes. It only grows."
+          }
+        },
+        "title": "VolumeSpec",
+        "additionalProperties": false,
+        "description": "VolumeSpec is a volume's configuration in one environment: its desired configuration and the\n snapshot each of its deployments records."
       },
       "loco.deployment.v1.WatchDeploymentRequest": {
         "type": "object",
@@ -24141,6 +24354,12 @@
             "type": "boolean",
             "title": "bucket_writes_paused",
             "description": "bucket_writes_paused is whether every bucket of the organization refuses uploads because the\n organization stores its bucket storage limit or more. Reads, lists and deletes still work."
+          },
+          "volumeSizeGib": {
+            "type": "string",
+            "title": "volume_size_gib",
+            "format": "int64",
+            "description": "volume_size_gib is what the sizes of every volume of the organization add up to, against\n limits.volume_storage_gib."
           }
         },
         "title": "OrgLimits",
@@ -24732,7 +24951,7 @@
           },
           "type": {
             "title": "type",
-            "description": "RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the\n operation acts on.",
+            "description": "RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB, RESOURCE_TYPE_BUCKET or RESOURCE_TYPE_VOLUME: the kind\n of resource the operation acts on.",
             "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
           },
           "warnings": {
@@ -25280,7 +25499,8 @@
             "enum": [
               "RESOURCE_TYPE_SERVICE",
               "RESOURCE_TYPE_BUCKET",
-              "RESOURCE_TYPE_JOB"
+              "RESOURCE_TYPE_JOB",
+              "RESOURCE_TYPE_VOLUME"
             ],
             "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
           },
@@ -25327,7 +25547,7 @@
           "spec"
         ],
         "additionalProperties": false,
-        "description": "CreateResourceRequest is the request to create a new resource.\nonly services take a domain: jobs receive no traffic and Loco assigns a bucket's endpoint\ndomain needs spec.service.routing.port: a service without a port receives no traffic\nspec must match type: service for SERVICE, job for JOB, bucket for BUCKET\n"
+        "description": "CreateResourceRequest is the request to create a new resource.\nonly services take a domain: jobs and volumes receive no traffic and Loco assigns a bucket's endpoint\ndomain needs spec.service.routing.port: a service without a port receives no traffic\nspec must match type: service for SERVICE, job for JOB, bucket for BUCKET, volume for VOLUME\n"
       },
       "loco.resource.v1.CreateResourceResponse": {
         "type": "object",
@@ -25388,6 +25608,47 @@
         "title": "DeleteResourceResponse",
         "additionalProperties": false,
         "description": "DeleteResourceResponse is the response after deleting a resource."
+      },
+      "loco.resource.v1.DeleteVolumeRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "confirmSlug": {
+            "type": "string",
+            "title": "confirm_slug",
+            "minLength": 1,
+            "description": "The volume's slug, typed by whoever deletes it; another value is refused."
+          },
+          "skipRetention": {
+            "type": "boolean",
+            "title": "skip_retention",
+            "description": "skip_retention deletes the disk at once. It fails with FailedPrecondition unless the volume is\n already being deleted."
+          }
+        },
+        "title": "DeleteVolumeRequest",
+        "additionalProperties": false,
+        "description": "DeleteVolumeRequest names the volume and the environment to delete it in."
+      },
+      "loco.resource.v1.DeleteVolumeResponse": {
+        "type": "object",
+        "properties": {
+          "deleteAfter": {
+            "title": "delete_after",
+            "description": "When Loco deletes the disk; unset when it was deleted at once.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "DeleteVolumeResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.EnvironmentStatus": {
         "type": "object",
@@ -26858,6 +27119,11 @@
             "title": "run",
             "description": "run is what the resource runs in this environment; a deploy without a spec runs it.\n GetResource returns it; ListWorkspaceResources leaves it out.",
             "$ref": "#/components/schemas/loco.resource.v1.RunSettings"
+          },
+          "volume": {
+            "title": "volume",
+            "description": "Set for a volume.",
+            "$ref": "#/components/schemas/loco.resource.v1.VolumeState"
           }
         },
         "title": "ResourceEnvironment",
@@ -27121,8 +27387,26 @@
             },
             {
               "required": [
+                "service",
+                "volume"
+              ]
+            },
+            {
+              "required": [
                 "job",
                 "bucket"
+              ]
+            },
+            {
+              "required": [
+                "job",
+                "volume"
+              ]
+            },
+            {
+              "required": [
+                "bucket",
+                "volume"
               ]
             }
           ]
@@ -27139,11 +27423,15 @@
           "bucket": {
             "title": "bucket",
             "$ref": "#/components/schemas/loco.deployment.v1.BucketSpec"
+          },
+          "volume": {
+            "title": "volume",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeSpec"
           }
         },
         "title": "ResourceSpec",
         "additionalProperties": false,
-        "description": "ResourceSpec defines the desired runtime configuration in one environment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job`, `bucket` may be set."
+        "description": "ResourceSpec defines the desired runtime configuration in one environment.\n Uses oneof to support different resource types.\n\nAt most one of `service`, `job`, `bucket`, `volume` may be set."
       },
       "loco.resource.v1.ResourceStatus": {
         "type": "string",
@@ -27185,7 +27473,8 @@
           "RESOURCE_TYPE_CACHE",
           "RESOURCE_TYPE_QUEUE",
           "RESOURCE_TYPE_BUCKET",
-          "RESOURCE_TYPE_JOB"
+          "RESOURCE_TYPE_JOB",
+          "RESOURCE_TYPE_VOLUME"
         ],
         "description": "ResourceType categorizes the type of resource being deployed."
       },
@@ -27256,6 +27545,29 @@
         "title": "RestartResourceResponse",
         "additionalProperties": false,
         "description": "RestartResourceResponse is the response after scheduling a rolling restart."
+      },
+      "loco.resource.v1.RestoreVolumeRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "RestoreVolumeRequest",
+        "additionalProperties": false,
+        "description": "RestoreVolumeRequest names the volume and the environment to restore it in."
+      },
+      "loco.resource.v1.RestoreVolumeResponse": {
+        "type": "object",
+        "title": "RestoreVolumeResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.RevealBucketKeysRequest": {
         "type": "object",
@@ -27381,6 +27693,11 @@
             "title": "args",
             "maxItems": 100,
             "description": "args replaces the image CMD; without it the image's CMD is passed to the entrypoint."
+          },
+          "volume": {
+            "title": "volume",
+            "description": "The volume attached to the service or job; unset attaches none.",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeMount"
           }
         },
         "title": "RunSettings",
@@ -27767,11 +28084,21 @@
             ],
             "title": "bucket_cors_rules",
             "description": "bucket_cors_rules replaces a bucket's CORS rules in this environment, checked against revision\n like regions."
+          },
+          "volumeSizeGib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "volume_size_gib",
+            "minimum": 1,
+            "format": "int32",
+            "description": "volume_size_gib grows a volume in this environment, checked against revision like regions. A\n size below the volume's is refused, and its region never changes."
           }
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, so one request makes one rollout\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, so one request makes one rollout\nvolume_size_gib requires environment_id\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",
@@ -27802,6 +28129,48 @@
         "title": "VariableReference",
         "additionalProperties": false,
         "description": "VariableReference is one reference a variable makes to another resource's output:\n ${{ \u003cslug\u003e.\u003ckey\u003e }} in the variable's value."
+      },
+      "loco.resource.v1.VolumeState": {
+        "type": "object",
+        "properties": {
+          "usedBy": {
+            "title": "used_by",
+            "description": "The service or job the volume is attached to; unset while it is attached to none.",
+            "$ref": "#/components/schemas/loco.resource.v1.VolumeUser"
+          },
+          "deleteAfter": {
+            "title": "delete_after",
+            "description": "When Loco deletes the volume's disk. Set from the delete until RestoreVolume or that time.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "VolumeState",
+        "additionalProperties": false,
+        "description": "VolumeState is who uses a volume in one environment and whether it is being deleted."
+      },
+      "loco.resource.v1.VolumeUser": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
+          "resourceSlug": {
+            "type": "string",
+            "title": "resource_slug"
+          },
+          "resourceName": {
+            "type": "string",
+            "title": "resource_name"
+          },
+          "resourceType": {
+            "title": "resource_type",
+            "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
+          }
+        },
+        "title": "VolumeUser",
+        "additionalProperties": false,
+        "description": "VolumeUser is the service or job a volume is attached to."
       },
       "loco.secret.v1.DeleteSecretsRequest": {
         "type": "object",

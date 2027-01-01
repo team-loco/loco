@@ -904,24 +904,28 @@ SET agent_version = $2,
     domains = CASE WHEN $4::boolean THEN domains ELSE $5::text[] END,
     object_store = $6,
     object_store_hostname = $7,
+    volumes = $8,
+    volume_largest_free_bytes = $9,
     gateway_addresses = CASE WHEN $4::boolean THEN gateway_addresses
-                             ELSE $8::text[] END,
-    platforms = CASE WHEN $9::boolean THEN $10::text[] ELSE platforms END,
+                             ELSE $10::text[] END,
+    platforms = CASE WHEN $11::boolean THEN $12::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = $1
 `
 
 type UpdateClusterAgentInfoParams struct {
-	ID                  uuid.UUID   `json:"id"`
-	AgentVersion        *string     `json:"agentVersion"`
-	Role                ClusterRole `json:"role"`
-	GatewayUnread       bool        `json:"gatewayUnread"`
-	Domains             []string    `json:"domains"`
-	ObjectStore         bool        `json:"objectStore"`
-	ObjectStoreHostname string      `json:"objectStoreHostname"`
-	GatewayAddresses    []string    `json:"gatewayAddresses"`
-	HasCapacity         bool        `json:"hasCapacity"`
-	Platforms           []string    `json:"platforms"`
+	ID                     uuid.UUID   `json:"id"`
+	AgentVersion           *string     `json:"agentVersion"`
+	Role                   ClusterRole `json:"role"`
+	GatewayUnread          bool        `json:"gatewayUnread"`
+	Domains                []string    `json:"domains"`
+	ObjectStore            bool        `json:"objectStore"`
+	ObjectStoreHostname    string      `json:"objectStoreHostname"`
+	Volumes                bool        `json:"volumes"`
+	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
+	GatewayAddresses       []string    `json:"gatewayAddresses"`
+	HasCapacity            bool        `json:"hasCapacity"`
+	Platforms              []string    `json:"platforms"`
 }
 
 // Cluster queries for agent operations
@@ -934,6 +938,8 @@ func (q *Queries) UpdateClusterAgentInfo(ctx context.Context, arg UpdateClusterA
 		arg.Domains,
 		arg.ObjectStore,
 		arg.ObjectStoreHostname,
+		arg.Volumes,
+		arg.VolumeLargestFreeBytes,
 		arg.GatewayAddresses,
 		arg.HasCapacity,
 		arg.Platforms,
@@ -976,31 +982,38 @@ SET role = $1::cluster_role,
     domains = CASE WHEN $2::boolean THEN domains ELSE $3::text[] END,
     object_store = $4,
     object_store_hostname = $5,
+    volumes = $6,
+    volume_largest_free_bytes = $7,
     gateway_addresses = CASE WHEN $2::boolean THEN gateway_addresses
-                             ELSE $6::text[] END,
-    platforms = CASE WHEN $7::boolean THEN $8::text[] ELSE platforms END,
+                             ELSE $8::text[] END,
+    platforms = CASE WHEN $9::boolean THEN $10::text[] ELSE platforms END,
     updated_at = NOW()
-WHERE id = $9 AND removed_at IS NULL AND sync_generation = $10
-  AND (role, domains, object_store, object_store_hostname, gateway_addresses, platforms) IS DISTINCT FROM
+WHERE id = $11 AND removed_at IS NULL AND sync_generation = $12
+  AND (role, domains, object_store, object_store_hostname, volumes, volume_largest_free_bytes, gateway_addresses,
+       platforms) IS DISTINCT FROM
       ($1::cluster_role,
        CASE WHEN $2::boolean THEN domains ELSE $3::text[] END,
        $4::boolean,
        $5::text,
-       CASE WHEN $2::boolean THEN gateway_addresses ELSE $6::text[] END,
-       CASE WHEN $7::boolean THEN $8::text[] ELSE platforms END)
+       $6::boolean,
+       $7::bigint,
+       CASE WHEN $2::boolean THEN gateway_addresses ELSE $8::text[] END,
+       CASE WHEN $9::boolean THEN $10::text[] ELSE platforms END)
 `
 
 type UpdateClusterReportParams struct {
-	Role                ClusterRole `json:"role"`
-	GatewayUnread       bool        `json:"gatewayUnread"`
-	Domains             []string    `json:"domains"`
-	ObjectStore         bool        `json:"objectStore"`
-	ObjectStoreHostname string      `json:"objectStoreHostname"`
-	GatewayAddresses    []string    `json:"gatewayAddresses"`
-	HasCapacity         bool        `json:"hasCapacity"`
-	Platforms           []string    `json:"platforms"`
-	ID                  uuid.UUID   `json:"id"`
-	Generation          int64       `json:"generation"`
+	Role                   ClusterRole `json:"role"`
+	GatewayUnread          bool        `json:"gatewayUnread"`
+	Domains                []string    `json:"domains"`
+	ObjectStore            bool        `json:"objectStore"`
+	ObjectStoreHostname    string      `json:"objectStoreHostname"`
+	Volumes                bool        `json:"volumes"`
+	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
+	GatewayAddresses       []string    `json:"gatewayAddresses"`
+	HasCapacity            bool        `json:"hasCapacity"`
+	Platforms              []string    `json:"platforms"`
+	ID                     uuid.UUID   `json:"id"`
+	Generation             int64       `json:"generation"`
 }
 
 // Matches only a changed report from the current stream; an unchanged one takes no lock on the cluster. An agent
@@ -1012,6 +1025,8 @@ func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterRepo
 		arg.Domains,
 		arg.ObjectStore,
 		arg.ObjectStoreHostname,
+		arg.Volumes,
+		arg.VolumeLargestFreeBytes,
 		arg.GatewayAddresses,
 		arg.HasCapacity,
 		arg.Platforms,

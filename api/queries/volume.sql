@@ -1,0 +1,67 @@
+-- name: LockVolume :one
+-- The volume in one environment with its placement and whether that cluster takes deploys. The lock
+-- on its settings orders attaching, resizing, deleting and restoring it.
+SELECT r.id, r.slug, r.name, re.spec, re.revision, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
+       (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
+           sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS cluster_available
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
+    AND NOT p.desired_deleted
+LEFT JOIN clusters c ON c.id = p.cluster_id
+LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
+WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
+FOR NO KEY UPDATE OF re;
+
+-- name: GetAttachedVolumeID :one
+SELECT volume_id FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: AttachVolume :exec
+-- Fails on uniq_volume_mounts_volume while another resource has the volume.
+INSERT INTO volume_mounts (resource_id, environment_id, volume_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (resource_id, environment_id) DO UPDATE SET volume_id = EXCLUDED.volume_id;
+
+-- name: DetachVolume :exec
+DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: GetVolumeUser :one
+SELECT r.id, r.slug, r.name, r.type FROM volume_mounts m
+JOIN resources r ON r.id = m.resource_id
+WHERE m.volume_id = $1 AND m.environment_id = $2;
+
+-- name: ListVolumeUsers :many
+SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
+JOIN resources r ON r.id = m.resource_id
+WHERE m.volume_id = ANY(sqlc.arg(volume_ids)::uuid[]);
+
+-- name: SetVolumeDeleteAfter :exec
+UPDATE resource_environments SET volume_delete_after = sqlc.narg(delete_after), updated_at = NOW()
+WHERE resource_id = sqlc.arg(volume_id) AND environment_id = sqlc.arg(environment_id);
+
+-- name: ListDueVolumes :many
+SELECT resource_id, environment_id FROM resource_environments
+WHERE volume_delete_after <= sqlc.arg(now)::timestamptz
+ORDER BY volume_delete_after, resource_id
+LIMIT sqlc.arg(max_rows);
+
+-- name: SumOrgVolumeSize :one
+SELECT COALESCE(sum((re.spec->>'sizeGib')::bigint), 0)::bigint AS size_gib
+FROM workspaces w
+JOIN resources r ON r.workspace_id = w.id
+JOIN resource_environments re ON re.resource_id = r.id
+WHERE w.org_id = $1 AND r.type = 'volume';
+
+-- name: ListHeldVolumes :many
+-- The volumes of an environment, a workspace or an organization whose disks Loco keeps, leaving out
+-- those of preview environments.
+SELECT r.slug, e.slug AS environment_slug
+FROM workspaces w
+JOIN resources r ON r.workspace_id = w.id
+JOIN resource_environments re ON re.resource_id = r.id
+JOIN environments e ON e.id = re.environment_id
+WHERE (w.id = sqlc.narg(workspace_id)::uuid OR w.org_id = sqlc.narg(org_id)::uuid)
+  AND (sqlc.narg(environment_id)::uuid IS NULL OR e.id = sqlc.narg(environment_id)::uuid)
+  AND r.type = 'volume' AND e.kind = 'standard'
+ORDER BY r.slug, e.slug
+LIMIT 10;

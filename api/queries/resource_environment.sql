@@ -7,7 +7,7 @@ WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environm
 -- reads them.
 SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, NULL::jsonb AS run,
        run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id,
-       created_at, updated_at
+       created_at, updated_at, volume_delete_after
 FROM resource_environments
 WHERE resource_id = ANY(sqlc.arg(resource_ids)::uuid[])
 ORDER BY resource_id, environment_id;
@@ -53,10 +53,10 @@ WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environm
 
 -- name: CopyEnvironmentResourceEnvironments :many
 -- Copies the settings of every service and job in the source environment into the target where
--- they have none. A paused job's pause is recorded by audit_id.
+-- they have none, without the volume they mount. A paused job's pause is recorded by audit_id.
 INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, run,
                                    restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id)
-SELECT re.resource_id, sqlc.arg(target_environment_id), re.workspace_id, re.spec, re.spec_version, re.run,
+SELECT re.resource_id, sqlc.arg(target_environment_id), re.workspace_id, re.spec, re.spec_version, re.run - 'volume',
        re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
        CASE WHEN (re.spec -> 'paused') = 'true' THEN sqlc.arg(audit_id)::uuid END
 FROM resource_environments re
@@ -71,7 +71,7 @@ RETURNING resource_id;
 -- Copies one service's or job's settings as CopyEnvironmentResourceEnvironments copies each.
 INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, run,
                                    restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id)
-SELECT re.resource_id, sqlc.arg(target_environment_id), re.workspace_id, re.spec, re.spec_version, re.run,
+SELECT re.resource_id, sqlc.arg(target_environment_id), re.workspace_id, re.spec, re.spec_version, re.run - 'volume',
        re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
        CASE WHEN (re.spec -> 'paused') = 'true' THEN sqlc.arg(audit_id)::uuid END
 FROM resource_environments re

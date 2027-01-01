@@ -21,6 +21,8 @@ type Querier interface {
 	AdvanceManualJobRun(ctx context.Context, arg AdvanceManualJobRunParams) (JobRunOutcome, error)
 	AdvancePlacementPastRevision(ctx context.Context, arg AdvancePlacementPastRevisionParams) (int64, error)
 	AllocateActivitySeq(ctx context.Context, arg AllocateActivitySeqParams) (int64, error)
+	// Fails on uniq_volume_mounts_volume while another resource has the volume.
+	AttachVolume(ctx context.Context, arg AttachVolumeParams) error
 	BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, error)
 	// Whether the organization of the build's resource is connected to the installation.
 	BuildReadsThroughInstallation(ctx context.Context, arg BuildReadsThroughInstallationParams) (bool, error)
@@ -50,7 +52,7 @@ type Querier interface {
 	ClearServiceMapPositions(ctx context.Context, environmentID uuid.UUID) error
 	ClosePlacementWindow(ctx context.Context, arg ClosePlacementWindowParams) error
 	// Copies the settings of every service and job in the source environment into the target where
-	// they have none. A paused job's pause is recorded by audit_id.
+	// they have none, without the volume they mount. A paused job's pause is recorded by audit_id.
 	CopyEnvironmentResourceEnvironments(ctx context.Context, arg CopyEnvironmentResourceEnvironmentsParams) ([]uuid.UUID, error)
 	// Copies the source environment's GitHub sources of the resources into the target as they are.
 	CopyGitHubSources(ctx context.Context, arg CopyGitHubSourcesParams) error
@@ -175,6 +177,7 @@ type Querier interface {
 	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)
 	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
+	DetachVolume(ctx context.Context, arg DetachVolumeParams) error
 	EndSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
@@ -204,6 +207,7 @@ type Querier interface {
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
 	GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error)
 	GetActiveSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
+	GetAttachedVolumeID(ctx context.Context, arg GetAttachedVolumeIDParams) (uuid.UUID, error)
 	// The current name of an action's target, or '' when it has none or no longer exists.
 	GetAuditTargetName(ctx context.Context, arg GetAuditTargetNameParams) (string, error)
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
@@ -287,6 +291,7 @@ type Querier interface {
 	GetUserWithActivity(ctx context.Context, id uuid.UUID) (GetUserWithActivityRow, error)
 	// what users have scope z on entity y?
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
+	GetVolumeUser(ctx context.Context, arg GetVolumeUserParams) (GetVolumeUserRow, error)
 	GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook, error)
 	// The delivery's event with its producer and, for a build or deployment, the principal that requested
 	// it; or its audit record with the principal, the target as subject and its changes. Principals carry
@@ -371,6 +376,7 @@ type Querier interface {
 	// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
 	ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error)
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
+	ListDueVolumes(ctx context.Context, arg ListDueVolumesParams) ([]ListDueVolumesRow, error)
 	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 	// store_hostnames is the same on every row: the hostname of every cluster's object store that has one.
 	ListEligibleClusters(ctx context.Context, arg ListEligibleClustersParams) ([]ListEligibleClustersRow, error)
@@ -414,6 +420,9 @@ type Querier interface {
 	// The sources of every connected organization with auto-deploy on that build the branch of the
 	// repository through the installation.
 	ListGitHubPushSources(ctx context.Context, arg ListGitHubPushSourcesParams) ([]GithubSource, error)
+	// The volumes of an environment, a workspace or an organization whose disks Loco keeps, leaving out
+	// those of preview environments.
+	ListHeldVolumes(ctx context.Context, arg ListHeldVolumesParams) ([]ListHeldVolumesRow, error)
 	ListInstallWebhooks(ctx context.Context) ([]Webhook, error)
 	ListInvitationsByIDs(ctx context.Context, ids []uuid.UUID) ([]Invitation, error)
 	// The jobs among resource_ids configured in the environment that the caller can read, with the
@@ -501,6 +510,7 @@ type Querier interface {
 	ListUnclaimedSystemRoleEmails(ctx context.Context) ([]ListUnclaimedSystemRoleEmailsRow, error)
 	ListUndeletedBuildSources(ctx context.Context, maxBuilds int32) ([]ListUndeletedBuildSourcesRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
+	ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)
 	ListWorkspaceMembersWithUserDetails(ctx context.Context, arg ListWorkspaceMembersWithUserDetailsParams) ([]ListWorkspaceMembersWithUserDetailsRow, error)
@@ -557,6 +567,9 @@ type Querier interface {
 	LockUserAdminOrganizations(ctx context.Context, userID uuid.UUID) ([]LockUserAdminOrganizationsRow, error)
 	LockUserForMembership(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockUserForUpdate(ctx context.Context, id uuid.UUID) (User, error)
+	// The volume in one environment with its placement and whether that cluster takes deploys. The lock
+	// on its settings orders attaching, resizing, deleting and restoring it.
+	LockVolume(ctx context.Context, arg LockVolumeParams) (LockVolumeRow, error)
 	LockWebhook(ctx context.Context, arg LockWebhookParams) (Webhook, error)
 	LockWebhookDeliveryStatus(ctx context.Context, arg LockWebhookDeliveryStatusParams) (string, error)
 	LockWorkspace(ctx context.Context, id uuid.UUID) (LockWorkspaceRow, error)
@@ -695,6 +708,7 @@ type Querier interface {
 	SetResourcePartial(ctx context.Context, arg SetResourcePartialParams) error
 	SetSystemRoleGrant(ctx context.Context, arg SetSystemRoleGrantParams) error
 	SetUserStatus(ctx context.Context, arg SetUserStatusParams) (User, error)
+	SetVolumeDeleteAfter(ctx context.Context, arg SetVolumeDeleteAfterParams) error
 	// Holds the environments' keys against a rewrap, in environment order.
 	ShareEnvironmentKeys(ctx context.Context, environmentIds []uuid.UUID) ([]EnvironmentKey, error)
 	// Stores the entries of one new sign-in after deleting the sign-ins older than the newest keep, and
@@ -714,6 +728,7 @@ type Querier interface {
 	// the count left out, its own bucket storage limit, and what it holds now. A bucket name is unique across
 	// every environment, and a bucket lives in one region, so one name is one cluster's bucket.
 	SumOrgBucketStorage(ctx context.Context, arg SumOrgBucketStorageParams) ([]SumOrgBucketStorageRow, error)
+	SumOrgVolumeSize(ctx context.Context, orgID uuid.UUID) (int64, error)
 	SuspendOrg(ctx context.Context, arg SuspendOrgParams) (Organization, error)
 	SuspendOrgPlacements(ctx context.Context, orgID uuid.UUID) ([]SuspendOrgPlacementsRow, error)
 	TakeAuthState(ctx context.Context, key string) (TakeAuthStateRow, error)

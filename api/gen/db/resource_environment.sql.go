@@ -15,7 +15,7 @@ import (
 const copyEnvironmentResourceEnvironments = `-- name: CopyEnvironmentResourceEnvironments :many
 INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, run,
                                    restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id)
-SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version, re.run,
+SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version, re.run - 'volume',
        re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
        CASE WHEN (re.spec -> 'paused') = 'true' THEN $2::uuid END
 FROM resource_environments re
@@ -34,7 +34,7 @@ type CopyEnvironmentResourceEnvironmentsParams struct {
 }
 
 // Copies the settings of every service and job in the source environment into the target where
-// they have none. A paused job's pause is recorded by audit_id.
+// they have none, without the volume they mount. A paused job's pause is recorded by audit_id.
 func (q *Queries) CopyEnvironmentResourceEnvironments(ctx context.Context, arg CopyEnvironmentResourceEnvironmentsParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, copyEnvironmentResourceEnvironments, arg.TargetEnvironmentID, arg.AuditID, arg.SourceEnvironmentID)
 	if err != nil {
@@ -58,7 +58,7 @@ func (q *Queries) CopyEnvironmentResourceEnvironments(ctx context.Context, arg C
 const copyResourceEnvironment = `-- name: CopyResourceEnvironment :many
 INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, run,
                                    restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id)
-SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version, re.run,
+SELECT re.resource_id, $1, re.workspace_id, re.spec, re.spec_version, re.run - 'volume',
        re.restart_policy, re.max_restarts, re.deploy_timeout_seconds,
        CASE WHEN (re.spec -> 'paused') = 'true' THEN $2::uuid END
 FROM resource_environments re
@@ -122,7 +122,7 @@ func (q *Queries) DeleteResourceEnvironment(ctx context.Context, arg DeleteResou
 }
 
 const getResourceEnvironment = `-- name: GetResourceEnvironment :one
-SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at FROM resource_environments
+SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at, volume_delete_after FROM resource_environments
 WHERE resource_id = $1 AND environment_id = $2
 `
 
@@ -149,6 +149,7 @@ func (q *Queries) GetResourceEnvironment(ctx context.Context, arg GetResourceEnv
 		&i.JobPausedAuditID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VolumeDeleteAfter,
 	)
 	return i, err
 }
@@ -196,7 +197,7 @@ func (q *Queries) ListEnvironmentResourceSlugs(ctx context.Context, arg ListEnvi
 const listResourceEnvironments = `-- name: ListResourceEnvironments :many
 SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, NULL::jsonb AS run,
        run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id,
-       created_at, updated_at
+       created_at, updated_at, volume_delete_after
 FROM resource_environments
 WHERE resource_id = ANY($1::uuid[])
 ORDER BY resource_id, environment_id
@@ -217,6 +218,7 @@ type ListResourceEnvironmentsRow struct {
 	JobPausedAuditID     *uuid.UUID `json:"jobPausedAuditId"`
 	CreatedAt            time.Time  `json:"createdAt"`
 	UpdatedAt            time.Time  `json:"updatedAt"`
+	VolumeDeleteAfter    *time.Time `json:"volumeDeleteAfter"`
 }
 
 // Leaves run out, as NULL: a list of settings reads no variables. ListResourceEnvironmentsWithRun
@@ -245,6 +247,7 @@ func (q *Queries) ListResourceEnvironments(ctx context.Context, resourceIds []uu
 			&i.JobPausedAuditID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.VolumeDeleteAfter,
 		); err != nil {
 			return nil, err
 		}
@@ -257,7 +260,7 @@ func (q *Queries) ListResourceEnvironments(ctx context.Context, resourceIds []uu
 }
 
 const listResourceEnvironmentsWithRun = `-- name: ListResourceEnvironmentsWithRun :many
-SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at FROM resource_environments
+SELECT resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at, volume_delete_after FROM resource_environments
 WHERE resource_id = ANY($1::uuid[])
 ORDER BY resource_id, environment_id
 `
@@ -286,6 +289,7 @@ func (q *Queries) ListResourceEnvironmentsWithRun(ctx context.Context, resourceI
 			&i.JobPausedAuditID,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.VolumeDeleteAfter,
 		); err != nil {
 			return nil, err
 		}
@@ -389,7 +393,7 @@ SET spec = EXCLUDED.spec, spec_version = EXCLUDED.spec_version,
     job_paused_audit_id = CASE WHEN (EXCLUDED.spec -> 'paused') = 'true'
         THEN COALESCE(resource_environments.job_paused_audit_id, EXCLUDED.job_paused_audit_id) END,
     revision = resource_environments.revision + 1, updated_at = NOW()
-RETURNING resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at
+RETURNING resource_id, environment_id, workspace_id, spec, spec_version, revision, run, run_revision, restart_policy, max_restarts, deploy_timeout_seconds, job_paused_audit_id, created_at, updated_at, volume_delete_after
 `
 
 type UpsertResourceEnvironmentParams struct {
@@ -428,6 +432,7 @@ func (q *Queries) UpsertResourceEnvironment(ctx context.Context, arg UpsertResou
 		&i.JobPausedAuditID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VolumeDeleteAfter,
 	)
 	return i, err
 }

@@ -668,8 +668,8 @@ export type PlanOperation = Message<"loco.plan.v1.PlanOperation"> & {
   needsDeploy: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
-   * operation acts on.
+   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB, RESOURCE_TYPE_BUCKET or RESOURCE_TYPE_VOLUME: the kind
+   * of resource the operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */
@@ -718,8 +718,8 @@ export type PlanOperationJson = {
   needsDeploy?: boolean;
 
   /**
-   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB or RESOURCE_TYPE_BUCKET: the kind of resource the
-   * operation acts on.
+   * RESOURCE_TYPE_SERVICE, RESOURCE_TYPE_JOB, RESOURCE_TYPE_BUCKET or RESOURCE_TYPE_VOLUME: the kind
+   * of resource the operation acts on.
    *
    * @generated from field: loco.resource.v1.ResourceType type = 6;
    */

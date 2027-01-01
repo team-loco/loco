@@ -1,6 +1,14 @@
 import type { JobRun } from "@gen/loco/deployment/v1/job_pb";
 import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
-import { ArchiveIcon, BoxIcon, CirclePlayIcon, DatabaseIcon, ServerIcon, type LucideIcon } from "lucide-react";
+import {
+	ArchiveIcon,
+	BoxIcon,
+	CirclePlayIcon,
+	DatabaseIcon,
+	HardDriveIcon,
+	ServerIcon,
+	type LucideIcon,
+} from "lucide-react";
 
 import type { StatusStyle } from "@/components/design/StatusBadge";
 import { rowStatus, troubledRegions } from "@/pages/resources/row-status";
@@ -22,6 +30,7 @@ const TYPE_ICON: Record<ResourceType, LucideIcon> = {
 	[ResourceType.BUCKET]: ArchiveIcon,
 	[ResourceType.DATABASE]: DatabaseIcon,
 	[ResourceType.CACHE]: BoxIcon,
+	[ResourceType.VOLUME]: HardDriveIcon,
 	[ResourceType.QUEUE]: BoxIcon,
 	[ResourceType.UNSPECIFIED]: BoxIcon,
 };

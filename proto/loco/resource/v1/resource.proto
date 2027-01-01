@@ -10,6 +10,7 @@ import "loco/capacity/v1/capacity.proto";
 import "loco/deployment/v1/bucket.proto";
 import "loco/deployment/v1/deployment.proto";
 import "loco/deployment/v1/job.proto";
+import "loco/deployment/v1/volume.proto";
 import "loco/domain/v1/domain.proto";
 
 option go_package = "github.com/team-loco/loco/gen/go/loco/resource/v1;resourcev1";
@@ -25,6 +26,8 @@ enum ResourceType {
   RESOURCE_TYPE_BUCKET = 6;
   // A job that runs to completion, on request or on an optional schedule.
   RESOURCE_TYPE_JOB = 7;
+  // A disk in one region that one service or job mounts.
+  RESOURCE_TYPE_VOLUME = 8;
 }
 
 // ResourceStatus is whether a resource is serving, derived from the replicas its clusters report ready.
@@ -64,7 +67,7 @@ service ResourceService {
   // UpdateResource updates a resource configuration.
   rpc UpdateResource(UpdateResourceRequest) returns (UpdateResourceResponse);
   // DeleteResource deletes a resource. It fails while the variables of another resource refer to it
-  // in an environment that is not a preview.
+  // in an environment that is not a preview. DeleteVolume deletes a volume.
   rpc DeleteResource(DeleteResourceRequest) returns (DeleteResourceResponse);
 
   // ListWorkspaceResources lists, searches, filters, sorts and counts the resources of a workspace.
@@ -160,6 +163,16 @@ service ResourceService {
   // AbortBucketUpload deletes an unfinished upload and its parts. Aborting one that does not exist
   // succeeds.
   rpc AbortBucketUpload(AbortBucketUploadRequest) returns (AbortBucketUploadResponse);
+
+  // Volume operations
+  // DeleteVolume deletes a volume in one environment. It fails with FailedPrecondition while a
+  // service or job mounts the volume. Loco keeps the disk for 48 hours, in which RestoreVolume brings
+  // the volume back; a preview environment's volume is deleted at once. Deleting a volume that is
+  // already being deleted changes nothing unless the request sets skip_retention.
+  rpc DeleteVolume(DeleteVolumeRequest) returns (DeleteVolumeResponse);
+  // RestoreVolume keeps a volume that DeleteVolume or a loco.yaml apply deleted less than 48 hours
+  // ago. It fails with FailedPrecondition when the volume is not being deleted.
+  rpc RestoreVolume(RestoreVolumeRequest) returns (RestoreVolumeResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -220,6 +233,8 @@ message RunSettings {
   }];
   // args replaces the image CMD; without it the image's CMD is passed to the entrypoint.
   repeated string args = 4 [(buf.validate.field).repeated.max_items = 100];
+  // The volume attached to the service or job; unset attaches none.
+  deployment.v1.VolumeMount volume = 5;
 }
 
 // JobSpec is the desired runtime configuration of a job in one environment.
@@ -254,6 +269,7 @@ message ResourceSpec {
     ServiceSpec service = 1;
     JobSpec job = 2;
     deployment.v1.BucketSpec bucket = 3;
+    deployment.v1.VolumeSpec volume = 4;
   }
 }
 
@@ -291,6 +307,24 @@ message ResourceEnvironment {
   // run is what the resource runs in this environment; a deploy without a spec runs it.
   // GetResource returns it; ListWorkspaceResources leaves it out.
   RunSettings run = 7;
+  // Set for a volume.
+  VolumeState volume = 8;
+}
+
+// VolumeState is who uses a volume in one environment and whether it is being deleted.
+message VolumeState {
+  // The service or job the volume is attached to; unset while it is attached to none.
+  VolumeUser used_by = 1;
+  // When Loco deletes the volume's disk. Set from the delete until RestoreVolume or that time.
+  google.protobuf.Timestamp delete_after = 2;
+}
+
+// VolumeUser is the service or job a volume is attached to.
+message VolumeUser {
+  string resource_id = 1;
+  string resource_slug = 2;
+  string resource_name = 3;
+  ResourceType resource_type = 4;
 }
 
 // EnvironmentStatus is a resource's status in one environment it has an active deployment in.
@@ -368,13 +402,13 @@ message CreateResourceRequest {
   };
   option (buf.validate.message).cel = {
     id: "create_resource.domain_only_on_service"
-    message: "only services take a domain: jobs receive no traffic and Loco assigns a bucket's endpoint"
+    message: "only services take a domain: jobs and volumes receive no traffic and Loco assigns a bucket's endpoint"
     expression: "!has(this.domain) || this.type == 1"
   };
   option (buf.validate.message).cel = {
     id: "create_resource.spec_matches_type"
-    message: "spec must match type: service for SERVICE, job for JOB, bucket for BUCKET"
-    expression: "this.type == 1 ? has(this.spec.service) : this.type == 7 ? has(this.spec.job) : has(this.spec.bucket)"
+    message: "spec must match type: service for SERVICE, job for JOB, bucket for BUCKET, volume for VOLUME"
+    expression: "this.type == 1 ? has(this.spec.service) : this.type == 7 ? has(this.spec.job) : this.type == 8 ? has(this.spec.volume) : has(this.spec.bucket)"
   };
 
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
@@ -384,7 +418,8 @@ message CreateResourceRequest {
     in: [
       1,
       6,
-      7
+      7,
+      8
     ]
   }];
   optional domain.v1.DomainInput domain = 4;
@@ -570,6 +605,11 @@ message UpdateResourceRequest {
     expression: "!has(this.bucket_cors_rules) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
+    id: "update_resource.volume_requires_environment"
+    message: "volume_size_gib requires environment_id"
+    expression: "!has(this.volume_size_gib) || this.environment_id != ''"
+  };
+  option (buf.validate.message).cel = {
     id: "update_resource.run_alone"
     message: "run is saved on its own, without regions or job, so one request makes one rollout"
     expression: "!has(this.run) || (!has(this.regions) && !has(this.job))"
@@ -619,6 +659,9 @@ message UpdateResourceRequest {
   // bucket_cors_rules replaces a bucket's CORS rules in this environment, checked against revision
   // like regions.
   optional BucketCorsRules bucket_cors_rules = 14;
+  // volume_size_gib grows a volume in this environment, checked against revision like regions. A
+  // size below the volume's is refused, and its region never changes.
+  optional int32 volume_size_gib = 15 [(buf.validate.field).int32.gte = 1];
 }
 
 // BucketExpiryRules is a bucket's whole list of expiry rules; an empty list removes every rule.
@@ -1305,3 +1348,29 @@ message AbortBucketUploadRequest {
 }
 
 message AbortBucketUploadResponse {}
+
+// --- Volume operations ---
+
+// DeleteVolumeRequest names the volume and the environment to delete it in.
+message DeleteVolumeRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+  // The volume's slug, typed by whoever deletes it; another value is refused.
+  string confirm_slug = 3 [(buf.validate.field).string.min_len = 1];
+  // skip_retention deletes the disk at once. It fails with FailedPrecondition unless the volume is
+  // already being deleted.
+  bool skip_retention = 4;
+}
+
+message DeleteVolumeResponse {
+  // When Loco deletes the disk; unset when it was deleted at once.
+  google.protobuf.Timestamp delete_after = 1;
+}
+
+// RestoreVolumeRequest names the volume and the environment to restore it in.
+message RestoreVolumeRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message RestoreVolumeResponse {}
