@@ -1,7 +1,7 @@
 import argparse
 import re
 
-from harness import expect_rpc, load_state, open_page, repo, session
+from harness import choose, expect_rpc, load_state, open_page, repo, session
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -20,7 +20,7 @@ def row(page, name):
 
 def row_menu(page, name, item):
     page.get_by_role("button", name=f"Actions for {name}", exact=True).click()
-    page.get_by_role("menuitem", name=item, exact=True).click()
+    choose(page.get_by_role("menuitem", name=item, exact=True))
 
 
 with session(repo / "tests/ui/out/system") as browser:
@@ -86,7 +86,7 @@ with session(repo / "tests/ui/out/system") as browser:
     # Pause asks first, then the cluster shows Paused and offers Resume.
     page.get_by_role("button", name="Actions for us-ca-1", exact=True).click()
     expect(page.get_by_role("menuitem")).to_have_text(["Pause", "Issue join token"])
-    page.get_by_role("menuitem", name="Pause", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Pause", exact=True))
     dialog = page.get_by_role("alertdialog")
     expect(dialog).to_contain_text("takes no new placements")
     with expect_rpc(
@@ -100,7 +100,7 @@ with session(repo / "tests/ui/out/system") as browser:
     expect(page.get_by_role("menuitem")).to_have_text(
         ["Resume", "Issue join token", "Remove"]
     )
-    page.get_by_role("menuitem", name="Resume", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Resume", exact=True))
     with expect_rpc(
         page, "loco.cluster.v1.ClusterAdminService/ResumeCluster", lambda body: True
     ):
@@ -329,7 +329,7 @@ with session(repo / "tests/ui/out/system-people") as browser:
     dialog.get_by_role("button", name="Cancel", exact=True).click()
 
     page.get_by_role("button", name="Actions for member@acme.test", exact=True).click()
-    page.get_by_role("menuitem", name="Make admin", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Make admin", exact=True))
     confirm = page.get_by_role("alertdialog")
     with expect_rpc(page, GRANT, lambda body: body.get("role") == "SYSTEM_ROLE_ADMIN"):
         confirm.get_by_role("button", name="Make admin", exact=True).click()
@@ -349,7 +349,7 @@ with session(repo / "tests/ui/out/system-people") as browser:
     expect(page.get_by_role("menu")).to_have_count(0)
 
     page.get_by_role("button", name="Actions for member@acme.test", exact=True).click()
-    page.get_by_role("menuitem", name="Revoke grant", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Revoke grant", exact=True))
     expect(confirm).to_contain_text("loses the role this grant gave")
     with expect_rpc(page, REVOKE, lambda body: True):
         confirm.get_by_role("button", name="Revoke grant", exact=True).click()

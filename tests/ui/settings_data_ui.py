@@ -6,6 +6,7 @@ from pathlib import Path
 
 from harness import (
     call,
+    choose,
     evidence,
     expect_rpc,
     load_state,
@@ -203,7 +204,7 @@ WHERE resource_id='{secret_resource}';""",
     )
 
     row.get_by_role("button", name="Actions for DATABASE_URL", exact=True).click()
-    page.get_by_role("menuitem", name="Update value", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Update value", exact=True))
     dialog = page.get_by_role("dialog", name="Update DATABASE_URL")
     dialog.get_by_label("Value", exact=True).fill("postgres://app:rotated@db/app")
     with expect_rpc(page, "SetSecrets", lambda body: "DATABASE_URL" in body["values"]):
@@ -249,7 +250,7 @@ WHERE resource_id='{secret_resource}';""",
     )
     page.reload()
     row.get_by_role("button", name="Actions for DATABASE_URL", exact=True).click()
-    page.get_by_role("menuitem", name="Delete", exact=True).click()
+    choose(page.get_by_role("menuitem", name="Delete", exact=True))
     confirm = page.get_by_role("alertdialog", name="Delete DATABASE_URL?")
     with expect_rpc(
         page, "DeleteSecrets", lambda body: body.get("names") == ["DATABASE_URL"]
