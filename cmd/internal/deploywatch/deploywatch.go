@@ -21,6 +21,9 @@ const (
 	reconnectTimeout = 5 * time.Minute
 )
 
+// errNoEvent is why a wait ended when its first stream hung.
+var errNoEvent = errors.New("the API sent no event")
+
 // Follow calls onEvent with each event of the deployment's watch stream and returns the deployment
 // once it ended: running and started, superseded, failed or canceled. It reopens a dropped
 // stream where the last activity entry left off, until no stream delivers an event for
@@ -39,6 +42,7 @@ func Follow(
 	silence := time.AfterFunc(reconnectTimeout, giveUp)
 	defer silence.Stop()
 	delivering := false
+	dropped := errNoEvent
 	for {
 		stream, err := client.WatchDeployment(
 			streams,
@@ -64,8 +68,11 @@ func Follow(
 				}
 			}
 		}
-		if streams.Err() == nil && !retryable(err) {
-			return nil, fmt.Errorf("watch deployment %s: %w", id, err)
+		if streams.Err() == nil {
+			if !retryable(err) {
+				return nil, fmt.Errorf("watch deployment %s: %w", id, err)
+			}
+			dropped = err
 		}
 		if delivering {
 			silence.Reset(reconnectTimeout)
@@ -79,7 +86,7 @@ func Follow(
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("watch deployment %s: %w", id, ctx.Err())
 		}
-		return nil, fmt.Errorf("watch deployment %s: could not reconnect for %s: %w", id, reconnectTimeout, err)
+		return nil, fmt.Errorf("watch deployment %s: could not reconnect for %s: %w", id, reconnectTimeout, dropped)
 	}
 }
 

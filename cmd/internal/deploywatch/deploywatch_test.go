@@ -106,21 +106,33 @@ func TestFollowStopsOnAPIInternalError(t *testing.T) {
 }
 
 func TestFollowGivesUpWhenNoStreamDelivers(t *testing.T) {
-	for name, retry := range map[string]func(ctx context.Context) error{
-		"new streams fail": func(context.Context) error { return connect.NewError(connect.CodeUnavailable, "down") },
-		"a new stream hangs": func(ctx context.Context) error {
-			<-ctx.Done()
-			return ctx.Err()
+	for _, test := range []struct {
+		name  string
+		retry func(ctx context.Context) error
+		cause string
+	}{
+		{
+			name:  "new streams fail",
+			retry: func(context.Context) error { return connect.NewError(connect.CodeUnavailable, "down") },
+			cause: "unavailable: down",
+		},
+		{
+			name: "a new stream hangs",
+			retry: func(ctx context.Context) error {
+				<-ctx.Done()
+				return ctx.Err()
+			},
+			cause: "unavailable: dropped",
 		},
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(test.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				// The first stream outlives reconnectTimeout before it drops.
 				const quiet = 2 * reconnectTimeout
 				service := &watchServer{
 					watch: func(ctx context.Context, call int, stream watchStream) error {
 						if call > 0 {
-							return retry(ctx)
+							return test.retry(ctx)
 						}
 						if err := stream.Send(deploying(1)); err != nil {
 							return err
@@ -138,7 +150,7 @@ func TestFollowGivesUpWhenNoStreamDelivers(t *testing.T) {
 
 				_, err := Follow(ctx, client, "dep", ignoreEvent)
 
-				require.ErrorContains(t, err, "could not reconnect for 5m0s")
+				require.EqualError(t, err, "watch deployment dep: could not reconnect for 5m0s: "+test.cause)
 				require.Equal(t, quiet+reconnectTimeout, time.Since(start))
 			})
 		})
