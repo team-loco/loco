@@ -35,6 +35,9 @@ var (
 	errJWKSRecent = errors.New("token signed by an unknown key and the JWKS was refreshed recently")
 )
 
+// maxPlacementBytes is the largest ListPlacementWindows answer the gate reads.
+const maxPlacementBytes = 16 << 20
+
 type GateConfig struct {
 	ControlPlaneURL     string
 	RequestTimeout      time.Duration
@@ -89,7 +92,9 @@ type clusterPlacements struct {
 
 func NewGate(cfg GateConfig) *Gate {
 	httpClient := &http.Client{Timeout: cfg.RequestTimeout}
-	transport := connecthttp.NewTransport(httpClient, cfg.ControlPlaneURL)
+	transport := connecthttp.NewTransport(
+		httpClient, cfg.ControlPlaneURL, connecthttp.WithConditionalOptions(placementOptions),
+	)
 	client := ingestv1connect.NewIngestServiceClient(connect.NewClient(transport, rpc.RequestIDInterceptor))
 	return &Gate{
 		cfg:        cfg,
@@ -98,6 +103,14 @@ func NewGate(cfg GateConfig) *Gate {
 		retention:  newRetentionCache(cfg.RetentionTTL),
 		clusters:   map[string]*clusterPlacements{},
 	}
+}
+
+// placementOptions lets the one answer that grows with a cluster's workspaces and resources exceed the default limit.
+func placementOptions(spec connect.Spec) []connecthttp.Option {
+	if spec.Procedure != ingestv1connect.IngestServiceListPlacementWindowsProcedure {
+		return nil
+	}
+	return []connecthttp.Option{connecthttp.WithReadMaxBytes(maxPlacementBytes)}
 }
 
 func (g *Gate) Admit(ctx context.Context, authorization string) (*Admission, error) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
+	"github.com/google/uuid"
 	"go.opentelemetry.io/collector/consumer"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 	"go.opentelemetry.io/collector/pdata/plog"
@@ -23,7 +24,9 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/protobuf/proto"
 
+	ingestv1 "github.com/team-loco/loco/gen/go/loco/ingest/v1"
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/ingesttoken"
 	"github.com/team-loco/loco/internal/ingesttoken/ingesttest"
@@ -357,6 +360,31 @@ func requireRejectionMessage(t *testing.T, message string) {
 		if !strings.Contains(message, part) {
 			t.Fatalf("partial success message %q lacks %q", message, part)
 		}
+	}
+}
+
+func TestAPlacementAnswerOverTheDefaultMessageLimitAdmitsItsWorkspaces(t *testing.T) {
+	cp := newControlPlane(t)
+	placed := time.Now().Add(-time.Hour)
+	for range 10_000 {
+		cp.Place(uuid.NewString(), placed, time.Time{},
+			uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString(), uuid.NewString())
+	}
+	cp.Update(func(s *ingesttest.State) {
+		answer := &ingestv1.ListPlacementWindowsResponse{Windows: s.Windows, ResourceWorkspaces: s.ResourceWorkspaces}
+		if size := proto.Size(answer); size <= 4<<20 {
+			t.Fatalf("answer is %d bytes, want over 4 MiB", size)
+		}
+	})
+	workspaceID, resourceID := uuid.NewString(), uuid.NewString()
+	cp.Place(workspaceID, placed, time.Time{}, resourceID)
+
+	admission, err := cp.gate().Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := admission.check(t.Context(), workspaceID, resourceID, time.Now()); err != nil || got != accepted {
+		t.Fatalf("check = %q, %v, want accepted", got, err)
 	}
 }
 
