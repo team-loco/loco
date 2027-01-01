@@ -89,9 +89,17 @@ func ForHost(host, token string) *Clients {
 }
 
 func NewHTTPClients(httpClient *http.Client, host, token string) *Clients {
+	return newHTTPClients(httpClient, host, BearerInterceptor(token))
+}
+
+// ForLogin is ForHost for a login whose token changes while the clients are in use.
+func ForLogin(host string, tokens TokenSource) *Clients {
+	return newHTTPClients(defaultHTTPClient, host, loginInterceptor(tokens))
+}
+
+func newHTTPClients(httpClient *http.Client, host string, credentials connect.ClientInterceptor) *Clients {
 	transport := connecthttp.NewTransport(httpClient, host)
-	connectClient := connect.NewClient(transport, BearerInterceptor(token), RequestIDInterceptor)
-	return NewClients(connectClient)
+	return NewClients(connect.NewClient(transport, credentials, RequestIDInterceptor))
 }
 
 func NewClients(connectClient *connect.Client) *Clients {
@@ -146,13 +154,18 @@ func BearerInterceptor(token string) connect.ClientInterceptor {
 	return func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
 			if token != "" {
-				info, ok := connect.CallInfoForClientContext(ctx)
-				if !ok {
-					ctx, info = connect.NewClientContext(ctx)
-				}
-				info.RequestHeader().Set("Authorization", bearer.Header(token))
+				ctx = withBearer(ctx, token)
 			}
 			return next(ctx, spec)
 		}
 	}
+}
+
+func withBearer(ctx context.Context, token string) context.Context {
+	info, ok := connect.CallInfoForClientContext(ctx)
+	if !ok {
+		ctx, info = connect.NewClientContext(ctx)
+	}
+	info.RequestHeader().Set("Authorization", bearer.Header(token))
+	return ctx
 }

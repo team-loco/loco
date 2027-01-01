@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sync"
 	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/team-loco/loco/cmd/internal/host"
 	"github.com/team-loco/loco/internal/rpc"
+	"github.com/team-loco/loco/internal/sleep"
 
 	"github.com/spf13/cobra"
 	"github.com/team-loco/loco/cmd/internal/keychain"
@@ -21,7 +23,12 @@ var (
 	ErrLoginRequired = errors.New("login required - please run 'loco login'")
 )
 
-const refreshWindow = 5 * time.Minute
+const (
+	refreshWindow = 5 * time.Minute
+	// renewalWait is how long another process gets to store the tokens it renewed.
+	renewalWait     = 5 * time.Second
+	renewalInterval = 100 * time.Millisecond
+)
 
 // Login holds the clients for an authenticated command.
 type Login struct {
@@ -43,7 +50,36 @@ func ResolveLogin(cmd *cobra.Command) (Login, error) {
 	if err != nil {
 		return Login{}, err
 	}
-	return Login{Clients: rpc.ForHost(apiHost, locoToken.Token)}, nil
+	login := &storedLogin{host: apiHost, store: store, token: locoToken}
+	return Login{Clients: rpc.ForLogin(apiHost, login.accessToken)}, nil
+}
+
+// storedLogin is the login in the token store, for a command that can outlive its access token.
+type storedLogin struct {
+	host  string
+	store keychain.TokenStore
+
+	mu    sync.Mutex
+	token *keychain.UserToken
+}
+
+// accessToken is an rpc.TokenSource. It reads the store again for an expiring or refused token, and finds
+// there the token of another command that renewed the login.
+func (l *storedLogin) accessToken(ctx context.Context, refused string) (string, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if expiresSoon(l.token) || l.token.Token == refused {
+		token, err := FreshToken(ctx, l.host, l.store)
+		if err != nil {
+			return "", err
+		}
+		l.token = token
+	}
+	return l.token.Token, nil
+}
+
+func expiresSoon(token *keychain.UserToken) bool {
+	return token.ExpiresAt.Before(time.Now().Add(refreshWindow))
 }
 
 func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) (*keychain.UserToken, error) {
@@ -66,8 +102,7 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 		)
 	}
 
-	refreshBy := time.Now().Add(refreshWindow)
-	if !locoToken.ExpiresAt.Before(refreshBy) {
+	if !expiresSoon(locoToken) {
 		return locoToken, nil
 	}
 
@@ -78,9 +113,7 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 	slog.Debug("attempting silent token refresh")
 	refreshed, err := refreshLocoToken(ctx, apiHost, locoToken.RefreshToken, store)
 	if connect.CodeOf(err) == connect.CodeAborted {
-		// Another process refreshed the session first and stored its tokens.
-		stored, getErr := store.Get()
-		if getErr == nil && stored.Host == apiHost && stored.RefreshToken != locoToken.RefreshToken {
+		if stored := awaitRenewal(ctx, store, locoToken); stored != nil {
 			return stored, nil
 		}
 	}
@@ -88,6 +121,22 @@ func FreshToken(ctx context.Context, apiHost string, store keychain.TokenStore) 
 		return nil, fmt.Errorf("token expired and refresh failed. Please re-login via `loco login`: %w", err)
 	}
 	return refreshed, nil
+}
+
+// awaitRenewal returns the tokens of another process that is renewing old, or nil when it stores none in time.
+// Sending old's refresh token again later would end the session.
+func awaitRenewal(ctx context.Context, store keychain.TokenStore, old *keychain.UserToken) *keychain.UserToken {
+	ctx, cancel := context.WithTimeout(ctx, renewalWait)
+	defer cancel()
+	for {
+		stored, err := store.Get()
+		if err == nil && stored.Host == old.Host && stored.RefreshToken != old.RefreshToken {
+			return stored
+		}
+		if sleep.For(ctx, renewalInterval) != nil {
+			return nil
+		}
+	}
 }
 
 // refreshLocoToken calls the RefreshCLIToken RPC using the stored refresh token,
