@@ -85,17 +85,30 @@ func (r *PlacementReconciler) awaitVolume(ctx context.Context, app *locov1alpha1
 	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.PlacementName(mount.VolumeID)}
 	err := r.Get(ctx, key, volume)
 	if apierrors.IsNotFound(err) {
-		// Both can arrive together, in any order.
-		if r.Clock.Since(lastWritten(app)) < volumeArrival {
-			return errVolumeExpected
-		}
-		return nil
+		return r.awaitArrival(ctx, app, mount.VolumeID)
 	}
 	if err != nil {
 		return fmt.Errorf("get volume %s: %w", key, err)
 	}
 	if volume.Restoring() {
 		return errVolumeRestoring
+	}
+	return nil
+}
+
+// awaitArrival holds back a service or job that arrived before its volume. One whose volume has a disk does not wait.
+func (r *PlacementReconciler) awaitArrival(ctx context.Context, app *locov1alpha1.Placement, volumeID string) error {
+	if r.Clock.Since(lastWritten(app)) >= volumeArrival {
+		return nil
+	}
+	claim := &corev1.PersistentVolumeClaim{}
+	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.VolumeClaimName(volumeID)}
+	err := r.APIReader.Get(ctx, key, claim)
+	if apierrors.IsNotFound(err) {
+		return errVolumeExpected
+	}
+	if err != nil {
+		return fmt.Errorf("get the claim of volume %s: %w", volumeID, err)
 	}
 	return nil
 }

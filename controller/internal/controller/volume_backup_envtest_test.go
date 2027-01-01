@@ -366,6 +366,12 @@ func (f *backupFixture) endJob(message string, succeeded bool) {
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 }
 
+func (f *backupFixture) expectRetryAtNextSlot() {
+	GinkgoHelper()
+	next := volumeCopySlot(f.app, f.clock.Now()).Add(volumeCopyPeriod)
+	Expect(f.backups().Failure.RetryAt.Time).To(BeTemporally("==", next))
+}
+
 // deleteForGood deletes the volume the way the agent does when the API says so.
 func (f *backupFixture) deleteForGood() {
 	GinkgoHelper()
@@ -1056,14 +1062,14 @@ var _ = Describe("Volume backups", Ordered, func() {
 		f.expectReady(false)
 		f.expectProblem(reasonRestoreMissing)
 		Expect(f.leftovers()).To(BeEmpty())
-		Expect(f.backUp().RequeueAfter).To(BeNumerically(">", volumeCopyRetry))
+		f.expectRetryAtNextSlot()
 
 		small := newRestoreFixture(cached, "small-disk")
 		small.finishJob(volumecopy.Result{Failure: volumecopy.FailureDiskFull})
 		small.reach("")
 		small.reconcile()
 		small.expectProblem(reasonRestoreDiskFull)
-		Expect(small.backUp().RequeueAfter).To(BeNumerically(">", volumeCopyRetry))
+		small.expectRetryAtNextSlot()
 
 		off := newRestoreFixture(cached, "restore-off")
 		off.config = VolumeBackupConfig{}
@@ -1195,15 +1201,28 @@ var _ = Describe("Volume backups", Ordered, func() {
 	})
 
 	It("waits a moment for a volume that is not on the cluster yet", func() {
+		createStorageClass(
+			"late-volume", storagev1.VolumeBindingWaitForFirstConsumer, corev1.PersistentVolumeReclaimDelete, true,
+		)
 		f := newVolumeFixture("late-volume")
+		f.reconcile()
 		service := volumeApp("early-service")
 		service.Namespace, service.Spec.EnvironmentID = f.app.Namespace, f.app.Spec.EnvironmentID
 		service.Spec.ServiceSpec.Volume.VolumeID = "01a2d08e-9ca5-7bfc-a4ce-0d2cbc39cdb5"
 		Expect(k8sClient.Create(ctx, service)).To(Succeed())
 		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, service))).To(Succeed()) })
 		Expect(f.r.awaitVolume(ctx, service)).To(MatchError(errVolumeExpected))
+		clock := f.r.Clock
 		f.r.Clock = testingclock.NewFakePassiveClock(time.Now().Add(volumeArrival + time.Second))
 		Expect(f.r.awaitVolume(ctx, service)).To(Succeed())
+		f.r.Clock = clock
+
+		claim := &corev1.PersistentVolumeClaim{
+			Name: locov1alpha1.VolumeClaimName(service.Spec.ServiceSpec.Volume.VolumeID), Namespace: service.Namespace,
+			Spec: f.claim().Spec,
+		}
+		Expect(k8sClient.Create(ctx, claim)).To(Succeed())
+		Expect(f.r.awaitVolume(ctx, service)).To(Succeed(), "the volume's disk is there")
 	})
 
 	It("grows a volume after its restore when its size changed meanwhile", func() {
