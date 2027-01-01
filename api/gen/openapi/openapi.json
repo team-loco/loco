@@ -27356,6 +27356,11 @@
             "title": "volume_largest_free_bytes",
             "format": "int64",
             "description": "The largest volume that fits on that cluster, as it last reported. Unset when it does not know."
+          },
+          "volumeBackups": {
+            "type": "boolean",
+            "title": "volume_backups",
+            "description": "Whether that cluster backs up its volumes every day. False when it has none."
           }
         },
         "title": "RegionInfo",
