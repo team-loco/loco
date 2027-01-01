@@ -345,6 +345,7 @@ const (
 	rejectNoResource      verdict = "resource_not_found"
 	rejectNoRetention     verdict = "retention_unknown"
 	rejectTooLarge        verdict = "expanded_size_exceeded"
+	rejectSummary         verdict = "summary_metric"
 )
 
 // refresh reloads the cluster's snapshot once it is older than the placement TTL.

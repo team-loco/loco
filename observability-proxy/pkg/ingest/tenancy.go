@@ -237,7 +237,23 @@ func spansEmptied(resourceSpans ptrace.ResourceSpans, reject rejectFunc) bool {
 }
 
 func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
+	f.rejectSummaries(metrics)
 	f.stamp(admit(f, metrics.ResourceMetrics(), metricsEmptied), (*ingestv1.Retention).GetMetricDays)
+}
+
+// rejectSummaries drops summary metrics, which ClickHouse has no table for.
+func (f *tenancyFilter) rejectSummaries(metrics pmetric.Metrics) {
+	for _, resourceMetrics := range metrics.ResourceMetrics().All() {
+		for _, scopeMetrics := range resourceMetrics.ScopeMetrics().All() {
+			scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
+				if metric.Type() != pmetric.MetricTypeSummary {
+					return false
+				}
+				f.counts[rejectSummary] += int64(metric.Summary().DataPoints().Len())
+				return true
+			})
+		}
+	}
 }
 
 func metricsEmptied(resourceMetrics pmetric.ResourceMetrics, reject rejectFunc) bool {
@@ -271,11 +287,7 @@ func metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject reje
 			return reject(resource, point.Timestamp())
 		})
 		return points.Len() == 0
-	case pmetric.MetricTypeSummary:
-		points := metric.Summary().DataPoints()
-		points.RemoveIf(func(point pmetric.SummaryDataPoint) bool { return reject(resource, point.Timestamp()) })
-		return points.Len() == 0
-	case pmetric.MetricTypeEmpty:
+	case pmetric.MetricTypeEmpty, pmetric.MetricTypeSummary:
 		return false
 	default:
 		return false

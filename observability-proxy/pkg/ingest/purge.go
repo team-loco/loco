@@ -35,7 +35,6 @@ var purgeTables = []string{
 	"otel_metrics_sum",
 	"otel_metrics_histogram",
 	"otel_metrics_exponential_histogram",
-	"otel_metrics_summary",
 	"otel_storage",
 }
 

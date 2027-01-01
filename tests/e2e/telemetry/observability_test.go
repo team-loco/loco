@@ -60,7 +60,7 @@ const (
 	otlpProtobuf         = "http/protobuf"
 	metricTablesSelected = "otel_metrics_sum otel_metrics_gauge otel_metrics_histogram"
 	allTables            = "otel_traces otel_logs otel_metrics_sum otel_metrics_gauge otel_metrics_histogram " +
-		"otel_metrics_exponential_histogram otel_metrics_summary"
+		"otel_metrics_exponential_histogram"
 )
 
 // TestObservability follows telemetry from an application deployed through Loco, its gateway and
@@ -1071,7 +1071,7 @@ func (o *observed) envoyMetrics(t *testing.T) {
 
 func (o *observed) forgedAttributes(t *testing.T) {
 	w, resourceID := o.w, o.resourceID
-	counts := make([]string, 0, 7)
+	counts := make([]string, 0, 6)
 	for table := range strings.FieldsSeq(allTables) {
 		counts = append(
 			counts,

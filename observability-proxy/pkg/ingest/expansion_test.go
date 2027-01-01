@@ -84,7 +84,7 @@ func appendSpans(traces ptrace.Traces, now time.Time, fill func(ptrace.Span)) {
 	}
 }
 
-// appendMetrics adds one metric of each type, with several data points each.
+// appendMetrics adds one metric of each stored type, with several data points each.
 func appendMetrics(metrics pmetric.Metrics, now time.Time, exemplars, buckets int, attributes func(pcommon.Map)) {
 	resource := metrics.ResourceMetrics().AppendEmpty()
 	fillResource(resource.Resource())
@@ -105,7 +105,6 @@ func appendMetrics(metrics pmetric.Metrics, now time.Time, exemplars, buckets in
 	histogram, exponential := metric().SetEmptyHistogram(), metric().SetEmptyExponentialHistogram()
 	histogram.SetAggregationTemporality(pmetric.AggregationTemporalityCumulative)
 	exponential.SetAggregationTemporality(pmetric.AggregationTemporalityCumulative)
-	summary := metric().SetEmptySummary()
 	fill := func(own pcommon.Map, all pmetric.ExemplarSlice) {
 		attributes(own)
 		for range exemplars {
@@ -130,12 +129,6 @@ func appendMetrics(metrics pmetric.Metrics, now time.Time, exemplars, buckets in
 		sparse.Positive().BucketCounts().FromRaw(make([]uint64, buckets))
 		sparse.Negative().BucketCounts().FromRaw(make([]uint64, buckets))
 		fill(sparse.Attributes(), sparse.Exemplars())
-		quantiles := summary.DataPoints().AppendEmpty()
-		quantiles.SetTimestamp(at)
-		attributes(quantiles.Attributes())
-		for range buckets {
-			quantiles.QuantileValues().AppendEmpty()
-		}
 	}
 }
 
@@ -221,7 +214,7 @@ func TestExpansionCoversTheRowsStored(t *testing.T) {
 		{"exemplars", func(_ plog.Logs, _ ptrace.Traces, metrics pmetric.Metrics) {
 			appendMetrics(metrics, now, testElements, 0, noAttributes)
 		}, false},
-		{"buckets and quantiles", func(_ plog.Logs, _ ptrace.Traces, metrics pmetric.Metrics) {
+		{"buckets", func(_ plog.Logs, _ ptrace.Traces, metrics pmetric.Metrics) {
 			appendMetrics(metrics, now, 0, testElements, noAttributes)
 		}, false},
 	} {
@@ -264,8 +257,8 @@ func TestExpansionCoversTheRowsStored(t *testing.T) {
 // oneMetric is a copy of metrics with only the metric of the index-th table in Writer.Tables' order.
 func oneMetric(metrics pmetric.Metrics, index int) pmetric.Metrics {
 	types := []pmetric.MetricType{
-		pmetric.MetricTypeGauge, pmetric.MetricTypeSum, pmetric.MetricTypeSummary,
-		pmetric.MetricTypeHistogram, pmetric.MetricTypeExponentialHistogram,
+		pmetric.MetricTypeGauge, pmetric.MetricTypeSum, pmetric.MetricTypeHistogram,
+		pmetric.MetricTypeExponentialHistogram,
 	}
 	one := pmetric.NewMetrics()
 	metrics.CopyTo(one)

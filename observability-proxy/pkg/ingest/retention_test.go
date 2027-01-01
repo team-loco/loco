@@ -67,6 +67,29 @@ func TestTenancyFilterStampsEachSignalsRetention(t *testing.T) {
 	}
 }
 
+func TestTenancyFilterRejectsSummariesAndKeepsTheOtherMetrics(t *testing.T) {
+	now := time.Now()
+	cp := newPlacedControlPlane(t)
+	admission, err := cp.gate().Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	filter := newTenancyFilter(t.Context(), admission)
+	metrics := testMetrics(now)
+	stored := metrics.DataPointCount()
+	summary := metrics.ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics().AppendEmpty().SetEmptySummary()
+	for range 2 {
+		summary.DataPoints().AppendEmpty().SetTimestamp(pcommon.NewTimestampFromTime(now))
+	}
+	filter.metrics(metrics)
+	if filter.err != nil || filter.rejected() != 2 || filter.counts[rejectSummary] != 2 {
+		t.Fatalf("filter: %v, rejected %v, want 2 summaries", filter.err, filter.counts)
+	}
+	if got := metrics.DataPointCount(); got != stored {
+		t.Fatalf("kept %d data points, want the other metrics' %d", got, stored)
+	}
+}
+
 func TestTenancyFilterRejectsOnlyRecordsOfAWorkspaceWithoutRetention(t *testing.T) {
 	for name, retention := range map[string]*ingestv1.Retention{
 		"missing": nil,
