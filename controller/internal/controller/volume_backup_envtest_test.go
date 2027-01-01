@@ -1257,6 +1257,15 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.hasClaim()).To(BeFalse(), "a restored disk that is lost is not replaced")
 	})
 
+	It("does not replace a restored disk that is lost before the volume was ever ready", func() {
+		f := newRestoreFixture(cached, "lost-unseen")
+		f.finishRestore()
+		f.removeClaim()
+		f.reconcile()
+		f.expectProblem("gone from the cluster with its data")
+		Expect(f.hasClaim()).To(BeFalse())
+	})
+
 	It("keeps the copy a volume started with", func() {
 		f := newRestoreFixture(cached, "fixed-copy")
 		f.app.Spec.VolumeSpec.RestoreFrom.BackupID = strings.Repeat("b", 64)
