@@ -9,7 +9,8 @@ agent:
     tag: e2e
   # Inventories reconcile what the cluster holds against the control plane within a test's wait.
   inventoryInterval: 15s
-# One copy of the components that need no standby here, so a 1.3-CPU build pod still fits the 4-CPU node.
+# One copy of the components that need no standby here, leaving the 4-CPU node room for a 1.3-CPU build pod or
+# for the replicas of four parallel tests.
 envoyProxy:
   replicas: 1
   autoscaling:
@@ -22,6 +23,7 @@ gateway-helm:
 metrics-server:
   replicas: 1
 controller:
+  replicas: 1
   healthyAfterSeconds: 60
   image:
     pullPolicy: Never
