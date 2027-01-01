@@ -52,9 +52,10 @@ export function ProtectedLayout({ children }: ProtectedLayoutProps) {
 		(w): w is Workspace => w?.orgId === activeOrgId,
 	);
 
-	const rememberedInOrg = remembered.workspace?.orgId === activeOrgId;
+	// A remembered workspace among the pickable ones decides the pick, including the one the pick itself saved.
+	const rememberedPickable = pickable.some((w) => w.id === stored);
 	const lookupsLoading = newest.isLoading || remembered.isLoading;
-	const awaitingPick = !rememberedInOrg && lookupsLoading;
+	const awaitingPick = !rememberedPickable && lookupsLoading;
 	const orgsKnown = orgParam !== undefined || orgs !== undefined;
 	const workspacesSettled = orgsKnown && !scopes.isLoading && !(picking && awaitingPick);
 	const inWorkspace = orgParam !== undefined && workspaceParam !== undefined;
