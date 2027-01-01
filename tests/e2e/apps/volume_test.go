@@ -153,7 +153,7 @@ func TestLocoYAMLKeepsADroppedVolumesFiles(t *testing.T) {
 }
 
 // TestAServiceDefinesItsVolume deploys a service that defines its volume in loco.yaml, moves the definition under
-// volumes and back without losing a file, and deletes the volume with the service.
+// volumes and back without losing a file, and deletes the volume with the service's volume field.
 func TestAServiceDefinesItsVolume(t *testing.T) {
 	t.Parallel()
 	const app, volume, size, file = "defined-volume", "defined-volume-data", "1Gi", volumeFolder + "/kept"
@@ -181,7 +181,8 @@ func TestAServiceDefinesItsVolume(t *testing.T) {
 		a.waitFile(t, file, written)
 	}
 
-	platform.WriteLocoFile(t, dir, locofile.File{Partial: app, Services: map[string]locofile.Service{}})
+	service.Volume = nil
+	platform.WriteLocoFile(t, dir, locofile.File{Partial: app, Services: map[string]locofile.Service{app: service}})
 	w.MustLoco(t, dir, "deploy", "--yes", "--wait", "--confirm-destructive")
 	a.waitFree(t)
 	w.MustLoco(t, dir, "volume", "delete", volume, "--now", "--yes")
