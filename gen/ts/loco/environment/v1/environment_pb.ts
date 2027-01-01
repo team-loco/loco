@@ -71,8 +71,8 @@ export type Environment = Message<"loco.environment.v1.Environment"> & {
   name: string;
 
   /**
-   * deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in
-   * the environment, whatever its status. Set on GetEnvironment and, for a caller who can read the
+   * deletable is whether DeleteEnvironment succeeds: false while any resource of the environment has
+   * a deployment in it, whatever its status. Set on GetEnvironment and, for a caller who can read the
    * workspace, on ListEnvironments.
    *
    * @generated from field: bool deletable = 11;
@@ -80,7 +80,7 @@ export type Environment = Message<"loco.environment.v1.Environment"> & {
   deletable: boolean;
 
   /**
-   * deployed_resource_count is the number of resources with a deployment in the environment. Set
+   * deployed_resource_count is the number of the environment's resources with a deployment in it. Set
    * wherever deletable is set.
    *
    * @generated from field: int64 deployed_resource_count = 12;
@@ -149,8 +149,8 @@ export type EnvironmentJson = {
   name?: string;
 
   /**
-   * deletable is whether DeleteEnvironment succeeds: false while any resource has a deployment in
-   * the environment, whatever its status. Set on GetEnvironment and, for a caller who can read the
+   * deletable is whether DeleteEnvironment succeeds: false while any resource of the environment has
+   * a deployment in it, whatever its status. Set on GetEnvironment and, for a caller who can read the
    * workspace, on ListEnvironments.
    *
    * @generated from field: bool deletable = 11;
@@ -158,7 +158,7 @@ export type EnvironmentJson = {
   deletable?: boolean;
 
   /**
-   * deployed_resource_count is the number of resources with a deployment in the environment. Set
+   * deployed_resource_count is the number of the environment's resources with a deployment in it. Set
    * wherever deletable is set.
    *
    * @generated from field: int64 deployed_resource_count = 12;

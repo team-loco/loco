@@ -282,11 +282,6 @@ func (a *applier) removeFromEnvironment(ctx context.Context, qtx *genDb.Queries,
 			return err
 		}
 	}
-	if err := qtx.DeleteResourceEnvironmentDeployments(ctx, genDb.DeleteResourceEnvironmentDeploymentsParams{
-		ResourceID: res.ID, EnvironmentID: a.env.ID,
-	}); err != nil {
-		return fmt.Errorf("delete the environment's deployments: %w", err)
-	}
 	if _, err := qtx.DeleteResourceEnvironment(
 		ctx,
 		genDb.DeleteResourceEnvironmentParams{ResourceID: res.ID, EnvironmentID: a.env.ID},

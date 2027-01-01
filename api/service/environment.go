@@ -397,6 +397,10 @@ func (s *EnvironmentServer) DeleteEnvironment(
 		if previewErr := s.tearDownBasePreviews(ctx, tx, envID); previewErr != nil {
 			return previewErr
 		}
+		// Those of resources that left the environment.
+		if deleteErr := qtx.DeleteEnvironmentDeployments(ctx, envID); deleteErr != nil {
+			return fmt.Errorf("delete the environment's deployments: %w", deleteErr)
+		}
 		if deleteErr := qtx.DeleteEnvironment(ctx, envID); deleteErr != nil {
 			return fmt.Errorf("delete environment: %w", deleteErr)
 		}
@@ -443,7 +447,7 @@ func (s *EnvironmentServer) tearDownBasePreviews(ctx context.Context, tx pgx.Tx,
 	return nil
 }
 
-// deployedResourceCounts maps each environment to the number of resources with a deployment in
+// deployedResourceCounts maps each environment to the number of its resources with a deployment in
 // it. An environment is deletable exactly when its count is zero.
 func deployedResourceCounts(
 	ctx context.Context,

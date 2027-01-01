@@ -30,10 +30,15 @@ RETURNING *;
 DELETE FROM environments WHERE id = $1;
 
 -- name: CountDeployedResourcesByEnvironment :many
-SELECT environment_id, COUNT(DISTINCT resource_id)::bigint AS resource_count
-FROM deployment_requests
-WHERE environment_id = ANY(sqlc.arg('environment_ids')::uuid[])
-GROUP BY environment_id;
+-- A resource that left the environment keeps its deployments there and does not count.
+SELECT re.environment_id, COUNT(*)::bigint AS resource_count
+FROM resource_environments re
+WHERE re.environment_id = ANY(sqlc.arg('environment_ids')::uuid[])
+  AND EXISTS (
+    SELECT 1 FROM deployment_requests dr
+    WHERE dr.resource_id = re.resource_id AND dr.environment_id = re.environment_id
+  )
+GROUP BY re.environment_id;
 
 -- name: BumpEnvironmentRevision :exec
 UPDATE environments

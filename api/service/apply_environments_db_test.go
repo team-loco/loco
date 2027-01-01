@@ -10,7 +10,9 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
+	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 )
 
@@ -113,6 +115,16 @@ func TestDisablingAServiceInOneEnvironmentKeepsTheOther(t *testing.T) {
 		t.Fatalf("production active deployments = %d after staging disabled it, want 1", got)
 	}
 	wantCleanPlanIn(t, f, f.envID, disabled)
+	wantCode(t, f.deleteEnvironment(t, stagingID), ErrEnvironmentInUse.Code())
+}
+
+func (f *deployFixture) deleteEnvironment(t *testing.T, id uuid.UUID) error {
+	t.Helper()
+	server := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
+	_, err := server.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
+		EnvironmentId: id.String(),
+	})
+	return err
 }
 
 func TestAnEnvironmentIsDeletableAfterItsFileDroppedAService(t *testing.T) {
@@ -130,12 +142,25 @@ func TestAnEnvironmentIsDeletableAfterItsFileDroppedAService(t *testing.T) {
 	if err := f.queries.DeleteResource(t.Context(), replacement.ID); err != nil {
 		t.Fatal(err)
 	}
-	environments := NewEnvironmentServer(f.pool, f.queries, testKeys("k1"), limits.Defaults(), nil)
-	if _, err := environments.DeleteEnvironment(f.tenant.owner(t), &environmentv1.DeleteEnvironmentRequest{
-		EnvironmentId: stagingID.String(),
-	}); err != nil {
+	if got := f.environmentDeploymentCount(t, stagingID); got != 1 {
+		t.Fatalf("staging keeps %d deployments of the dropped service, want 1", got)
+	}
+	worker := f.workerResource(t)
+	dropped, err := f.queries.GetResourceEnvironmentPlacement(t.Context(), genDb.GetResourceEnvironmentPlacementParams{
+		ResourceID: worker.ID, EnvironmentID: stagingID, ClusterID: f.clusterID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.deleteEnvironment(t, stagingID); err != nil {
 		t.Fatalf("delete staging: %v", err)
 	}
+	if !slices.ContainsFunc(f.pendingMessages(t), func(msg *agentv1.SyncResponse) bool {
+		return msg.GetDelete().GetPlacementId() == dropped.ID.String()
+	}) {
+		t.Fatal("the cluster is not sent the removal of the dropped service")
+	}
+	f.acknowledgeTombstones(t, stagingID)
 	if got := len(f.activeDeployments(t, f.envID)); got != 1 {
 		t.Fatalf("production active deployments = %d, want 1", got)
 	}

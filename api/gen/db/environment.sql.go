@@ -35,10 +35,14 @@ func (q *Queries) BumpResourceEnvironmentRevisions(ctx context.Context, id uuid.
 }
 
 const countDeployedResourcesByEnvironment = `-- name: CountDeployedResourcesByEnvironment :many
-SELECT environment_id, COUNT(DISTINCT resource_id)::bigint AS resource_count
-FROM deployment_requests
-WHERE environment_id = ANY($1::uuid[])
-GROUP BY environment_id
+SELECT re.environment_id, COUNT(*)::bigint AS resource_count
+FROM resource_environments re
+WHERE re.environment_id = ANY($1::uuid[])
+  AND EXISTS (
+    SELECT 1 FROM deployment_requests dr
+    WHERE dr.resource_id = re.resource_id AND dr.environment_id = re.environment_id
+  )
+GROUP BY re.environment_id
 `
 
 type CountDeployedResourcesByEnvironmentRow struct {
@@ -46,6 +50,7 @@ type CountDeployedResourcesByEnvironmentRow struct {
 	ResourceCount int64     `json:"resourceCount"`
 }
 
+// A resource that left the environment keeps its deployments there and does not count.
 func (q *Queries) CountDeployedResourcesByEnvironment(ctx context.Context, environmentIds []uuid.UUID) ([]CountDeployedResourcesByEnvironmentRow, error) {
 	rows, err := q.db.Query(ctx, countDeployedResourcesByEnvironment, environmentIds)
 	if err != nil {
