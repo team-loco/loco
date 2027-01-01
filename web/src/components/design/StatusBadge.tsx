@@ -11,6 +11,8 @@ import type { Glyph } from "./StatusGlyph";
 export interface StatusStyle {
 	label: string;
 	glyph: Glyph;
+	/** What someone asked for, which is no trouble whatever its glyph. */
+	asked?: true;
 }
 
 export function resourceStatusStyle(status: ResourceStatus | undefined): StatusStyle {
@@ -28,7 +30,7 @@ export function resourceStatusStyle(status: ResourceStatus | undefined): StatusS
 		case ResourceStatus.PAUSED:
 			return { label: "Paused", glyph: "paused" };
 		case ResourceStatus.DELETING:
-			return { label: "Being deleted", glyph: "warn" };
+			return { label: "Being deleted", glyph: "warn", asked: true };
 		case ResourceStatus.UNSPECIFIED:
 		case undefined:
 			return { label: "Not deployed", glyph: "draft" };
@@ -87,7 +89,7 @@ export function StatusBadge({
 	label,
 	reason = "",
 	className,
-}: StatusStyle & { reason?: string | undefined; className?: string | undefined }) {
+}: Pick<StatusStyle, "label" | "glyph"> & { reason?: string | undefined; className?: string | undefined }) {
 	const tone = TONE[glyph];
 	const badge = (
 		<Badge

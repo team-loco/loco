@@ -80,9 +80,16 @@ export function volumeRegionNote(region: RegionInfo | undefined): string | undef
 	return free !== undefined && free < GIB ? "No room for volumes" : undefined;
 }
 
+const isOnline = (region: RegionInfo) => region.availability !== RegionAvailability.OFFLINE;
+
+/** `wanted` where the region list holds it and it can take something new, which by default means it is online. */
+export function suggestedRegion(regions: readonly RegionInfo[], wanted: string, takes = isOnline): string {
+	return regions.some((info) => info.region === wanted && takes(info)) ? wanted : "";
+}
+
 /** `wanted` where the region list holds it and it can take a new volume, else none. */
 export function suggestedVolumeRegion(regions: readonly RegionInfo[], wanted: string): string {
-	return regions.some((info) => info.region === wanted && volumeRegionNote(info) === undefined) ? wanted : "";
+	return suggestedRegion(regions, wanted, (info) => volumeRegionNote(info) === undefined);
 }
 
 /** The largest volume a region has room for, when it says. */
