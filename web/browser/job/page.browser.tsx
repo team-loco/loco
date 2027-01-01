@@ -73,16 +73,26 @@ test("a job whose build failed says why", async () => {
 	await expect.element(alert).toMatchTextContent("The Dockerfile has no FROM line. Nothing was deployed.");
 });
 
-test("a failed run says why on its status and in its panel", async () => {
+test("a failed run says why on its status, in its panel and on its attempt", async () => {
 	const f = jobFixture(DeploymentStatus.RUNNING);
-	const run = { id: "run-1", outcome: JobRunOutcome.FAILED, message: "Out of memory" };
-	f.api.on(ResourceService, { listJobRuns: () => ({ runs: [run] }), getJobRun: () => ({ run }) });
+	const message = "The run failed.\nNo retries are left.";
+	const run = { id: "run-1", outcome: JobRunOutcome.FAILED, message };
+	const attempt = { podName: "run-1-a", exitCode: 137, reason: "OOMKilled", finishedAt: { seconds: 1n } };
+	f.api.on(ResourceService, {
+		listJobRuns: () => ({ runs: [run] }),
+		getJobRun: () => ({ run: { ...run, attempts: [attempt] } }),
+	});
 	await renderProgress(f);
 	const badge = page.getByRole("table").getByText("Failed", { exact: true });
 	await badge.hover();
-	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe("Out of memory");
+	await expect.poll(() => document.querySelector('[data-slot="tooltip-content"]')?.textContent).toBe(message);
 	await badge.click();
-	await expect.element(page.getByRole("dialog").getByText("Out of memory", { exact: true })).toBeVisible();
+	const dialog = page.getByRole("dialog");
+	const note = dialog.getByText(/No retries are left/);
+	await expect.element(note).toBeVisible();
+	expect((note.element() as HTMLElement).innerText).toBe(message);
+	const row = dialog.getByRole("list", { name: "Attempts" }).getByRole("listitem");
+	await expect.element(row).toMatchTextContent(/Out of memory.*exit 137/);
 });
 
 test("a job's deploy step counts no replicas", async () => {

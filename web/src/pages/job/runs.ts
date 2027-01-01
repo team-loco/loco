@@ -10,6 +10,7 @@ import { principalLabel } from "@/lib/deployment-utils";
 import { type TimePreferences, formatDateTime, formatWeekdayDate, maybeTsMs } from "@/lib/time";
 import { formatShortId } from "@/lib/utils";
 import { queryStr, quoteValue } from "@/pages/observability/query";
+import { PROBLEM_REASONS } from "@/pages/resource/deployment-progress";
 
 export const ALL = "all";
 
@@ -69,6 +70,21 @@ export function attemptDurationMs(attempt: JobRunAttempt, run: JobRun, nowMs: nu
 export function attemptOutcome(attempt: JobRunAttempt): JobRunOutcome {
 	if (attempt.finishedAt === undefined) return JobRunOutcome.RUNNING;
 	return attempt.exitCode === 0 ? JobRunOutcome.SUCCEEDED : JobRunOutcome.FAILED;
+}
+
+// The pod reasons that say more than an exit code, in the console's words; the rest show nothing.
+const ATTEMPT_END_REASONS: Partial<Record<string, string>> = {
+	OOMKilled: PROBLEM_REASONS["out_of_memory"],
+	OutOfmemory: PROBLEM_REASONS["unschedulable"],
+	OutOfcpu: PROBLEM_REASONS["unschedulable"],
+	OutOfpods: PROBLEM_REASONS["unschedulable"],
+	Evicted: "Removed from its node",
+	DeadlineExceeded: "Timed out",
+};
+
+/** Why an attempt ended, when that says more than its exit code. */
+export function attemptEndReason(attempt: JobRunAttempt): string | undefined {
+	return ATTEMPT_END_REASONS[attempt.reason];
 }
 
 /** Why a missed run started no run. */

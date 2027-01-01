@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -632,6 +633,43 @@ var _ = Describe("Job placements", func() {
 			ended.Annotations,
 		).To(HaveKeyWithValue(locov1alpha1.AnnotationJobOutcome, string(locov1alpha1.JobFailed)))
 		Expect(ended.Annotations[locov1alpha1.AnnotationJobAttempts]).To(ContainSubstring(`"exitCode":3`))
+	})
+
+	It("records when and why a pod ended without a finished container", func() {
+		f := newJobFixture("no-exit", "*/5 * * * *")
+		f.reconcile()
+		f.at(tick(5).Add(10 * time.Second)).reconcile()
+		job := f.job(runJobName(f.app, tick(5)))
+
+		evicted := runPod(job, "evicted", corev1.PodFailed, 137)
+		evicted.Status.Reason = "Evicted"
+		evicted.Status.ContainerStatuses[0].State.Terminated = &corev1.ContainerStateTerminated{
+			ExitCode: 137, Reason: "ContainerStatusUnknown",
+		}
+		evicted.Status.Conditions = []corev1.PodCondition{{
+			Type: corev1.DisruptionTarget, Status: corev1.ConditionTrue,
+			LastTransitionTime: metav1.NewTime(tick(5).Add(5 * time.Second)),
+		}}
+		Expect(k8sClient.Status().Update(ctx, evicted)).To(Succeed())
+		rejected := runPod(job, "rejected", corev1.PodRunning, 0)
+		rejected.Status.Phase = corev1.PodFailed
+		rejected.Status.Reason = "OutOfmemory"
+		Expect(k8sClient.Status().Update(ctx, rejected)).To(Succeed())
+
+		endJob(job, batchv1.JobFailed, "BackoffLimitExceeded")
+		f.reconcile()
+		var attempts []locov1alpha1.JobAttempt
+		Expect(json.Unmarshal(
+			[]byte(f.job(job.Name).Annotations[locov1alpha1.AnnotationJobAttempts]), &attempts)).To(Succeed())
+		ended := map[string]string{}
+		for _, a := range attempts {
+			Expect(a.FinishedAt).NotTo(BeNil(), a.PodName)
+			ended[a.PodName] = a.Reason + " " + a.FinishedAt.UTC().Format(time.TimeOnly)
+		}
+		Expect(ended).To(Equal(map[string]string{
+			evicted.Name:  "Evicted 10:05:05",
+			rejected.Name: "OutOfmemory 10:05:10",
+		}))
 	})
 
 	It("ends a run that hit its time limit timed out", func() {

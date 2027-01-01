@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -557,7 +558,7 @@ func (r *PlacementReconciler) observeRunJob(
 			attempts,
 			func(a locov1alpha1.JobAttempt) bool { return a.PodUID == string(pod.UID) },
 		) {
-			attempts = append(attempts, endedAttempt(pod))
+			attempts = append(attempts, endedAttempt(pod, r.Clock.Now()))
 		}
 	}
 	slices.SortStableFunc(attempts, func(a, b locov1alpha1.JobAttempt) int {
@@ -626,7 +627,8 @@ func jobAttempts(job *batchv1.Job) ([]locov1alpha1.JobAttempt, error) {
 	return attempts, nil
 }
 
-func endedAttempt(pod *corev1.Pod) locov1alpha1.JobAttempt {
+// endedAttempt records an ended pod, observed at now.
+func endedAttempt(pod *corev1.Pod, now time.Time) locov1alpha1.JobAttempt {
 	attempt := locov1alpha1.JobAttempt{PodUID: string(pod.UID), PodName: pod.Name, StartedAt: pod.Status.StartTime}
 	for _, status := range pod.Status.ContainerStatuses {
 		if terminated := status.State.Terminated; terminated != nil {
@@ -638,10 +640,27 @@ func endedAttempt(pod *corev1.Pod) locov1alpha1.JobAttempt {
 			}
 		}
 	}
-	if attempt.Reason == "" {
-		attempt.Reason = pod.Status.Reason
+	// The pod's own reason, such as Evicted, says more than how its container then stopped.
+	attempt.Reason = cmp.Or(pod.Status.Reason, attempt.Reason)
+	// A pod evicted or refused by its node can have no terminated container, or one without a time.
+	if attempt.FinishedAt.IsZero() {
+		attempt.FinishedAt = podEndedAt(pod, now)
 	}
 	return attempt
+}
+
+// podEndedAt is when an ended pod's conditions last changed, else now.
+func podEndedAt(pod *corev1.Pod, now time.Time) *metav1.Time {
+	var latest metav1.Time
+	for _, condition := range pod.Status.Conditions {
+		if latest.Before(&condition.LastTransitionTime) {
+			latest = condition.LastTransitionTime
+		}
+	}
+	if latest.IsZero() {
+		latest = metav1.NewTime(now)
+	}
+	return &latest
 }
 
 // backlog counts finished Jobs still waiting for the control plane to save their result.
