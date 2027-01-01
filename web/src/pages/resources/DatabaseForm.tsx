@@ -131,7 +131,7 @@ export function DatabaseForm({
 								}}
 							/>
 							<span className="text-[12.5px] text-fg3">
-								The files are on a volume of their own. It can grow later, and never shrinks.
+								The files are on a volume of their own. The disk can grow later, and never shrinks.
 							</span>
 						</DrawerSection>
 					</>
