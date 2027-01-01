@@ -1,5 +1,5 @@
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
+import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { withCode } from "@/components/design/InlineCode";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
@@ -42,9 +42,11 @@ export function BucketForm({
 	onCreated: (resourceId: string) => void;
 	onDiscard: () => void;
 }) {
-	const region = storageRegion(draft, defaultRegion);
+	const wanted = storageRegion(draft, defaultRegion);
+	// The API creates a bucket only in a listed region with a cluster online.
+	const online = regions.some((info) => info.region === wanted && info.availability !== RegionAvailability.OFFLINE);
+	const region = online ? wanted : "";
 	const rules = draft.edits.rules ?? NO_RULES;
-	const regionNames = [...new Set([...regions.map((info) => info.region), ...(region === "" ? [] : [region])])];
 	const problem = blocker(region, rules);
 	return (
 		<DraftForm
@@ -69,7 +71,7 @@ export function BucketForm({
 				return (
 					<>
 						<DrawerSection title="Region">
-							{regionNames.length === 0 ? (
+							{regions.length === 0 ? (
 								<span className="text-[13px] text-fg3">{withCode`No cluster serves ${env.name} yet.`}</span>
 							) : (
 								<RegionCards
@@ -81,14 +83,14 @@ export function BucketForm({
 										if (chosen !== undefined) edit({ region: chosen });
 									}}
 								>
-									{regionNames.map((regionName) => (
+									{regions.map((info) => (
 										<RegionCard
-											key={regionName}
-											name={regionName}
-											value={regionName}
-											aria-label={`Store in ${regionName}`}
-											health={regions.find((info) => info.region === regionName)}
-											configured={regionName === region}
+											key={info.region}
+											name={info.region}
+											value={info.region}
+											aria-label={`Store in ${info.region}`}
+											health={info}
+											configured={info.region === region}
 										/>
 									))}
 								</RegionCards>

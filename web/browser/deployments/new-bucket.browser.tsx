@@ -1,10 +1,21 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import type { BucketDraft } from "@/lib/drafts";
-import { EAST, REGION, WORKSPACE, base, key, renderService, serviceFixture } from "../scaling/service-fixture";
+import {
+	EAST,
+	OFFLINE,
+	REGION,
+	WORKSPACE,
+	base,
+	config,
+	key,
+	renderService,
+	serviceFixture,
+} from "../scaling/service-fixture";
 
 const field = (name: string) => page.getByRole("textbox", { name, exact: true });
 const dialog = () => page.getByRole("dialog", { name: "New bucket", exact: true });
@@ -124,6 +135,22 @@ test("an invalid rule blocks Create, and a valid draft creates the bucket and op
 	expect(search(router, "env")).toBe("production");
 	expect(saved()).toEqual([]);
 });
+
+for (const [why, wanted] of [
+	["is offline", OFFLINE],
+	["has no cluster", "ap-south-1"],
+] as const) {
+	test(`a default region that ${why} is not picked, and Create asks for one`, async () => {
+		const fixture = bucketFixture();
+		fixture.api.on(ConfigService, { getConfig: () => ({ ...config, defaultRegion: wanted }) });
+		const { api } = await openDraft(fixture);
+		await expect.element(page.getByRole("button", { name: `Store in ${REGION}`, exact: true })).toBeVisible();
+		await expect.element(drawer().getByRole("button", { pressed: true })).not.toBeInTheDocument();
+		await submit().click();
+		await expect.element(drawer().getByRole("alert")).toHaveTextContent("Pick a region.");
+		expect(api.requests(ResourceService, "createResource")).toHaveLength(0);
+	});
+}
 
 test("a failed create shows its error in the footer and keeps the draft", async () => {
 	const fixture = bucketFixture();
