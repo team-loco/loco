@@ -94,10 +94,7 @@ export function useSwitchEnvironment(active: Environment | undefined) {
 	};
 }
 
-/**
- * Writes the active environment into the URL once environments load, so every workspace URL names one, and
- * remembers it for the workspace, so a page whose URL names none shows the same one.
- */
+/** Writes the active environment into the URL once environments load and remembers it for the workspace. */
 export function useEnvironmentInUrl() {
 	const { active, isLoading, error, refetch } = useEnvironments();
 	const { activeWorkspaceId } = useOrgWorkspace();
