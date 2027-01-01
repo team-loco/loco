@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -111,6 +112,36 @@ func TestServiceRunsOnTheClusterThatHoldsItsVolume(t *testing.T) {
 	if !errors.Is(err, errVolumeCluster) {
 		t.Fatalf("deploy while the volume's cluster is paused = %v, want %v", err, errVolumeCluster)
 	}
+}
+
+func TestAVolumeIDInCapitalsNamesTheSameVolume(t *testing.T) {
+	t.Parallel()
+	capitals := func(f *volumeFixture) *deploymentv1.VolumeMount {
+		mount := f.mount()
+		mount.VolumeId = strings.ToUpper(mount.GetVolumeId())
+		return mount
+	}
+	t.Run("deploy", func(t *testing.T) {
+		t.Parallel()
+		f := newVolumeFixture(t)
+		seedDeployment(t, f.deployFixture, sameRegionSpec)
+		if _, err := f.deployMount(t, capitals(f)); err != nil {
+			t.Fatal(err)
+		}
+		f.wantPlacedVolume(t)
+	})
+	t.Run("settings", func(t *testing.T) {
+		t.Parallel()
+		f := newVolumeFixture(t)
+		seedDeployment(t, f.deployFixture, sameRegionSpec)
+		if err := f.saveVolume(t, capitals(f)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.deployMount(t, nil); err != nil {
+			t.Fatal(err)
+		}
+		f.wantPlacedVolume(t)
+	})
 }
 
 func TestOneOfTwoServicesAttachingAVolumeAtOnceGetsIt(t *testing.T) {

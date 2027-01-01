@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -64,6 +65,13 @@ func deploymentVolume(spec *deploymentv1.DeploymentSpec) *deploymentv1.VolumeMou
 	return cmp.Or(spec.GetJob().GetVolume(), spec.GetService().GetVolume())
 }
 
+// lowerVolumeID writes the mount's volume ID the way Loco stores and compares IDs.
+func lowerVolumeID(mount *deploymentv1.VolumeMount) {
+	if mount != nil {
+		mount.VolumeId = strings.ToLower(mount.GetVolumeId())
+	}
+}
+
 // placementVolume is mount as a placement carries it.
 func placementVolume(mount *deploymentv1.VolumeMount) *locoControllerV1.VolumeMount {
 	if mount == nil {
@@ -88,6 +96,7 @@ func settleVolume(
 		return err
 	}
 	attached, requested := run.GetVolume(), deploymentVolume(spec)
+	lowerVolumeID(requested)
 	if d.source != nil {
 		if requested.GetVolumeId() != attached.GetVolumeId() {
 			return errVolumeVersion
