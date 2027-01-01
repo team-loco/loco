@@ -470,6 +470,7 @@ func readDisk(app *locov1alpha1.Placement, pod *corev1.PodSpec) {
 	container := mountDisk(app, pod, "DAC_OVERRIDE")
 	container.Env = append(container.Env,
 		corev1.EnvVar{Name: volumecopy.EnvTime, Value: runningCopy(app).StartedAt.UTC().Format(time.RFC3339)},
+		corev1.EnvVar{Name: volumecopy.EnvSince, Value: app.CreationTimestamp.UTC().Format(time.RFC3339)},
 	)
 	// The node mounts the disk writable, which ext4 and XFS need to replay their journals.
 	container.VolumeMounts[len(container.VolumeMounts)-1].ReadOnly = true

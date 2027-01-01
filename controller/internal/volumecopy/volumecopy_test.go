@@ -381,6 +381,25 @@ func TestRetriesDoNotPushOutTheDailyCopies(t *testing.T) {
 	}
 }
 
+func TestANewDiskLeavesTheBackupsOfTheOldOne(t *testing.T) {
+	old := testRunner(t, t.TempDir())
+	var ids []string
+	for day := range 3 {
+		old.Time = testTime.AddDate(0, 0, day)
+		write(t, filepath.Join(old.Source, "rows"), strings.Repeat("x", day+1))
+		ids = idsOf(mustCopy(t, old))
+	}
+	r := newRunner(t, old.Store)
+	r.Since, r.Time = old.Time.Add(time.Hour), old.Time.Add(2*time.Hour)
+	result := r.Run(t.Context())
+	if got := idsOf(result.Copies); len(got) != len(ids)+1 || !slices.Equal(got[:len(ids)], ids) {
+		t.Fatalf("backups = %v, want %v and the new one", got, ids)
+	}
+	if len(result.Remove) != 0 {
+		t.Fatalf("the first backup of the new disk removes %v", result.Remove)
+	}
+}
+
 // failOnce makes restic exit before it runs the command, as a container that is killed there.
 func failOnce(t *testing.T, command string) {
 	t.Helper()

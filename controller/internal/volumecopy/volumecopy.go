@@ -41,8 +41,10 @@ const (
 	EnvRemove = "LOCO_BACKUP_REMOVE"
 	EnvKeep   = "LOCO_BACKUP_KEEP"
 	// EnvCopy is the ID of the copy TaskRestore writes.
-	EnvCopy    = "LOCO_BACKUP_COPY"
-	EnvTime    = "LOCO_BACKUP_TIME"
+	EnvCopy = "LOCO_BACKUP_COPY"
+	EnvTime = "LOCO_BACKUP_TIME"
+	// EnvSince is when the volume's disk was new.
+	EnvSince   = "LOCO_BACKUP_SINCE"
 	EnvSource  = "LOCO_BACKUP_SOURCE"
 	EnvScratch = "LOCO_BACKUP_SCRATCH"
 
@@ -124,6 +126,8 @@ type Runner struct {
 	Password string
 	// Time is when the copied disk was frozen.
 	Time time.Time
+	// Since is when the volume's disk was new. Older copies are of a disk that is gone.
+	Since time.Time
 	// Remove and Keep are the IDs of the copies that Prune deletes and of the ones it must not.
 	Remove, Keep []string
 	// Copy is the ID of the copy that Restore writes.
@@ -179,11 +183,7 @@ func Main(ctx context.Context, task Task, terminationLog string) int {
 	var result Result
 	switch task {
 	case TaskCopy:
-		frozen, err := time.Parse(time.RFC3339, os.Getenv(EnvTime))
-		if err != nil {
-			panic(fmt.Errorf("%s: %w", EnvTime, err))
-		}
-		runner.Time = frozen
+		runner.Time, runner.Since = mustTime(EnvTime), mustTime(EnvSince)
 		result = runner.Run(ctx)
 	case TaskPrune:
 		runner.Remove = strings.Split(os.Getenv(EnvRemove), ",")
@@ -205,6 +205,14 @@ func Main(ctx context.Context, task Task, terminationLog string) int {
 		return 1
 	}
 	return 0
+}
+
+func mustTime(variable string) time.Time {
+	value, err := time.Parse(time.RFC3339, os.Getenv(variable))
+	if err != nil {
+		panic(fmt.Errorf("%s: %w", variable, err))
+	}
+	return value
 }
 
 // encode fits the result into a termination message. Only the detail gives way, from its start: restic's last
@@ -230,7 +238,7 @@ func (r *Runner) Run(ctx context.Context) Result {
 	if err != nil {
 		return resultOf(ctx, err)
 	}
-	result := Result{Copies: lastOfEachDay(stored)}
+	result := Result{Copies: lastOfEachDay(stored, r.Since)}
 	for _, old := range stored {
 		listed := slices.ContainsFunc(result.Copies, func(c locov1alpha1.VolumeCopy) bool { return c.ID == old.ID })
 		if !listed && len(result.Remove) < MaxRemoved {
@@ -282,19 +290,24 @@ func (r *Runner) copy(ctx context.Context) ([]snapshot, error) {
 	return stored, nil
 }
 
-// lastOfEachDay is the last complete copy of each of the newest Kept days. Both lists are oldest first.
-func lastOfEachDay(stored []snapshot) []locov1alpha1.VolumeCopy {
+// lastOfEachDay is the last complete copy of each of the newest Kept days. A day on which the volume got a new disk has
+// two: the last one of the old disk and the last one of the new. Both lists are oldest first.
+func lastOfEachDay(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy {
+	type slot struct {
+		date    string
+		oldDisk bool
+	}
 	var copies []locov1alpha1.VolumeCopy
-	day := ""
+	var last slot
 	for _, next := range stored {
 		if !next.complete() {
 			continue
 		}
-		if date := next.Time.UTC().Format(time.DateOnly); date == day {
+		in := slot{date: next.Time.UTC().Format(time.DateOnly), oldDisk: next.Time.Before(since)}
+		if in == last {
 			copies = copies[:len(copies)-1]
-		} else {
-			day = date
 		}
+		last = in
 		copies = append(copies, locov1alpha1.VolumeCopy{
 			ID: next.ID, Time: metav1.NewTime(next.Time), SizeBytes: next.Summary.Size,
 		})
