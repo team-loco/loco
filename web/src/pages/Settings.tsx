@@ -1,5 +1,6 @@
 import { useQuery, useTransport } from "@connectrpc/connect-query";
 import { getOrg } from "@gen/loco/org/v1/org-OrgService_connectquery";
+import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { getWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
@@ -20,7 +21,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
 import { orgMembersOptions } from "@/hooks/complete-members";
 import { ResourceAccess } from "@/components/ResourceAccess";
 import { useMyScopes } from "@/hooks/useMyScopes";
-import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { listFailure, useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
 import { SETTINGS_SCOPES, settingsPath, type SettingsScope } from "@/lib/routes";
 
 import { OrgTab } from "./settings/OrgTab";
@@ -218,7 +219,11 @@ export function Settings() {
 }
 
 function GrantedResources({ orgId, workspaceId }: { orgId: string; workspaceId: string }) {
-	const { data, isLoading } = useTanstackQuery(useWorkspaceResourcesOptions(workspaceId));
+	const resources = useTanstackQuery(useWorkspaceResourcesOptions(workspaceId));
+	const { data, isLoading, refetch } = resources;
+	const error = listFailure(useHeldRead(resources), true);
+	if (error !== null && data === undefined)
+		return <ErrorState error={error} what="resources" rpc={listWorkspaceResources} onRetry={refetch} />;
 	if (isLoading) return <SettingsSkeleton />;
 	return <ResourceAccess orgId={orgId} workspaceId={workspaceId} resources={data?.resources ?? []} />;
 }
