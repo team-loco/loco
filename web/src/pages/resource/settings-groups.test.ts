@@ -12,6 +12,7 @@ const summaries: Record<RowId, string> = {
 	health: "Off",
 	env: "LOG_LEVEL",
 	observability: "SDK environment set by Loco, 100% of traces kept",
+	volume: "None",
 	deployment: "Restart on failure, up to 5. Healthy within 300 sec",
 };
 

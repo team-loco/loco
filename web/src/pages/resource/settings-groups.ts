@@ -24,6 +24,8 @@ export interface SummaryInput {
 	variables: readonly string[];
 	/** Names of the regions the resource runs in. */
 	regions: readonly string[];
+	/** The folder the attached volume appears in. */
+	volumePath: string | undefined;
 }
 
 interface RowSpec {
@@ -105,6 +107,12 @@ export const ROWS = {
 		errors: ["health", "healthPath", "healthInterval", "healthTimeout", "healthFailures"],
 		summary: ({ want }) => (want.health.enabled ? `${want.health.path} every ${want.health.interval} sec` : "Off"),
 	},
+	volume: {
+		label: "Volume",
+		fields: [],
+		errors: [],
+		summary: ({ volumePath }) => (volumePath === undefined ? "None" : `At ${volumePath}`),
+	},
 	env: {
 		label: "Variables",
 		fields: ["added", "env", "removedEnv"],
@@ -144,7 +152,7 @@ interface GroupSpec {
 
 export const GROUPS: Record<GroupId, GroupSpec> = {
 	source: { label: "Source", rows: ["image", "command"] },
-	compute: { label: "Compute", rows: ["regions", "scaling", "size"] },
+	compute: { label: "Compute", rows: ["volume", "regions", "scaling", "size"] },
 	network: { label: "Network", rows: ["net", "health"] },
 	env: { label: "Environment", rows: ["env", "observability"] },
 	rollout: { label: "Rollout", rows: ["deployment"] },

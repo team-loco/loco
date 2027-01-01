@@ -1,5 +1,5 @@
 import type { VolumeMount, VolumeSpec } from "@gen/loco/deployment/v1/volume_pb";
-import type { RegionInfo, Resource, VolumeState } from "@gen/loco/resource/v1/resource_pb";
+import type { RegionInfo, Resource, ResourceSpec, VolumeState } from "@gen/loco/resource/v1/resource_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
 
@@ -62,7 +62,6 @@ export const DEPLOY_OUTAGE =
 	"Each deploy has a short outage: Loco stops the running replica before it starts the new one.";
 
 /** How long Loco keeps a deleted volume's disk. */
-export const RESTORE_HOURS = 48;
 
 const GIB = 2n ** 30n;
 
@@ -78,4 +77,15 @@ export function volumeRegionNote(region: RegionInfo | undefined): string | undef
 export function largestVolumeGib(region: RegionInfo | undefined): number | undefined {
 	const free = region?.volumeLargestFreeBytes;
 	return free === undefined || free < GIB ? undefined : Number(free / GIB);
+}
+
+/** Whether a service or job already runs as one with a volume must: in the volume's region only, as one replica. */
+export function fitsVolume(spec: ResourceSpec | undefined, region: string): boolean {
+	const value = spec?.spec;
+	if (value?.case !== "service" && value?.case !== "job") return false;
+	const [only, ...others] = Object.entries(value.value.regions).filter(([, target]) => target.enabled);
+	if (only === undefined || others.length > 0 || only[0] !== region) return false;
+	if (value.case === "job") return true;
+	const target = value.value.regions[region];
+	return target?.minReplicas === 1 && target.maxReplicas === 1 && target.scalers === undefined;
 }

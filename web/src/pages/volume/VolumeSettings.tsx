@@ -12,12 +12,13 @@ import { SaveBar } from "@/components/design/SaveBar";
 import { useFieldEdits } from "@/hooks/useFieldEdits";
 import { NEEDS_ADMIN, NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
+import { useVolumeRetention } from "@/hooks/useVolumeRetention";
 import { getErrorMessage } from "@/lib/error-handler";
 import { isRevisionConflict } from "@/lib/github-source";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
-import { configuredVolume, RESTORE_HOURS, sizeError, volumeState } from "@/lib/volume";
+import { configuredVolume, sizeError, volumeState } from "@/lib/volume";
 import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
@@ -63,6 +64,7 @@ export function VolumeSettingsView({
 }) {
 	const taken = useTakenKeys(resource.workspaceId, [], [], resource.id);
 	const update = useMutation(updateResource);
+	const retention = useVolumeRetention();
 	const spec = configuredVolume(resource, environmentId);
 	const state = volumeState(resource, environmentId);
 	const savedSize = spec?.sizeGib ?? 0;
@@ -201,7 +203,7 @@ export function VolumeSettingsView({
 									? "Delete the volume and its files right away. This can't be undone."
 									: deleteBlocked !== null && user !== undefined
 										? deleteBlocked
-										: `You can restore a deleted volume for ${RESTORE_HOURS.toString()} hours.`
+										: `You can restore a deleted volume for ${retention ?? "a limited time"}.`
 							}
 							actionLabel={deleting ? "Delete now" : "Delete volume"}
 							blockedReason={deleteBlocked}

@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { mountPathError, mountUserError, sizeError } from "./volume";
+import { create } from "@bufbuild/protobuf";
+import { ResourceSpecSchema } from "@gen/loco/resource/v1/resource_pb";
+
+import { fitsVolume, mountPathError, mountUserError, sizeError } from "./volume";
 
 describe("sizeError", () => {
 	test("takes a whole number of GiB", () => {
@@ -24,4 +27,14 @@ test("mountPathError takes only an absolute folder below /", () => {
 test("mountUserError takes an empty user or a number up to 65535", () => {
 	for (const text of ["", "999", "65535"]) expect(mountUserError(text)).toBeNull();
 	for (const text of ["0", "65536", "root", "1.5"]) expect(mountUserError(text)).not.toBeNull();
+});
+
+test("fitsVolume takes one replica in the volume's region only", () => {
+	const service = (regions: Record<string, { enabled: boolean; minReplicas: number; maxReplicas: number }>) =>
+		create(ResourceSpecSchema, { spec: { case: "service", value: { regions } } });
+	const one = { enabled: true, minReplicas: 1, maxReplicas: 1 };
+	expect(fitsVolume(service({ west: one, east: { ...one, enabled: false } }), "west")).toBeTrue();
+	expect(fitsVolume(service({ west: one }), "east")).toBeFalse();
+	expect(fitsVolume(service({ west: one, east: one }), "west")).toBeFalse();
+	expect(fitsVolume(service({ west: { ...one, maxReplicas: 3 } }), "west")).toBeFalse();
 });

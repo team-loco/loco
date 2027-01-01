@@ -2,7 +2,7 @@ import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 
 import { ConfirmDeleteDialog } from "@/components/design/ConfirmDeleteDialog";
 import { InlineCode } from "@/components/design/InlineCode";
-import { RESTORE_HOURS } from "@/lib/volume";
+import { useVolumeRetention } from "@/hooks/useVolumeRetention";
 
 /** Which delete the dialog confirms: one that can be restored, or one that can't. */
 export type VolumeDeletion = "retained" | "now";
@@ -25,6 +25,8 @@ export function DeleteVolumeDialog({
 	pending: boolean;
 	onConfirm: () => void;
 }) {
+	const retention = useVolumeRetention();
+	const kept = retention ?? "a limited time";
 	return (
 		<ConfirmDeleteDialog
 			open={open}
@@ -38,7 +40,7 @@ export function DeleteVolumeDialog({
 			text={
 				deletion === "now"
 					? `Deletes the volume and its files in ${environmentName} right away. This can't be undone.`
-					: `Deletes the volume and its files in ${environmentName}. Loco keeps them for ${RESTORE_HOURS.toString()} hours, and you can restore the volume until then.`
+					: `Deletes the volume and its files in ${environmentName}. Loco keeps them for ${kept}, and you can restore the volume until then.`
 			}
 			target={resource.name}
 			confirmLabel={deletion === "now" ? "Delete now" : "Delete volume"}

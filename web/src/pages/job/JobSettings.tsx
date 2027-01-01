@@ -41,6 +41,8 @@ import { envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { environmentStatus } from "@/lib/resource-status";
 import { sizeOptions } from "@/lib/sizing";
+import { mountedVolume } from "@/lib/volume";
+import { VolumeAttachment } from "@/pages/volume/VolumeAttachment";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 import { ChangedNotice } from "@/pages/resource/ChangedNotice";
@@ -67,6 +69,7 @@ const NAV = [
 	{ id: "set-env", label: "Variables" },
 	{ id: "set-size", label: "Size" },
 	{ id: "set-region", label: "Regions" },
+	{ id: "set-volume", label: "Volume" },
 	{ id: "set-limits", label: "Retries and time limit" },
 	{ id: "set-general", label: "General" },
 	{ id: "set-danger", label: "Danger zone" },
@@ -370,7 +373,13 @@ export function JobSettingsView({
 					resourceId: resource.id,
 					environmentId,
 					runRevision: configuration?.runRevision ?? 0n,
-					run: { env: await readEnv(), command: form.command, args: form.args },
+					run: {
+						env: await readEnv(),
+						command: form.command,
+						args: form.args,
+						// The API detaches a volume that `run` leaves out.
+						...(configuration?.run?.volume === undefined ? {} : { volume: configuration.run.volume }),
+					},
 				});
 				await onSaved();
 			} else if (containerChanged) {
@@ -431,6 +440,7 @@ export function JobSettingsView({
 	};
 
 	const disabled = managed || !canWrite || saving;
+	const mounted = mountedVolume(resource, environmentId) !== undefined;
 	const { repository, reference } = splitImage(form.image);
 	const setImage = (nextRepository: string, nextReference: string) => {
 		patch({ image: joinImage(nextRepository, nextReference) });
@@ -554,15 +564,23 @@ export function JobSettingsView({
 								onRetry={regionsQuery.refetch}
 							/>
 						)}
+						{mounted && (
+							<Notice tone="lock">
+								A volume is attached, so the job runs in the volume's region only. Detach it to change this.
+							</Notice>
+						)}
 						<RegionFields
 							healthUnknown={regionsQuery.isError}
 							value={form}
 							errors={errors}
 							regions={regions}
 							envName="this environment"
-							disabled={disabled}
+							disabled={disabled || mounted}
 							onChange={patch}
 						/>
+					</SettingsBlock>
+					<SettingsBlock id="set-volume" title="Volume" hint="A disk that keeps its files between runs.">
+						<VolumeAttachment resource={resource} env={env} canWrite={canWrite && !saving} />
 					</SettingsBlock>
 					<SettingsBlock id="set-limits" title="Retries and time limit" hint="How a run that fails or hangs ends.">
 						<LimitFields value={form} errors={errors} disabled={disabled} onChange={patch} />

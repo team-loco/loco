@@ -1,0 +1,297 @@
+import { useQuery as useTanstackQuery } from "@tanstack/react-query";
+import { useQuery } from "@connectrpc/connect-query";
+import { useState } from "react";
+import type { Environment } from "@gen/loco/environment/v1/environment_pb";
+import { listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
+
+import { Button } from "@/components/design/Button";
+import { ConfirmDialog } from "@/components/design/ConfirmDialog";
+import { PartialError } from "@/components/design/ErrorState";
+import { Field } from "@/components/design/Field";
+import { InlineCode } from "@/components/design/InlineCode";
+import { Input } from "@/components/design/Input";
+import { Notice } from "@/components/design/Notice";
+import { SearchSelect } from "@/components/design/SearchSelect";
+import { SegmentedChoice } from "@/components/design/SegmentedChoice";
+import { Skeleton } from "@/components/design/Skeleton";
+import { useHeldRead } from "@/hooks/useHeldError";
+import { useStorageCreate } from "@/hooks/useStorageCreate";
+import { useTakenKeys } from "@/hooks/useTakenKeys";
+import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
+import { resourceConfiguration } from "@/lib/resource-regions";
+import { derivedSlugError, nameError } from "@/lib/slug";
+import {
+	configuredVolume,
+	DEPLOY_OUTAGE,
+	fitsVolume,
+	mountedVolume,
+	mountPathError,
+	mountUserError,
+	sizeError,
+	USER_HINT,
+	volumeRegionNote,
+	volumeState,
+} from "@/lib/volume";
+
+import type { Attachment, useAttachVolume } from "./useAttachVolume";
+import { VolumeRegionCards, VolumeSizeInput } from "./VolumeFields";
+
+const SOURCES = [
+	{ value: "existing", label: "Existing volume" },
+	{ value: "new", label: "New volume" },
+];
+
+interface MountForm {
+	source: string;
+	volumeId: string;
+	name: string;
+	size: string;
+	region: string;
+	path: string;
+	user: string;
+}
+
+/** Picks or creates a volume, and the folder and user the service or job sees it as. */
+export function AttachVolumeForm({
+	resource,
+	env,
+	attach,
+	onDone,
+}: {
+	resource: Resource;
+	env: Environment;
+	attach: ReturnType<typeof useAttachVolume>;
+	/** Closes the form, after a save or a cancel. */
+	onDone: () => void;
+}) {
+	const noun = resource.type === ResourceType.JOB ? "job" : "service";
+	const list = useTanstackQuery(useWorkspaceResourcesOptions(resource.workspaceId));
+	const listError = useHeldRead(list);
+	const regionsQuery = useQuery(listRegions, { environmentId: env.id });
+	const regionsError = useHeldRead(regionsQuery);
+	const creation = useStorageCreate(resource.workspaceId, env);
+	const mount = mountedVolume(resource, env.id);
+	const configuration = resourceConfiguration(resource, env.id);
+	const [tried, setTried] = useState(false);
+	const [confirming, setConfirming] = useState(false);
+	const [form, setForm] = useState<Partial<MountForm>>({});
+	const taken = useTakenKeys(resource.workspaceId, form.name === undefined ? [] : [form.name], []);
+
+	if (list.data === undefined && listError === null)
+		return <Skeleton role="status" aria-label="Loading volumes" className="h-20 w-full" />;
+	if (list.data === undefined)
+		return <PartialError title="Couldn’t load the volumes" error={listError} onRetry={list.refetch} />;
+
+	// A volume serves one service or job, and one being deleted takes none.
+	const free = list.data.resources.filter((other) => {
+		if (other.type !== ResourceType.VOLUME || configuredVolume(other, env.id) === undefined) return false;
+		const state = volumeState(other, env.id);
+		const usedByOther = state?.usedBy !== undefined && state.usedBy.resourceId !== resource.id;
+		return !usedByOther && state?.deleteAfter === undefined;
+	});
+
+	const source = form.source ?? (free.length === 0 ? "new" : "existing");
+	const volumeId = form.volumeId ?? mount?.volumeId ?? "";
+	const path = form.path ?? mount?.path ?? "";
+	const user = form.user ?? mount?.user?.toString() ?? "";
+	const name = form.name ?? "";
+	const size = form.size ?? "";
+	const regions = regionsQuery.data?.regions ?? [];
+	const targets = configuration?.spec?.spec;
+	const runsIn =
+		targets?.case === "service" || targets?.case === "job"
+			? Object.entries(targets.value.regions)
+					.filter(([, target]) => target.enabled)
+					.map(([region]) => region)
+			: [];
+	const onlyRegion = runsIn.length === 1 ? (runsIn[0] ?? "") : "";
+	const onlyInfo = regions.find((info) => info.region === onlyRegion);
+	const suggested = volumeRegionNote(onlyInfo) === undefined ? onlyRegion : "";
+	const newRegion = form.region ?? suggested;
+	const picked = free.find((volume) => volume.id === volumeId);
+	const targetRegion =
+		source === "new" ? newRegion : picked === undefined ? "" : (configuredVolume(picked, env.id)?.region ?? "");
+	const moves = targetRegion !== "" && !fitsVolume(configuration?.spec, targetRegion);
+
+	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
+	const newProblem = nameProblem ?? sizeError(size) ?? (newRegion === "" ? "Pick a region." : null);
+	const volumeProblem = source === "new" ? null : picked === undefined ? "Pick a volume." : null;
+	const pathProblem = mountPathError(path);
+	const userProblem = mountUserError(user);
+	const problem = (source === "new" ? newProblem : volumeProblem) ?? pathProblem ?? userProblem;
+	const busy = attach.pending || creation.isPending;
+
+	const patch = (next: Partial<MountForm>) => {
+		creation.clearError();
+		setForm((current) => ({ ...current, ...next }));
+	};
+
+	const save = async () => {
+		setConfirming(false);
+		let id = volumeId;
+		if (source === "new") {
+			const created = await creation.create({
+				name,
+				description: "",
+				spec: { case: "volume", value: { region: newRegion, sizeGib: Number(size) } },
+			});
+			if (created === undefined) return;
+			id = created;
+			// The volume exists from here on, so a failed attach leaves it picked.
+			await list.refetch();
+			patch({ source: "existing", volumeId: id });
+		}
+		const attachment: Attachment = {
+			region: targetRegion,
+			mount: { volumeId: id, path, ...(user === "" ? {} : { user: BigInt(user) }) },
+		};
+		if (await attach.save(attachment)) onDone();
+	};
+	const submit = () => {
+		setTried(true);
+		if (problem !== null || busy) return;
+		if (moves) setConfirming(true);
+		else void save();
+	};
+
+	const error = creation.error ?? attach.error;
+	return (
+		<>
+			<form
+				noValidate
+				aria-label="Attach a volume"
+				className="flex max-w-[520px] flex-col gap-3.5"
+				onSubmit={(e) => {
+					e.preventDefault();
+					submit();
+				}}
+			>
+				<SegmentedChoice
+					label="Volume to attach"
+					options={SOURCES}
+					value={source}
+					disabled={busy}
+					onChange={(next) => {
+						patch({ source: next });
+					}}
+				/>
+				{source === "existing" ? (
+					<Field label="Volume" error={tried ? volumeProblem : null}>
+						<SearchSelect
+							options={free.map((volume) => ({
+								value: volume.id,
+								label: volume.name,
+								detail: configuredVolume(volume, env.id)?.region ?? "",
+							}))}
+							value={volumeId}
+							placeholder="Pick a volume"
+							searchPlaceholder="Find a volume"
+							empty="No volume is free."
+							disabled={busy}
+							onChange={(next) => {
+								patch({ volumeId: next });
+							}}
+						/>
+					</Field>
+				) : (
+					<>
+						<Field label="Name" error={name !== "" || tried ? nameProblem : null}>
+							<Input
+								value={name}
+								placeholder="pgdata"
+								autoComplete="off"
+								disabled={busy}
+								onChange={(e) => {
+									patch({ name: e.target.value });
+								}}
+							/>
+						</Field>
+						<VolumeRegionCards
+							regions={regions}
+							value={newRegion}
+							disabled={busy}
+							onChange={(region) => {
+								patch({ region });
+							}}
+						/>
+						<VolumeSizeInput
+							value={size}
+							region={regions.find((info) => info.region === newRegion)}
+							error={tried || size !== "" ? sizeError(size) : null}
+							disabled={busy}
+							onChange={(next) => {
+								patch({ size: next });
+							}}
+						/>
+					</>
+				)}
+				<Field
+					label="Folder"
+					hint={`Where the ${noun} sees the volume's files.`}
+					error={tried || path !== "" ? pathProblem : null}
+				>
+					<Input
+						value={path}
+						className="font-mono"
+						placeholder="/data"
+						autoComplete="off"
+						spellCheck={false}
+						disabled={busy}
+						onChange={(e) => {
+							patch({ path: e.target.value });
+						}}
+					/>
+				</Field>
+				<Field label="Runs as user" hint={USER_HINT} error={userProblem}>
+					<Input
+						value={user}
+						className="font-mono"
+						inputMode="numeric"
+						placeholder="The image's own"
+						autoComplete="off"
+						disabled={busy}
+						onChange={(e) => {
+							patch({ user: e.target.value });
+						}}
+					/>
+				</Field>
+				<p className="m-0 text-[13px] text-fg3">
+					{resource.type === ResourceType.JOB
+						? "A job with a volume runs in the volume's region only."
+						: `With a volume attached the service runs as one replica in the volume's region, with no autoscaling. ${DEPLOY_OUTAGE}`}
+				</p>
+				<div className="flex flex-wrap gap-2">
+					<Button type="submit" size="sm" disabled={busy}>
+						{mount === undefined ? "Attach volume" : "Save volume"}
+					</Button>
+					<Button type="button" variant="outline" size="sm" disabled={busy} onClick={onDone}>
+						Cancel
+					</Button>
+				</div>
+			</form>
+			{regionsError !== null && source === "new" && (
+				<PartialError title="Couldn’t load the regions" error={regionsError} onRetry={regionsQuery.refetch} />
+			)}
+			{error !== null && <Notice tone="bad">{error}</Notice>}
+			<ConfirmDialog
+				open={confirming}
+				title={
+					<>
+						Move <InlineCode>{resource.name}</InlineCode> to {targetRegion}?
+					</>
+				}
+				description={
+					resource.type === ResourceType.JOB
+						? `A job with a volume runs in the volume's region only. Saving moves it to ${targetRegion}.`
+						: `A service with a volume runs as one replica in the volume's region. Saving moves it to one replica in ${targetRegion} and turns autoscaling off.`
+				}
+				confirmLabel="Move and attach"
+				onConfirm={() => void save()}
+				onClose={() => {
+					setConfirming(false);
+				}}
+			/>
+		</>
+	);
+}

@@ -1,0 +1,86 @@
+import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
+import { expect, test } from "vitest";
+import { page } from "vitest/browser";
+import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
+
+import { renderResource, settingsFixture } from "../settings/settings-fixture";
+
+const ROUTE = "/org/org-1/wks/ws-1/resource/res-1?env=production";
+
+function volumeFixture({ usedBy = false, deleting = false } = {}) {
+	const fixture = settingsFixture({ deployed: false });
+	const volume = create(ResourceSchema, {
+		id: "res-1",
+		workspaceId: "ws-1",
+		slug: "pgdata",
+		name: "pgdata",
+		type: ResourceType.VOLUME,
+		environments: [
+			{
+				environmentId: "env-1",
+				spec: { spec: { case: "volume", value: { region: "us-va-1", sizeGib: 10 } } },
+				volume: {
+					...(usedBy
+						? {
+								usedBy: {
+									resourceId: "res-2",
+									resourceSlug: "api",
+									resourceName: "api",
+									resourceType: ResourceType.SERVICE,
+								},
+							}
+						: {}),
+					...(deleting ? { deleteAfter: timestampFromMs(Date.UTC(2027, 0, 3)) } : {}),
+				},
+			},
+		],
+	});
+	fixture.state.resource = volume;
+	fixture.api.on(ResourceService, {
+		getResource: () => ({ resource: volume }),
+		listVolumeUsage: () => ({ volumes: [] }),
+		deleteVolume: () => ({ deleteAfter: timestampFromMs(Date.UTC(2027, 0, 3)) }),
+		restoreVolume: () => ({}),
+	});
+	return fixture;
+}
+
+test("a volume never measured says so instead of showing nothing used", async () => {
+	await renderResource(volumeFixture(), { route: ROUTE });
+	await expect.element(page.getByText("Not measured yet", { exact: false })).toBeVisible();
+	await expect.element(page.getByRole("meter")).not.toBeInTheDocument();
+});
+
+test("deleting a volume asks for its name and sends it", async () => {
+	const fixture = volumeFixture();
+	await renderResource(fixture, { route: ROUTE });
+	await page.getByRole("button", { name: "More actions", exact: true }).click();
+	await page.getByRole("menuitem", { name: "Delete volume", exact: true }).click();
+	const dialog = page.getByRole("alertdialog");
+	await expect.element(dialog.getByRole("button", { name: "Delete volume", exact: true })).toBeDisabled();
+	await dialog.getByRole("textbox").fill("pgdata");
+	await dialog.getByRole("button", { name: "Delete volume", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "deleteVolume")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "deleteVolume")[0]).toMatchObject({
+		environmentId: "env-1",
+		confirmSlug: "pgdata",
+		skipRetention: false,
+	});
+});
+
+test("a volume in use can't be deleted and says what uses it", async () => {
+	await renderResource(volumeFixture({ usedBy: true }), { route: ROUTE });
+	await expect.element(page.getByRole("link", { name: "api", exact: true })).toBeVisible();
+	await page.getByRole("button", { name: "More actions", exact: true }).click();
+	await expect
+		.element(page.getByRole("menuitem", { name: "Delete volume", exact: true }))
+		.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a volume being deleted can be restored", async () => {
+	const fixture = volumeFixture({ deleting: true });
+	await renderResource(fixture, { route: ROUTE });
+	await page.getByRole("button", { name: "Restore", exact: true }).click();
+	await expect.poll(() => fixture.api.requests(ResourceService, "restoreVolume")).toHaveLength(1);
+});
