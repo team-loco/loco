@@ -202,9 +202,11 @@ func TestUserAgentNamesTheCLIVersionSystemAndHost(t *testing.T) {
 
 var deviceLoginModel = model{approveURL: "https://loco.test/device?code=ABCD-EFGH"}
 
-func TestDeviceLoginShowsOnlyTheLink(t *testing.T) {
+func TestDeviceLoginShowsTheLinkAndThatItWaits(t *testing.T) {
 	view := ansi.Strip(deviceLoginModel.View().Content)
-	if want := "Open this link to complete sign-in:\nhttps://loco.test/device?code=ABCD-EFGH\n"; view != want {
+	want := "Open this link to complete sign-in:\nhttps://loco.test/device?code=ABCD-EFGH\n\n" +
+		"Waiting for authentication... (Ctrl+C to quit)\n"
+	if view != want {
 		t.Fatalf("view = %q, want %q", view, want)
 	}
 }
