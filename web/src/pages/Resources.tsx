@@ -172,26 +172,17 @@ export function Resources() {
 					type={newService ? "service" : "job"}
 					kind={params[NEW_SOURCE_PARAM] === NEW_REPOSITORY ? "repository" : "image"}
 					onKind={(kind) => {
-						void setParams({
-							[NEW_SOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : null,
-						});
+						void setParams({ [NEW_SOURCE_PARAM]: kind === "repository" ? NEW_REPOSITORY : null });
 					}}
 					loading={envsLoading}
 					orgId={orgId}
 					workspaceId={workspaceId}
 					env={active}
 					onClose={() => {
-						void setParams({
-							[NEW_RESOURCE_PARAM]: null,
-							[NEW_SOURCE_PARAM]: null,
-						});
+						void setParams({ [NEW_RESOURCE_PARAM]: null, [NEW_SOURCE_PARAM]: null });
 					}}
 					onCreated={(id) => {
-						void setParams({
-							[NEW_RESOURCE_PARAM]: null,
-							[NEW_SOURCE_PARAM]: null,
-							[DRAFT_PARAM]: id,
-						});
+						void setParams({ [NEW_RESOURCE_PARAM]: null, [NEW_SOURCE_PARAM]: null, [DRAFT_PARAM]: id });
 					}}
 				/>
 			)}

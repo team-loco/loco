@@ -20,10 +20,7 @@ export type JobEdits = Partial<JobSettings> & {
 	source?: SourceForm | undefined;
 };
 
-export type JobDefaults = Pick<JobSettings, "cpu" | "memory"> & {
-	retries: number;
-	timeoutSeconds: number;
-};
+export type JobDefaults = Pick<JobSettings, "cpu" | "memory"> & { retries: number; timeoutSeconds: number };
 
 /** A job a deploy attempt created and did not finish. */
 export interface RetainedJob {
@@ -153,10 +150,7 @@ export function setDraftRetained(drafts: readonly Draft[], id: string, retained:
 }
 
 export function setDraftDescription(drafts: readonly Draft[], id: string, description: string): Draft[] {
-	return mapDraft(drafts, id, (d) => ({
-		...d,
-		edits: { ...d.edits, description },
-	}));
+	return mapDraft(drafts, id, (d) => ({ ...d, edits: { ...d.edits, description } }));
 }
 
 export function setDraftImage(drafts: readonly Draft[], id: string, image: string): Draft[] {

@@ -24,10 +24,7 @@ import type { ResourceView } from "./useResourceView";
 export type ResourcesInput = MessageInitShape<typeof ListWorkspaceResourcesRequestSchema>;
 
 /** The request fields of a status filter. */
-export function statusInput(status: string): {
-	status: ResourceStatus;
-	notDeployed: boolean;
-} {
+export function statusInput(status: string): { status: ResourceStatus; notDeployed: boolean } {
 	return {
 		status: STATUS_FILTERS.find((f) => f.value === status)?.status ?? ResourceStatus.UNSPECIFIED,
 		notDeployed: status === NOT_DEPLOYED,
@@ -98,28 +95,15 @@ const FACETS_REFRESH_MS = 60_000;
 export function useResourceFacets(countInput: ResourcesInput, allRegionsInput: ResourcesInput | undefined) {
 	const counted = useConnectQuery(
 		listWorkspaceResources,
-		{
-			...countInput,
-			pageSize: 1,
-			includeTotalCount: true,
-			includeFacets: true,
-		},
-		{
-			placeholderData: keepPreviousData,
-			staleTime: Infinity,
-			refetchInterval: FACETS_REFRESH_MS,
-		},
+		{ ...countInput, pageSize: 1, includeTotalCount: true, includeFacets: true },
+		{ placeholderData: keepPreviousData, staleTime: Infinity, refetchInterval: FACETS_REFRESH_MS },
 	);
 	const regionsTotal = useConnectQuery(
 		listWorkspaceResources,
 		allRegionsInput === undefined ? skipToken : { ...allRegionsInput, pageSize: 1, includeTotalCount: true },
 	).data?.totalCount;
 	const total = counted.data?.totalCount;
-	return {
-		total,
-		facets: counted.data?.facets,
-		allRegions: allRegionsInput === undefined ? total : regionsTotal,
-	};
+	return { total, facets: counted.data?.facets, allRegions: allRegionsInput === undefined ? total : regionsTotal };
 }
 
 export type ResourceGroup = ReturnType<typeof useResourceGroup>;
@@ -145,9 +129,7 @@ export function useResourceGroup(view: ResourceView, kind: GroupKind) {
 	const wanted = (view.filter.type === ALL || view.filter.type === kind) && !view.draftsOnly;
 	const sizes: readonly (10 | 25 | 50 | 100)[] = GROUP_PAGE_SIZES[kind];
 	const parsers = useMemo(
-		() => ({
-			size: parseAsNumberLiteral(GROUP_PAGE_SIZES[kind]).withDefault(GROUP_PAGE_SIZES[kind][0]),
-		}),
+		() => ({ size: parseAsNumberLiteral(GROUP_PAGE_SIZES[kind]).withDefault(GROUP_PAGE_SIZES[kind][0]) }),
 		[kind],
 	);
 	const [{ size }, setSize] = useQueryStates(parsers, {

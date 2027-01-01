@@ -38,12 +38,7 @@ export const GROUP_PARAMS = {
 } as const;
 
 /** The URL state that takes every group back to its first page. */
-export const FIRST_PAGES = {
-	page: null,
-	jobPage: null,
-	bucketPage: null,
-	volumePage: null,
-};
+export const FIRST_PAGES = { page: null, jobPage: null, bucketPage: null, volumePage: null };
 
 export const DRAFT = "draft";
 
@@ -51,36 +46,12 @@ type FilterStatus = Exclude<ResourceStatus, ResourceStatus.UNSPECIFIED>;
 
 /** Every API status has a filter; a new ResourceStatus fails the type check until it is listed. */
 const API_STATUS_FILTERS: Record<FilterStatus, { value: string; label: string; status: FilterStatus }> = {
-	[ResourceStatus.HEALTHY]: {
-		value: "healthy",
-		label: "Healthy",
-		status: ResourceStatus.HEALTHY,
-	},
-	[ResourceStatus.DEPLOYING]: {
-		value: "deploying",
-		label: "Deploying",
-		status: ResourceStatus.DEPLOYING,
-	},
-	[ResourceStatus.DEGRADED]: {
-		value: "degraded",
-		label: "Degraded",
-		status: ResourceStatus.DEGRADED,
-	},
-	[ResourceStatus.UNAVAILABLE]: {
-		value: "unavailable",
-		label: "Unavailable",
-		status: ResourceStatus.UNAVAILABLE,
-	},
-	[ResourceStatus.UNKNOWN]: {
-		value: "unknown",
-		label: "Unknown",
-		status: ResourceStatus.UNKNOWN,
-	},
-	[ResourceStatus.PAUSED]: {
-		value: "paused",
-		label: "Paused",
-		status: ResourceStatus.PAUSED,
-	},
+	[ResourceStatus.HEALTHY]: { value: "healthy", label: "Healthy", status: ResourceStatus.HEALTHY },
+	[ResourceStatus.DEPLOYING]: { value: "deploying", label: "Deploying", status: ResourceStatus.DEPLOYING },
+	[ResourceStatus.DEGRADED]: { value: "degraded", label: "Degraded", status: ResourceStatus.DEGRADED },
+	[ResourceStatus.UNAVAILABLE]: { value: "unavailable", label: "Unavailable", status: ResourceStatus.UNAVAILABLE },
+	[ResourceStatus.UNKNOWN]: { value: "unknown", label: "Unknown", status: ResourceStatus.UNKNOWN },
+	[ResourceStatus.PAUSED]: { value: "paused", label: "Paused", status: ResourceStatus.PAUSED },
 };
 
 export const STATUS_FILTERS: {
@@ -273,7 +244,9 @@ export function regionNames(row: ListRow): string[] {
 
 /** The buckets among the rows that the environment holds; usage reads name only these. */
 export function environmentBucketIds(rows: readonly ResourceRow[], environmentId: string): string[] {
-	return rows.filter((row) => row.cells.get(environmentId)?.storageRegion !== undefined).map((row) => row.resource.id);
+	return rows
+		.filter((row) => row.resource.type === ResourceType.BUCKET && row.cells.has(environmentId))
+		.map((row) => row.resource.id);
 }
 
 export function replicasLabel(row: ListRow): string | null {
@@ -306,11 +279,7 @@ export interface TableColumn extends VisibilityColumn {
 
 export const FILTER_URL_KEYS = { query: "q" };
 
-export const TYPE_FILTERS: {
-	value: string;
-	type: ResourceType;
-	label: string;
-}[] = [
+export const TYPE_FILTERS: { value: string; type: ResourceType; label: string }[] = [
 	{ value: "service", type: ResourceType.SERVICE, label: "Service" },
 	{ value: "job", type: ResourceType.JOB, label: "Job" },
 	{ value: "database", type: ResourceType.DATABASE, label: "Database" },
@@ -348,11 +317,7 @@ export const DEFAULT_PLACEHOLDER_ROWS = 5;
 export function typeOptions(facets: ResourceFacets | undefined) {
 	const all = facets?.types.reduce((n, c) => n + c.count, 0);
 	return [
-		{
-			value: ALL,
-			label: "All types",
-			...(all === undefined ? {} : { count: all }),
-		},
+		{ value: ALL, label: "All types", ...(all === undefined ? {} : { count: all }) },
 		...TYPE_FILTERS.map((o) => ({
 			value: o.value,
 			label: o.label,
@@ -369,12 +334,7 @@ export interface Filters {
 }
 
 /** The URL state that clears every filter. */
-export const CLEARED_FILTERS = {
-	query: null,
-	status: null,
-	region: null,
-	type: null,
-};
+export const CLEARED_FILTERS = { query: null, status: null, region: null, type: null };
 
 /** Whether any filter differs from its default. */
 export function filtersActive(filter: Filters): boolean {

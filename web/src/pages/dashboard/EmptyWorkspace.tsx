@@ -56,10 +56,7 @@ export function EmptyWorkspace() {
 	// A missing environment is one of the blocked notices above.
 	const env = { env: active!.slug };
 	const serviceHref = newResourcePath(orgId, workspaceId, env);
-	const repositoryHref = newResourcePath(orgId, workspaceId, {
-		...env,
-		[NEW_SOURCE_PARAM]: NEW_REPOSITORY,
-	});
+	const repositoryHref = newResourcePath(orgId, workspaceId, { ...env, [NEW_SOURCE_PARAM]: NEW_REPOSITORY });
 
 	return (
 		<section className="rounded-overlay bg-panel p-[clamp(20px,3.4vw,40px)]">

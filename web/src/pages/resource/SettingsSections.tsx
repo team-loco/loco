@@ -198,10 +198,7 @@ export function CommandSection({
 	const imageEdited = image !== base.image;
 	const imageCheck = useImageCheck(workspaceId, imageEdited ? image : "");
 	const defaults = imageEdited ? imageCheck.defaults : base.build;
-	const value = {
-		command: draft.command ?? base.command,
-		args: draft.args ?? base.args,
-	};
+	const value = { command: draft.command ?? base.command, args: draft.args ?? base.args };
 	return (
 		<SectionBody hint={commandHint(value, railpack)}>
 			<StartCommandFields
@@ -230,9 +227,7 @@ export function ScalingSection({
 	const first = names[0];
 	const value = first === undefined ? undefined : (draft.scaling?.[first] ?? base.scaling[first]);
 	const setAll = (scaling: Scaling) => {
-		onChange({
-			scaling: Object.fromEntries(names.map((name) => [name, scaling])),
-		});
+		onChange({ scaling: Object.fromEntries(names.map((name) => [name, scaling])) });
 	};
 	const error = names.map((name): ReactNode => errors[`scaling.${name}`]).find((e) => e !== undefined) ?? null;
 	return (

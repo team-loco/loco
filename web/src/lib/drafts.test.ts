@@ -22,15 +22,7 @@ import {
 } from "./drafts";
 
 function draft(id: string, name = id): ServiceDraft {
-	return {
-		type: "service",
-		id,
-		name,
-		slug: name,
-		image: `ghcr.io/acme/${name}:1`,
-		createdMs: 1,
-		edits: {},
-	};
+	return { type: "service", id, name, slug: name, image: `ghcr.io/acme/${name}:1`, createdMs: 1, edits: {} };
 }
 
 describe("draftsKey", () => {
@@ -74,9 +66,7 @@ describe("draft changes", () => {
 	test("add appends, edit merges into one draft, remove drops one", () => {
 		const added = addDraft([draft("a")], draft("b"));
 		expect(added.map((d) => d.id)).toEqual(["a", "b"]);
-		const edited = editDraft(editDraft(added, "b", { cpu: "1" }), "b", {
-			memory: "2Gi",
-		});
+		const edited = editDraft(editDraft(added, "b", { cpu: "1" }), "b", { memory: "2Gi" });
 		expect(edited[0]).toEqual(draft("a"));
 		expect(edited[1]?.edits).toEqual({ cpu: "1", memory: "2Gi" });
 		expect(removeDraft(edited, "a").map((d) => d.id)).toEqual(["b"]);
@@ -91,12 +81,7 @@ describe("draft placement", () => {
 	});
 
 	test("sizing comes from the draft's edits, then the service defaults", () => {
-		const defaults = {
-			cpu: "500m",
-			memory: "1Gi",
-			minReplicas: 1,
-			cpuTarget: 65,
-		};
+		const defaults = { cpu: "500m", memory: "1Gi", minReplicas: 1, cpuTarget: 65 };
 		expect(draftSizing(draft("a"), defaults)).toEqual({
 			cpu: "500m",
 			memory: "1Gi",
@@ -121,13 +106,7 @@ describe("draft placement", () => {
 
 describe("draftSource", () => {
 	test("names the repository of a draft that builds from one, else its image", () => {
-		const source = {
-			installationId: "7",
-			repository: "acme/web",
-			branch: "main",
-			folder: ".",
-			dockerfilePath: "",
-		};
+		const source = { installationId: "7", repository: "acme/web", branch: "main", folder: ".", dockerfilePath: "" };
 		expect(draftSource({ ...draft("a"), image: "", edits: { source } })).toBe("acme/web");
 		expect(draftSource(draft("b", "shop"))).toBe("ghcr.io/acme/shop");
 	});
@@ -139,13 +118,7 @@ function bucket(id: string, edits: BucketDraft["edits"] = {}): BucketDraft {
 
 describe("bucket drafts", () => {
 	test("are stored and read back with their rules", () => {
-		const drafts = [
-			bucket("a", {
-				region: "us-ca-1",
-				rules: [{ prefix: "tmp/", days: "7" }],
-			}),
-			draft("b"),
-		];
+		const drafts = [bucket("a", { region: "us-ca-1", rules: [{ prefix: "tmp/", days: "7" }] }), draft("b")];
 		expect(parseDrafts(JSON.parse(JSON.stringify(drafts)))).toEqual(drafts);
 	});
 
@@ -172,38 +145,18 @@ describe("bucket drafts", () => {
 	});
 
 	test("have no sizing and list under the word bucket", () => {
-		expect(
-			draftSizing(bucket("a"), {
-				cpu: "1",
-				memory: "1Gi",
-				minReplicas: 1,
-				cpuTarget: 65,
-			}),
-		).toBeUndefined();
+		expect(draftSizing(bucket("a"), { cpu: "1", memory: "1Gi", minReplicas: 1, cpuTarget: 65 })).toBeUndefined();
 		expect(draftSearchFields(bucket("a"))).toEqual(["bucket"]);
 		expect(draftSource(bucket("a"))).toBe("");
 	});
 });
 
 function job(id: string, edits: JobDraft["edits"] = {}): JobDraft {
-	return {
-		type: "job",
-		id,
-		image: "ghcr.io/acme/backup:1",
-		name: id,
-		slug: id,
-		createdMs: 0,
-		edits,
-	};
+	return { type: "job", id, image: "ghcr.io/acme/backup:1", name: id, slug: id, createdMs: 0, edits };
 }
 
 describe("job drafts", () => {
-	const defaults = {
-		cpu: "100m",
-		memory: "128Mi",
-		retries: 0,
-		timeoutSeconds: 300,
-	};
+	const defaults = { cpu: "100m", memory: "128Mi", retries: 0, timeoutSeconds: 300 };
 
 	test("deploy their edits over the installation's defaults", () => {
 		expect(jobSettings(job("a"), defaults, "us-ca-1")).toEqual({
@@ -217,20 +170,12 @@ describe("job drafts", () => {
 			retries: "0",
 			timeoutSeconds: "300",
 		});
-		const edits = {
-			schedule: "@daily",
-			timeZone: "",
-			regions: ["us-va-1"],
-			cpu: "1",
-			retries: "",
-		};
+		const edits = { schedule: "@daily", timeZone: "", regions: ["us-va-1"], cpu: "1", retries: "" };
 		expect(jobSettings(job("a", edits), defaults, "us-ca-1")).toMatchObject(edits);
 	});
 
 	test("take a new image", () => {
-		expect(setDraftImage([job("a")], "a", "nginx:1")[0]).toMatchObject({
-			image: "nginx:1",
-		});
+		expect(setDraftImage([job("a")], "a", "nginx:1")[0]).toMatchObject({ image: "nginx:1" });
 	});
 
 	test("are listed and searched by their image", () => {

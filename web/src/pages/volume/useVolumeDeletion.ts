@@ -7,7 +7,9 @@ import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { withCode } from "@/components/design/InlineCode";
 import { invalidateWorkspaceResources } from "@/hooks/workspace-resources";
 import { toastConnectError } from "@/lib/error-handler";
+import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
+import { useTimePreferences } from "@/lib/useTimePreferences";
 import { volumeState } from "@/lib/volume";
 
 import type { VolumeDeletion } from "./DeleteVolumeDialog";
@@ -19,6 +21,7 @@ import type { VolumeDeletion } from "./DeleteVolumeDialog";
 export function useVolumeDeletion(resource: Resource, env: Environment | undefined, onChanged?: () => Promise<void>) {
 	const transport = useTransport();
 	const queryClient = useQueryClient();
+	const pref = useTimePreferences();
 	const remove = useMutation(deleteVolume);
 	const restore = useMutation(restoreVolume);
 	const environmentId = env?.id ?? "";
@@ -39,10 +42,11 @@ export function useVolumeDeletion(resource: Resource, env: Environment | undefin
 				confirmSlug: resource.slug,
 				skipRetention: deleting,
 			});
+			const until = maybeTsMs(deleteAfter);
 			toast.success(
-				deleteAfter === undefined
+				until === undefined
 					? withCode`Deleted ${resource.name}`
-					: withCode`Deleting ${resource.name}. You can restore it for 48 hours.`,
+					: withCode`Deleting ${resource.name}. You can restore it until ${formatDateTime(until, false, false, pref)}.`,
 			);
 			await changed();
 			return true;

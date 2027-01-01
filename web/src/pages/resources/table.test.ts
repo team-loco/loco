@@ -42,10 +42,7 @@ function withTable<R>(rows: ListRow[], sorting: ColumnSort, read: (table: DataTa
 			features: dataTableFeatures,
 			columns,
 			data: rows,
-			state: {
-				sorting: [sorting],
-				pagination: { pageIndex: 0, pageSize: Math.max(1, rows.length) },
-			},
+			state: { sorting: [sorting], pagination: { pageIndex: 0, pageSize: Math.max(1, rows.length) } },
 		});
 		result = read(table);
 		return null;
@@ -70,18 +67,8 @@ interface RegionSeed {
 
 function resource(
 	name: string,
-	envStatuses: {
-		env: string;
-		status: ResourceStatus;
-		regions: RegionSeed[];
-	}[] = [],
-	patch: {
-		description?: string;
-		domain?: string;
-		cpu?: string;
-		memory?: string;
-		createdMs?: number;
-	} = {},
+	envStatuses: { env: string; status: ResourceStatus; regions: RegionSeed[] }[] = [],
+	patch: { description?: string; domain?: string; cpu?: string; memory?: string; createdMs?: number } = {},
 ): Resource {
 	return create(ResourceSchema, {
 		id: name,
@@ -89,12 +76,7 @@ function resource(
 		name: name,
 		description: patch.description ?? "",
 		domains:
-			patch.domain === undefined
-				? []
-				: envs.map((env) => ({
-						domain: patch.domain ?? "",
-						environmentId: env.id,
-					})),
+			patch.domain === undefined ? [] : envs.map((env) => ({ domain: patch.domain ?? "", environmentId: env.id })),
 		createdAt: timestampFromMs(patch.createdMs ?? 0),
 		environments: envs.map((env) => ({
 			environmentId: env.id,
@@ -142,15 +124,7 @@ function deployment(id: string, env: string, image: string, createdMs: number): 
 }
 
 function draft(name: string, edits: DraftEdits = {}): ServiceDraft {
-	return {
-		type: "service",
-		id: `d-${name}`,
-		name,
-		slug: name,
-		image: `ghcr.io/acme/${name}:1.2`,
-		createdMs: 5,
-		edits,
-	};
+	return { type: "service", id: `d-${name}`, name, slug: name, image: `ghcr.io/acme/${name}:1.2`, createdMs: 5, edits };
 }
 
 describe("buildRows", () => {
@@ -160,13 +134,7 @@ describe("buildRows", () => {
 				env: "e-prod",
 				status: ResourceStatus.DEGRADED,
 				regions: [
-					{
-						region: "us-va-1",
-						ready: 1,
-						desired: 2,
-						deploymentId: "d2",
-						message: "Back-off restarting",
-					},
+					{ region: "us-va-1", ready: 1, desired: 2, deploymentId: "d2", message: "Back-off restarting" },
 					{ region: "us-ca-1", ready: 1, desired: 1, deploymentId: "d2" },
 				],
 			},
@@ -201,16 +169,7 @@ describe("buildRows", () => {
 			spec: {
 				spec: {
 					case: "service" as const,
-					value: {
-						regions: {
-							"us-va-1": {
-								cpu: "500m",
-								memory: "512Mi",
-								minReplicas: 2,
-								maxReplicas: 2,
-							},
-						},
-					},
+					value: { regions: { "us-va-1": { cpu: "500m", memory: "512Mi", minReplicas: 2, maxReplicas: 2 } } },
 				},
 			},
 		});
@@ -227,19 +186,8 @@ describe("bucket rows", () => {
 		name: "uploads",
 		type: ResourceType.BUCKET,
 		domains: [{ domain: "uploads.onloco.app", environmentId: "e-prod" }],
-		environments: [
-			{
-				environmentId: "e-prod",
-				spec: { spec: { case: "bucket", value: { region: "us-east-1" } } },
-			},
-		],
-		environmentStatuses: [
-			{
-				environmentId: "e-prod",
-				status: ResourceStatus.HEALTHY,
-				regions: [{ region: "x" }],
-			},
-		],
+		environments: [{ environmentId: "e-prod", spec: { spec: { case: "bucket", value: { region: "us-east-1" } } } }],
+		environmentStatuses: [{ environmentId: "e-prod", status: ResourceStatus.HEALTHY, regions: [{ region: "x" }] }],
 	});
 
 	test("a bucket's cell carries its configured region and its row has no address", () => {
@@ -289,11 +237,7 @@ describe("linkEnvironment", () => {
 	const [row] = buildRows(
 		[
 			resource("api", [
-				{
-					env: "e-stg",
-					status: ResourceStatus.HEALTHY,
-					regions: [{ region: "r", ready: 1, desired: 1 }],
-				},
+				{ env: "e-stg", status: ResourceStatus.HEALTHY, regions: [{ region: "r", ready: 1, desired: 1 }] },
 			]),
 		],
 		[[]],
@@ -323,10 +267,7 @@ describe("URL state", () => {
 		image: false,
 		created: false,
 	};
-	const parsers = {
-		...tableParsers(columns),
-		cols: columnVisibilityParser(columns),
-	};
+	const parsers = { ...tableParsers(columns), cols: columnVisibilityParser(columns) };
 	const load = createLoader(parsers, { urlKeys: FILTER_URL_KEYS });
 	const serialize = createSerializer(parsers, { urlKeys: FILTER_URL_KEYS });
 
@@ -370,9 +311,7 @@ describe("URL state", () => {
 });
 
 describe("placeholderRows", () => {
-	const facets = create(ResourceFacetsSchema, {
-		types: [{ type: ResourceType.SERVICE, count: 40 }],
-	});
+	const facets = create(ResourceFacetsSchema, { types: [{ type: ResourceType.SERVICE, count: 40 }] });
 
 	test("a type the facets count none of holds no rows", () => {
 		expect(placeholderRows(facets, "job", 10)).toBe(0);
@@ -382,13 +321,7 @@ describe("placeholderRows", () => {
 	test("a counted type holds its count up to the page size", () => {
 		expect(placeholderRows(facets, "service", 25)).toBe(25);
 		expect(
-			placeholderRows(
-				create(ResourceFacetsSchema, {
-					types: [{ type: ResourceType.JOB, count: 3 }],
-				}),
-				"job",
-				10,
-			),
+			placeholderRows(create(ResourceFacetsSchema, { types: [{ type: ResourceType.JOB, count: 3 }] }), "job", 10),
 		).toBe(3);
 	});
 

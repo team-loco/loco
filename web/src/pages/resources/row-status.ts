@@ -21,11 +21,7 @@ function statusAndCause(resource: Resource, environmentId: string, lastRun: JobR
 	const environment = environmentStatus(resource, environmentId);
 	if (environment === undefined) return undefined;
 	const { regions } = environment;
-	const from = (style: StatusStyle, behind: readonly RegionStatus[]) => ({
-		style,
-		behind,
-		regions,
-	});
+	const from = (style: StatusStyle, behind: readonly RegionStatus[]) => ({ style, behind, regions });
 	if (resource.type === ResourceType.JOB) {
 		const job = configuredJob(resource, environmentId);
 		const schedule = job?.schedule ?? "";

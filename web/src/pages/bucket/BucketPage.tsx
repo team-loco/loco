@@ -18,6 +18,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { EmptyState } from "@/components/design/EmptyState";
+import { FactsStrip } from "@/components/design/FactsStrip";
 import { withCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { Page } from "@/components/design/Page";
@@ -38,14 +39,13 @@ import { maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { ResourceAddress } from "@/pages/resource/ResourceAddress";
+import { SettingsBackBar } from "@/pages/resource/SettingsBackBar";
+import { StorageHeader } from "@/pages/resource/StorageHeader";
 
 import { BucketSettingsView } from "./BucketSettings";
 import { dayLabel } from "./bucket-page";
 import { BucketCopyItems } from "./BucketCopyItems";
 import { Connection } from "./Connection";
-import { FactsStrip } from "@/components/design/FactsStrip";
-import { SettingsBackBar } from "@/pages/resource/SettingsBackBar";
-import { StorageHeader } from "@/pages/resource/StorageHeader";
 import { ObjectsSection } from "./ObjectsSection";
 import { RotateKeysDialog } from "./RotateKeysDialog";
 import { UsageSection } from "./UsageSection";
@@ -83,9 +83,7 @@ export function BucketPage({
 	const envName = environments.find((e) => e.id === environmentId)?.name;
 	const del = useMutation(deleteResource, {
 		onSuccess: async () => {
-			await queryClient.invalidateQueries({
-				queryKey: workspaceResourcesKey(transport, resource.workspaceId),
-			});
+			await queryClient.invalidateQueries({ queryKey: workspaceResourcesKey(transport, resource.workspaceId) });
 		},
 	});
 	const outputsQuery = useQuery(
@@ -242,14 +240,8 @@ export function BucketPage({
 								label: "Region",
 								value: <span className="font-mono">{bucket.region === "" ? "—" : bucket.region}</span>,
 							},
-							{
-								label: "Expire objects",
-								value: describeRules(bucket.expiryRules),
-							},
-							{
-								label: "Created",
-								value: dayLabel(maybeTsMs(resource.createdAt), nowMs, pref),
-							},
+							{ label: "Expire objects", value: describeRules(bucket.expiryRules) },
+							{ label: "Created", value: dayLabel(maybeTsMs(resource.createdAt), nowMs, pref) },
 						]}
 					/>
 					<ObjectsSection resource={resource} environmentId={environmentId} canWrite={canWrite} />

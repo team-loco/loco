@@ -16,17 +16,9 @@ function storedFixture({ refused = false } = {}) {
 	const service = environment?.spec?.spec;
 	if (environment === undefined || service?.case !== "service") throw new Error("Missing environment fixture");
 	service.value.regions = {
-		[WEST]: create(RegionTargetSchema, {
-			enabled: true,
-			cpu: "100m",
-			memory: "128Mi",
-			minReplicas: 2,
-		}),
+		[WEST]: create(RegionTargetSchema, { enabled: true, cpu: "100m", memory: "128Mi", minReplicas: 2 }),
 	};
-	service.value.observability = create(ObservabilityConfigSchema, {
-		injectOtel: false,
-		traceSampling: 25,
-	});
+	service.value.observability = create(ObservabilityConfigSchema, { injectOtel: false, traceSampling: 25 });
 	environment.run = create(RunSettingsSchema, {
 		build: { type: "image", image: `${IMAGE}:1` },
 		env: { LOG_LEVEL: "info" },
@@ -58,10 +50,7 @@ test("a changed image saves for the next deployment", async () => {
 	expect(api.requests(ResourceService, "updateResource")).toHaveLength(1);
 	expect(api.requests(ResourceService, "updateResource")[0]).toMatchObject({
 		runRevision: 3n,
-		run: {
-			build: { type: "image", image: `${IMAGE}:2` },
-			env: { LOG_LEVEL: "info" },
-		},
+		run: { build: { type: "image", image: `${IMAGE}:2` }, env: { LOG_LEVEL: "info" } },
 	});
 	await expect.element(field("Tag or digest")).toHaveValue("2");
 });
@@ -95,11 +84,7 @@ test("the image, the command and the variables save in one request", async () =>
 test("saving variables keeps the attached volume", async () => {
 	const fixture = storedFixture();
 	const environment = fixture.state.resource.environments[0]!;
-	environment.run!.volume = create(VolumeMountSchema, {
-		volumeId: "res-vol",
-		path: "/data",
-		user: 999n,
-	});
+	environment.run!.volume = create(VolumeMountSchema, { volumeId: "res-vol", path: "/data", user: 999n });
 	const { api } = await renderSettings(fixture);
 	await page.getByRole("button", { name: "Environment", exact: true }).click();
 	await page.getByLabelText("Value of LOG_LEVEL", { exact: true }).fill("debug");
@@ -136,9 +121,7 @@ test("the stored port shows and waits for a deployment to change", async () => {
 
 test("the stored observability settings show and wait for a deployment to change", async () => {
 	await renderSettings(storedFixture(), "env");
-	const inject = page.getByRole("switch", {
-		name: "Configure SDK environment",
-	});
+	const inject = page.getByRole("switch", { name: "Configure SDK environment" });
 	await expect.element(field("Trace sampling")).toHaveValue("25");
 	await expect.element(field("Trace sampling")).toBeDisabled();
 	await expect.element(inject).not.toBeChecked();

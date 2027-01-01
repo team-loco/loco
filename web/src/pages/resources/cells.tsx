@@ -56,11 +56,7 @@ export type SharedCellValues = Omit<ResourceCellValues, "traffic" | "buckets">;
 
 /** The cell values of rows that show no traffic, such as jobs, buckets and volumes. */
 export function plainCells(base: SharedCellValues, buckets: BucketUsages): ResourceCellValues {
-	return {
-		...base,
-		traffic: { points: [], deploys: new Map(), loading: false, failed: false },
-		buckets,
-	};
+	return { ...base, traffic: { points: [], deploys: new Map(), loading: false, failed: false }, buckets };
 }
 
 export const ResourceCellContext = createContext<ResourceCellValues | null>(null);

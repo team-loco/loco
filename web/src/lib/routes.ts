@@ -51,9 +51,7 @@ export function activitySearch(search: string | URLSearchParams, resourceSlug = 
 export const SETTINGS_SCOPES = ["org", "workspace", "personal"] as const;
 export type SettingsScope = (typeof SETTINGS_SCOPES)[number];
 
-const serializeScope = createSerializer({
-	scope: parseAsStringLiteral(SETTINGS_SCOPES),
-});
+const serializeScope = createSerializer({ scope: parseAsStringLiteral(SETTINGS_SCOPES) });
 
 export function settingsPath(orgId: string, workspaceId: string, scope: SettingsScope): string {
 	return `${workspacePath(orgId, workspaceId, "settings")}${serializeScope({ scope })}`;
@@ -98,13 +96,7 @@ export function resourcePath(
 	orgId: string,
 	workspaceId: string,
 	resourceId: string,
-	link: {
-		tab?: string;
-		env?: string | null;
-		browse?: string;
-		hist?: string;
-		build?: string;
-	} = {},
+	link: { tab?: string; env?: string | null; browse?: string; hist?: string; build?: string } = {},
 ): string {
 	return serializeResourceLink(workspacePath(orgId, workspaceId, `resource/${resourceId}`), link);
 }
@@ -136,10 +128,7 @@ export const LINE_KINDS = ["variables", "traffic"] as const;
 export type LineKind = (typeof LINE_KINDS)[number];
 export const lineKindParser = parseAsStringLiteral(LINE_KINDS).withDefault("variables");
 
-const serializeMapLink = createSerializer({
-	env: parseAsString,
-	lines: lineKindParser,
-});
+const serializeMapLink = createSerializer({ env: parseAsString, lines: lineKindParser });
 
 export function serviceMapPath(
 	orgId: string,
@@ -147,10 +136,7 @@ export function serviceMapPath(
 	env: string | null = null,
 	lines: LineKind = "variables",
 ): string {
-	return serializeMapLink(workspacePath(orgId, workspaceId, "map"), {
-		env,
-		lines,
-	});
+	return serializeMapLink(workspacePath(orgId, workspaceId, "map"), { env, lines });
 }
 
 export function resourcesPath(orgId: string, workspaceId: string): string {
@@ -165,10 +151,7 @@ export function inResourcesSection(pathname: string, orgId: string, workspaceId:
 export const NEW_RESOURCE_PARAM = "new";
 export const DRAFT_PARAM = "draft";
 
-const serializeNewResource = createSerializer({
-	[NEW_RESOURCE_PARAM]: parseAsString,
-	[DRAFT_PARAM]: parseAsString,
-});
+const serializeNewResource = createSerializer({ [NEW_RESOURCE_PARAM]: parseAsString, [DRAFT_PARAM]: parseAsString });
 
 export function newResourcePath(
 	orgId: string,
@@ -208,10 +191,7 @@ export function newVolumePath(
 }
 
 export function draftSearch(search: string | URLSearchParams, draftId: string): string {
-	return serializeNewResource(search, {
-		[NEW_RESOURCE_PARAM]: null,
-		[DRAFT_PARAM]: draftId,
-	});
+	return serializeNewResource(search, { [NEW_RESOURCE_PARAM]: null, [DRAFT_PARAM]: draftId });
 }
 
 export const OBSERVABILITY_VIEWS = ["logs", "metrics", "traces", "events"] as const;

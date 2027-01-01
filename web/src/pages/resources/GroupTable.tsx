@@ -23,12 +23,7 @@ import {
 } from "./table";
 import type { ResourceView } from "./useResourceView";
 
-const LABELS = {
-	service: "Services",
-	job: "Jobs",
-	bucket: "Buckets",
-	volume: "Volumes",
-} as const;
+const LABELS = { service: "Services", job: "Jobs", bucket: "Buckets", volume: "Volumes" } as const;
 const TABLE_IDS = {
 	service: "resources",
 	job: "resources-jobs",

@@ -67,10 +67,7 @@ export function BucketForm({
 				void create({
 					name: draft.name,
 					description: draft.edits.description ?? "",
-					spec: {
-						case: "bucket",
-						value: { region, expiryRules: rulesToSpec(rules) },
-					},
+					spec: { case: "bucket", value: { region, expiryRules: rulesToSpec(rules) } },
 				}).then((id) => {
 					if (id !== undefined) onCreated(id);
 				});

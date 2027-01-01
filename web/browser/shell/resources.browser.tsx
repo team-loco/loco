@@ -92,10 +92,7 @@ test("new resources offer service, job, bucket and volume while unavailable type
 
 test("title tooltips follow mouse and focus, dismiss on Escape and explain only clipped text", async () => {
 	await renderShell(`${base}/resources?env=production`, shellApi());
-	const columns = page.getByRole("button", {
-		name: "Add a column",
-		exact: true,
-	});
+	const columns = page.getByRole("button", { name: "Add a column", exact: true });
 	const tip = page.getByRole("tooltip");
 	await columns.hover();
 	await expect.element(tip).toHaveTextContent("Add a column");
@@ -138,16 +135,7 @@ test("a failed environment list is asked for once, and again on the next page", 
 	const api = shellApi().on(EnvironmentService, {
 		listEnvironments: () => {
 			if (down) throw new ConnectError("environments unavailable", Code.Internal);
-			return {
-				environments: [
-					{
-						id: "env-1",
-						workspaceId: "wks-1",
-						slug: "production",
-						name: "production",
-					},
-				],
-			};
+			return { environments: [{ id: "env-1", workspaceId: "wks-1", slug: "production", name: "production" }] };
 		},
 	});
 	await page.viewport(1280, 900);
