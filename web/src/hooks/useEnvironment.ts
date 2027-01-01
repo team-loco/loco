@@ -10,6 +10,7 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { retrying, useHeldError } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
+import { showsEnvironment } from "@/lib/routes";
 import { useStoredValue } from "@/lib/useStorage";
 
 const storageKey = (workspaceId: string) => `loco:env:v1:${workspaceId}`;
@@ -54,8 +55,12 @@ export function useEnvironments(enabled = true) {
 
 	const [storedEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");
 	const requested = envParam ?? (activeWorkspaceId !== null && storedEnv !== "" ? storedEnv : null);
-	const active: Environment | undefined =
-		environments.find((e) => e.slug === requested || e.id === requested) ?? environments[0];
+	const { pathname } = useLocation();
+	const found = environments.find((e) => e.slug === requested || e.id === requested);
+	const unlisted = environments.length > 0 && found === undefined ? envParam : null;
+	// The environment the address names, when this page shows one and the list does not have it.
+	const missing = unlisted !== null && showsEnvironment(pathname) ? unlisted : undefined;
+	const active: Environment | undefined = missing === undefined ? (found ?? environments[0]) : undefined;
 
 	const grantsLoading = hasResourceGrants && grantedResources.isLoading;
 	const listLoading = environmentsLoading && error === null;
@@ -63,6 +68,7 @@ export function useEnvironments(enabled = true) {
 		environments,
 		active,
 		requested,
+		missing,
 		error,
 		refetch,
 		// A disabled query reports loading while another view fetches the same list.
