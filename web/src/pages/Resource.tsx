@@ -78,6 +78,7 @@ import {
 import { MetricsPanel } from "@/pages/resource/MetricsPanel";
 import { ResourceHeader } from "@/pages/resource/ResourceHeader";
 import { ResourceSkeleton } from "@/pages/resource/ResourceSkeleton";
+import { ConnectSection } from "@/pages/resource/ConnectSection";
 import { DeploymentProgress } from "@/pages/resource/DeploymentProgress";
 import { queryStr, quoteValue } from "@/pages/observability/query";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
@@ -551,6 +552,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						onCompare={compareSpecs}
 						onRollback={openRollback}
 					/>
+					{canListResources && environmentId !== undefined && resource.type === ResourceType.SERVICE && (
+						<ConnectSection resourceId={resource.id} environmentId={environmentId} />
+					)}
 					{deployed.length > 0 && environmentId !== undefined ? (
 						<MetricsPanel
 							nowMs={nowMs}

@@ -1,7 +1,7 @@
 import { createConnectQueryKey } from "@connectrpc/connect-query";
 import type { QueryClient } from "@tanstack/react-query";
 import { getResourceEnv } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { ResourceOutputs } from "@gen/loco/resource/v1/resource_pb";
+import type { ResourceOutput, ResourceOutputs } from "@gen/loco/resource/v1/resource_pb";
 import type { Deployment } from "@gen/loco/deployment/v1/deployment_pb";
 
 import { getServiceSpec } from "@/lib/deployment-utils";
@@ -75,7 +75,17 @@ export function referenceOf(source: string, key: string): string {
 	return `\${{ ${source}.${key} }}`;
 }
 
-/** The secrets and built-in resource outputs available to the reference picker. */
+/** Whether other resources are offered the output: Loco's own, and the variables that connect to their resource. */
+export function isOffered(output: ResourceOutput): boolean {
+	return output.builtIn || output.connection;
+}
+
+/** An output's value as shown, with what its references stand for hidden. */
+export function shownOutput(value: string): string {
+	return value.replaceAll(REF_RE, HIDDEN);
+}
+
+/** The secrets and resource outputs available to the reference picker. */
 export function referenceGroups(
 	environment: string,
 	secretNames: string[],
@@ -91,14 +101,12 @@ export function referenceGroups(
 			.filter((resource) => resource.resourceId !== excludeResourceId)
 			.map((resource) => ({
 				title: resource.resourceSlug,
-				items: resource.outputs
-					.filter((output) => output.builtIn)
-					.map((output) => ({
-						name: `${resource.resourceSlug}.${output.key}`,
-						value: output.value,
-						key: referenceKey(resource.resourceSlug, output.key),
-						ref: referenceOf(resource.resourceSlug, output.key),
-					})),
+				items: resource.outputs.filter(isOffered).map((output) => ({
+					name: `${resource.resourceSlug}.${output.key}`,
+					value: shownOutput(output.value),
+					key: referenceKey(resource.resourceSlug, output.key),
+					ref: referenceOf(resource.resourceSlug, output.key),
+				})),
 			})),
 	].filter((group) => group.items.length > 0);
 }
