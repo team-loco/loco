@@ -304,9 +304,25 @@ test("a new volume says what the picked region does about backups", async () => 
 	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
 	await page.getByRole("button", { name: "New volume", exact: true }).click();
 	await page.getByRole("button", { name: `Store in ${VOLUME_REGION}` }).click();
-	await expect.element(page.getByText("This region makes no backups", { exact: false })).toBeVisible();
+	await expect
+		.element(page.getByText("This region makes no backups, so you have to back the data up yourself.", { exact: true }))
+		.toBeVisible();
 	await page.getByRole("button", { name: `Store in ${WEST}` }).click();
 	await expect.element(page.getByText("This region backs up volumes once a day.", { exact: true })).toBeVisible();
+});
+
+test("a new volume says nothing about backups when the regions can't be read", async () => {
+	const fixture = attachFixture();
+	fixture.api.on(ResourceService, {
+		listRegions: () => {
+			throw new ConnectError("unavailable", Code.Unavailable);
+		},
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await expect.element(page.getByText("Couldn’t load the regions", { exact: true })).toBeVisible();
+	await expect.element(page.getByText(/This region (backs up|makes no backups)/)).not.toBeInTheDocument();
 });
 
 test("a new volume where no cluster serves the environment is explained", async () => {
