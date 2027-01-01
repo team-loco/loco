@@ -19,6 +19,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { invalidateResourceSettings } from "@/hooks/workspace-resources";
 import { standardEnvironments } from "@/lib/previews";
 import { toastConnectError } from "@/lib/error-handler";
+import { mountedVolume } from "@/lib/volume";
 import { toast } from "@/lib/toast";
 
 /**
@@ -57,6 +58,7 @@ export function NotInEnvironment({
 		: standardEnvironments(environments).filter((env) => resource.environments.some((c) => c.environmentId === env.id));
 	const sourceId = picked ?? sources[0]?.id;
 	const targetName = target?.name ?? "this environment";
+	const sourceHasVolume = sourceId !== undefined && mountedVolume(resource, sourceId) !== undefined;
 	const inWorkspace = activeOrgId !== null && activeWorkspaceId !== null;
 	// The copy also writes the environment's secrets, which needs write on the workspace.
 	const canAdd = inWorkspace && holds(activeOrgId, activeWorkspaceId, Scope.WRITE);
@@ -114,7 +116,13 @@ export function NotInEnvironment({
 					<>
 						Add <InlineCode>{resource.name}</InlineCode> with its image, variables, command, regions, sizing, health
 						check, GitHub source and the secrets it reads, copied from{" "}
-						{sources.length === 1 ? <InlineCode>{sources[0]?.name ?? ""}</InlineCode> : "the environment you choose"}.
+						{sources.length === 1 ? <InlineCode>{sources[0]?.name ?? ""}</InlineCode> : "the environment you choose"}.{" "}
+						{sourceHasVolume && (
+							<>
+								<InlineCode>{targetName}</InlineCode> gets its own empty volume of the same size, or the one it still
+								has, with its files.{" "}
+							</>
+						)}
 						Nothing deploys and no domain is copied.
 					</>
 				)}
