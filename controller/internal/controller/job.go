@@ -640,6 +640,12 @@ func endedAttempt(pod *corev1.Pod, now time.Time) locov1alpha1.JobAttempt {
 			}
 		}
 	}
+	// A drained or preempted pod names no reason, only a disruption condition.
+	if slices.ContainsFunc(pod.Status.Conditions, func(c corev1.PodCondition) bool {
+		return c.Type == corev1.DisruptionTarget && c.Status == corev1.ConditionTrue
+	}) {
+		attempt.Reason = "Evicted"
+	}
 	// The pod's own reason, such as Evicted, says more than how its container then stopped.
 	attempt.Reason = cmp.Or(pod.Status.Reason, attempt.Reason)
 	// A pod evicted or refused by its node can have no terminated container, or one without a time.

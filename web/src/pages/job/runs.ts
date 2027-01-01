@@ -78,8 +78,10 @@ const ATTEMPT_END_REASONS: Partial<Record<string, string>> = {
 	OutOfmemory: PROBLEM_REASONS["unschedulable"],
 	OutOfcpu: PROBLEM_REASONS["unschedulable"],
 	OutOfpods: PROBLEM_REASONS["unschedulable"],
+	"OutOfephemeral-storage": PROBLEM_REASONS["unschedulable"],
 	Evicted: "Removed from its node",
-	DeadlineExceeded: "Timed out",
+	Terminated: "Removed from its node",
+	NodeShutdown: "Removed from its node",
 };
 
 /** Why an attempt ended, when that says more than its exit code. */

@@ -656,6 +656,12 @@ var _ = Describe("Job placements", func() {
 		rejected.Status.Reason = "OutOfmemory"
 		Expect(k8sClient.Status().Update(ctx, rejected)).To(Succeed())
 
+		drained := runPod(job, "drained", corev1.PodFailed, 143)
+		drained.Status.Conditions = []corev1.PodCondition{{
+			Type: corev1.DisruptionTarget, Status: corev1.ConditionTrue, LastTransitionTime: metav1.NewTime(jobStart),
+		}}
+		Expect(k8sClient.Status().Update(ctx, drained)).To(Succeed())
+
 		endJob(job, batchv1.JobFailed, "BackoffLimitExceeded")
 		f.reconcile()
 		var attempts []locov1alpha1.JobAttempt
@@ -669,6 +675,7 @@ var _ = Describe("Job placements", func() {
 		Expect(ended).To(Equal(map[string]string{
 			evicted.Name:  "Evicted 10:05:05",
 			rejected.Name: "OutOfmemory 10:05:10",
+			drained.Name:  "Evicted 10:00:30",
 		}))
 	})
 

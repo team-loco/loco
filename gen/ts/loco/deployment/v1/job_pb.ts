@@ -282,7 +282,7 @@ export type JobRunAttempt = Message<"loco.deployment.v1.JobRunAttempt"> & {
   exitCode?: number | undefined;
 
   /**
-   * The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
+   * The pod's own reason, such as Evicted, else its container's, such as Completed, Error or OOMKilled.
    *
    * @generated from field: string reason = 5;
    */
@@ -318,7 +318,7 @@ export type JobRunAttemptJson = {
   exitCode?: number;
 
   /**
-   * The kubelet's termination reason, such as Completed, Error, OOMKilled or DeadlineExceeded.
+   * The pod's own reason, such as Evicted, else its container's, such as Completed, Error or OOMKilled.
    *
    * @generated from field: string reason = 5;
    */

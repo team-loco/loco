@@ -109,7 +109,9 @@ describe("attemptEndReason", () => {
 		const reason = (r: string) => attemptEndReason(create(JobRunAttemptSchema, { reason: r }));
 		expect(reason("OOMKilled")).toBe("Out of memory");
 		expect(reason("OutOfcpu")).toBe("No room to run");
+		expect(reason("OutOfephemeral-storage")).toBe("No room to run");
 		expect(reason("Evicted")).toBe("Removed from its node");
+		expect(reason("NodeShutdown")).toBe("Removed from its node");
 		expect(reason("Error")).toBeUndefined();
 		expect(reason("ContainerStatusUnknown")).toBeUndefined();
 	});
