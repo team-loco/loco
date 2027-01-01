@@ -1,10 +1,13 @@
 -- name: CreateBuild :one
+-- created_at is when the build was requested, and (created_at, id) orders a resource's builds from
+-- oldest to newest. requested_at is set for a commit Loco learned of before this transaction.
 INSERT INTO builds (id, resource_id, status, source_type, source_key, source_size, dockerfile_path, context, image_repository,
                     requested_by_audit_id, git_commit, git_branch, git_commit_message, git_repository, platform,
-                    origin_environment_id, traceparent)
+                    origin_environment_id, traceparent, created_at)
 VALUES ($1, $2, 'awaiting_upload', $3, $4, $5, $6, $7, $8, $9,
         sqlc.narg(git_commit), sqlc.narg(git_branch), sqlc.narg(git_commit_message), sqlc.narg(git_repository),
-        sqlc.arg(platform), sqlc.narg(origin_environment_id), sqlc.narg(traceparent))
+        sqlc.arg(platform), sqlc.narg(origin_environment_id), sqlc.narg(traceparent),
+        COALESCE(sqlc.narg(requested_at)::timestamptz, NOW()))
 RETURNING *;
 
 -- name: GetBuildByID :one
@@ -72,9 +75,9 @@ SELECT COUNT(*) FROM (
   LIMIT sqlc.arg('row_limit')
 ) capped;
 
--- name: CancelOtherActiveBuilds :many
--- Cancels the resource's other unfinished builds from the same origin environment. Each canceled
--- build names a new audit record ID, which the caller records.
+-- name: CancelOlderActiveBuilds :many
+-- Cancels the resource's unfinished builds from the same origin environment requested before the
+-- given one. Each canceled build names a new audit record ID, which the caller records.
 UPDATE builds
 SET status = 'canceled',
     message = sqlc.arg(message),
@@ -82,7 +85,7 @@ SET status = 'canceled',
     canceled_by_audit_id = uuidv7()
 WHERE resource_id = sqlc.arg(resource_id)
   AND origin_environment_id IS NOT DISTINCT FROM sqlc.narg(origin_environment_id)
-  AND id <> sqlc.arg(id)
+  AND (created_at, id) < (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
   AND status IN ('awaiting_upload', 'queued', 'running')
 RETURNING id, cluster_id, source_key, canceled_by_audit_id::uuid AS canceled_by_audit_id, origin_environment_id;
 
@@ -108,15 +111,50 @@ WHERE id = sqlc.arg(id)
   AND status = 'awaiting_upload';
 
 -- name: GetNewerBuild :one
--- A build of the resource from the same origin environment requested after the given one, other
--- than a failed or canceled one.
+-- A build of the resource from the same origin environment requested after the given one that can
+-- still deploy: not a failed or canceled one, and an upload once its source arrived.
 SELECT id FROM builds
 WHERE resource_id = sqlc.arg(resource_id)
   AND origin_environment_id IS NOT DISTINCT FROM sqlc.narg(origin_environment_id)
   AND (created_at, id) > (sqlc.arg(created_at)::timestamptz, sqlc.arg(id)::uuid)
-  AND status IN ('awaiting_upload', 'queued', 'running', 'succeeded')
+  AND (status IN ('queued', 'running', 'succeeded') OR (status = 'awaiting_upload' AND source_type = 'github'))
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
+
+-- name: HasBuildRequestedSince :one
+-- Whether the environment has a build of the resource requested at or after the time, an upload once
+-- its source arrived. A failed or canceled build counts: a push skipped for a newer build stays skipped.
+SELECT EXISTS (
+  SELECT 1 FROM builds
+  WHERE resource_id = sqlc.arg(resource_id)
+    AND origin_environment_id = sqlc.arg(environment_id)::uuid
+    AND created_at >= sqlc.arg(since)::timestamptz
+    AND NOT (source_type = 'upload' AND status = 'awaiting_upload')
+);
+
+-- name: HasOtherVersionDeployedSince :one
+-- Whether someone chose the resource's version in the environment at or after the time: by a rollback,
+-- or by a redeploy or an image that differs from the version deployed last before it.
+WITH before AS (
+  SELECT build_id, image_repository, image_digest FROM deployment_requests
+  WHERE resource_id = sqlc.arg(resource_id)
+    AND environment_id = sqlc.arg(environment_id)::uuid
+    AND created_at < sqlc.arg(since)::timestamptz
+  ORDER BY created_at DESC, id DESC
+  LIMIT 1
+)
+SELECT EXISTS (
+  SELECT 1 FROM deployment_requests d
+  LEFT JOIN before ON true
+  WHERE d.resource_id = sqlc.arg(resource_id)
+    AND d.environment_id = sqlc.arg(environment_id)::uuid
+    AND d.created_at >= sqlc.arg(since)::timestamptz
+    AND (d.trigger = 'rollback' OR (
+      (d.trigger = 'redeploy' OR d.build_id IS NULL)
+      AND COALESCE(d.build_id::text, d.image_repository || '@' || d.image_digest) IS DISTINCT FROM
+          COALESCE(before.build_id::text, before.image_repository || '@' || before.image_digest)
+    ))
+);
 
 -- name: FailAwaitingBuild :one
 UPDATE builds
@@ -348,11 +386,13 @@ WHERE builds.cluster_id = sqlc.arg(cluster_id)
 RETURNING id, source_key, resource_id;
 
 -- name: ExpireAwaitingUploadBuilds :many
--- Locks each build's resource before the build, in resource id order.
+-- Locks each build's resource before the build, in resource id order. A build's wait starts when it
+-- is recorded, which its ID holds; created_at, when it was requested, is never later and has the index.
 WITH expired AS MATERIALIZED (
   SELECT e.id, e.resource_id FROM builds e
   WHERE e.status = 'awaiting_upload'
-    AND e.created_at < sqlc.arg(created_before)
+    AND e.created_at < sqlc.arg(recorded_before)
+    AND uuid_extract_timestamp(e.id) < sqlc.arg(recorded_before)
   ORDER BY e.created_at, e.id
   LIMIT sqlc.arg(max_builds)
 ), locked AS MATERIALIZED (

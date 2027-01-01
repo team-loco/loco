@@ -333,8 +333,8 @@ FROM placements p
 JOIN deployments d ON d.id = p.deployment_id
 WHERE p.id = $1;
 
--- name: GetRestartTime :one
-SELECT NOW()::timestamptz AS restarted_at;
+-- name: GetDatabaseTime :one
+SELECT NOW()::timestamptz AS database_time;
 
 -- name: ListOtherRegionPlacements :many
 SELECT cluster_id FROM placements

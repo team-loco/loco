@@ -18,7 +18,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
-	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/buildsource"
@@ -143,6 +142,11 @@ func (s *BuildServer) CreateGitHubBuild(
 	if err != nil {
 		return nil, fmt.Errorf("get GitHub source: %w", err)
 	}
+	// A push that arrives after this is newer than the commit read next.
+	requestedAt, err := s.queries.GetDatabaseTime(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the request time: %w", err)
+	}
 	commit, err := s.github.Branch(ctx, source.InstallationID, source.Repository, source.Branch)
 	if err != nil {
 		return nil, gitHubCallError(err)
@@ -158,7 +162,7 @@ func (s *BuildServer) CreateGitHubBuild(
 	var buildID uuid.UUID
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
 		var insertErr error
-		buildID, insertErr = s.queueGitHubBuild(ctx, tx, s.jobs, resource, source, commit)
+		buildID, insertErr = s.queueGitHubBuild(ctx, tx, s.jobs, resource, source, commit, requestedAt)
 		return insertErr
 	})
 	if err != nil {
@@ -176,6 +180,7 @@ func (s *BuildServer) CreateGitHubBuild(
 }
 
 // queueGitHubBuild records a build of the commit from the saved source and queues its download in tx.
+// requestedAt is when the push of the commit arrived, or a time before the branch was read.
 func (s buildRecorder) queueGitHubBuild(
 	ctx context.Context,
 	tx pgx.Tx,
@@ -183,8 +188,9 @@ func (s buildRecorder) queueGitHubBuild(
 	resource genDb.Resource,
 	source genDb.GithubSource,
 	commit githubapp.Commit,
+	requestedAt time.Time,
 ) (uuid.UUID, error) {
-	buildID, err := s.insertGitHubBuild(ctx, genDb.New(tx), resource, source, commit)
+	buildID, err := s.insertGitHubBuild(ctx, genDb.New(tx), resource, source, commit, requestedAt)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -203,6 +209,7 @@ func (s buildRecorder) insertGitHubBuild(
 	resource genDb.Resource,
 	source genDb.GithubSource,
 	commit githubapp.Commit,
+	requestedAt time.Time,
 ) (uuid.UUID, error) {
 	buildID := uuid.Must(uuid.NewV7())
 	subject, _, _ := strings.Cut(commit.Message, "\n")
@@ -217,6 +224,7 @@ func (s buildRecorder) insertGitHubBuild(
 		GitBranch:           &source.Branch,
 		GitCommitMessage:    new(clip.Runes(subject, maxGitCommitMessageRunes)),
 		GitRepository:       &source.Repository,
+		RequestedAt:         &requestedAt,
 	})
 	if err != nil {
 		return uuid.Nil, err
@@ -274,7 +282,7 @@ func (w *GitHubSourceWorker) Work(ctx context.Context, job *river.Job[GitHubSour
 	}
 	err = w.download(ctx, build, job.Args.InstallationID)
 	switch {
-	case err == nil, errors.Is(err, errBuildNotQueueable):
+	case err == nil, errors.Is(err, errBuildNotQueueable), errors.Is(err, errBuildSuperseded):
 		return nil
 	case errors.Is(err, context.Canceled):
 		// The API is stopping; River runs the job again.
@@ -288,17 +296,11 @@ func (w *GitHubSourceWorker) Work(ctx context.Context, job *river.Job[GitHubSour
 
 // download stores the commit and queues the build, unless the build stopped waiting or a newer one replaced it.
 func (w *GitHubSourceWorker) download(ctx context.Context, build genDb.Build, installationID int64) error {
-	superseded, err := w.supersedeByNewer(ctx, build)
-	if err != nil || superseded {
+	if err := w.yieldToNewer(ctx, build); err != nil {
 		return err
 	}
 	stored, err := w.store(ctx, build, installationID)
 	if err != nil || !stored {
-		return err
-	}
-	// A newer build requested during the download replaces this one too.
-	superseded, err = w.supersedeByNewer(ctx, build)
-	if err != nil || superseded {
 		return err
 	}
 	return w.builds.queueUploadedBuild(ctx, w.db, w.queries, w.bucket, build)
@@ -382,47 +384,26 @@ func (w *GitHubSourceWorker) store(ctx context.Context, build genDb.Build, insta
 	return true, nil
 }
 
-// supersedeByNewer cancels the build when the resource has a newer one in the environment.
-func (w *GitHubSourceWorker) supersedeByNewer(ctx context.Context, build genDb.Build) (bool, error) {
-	newer, err := w.queries.GetNewerBuild(ctx, genDb.GetNewerBuildParams{
-		ResourceID: build.ResourceID, OriginEnvironmentID: build.OriginEnvironmentID,
-		CreatedAt: build.CreatedAt, ID: build.ID,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, nil
-	}
-	if err != nil {
-		return false, fmt.Errorf("look for a newer build: %w", err)
-	}
-	var source buildSource
-	err = withTx(ctx, w.db, func(qtx *genDb.Queries) error {
+// yieldToNewer cancels the build and returns errBuildSuperseded when the resource has a newer one in
+// the environment, before the build's source is downloaded.
+func (w *GitHubSourceWorker) yieldToNewer(ctx context.Context, build genDb.Build) error {
+	var newer *uuid.UUID
+	err := withTx(ctx, w.db, func(qtx *genDb.Queries) error {
 		if lockErr := lockResource(ctx, qtx, build.ResourceID); lockErr != nil {
 			return lockErr
 		}
-		canceledBy := uuid.Must(uuid.NewV7())
-		var cancelErr error
-		source, cancelErr = cancelBuildTx(ctx, qtx, build.ID, build.ResourceID, canceledBy,
-			"superseded by build "+newer.String())
-		if cancelErr != nil {
-			return cancelErr
-		}
-		return audit.RecordSystem(ctx, qtx, audit.Action{
-			ID:            canceledBy,
-			Name:          audit.BuildCancelRequested,
-			ResourceID:    new(build.ResourceID),
-			EnvironmentID: build.OriginEnvironmentID,
-			Target:        audit.Target{Type: events.SubjectBuild, ID: new(build.ID)},
-			Data:          map[string]any{events.FieldSupersededBy: newer.String()},
-		})
+		var supersedeErr error
+		newer, supersedeErr = supersedeByNewer(ctx, qtx, build)
+		return supersedeErr
 	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return true, nil
-	}
 	if err != nil {
-		return false, fmt.Errorf("cancel superseded build %s: %w", build.ID, err)
+		return err
 	}
-	deleteBuildSources(ctx, w.queries, w.bucket, source)
-	return true, nil
+	if newer == nil {
+		return nil
+	}
+	deleteBuildSources(ctx, w.queries, w.bucket, buildSource{id: build.ID, key: build.SourceKey})
+	return supersededBy(*newer)
 }
 
 // fail fails the build with a message its requester can act on and settles the deployments waiting for it.

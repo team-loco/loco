@@ -14,6 +14,7 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/sourcebucket/sourcebuckettest"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 )
 
@@ -128,6 +129,72 @@ func TestApplyBuildSupersedesAPushQueuedBeforeIt(t *testing.T) {
 	}
 	if status := r.buildStatus(t, applied); status != genDb.BuildStatusAwaitingUpload {
 		t.Fatalf("apply build status = %s, want it still awaiting its download", status)
+	}
+}
+
+func TestPushArrivingWhileAnApplyReadsTheBranchSupersedesItsBuild(t *testing.T) {
+	t.Parallel()
+	r := newApplyPushRace(t)
+	// The plan reads the branch first, then the apply.
+	reads := 0
+	r.github.OnBranch = func() {
+		if reads++; reads == 2 {
+			r.queuePush(t)
+		}
+	}
+
+	r.applyBuild(t)
+	r.runPush(t)
+
+	if pushed := r.pushBuilds(t); len(pushed) != 1 {
+		t.Fatalf("push builds = %v, want one, newer than the commit the apply read", pushed)
+	}
+}
+
+func TestPushYieldsToARollbackMadeAfterIt(t *testing.T) {
+	t.Parallel()
+	r := newApplyPushRace(t)
+	res, _ := r.resourceByName(t, applyWorker)
+	var earlier uuid.UUID
+	if err := r.pool.QueryRow(t.Context(),
+		"SELECT id FROM deployments WHERE resource_id = $1 ORDER BY created_at DESC LIMIT 1", res.ID,
+	).Scan(&earlier); err != nil {
+		t.Fatal(err)
+	}
+	buildID := r.addSucceededBuild(t, applyWorker, railpackBuild, sourceFolder)
+	r.apply(t, r.file, &planv1.ApplyRequest{Builds: map[string]string{applyWorker: buildID.String()}})
+	r.finishRollouts(t)
+
+	r.queuePush(t)
+	if _, err := deployRequest(t, r.deployFixture, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: res.ID.String(), EnvironmentId: r.envID.String(),
+		SourceDeploymentId: earlier.String(),
+		Trigger:            deploymentv1.DeploymentTrigger_DEPLOYMENT_TRIGGER_ROLLBACK,
+	}, r.adminScopes(t)...); err != nil {
+		t.Fatalf("roll back: %v", err)
+	}
+	// Pruning the history deletes the deployment a rollback returned to.
+	if _, err := r.pool.Exec(t.Context(),
+		"UPDATE deployment_requests SET source_deployment_id = NULL WHERE trigger = 'rollback'"); err != nil {
+		t.Fatal(err)
+	}
+	r.runPush(t)
+
+	if pushed := r.pushBuilds(t); len(pushed) != 0 {
+		t.Fatalf("push builds = %v, want none after the rollback", pushed)
+	}
+}
+
+func TestPushSupersedesAnOlderBuildDeployedAfterIt(t *testing.T) {
+	t.Parallel()
+	r := newApplyPushRace(t)
+	buildID := r.addSucceededBuild(t, applyWorker, railpackBuild, sourceFolder)
+	r.queuePush(t)
+	r.apply(t, r.file, &planv1.ApplyRequest{Builds: map[string]string{applyWorker: buildID.String()}})
+	r.runPush(t)
+
+	if pushed := r.pushBuilds(t); len(pushed) != 1 {
+		t.Fatalf("push builds = %v, want one, newer than the build the apply deployed", pushed)
 	}
 }
 

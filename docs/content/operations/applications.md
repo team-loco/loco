@@ -46,6 +46,8 @@ loco resource scale web --env production --region us-va-1 --replicas 4
 
 A new deployment of the service replaces one in flight without a cancel: the older deployment ends `canceled`, and its card names the deployment that replaced it. `--wait` exits with an error naming who canceled a deployment, and succeeds with a note when a newer deployment replaced it.
 
+When two deploys build the same service in one environment at once, the build requested last wins, whichever upload or download finishes first. The older build ends `canceled` with the message `superseded by build <id>`. A `loco deploy` whose build was superseded before it started exits with an error naming the newer build.
+
 When the deployment already runs in some regions, the dashboard's cancel dialog lists those regions with the version each ran before and when it was deployed, and offers an unchecked option to roll them back. A region that never ran an earlier version keeps the canceled one. A rollback is never automatic, and `loco resource cancel` never rolls back. Rolling back queues one deployment per earlier version to just those regions (`CancelDeploymentRequest.rollback_finished_regions`). Each is an ordinary rollback in the deployment history and can itself be canceled. `DeploymentService.GetDeploymentCancelImpact` returns the regions and versions the dialog shows.
 
 ```sh

@@ -58,7 +58,7 @@ func cmdFakePlatform(ts *testscript.TestScript, api *fakeAPI, neg bool, args []s
 		api.mu.Lock()
 		api.platform.sourceLimit = limit
 		api.mu.Unlock()
-	case "no-app-domain", "refuse-cancel":
+	case "no-app-domain", "refuse-cancel", "supersede-builds":
 		setFakeFlag(ts, api, neg, args)
 	case "audit-record":
 		addFakeAuditRecord(ts, api, neg, args)
@@ -168,11 +168,14 @@ func setFakeFlag(ts *testscript.TestScript, api *fakeAPI, neg bool, args []strin
 	requireArgs(ts, neg, args, 1, "fakeapi "+args[0])
 	api.mu.Lock()
 	defer api.mu.Unlock()
-	if args[0] == "refuse-cancel" {
+	switch args[0] {
+	case "refuse-cancel":
 		api.platform.cancelRefused = true
-		return
+	case "supersede-builds":
+		api.platform.buildsSuperseded = true
+	default:
+		api.platform.noAppDomain = true
 	}
-	api.platform.noAppDomain = true
 }
 
 // checkRecorded checks that the fake recorded the restart, scale, cancel or deployment the arguments name.

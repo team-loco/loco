@@ -139,7 +139,8 @@ func payloadBuildUploadExpired(t *testing.T) *pgxpool.Pool {
 	f := newBuildFixture(t)
 	seedInstallReceiver(t, f.pool)
 	id := f.create(t, 10).GetBuildId()
-	const age = `UPDATE builds SET created_at = now() - interval '1 day' WHERE id = $1`
+	const age = `UPDATE builds SET id = uuidv7(interval '-1 day'), created_at = now() - interval '1 day'
+		WHERE id = $1`
 	if _, err := f.pool.Exec(t.Context(), age, id); err != nil {
 		t.Fatal(err)
 	}

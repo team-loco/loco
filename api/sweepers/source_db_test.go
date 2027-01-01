@@ -187,6 +187,20 @@ func TestSweepExpiresAbandonedUploads(t *testing.T) {
 	}
 }
 
+func TestSweepKeepsABuildRequestedLongBeforeItWasRecorded(t *testing.T) {
+	t.Parallel()
+	f := newSweepFixture(t)
+	id := f.insertBuild(t, genDb.BuildStatusAwaitingUpload)
+	const age = "UPDATE builds SET created_at = NOW() - interval '1 day' WHERE id = $1"
+	if _, err := f.pool.Exec(f.ctx, age, id); err != nil {
+		t.Fatal(err)
+	}
+	if result := f.sweep(t); result.Expired != 0 {
+		t.Fatalf("expired %d builds, want none: the build was recorded a moment ago", result.Expired)
+	}
+	wantStatus(t, f.build(t, id), genDb.BuildStatusAwaitingUpload)
+}
+
 func TestSweepExpiresAGitHubBuildAsAnUnfinishedDownload(t *testing.T) {
 	t.Parallel()
 	f := newSweepFixture(t)

@@ -481,29 +481,125 @@ func TestGitHubPushCompletesItsJobWithTheDeploy(t *testing.T) {
 	}
 }
 
-func TestGitHubPushOlderThanABuildDeploysNothing(t *testing.T) {
-	t.Parallel()
-	f := newPushFixture(t)
-	older := pushPayload("refs/heads/main")
-	older["after"] = strings.Repeat("4", 40)
-	if code := f.push(t, older); code != http.StatusAccepted {
-		t.Fatalf("older push answered %d", code)
-	}
-	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
-		t.Fatalf("newer push answered %d", code)
+const olderPushSHA = "4444444444444444444444444444444444444444"
+
+// pushTwice delivers a push of olderPushSHA, then one of pushSHA, and returns their queued jobs.
+func (f *pushFixture) pushTwice(t *testing.T) (older, newer *river.Job[GitHubPushArgs]) {
+	t.Helper()
+	first := pushPayload("refs/heads/main")
+	first["after"] = olderPushSHA
+	for _, payload := range []map[string]any{first, pushPayload("refs/heads/main")} {
+		if code := f.push(t, payload); code != http.StatusAccepted {
+			t.Fatalf("push of %v answered %d", payload["after"], code)
+		}
 	}
 	jobs := f.queuedJobs(t)
 	if len(jobs) != 2 {
 		t.Fatalf("queued = %d, want 2", len(jobs))
 	}
-	for _, job := range []*river.Job[GitHubPushArgs]{jobs[1], jobs[0]} {
-		if err := f.run(t, job); err != nil {
-			t.Fatalf("work push %s: %v", job.Args.Commit, err)
-		}
-	}
+	return jobs[0], jobs[1]
+}
+
+// deployedPushes returns the commits of the push deployments, oldest first.
+func (f *pushFixture) deployedPushes(t *testing.T) []string {
+	t.Helper()
 	deployments := f.pushDeployments(t)
-	if len(deployments) != 1 || *deployments[0].CommitSha != pushSHA {
-		t.Fatalf("push deployments = %+v, want only the newer push's %s", deployments, pushSHA)
+	slices.SortFunc(deployments, func(a, b genDb.Deployment) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	commits := make([]string, 0, len(deployments))
+	for _, deployment := range deployments {
+		commits = append(commits, *deployment.CommitSha)
+	}
+	return commits
+}
+
+func TestGitHubPushesEndOnTheNewestCommit(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		newerFirst bool
+		want       []string
+	}{
+		"oldest job first": {newerFirst: false, want: []string{olderPushSHA, pushSHA}},
+		"newest job first": {newerFirst: true, want: []string{pushSHA}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPushFixture(t)
+			first, second := f.pushTwice(t)
+			if tc.newerFirst {
+				first, second = second, first
+			}
+			for _, job := range []*river.Job[GitHubPushArgs]{first, second} {
+				if err := f.run(t, job); err != nil {
+					t.Fatalf("work push %s: %v", job.Args.Commit, err)
+				}
+			}
+			if got := f.deployedPushes(t); !slices.Equal(got, tc.want) {
+				t.Fatalf("deployed pushes = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestGitHubPushStaysSkippedAfterTheNewerBuildFailed(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	older, newer := f.pushTwice(t)
+	if err := f.run(t, newer); err != nil {
+		t.Fatalf("work newer push: %v", err)
+	}
+	if _, err := f.pool.Exec(t.Context(), "UPDATE builds SET status = 'failed', finished_at = NOW()"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.run(t, older); err != nil {
+		t.Fatalf("work older push: %v", err)
+	}
+	if got := f.deployedPushes(t); !slices.Equal(got, []string{pushSHA}) {
+		t.Fatalf("deployed pushes = %v, want only %s", got, pushSHA)
+	}
+}
+
+func TestGitHubPushDeploysDespiteAnUnfinishedUpload(t *testing.T) {
+	t.Parallel()
+	f := newPushFixture(t)
+	if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+		t.Fatalf("push answered %d", code)
+	}
+	f.create(t, 10)
+	f.work(t)
+	if got := f.deployedPushes(t); !slices.Equal(got, []string{pushSHA}) {
+		t.Fatalf("deployed pushes = %v, want %s", got, pushSHA)
+	}
+}
+
+func TestGitHubPushYieldsToAVersionDeployedAfterIt(t *testing.T) {
+	t.Parallel()
+	cases := map[string]struct {
+		digest string
+		want   []string
+	}{
+		"another image":  {digest: "sha256:" + strings.Repeat("e", 64), want: []string{}},
+		"the same image": {digest: testDigest, want: []string{pushSHA}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPushFixture(t)
+			if code := f.push(t, pushPayload("refs/heads/main")); code != http.StatusAccepted {
+				t.Fatalf("push answered %d", code)
+			}
+			resolver := &fakeResolver{digest: tc.digest, entrypoint: testEntrypoint, cmd: testCmd}
+			if _, err := deployResolving(t, f.deployFixture, resolver, &deploymentv1.CreateDeploymentRequest{
+				ResourceId: f.resourceID.String(), Regions: []string{testRegion}, EnvironmentId: f.envID.String(),
+				Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: imageService()}},
+			}); err != nil {
+				t.Fatalf("deploy after the push: %v", err)
+			}
+			f.work(t)
+			if got := f.deployedPushes(t); !slices.Equal(got, tc.want) {
+				t.Fatalf("deployed pushes = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

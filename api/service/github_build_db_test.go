@@ -485,6 +485,24 @@ func TestGitHubBuildDownloadYieldsToANewerBuild(t *testing.T) {
 	wantStatus(t, f.get(t, newer.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
 }
 
+func TestGitHubBuildYieldsToABuildRequestedDuringItsDownload(t *testing.T) {
+	t.Parallel()
+	f := newGitHubBuildFixture(t)
+	f.repo.Archives[githubBuildSHA] = commitArchive(t, map[string]string{mainGo: "x"})
+	f.saveSource(t, ".", nil)
+	older := f.createGitHubBuild(t)
+	var newer *buildv1.Build
+	f.host.OnArchive = func() { newer = f.createGitHubBuild(t) }
+
+	f.work(t, older)
+
+	wantStatus(t, f.get(t, older.GetId()), buildv1.BuildStatus_BUILD_STATUS_CANCELED)
+	wantStatus(t, f.get(t, newer.GetId()), buildv1.BuildStatus_BUILD_STATUS_AWAITING_UPLOAD)
+	if f.bucket.Has(buildsource.Key(uuid.MustParse(older.GetId()))) {
+		t.Fatal("the superseded build kept its source")
+	}
+}
+
 func TestGitHubBuildRetriesAStoreFailureAndFailsOnTheLastAttempt(t *testing.T) {
 	t.Parallel()
 	f := newGitHubBuildFixture(t)

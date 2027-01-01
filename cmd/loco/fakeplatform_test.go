@@ -100,14 +100,16 @@ type fakePlatform struct {
 	uploadMode        string
 	sourceLimit       int64
 	buildsUnavailable string
-	uploads           map[string]fakeUpload
-	logQueries        []*observabilityv1.QueryLogsRequest
-	eventPageSizes    []int32
-	buildPageSizes    []int32
-	message           string
-	plan              *planv1.PlanResponse
-	planned           [][]byte
-	applies           []*planv1.ApplyRequest
+	// buildsSuperseded makes StartBuild answer that newerBuild superseded the build.
+	buildsSuperseded bool
+	uploads          map[string]fakeUpload
+	logQueries       []*observabilityv1.QueryLogsRequest
+	eventPageSizes   []int32
+	buildPageSizes   []int32
+	message          string
+	plan             *planv1.PlanResponse
+	planned          [][]byte
+	applies          []*planv1.ApplyRequest
 	// deployedBuilds are the builds the last apply deployed by service, uploaded or from a repository.
 	deployedBuilds map[string]string
 	revisionMoves  bool
@@ -671,9 +673,15 @@ func (s *fakeBuildService) StartBuild(
 	if _, ok := f.platform.uploads[build.GetId()]; !ok {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, "source not uploaded")
 	}
+	if f.platform.buildsSuperseded {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, "superseded by build "+newerBuild)
+	}
 	build.Status = buildv1.BuildStatus_BUILD_STATUS_QUEUED
 	return &buildv1.StartBuildResponse{Build: build}, nil
 }
+
+// newerBuild supersedes the builds of a fake with supersede-builds.
+const newerBuild = "0199b6c4-5d1e-7f00-8000-0000000000b9"
 
 func fakeBuildsUnavailable() *connect.Error {
 	reason := errors.New("no cluster in this install accepts builds")

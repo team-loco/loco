@@ -17,7 +17,6 @@ import (
 	"github.com/team-loco/loco/api/pkg/appdomain"
 	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
-	"github.com/team-loco/loco/api/pkg/githubapp"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	"github.com/team-loco/loco/api/pkg/varref"
 	"github.com/team-loco/loco/api/purge"
@@ -51,7 +50,7 @@ type applier struct {
 	desired          map[string]configplan.State
 	resolved         map[string]varref.Resolved
 	builds           map[string]*deploymentv1.BuildSource
-	repositoryBuilds map[string]githubapp.Commit
+	repositoryBuilds map[string]configplan.SourceResult
 	deployed         map[string]bool
 	clusters         []appdomain.Cluster
 	defaults         servicedefaults.Defaults

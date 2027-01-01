@@ -118,7 +118,7 @@ func (s *SourceSweeper) expireUploads(ctx context.Context) (int, error) {
 		rows, err := qtx.ExpireAwaitingUploadBuilds(ctx, genDb.ExpireAwaitingUploadBuildsParams{
 			Message:         sourceUploadExpired,
 			DownloadMessage: sourceDownloadExpired,
-			CreatedBefore:   cutoff,
+			RecordedBefore:  cutoff,
 			MaxBuilds:       s.config.BuildBatch,
 		})
 		if err != nil {

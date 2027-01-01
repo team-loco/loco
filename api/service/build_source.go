@@ -109,8 +109,11 @@ func pinDockerfileBuild(
 		slog.WarnContext(ctx, "build belongs to another resource", "buildId", buildID, "resourceId", resourceID)
 		return nil, ErrBuildNotFound
 	}
-	if build.Status == genDb.BuildStatusFailed || build.Status == genDb.BuildStatusCanceled {
+	if build.Status == genDb.BuildStatusFailed {
 		return nil, errBuildNotSucceeded
+	}
+	if build.Status == genDb.BuildStatusCanceled {
+		return nil, errBuildNotSucceeded.Detail("%s", build.Message)
 	}
 	if build.ImageDeletionStartedAt != nil {
 		return nil, errBuildImageDeleted

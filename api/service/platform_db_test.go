@@ -49,7 +49,7 @@ func TestPlatformCapabilityIsRecheckedBeforeQueueingOrPlacement(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.server.queueBuild(f.ctx, f.pool, uuid.MustParse(created.GetBuildId()), f.resourceID)
+	_, _, err := f.server.queueBuild(f.ctx, f.pool, uuid.MustParse(created.GetBuildId()), f.resourceID)
 	requireCode(t, err, connect.CodeFailedPrecondition, "queued incompatible build")
 	_, err = f.deploy(t.Context(), staticSpec)
 	requireCode(t, err, connect.CodeFailedPrecondition, "placed incompatible application")

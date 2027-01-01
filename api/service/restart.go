@@ -63,7 +63,7 @@ func (s *ResourceServer) RestartResource(
 		if lockErr := lockResource(ctx, qtx, resourceID); lockErr != nil {
 			return lockErr
 		}
-		restartedAt, timeErr := qtx.GetRestartTime(ctx)
+		restartedAt, timeErr := qtx.GetDatabaseTime(ctx)
 		if timeErr != nil {
 			return fmt.Errorf("read restart time: %w", timeErr)
 		}

@@ -42,6 +42,10 @@ func (s *PlanServer) resolveSources(
 	if err != nil {
 		return nil, fmt.Errorf("get workspace organization: %w", err)
 	}
+	readAt, err := s.queries.GetDatabaseTime(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("read the request time: %w", err)
+	}
 	// Sources that name one branch differently, such as by omitting the default branch, build one commit.
 	commits := map[[2]string]githubapp.Commit{}
 	for _, source := range distinct {
@@ -55,6 +59,7 @@ func (s *PlanServer) resolveSources(
 		} else if result.Err == nil {
 			commits[branch] = result.Commit
 		}
+		result.ReadAt = readAt
 		resolved[source] = result
 	}
 	return resolved, nil
