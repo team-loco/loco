@@ -137,6 +137,16 @@ Removing a volume from `loco.yaml` plans the same delete, which `loco infra appl
 
 An environment, workspace or organization that holds a volume cannot be deleted, and the error names each one. That includes deleted volumes that can still be restored: delete each with `--now` first.
 
+## Backups
+
+In a region whose operator has [set up backup storage](../reference/installation.md#volumes), Loco backs up every volume once a day and keeps one backup for each of the last 7 days. The service keeps running. A backup holds the files as they were at one moment, so a database starts from it the way it starts after a power cut. Up to a day of changes is newer than the last backup; use the database's own tools when that is too much to lose. A region without backup storage makes no backups.
+
+A restore never changes the old volume. It makes a new volume with the files of the chosen backup, in the same environment and region and at least as large as the old one. The new volume is ready once every file is there, and a service attached to it starts then. Look at the files, then attach the new volume to your service in place of the old one.
+
+`ListVolumeBackups` lists the backups of a volume, and `CreateResource` makes the new volume from the one named in `restore_from`. Once it exists, declare it in `loco.yaml` like any other volume.
+
+A volume's backups can be restored when its disk or its whole cluster is lost, and while the deleted volume can still be restored. They are deleted together with its files, which Loco keeps until every restore from them has ended.
+
 ## Environments and previews
 
 A volume belongs to one environment. Applying the same file to another environment creates a separate, empty volume there, and `environments.<name>.size` gives it another size. Copying an environment or a service copies no volume: the copy of the service has none.
@@ -146,7 +156,7 @@ Each [preview environment](../deployment/previews.md) gets its own empty volume 
 ## Limits
 
 - **The region is fixed.** A volume stays in the region it was created in. To move the data, create a volume under a new name in the new region and copy it with the database's own tools, such as `pg_dump` and `pg_restore`.
-- **No backups.** Loco makes no copy of a volume. Back a database up to another place, for example with a [job](../deployment/loco-yaml.md#jobs) that runs `pg_dump` and uploads the result to a bucket.
+- **Backups depend on the region.** A region without [backup storage](#backups) makes no backups. Back a database up yourself there, for example with a [job](../deployment/loco-yaml.md#jobs) that runs `pg_dump` and uploads the result to a bucket.
 - **The cluster's disk.** The service runs where its volume is. While that cluster takes no deploys, a deploy of the service fails and says so; Loco never starts it in another place with an empty disk.
 - **Not every region has volumes.** Creating one in a region whose operator has not [turned volumes on](../reference/installation.md#volumes) is refused.
 - **Suspension keeps the files.** While the organization is [suspended](access.md#suspend-an-organization), its services stop and its volumes stay.
