@@ -418,13 +418,10 @@ func (s *SecretServer) writeSecretValues(ctx context.Context, env genDb.Environm
 		return nil
 	}
 	names := slices.Sorted(maps.Keys(values))
-	for range setSecretsAttempts {
+	return retryKeyChange(func() error {
 		_, err := s.setSecretsOnce(ctx, secretTarget{env: env}, names, values)
-		if !errors.Is(err, errKeyChanged) {
-			return err
-		}
-	}
-	return rpcerr.New(connect.CodeAborted, ErrSecretKeyChanging)
+		return err
+	})
 }
 
 // deleteSecretsExcept deletes env's own secrets whose names are not in keep.

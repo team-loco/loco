@@ -127,6 +127,7 @@ docker:
     - ".github/workflows/images.yml"
     - "docker-bake.hcl"
     - "mise-tasks/lint/versions"
+    - "api/pkg/database/images.json"
     - "mise-tasks/test/platform-binaries"
     - "mise-tasks/images/**"
     - "mise.toml"

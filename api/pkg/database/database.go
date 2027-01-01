@@ -2,6 +2,8 @@
 package database
 
 import (
+	_ "embed"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"strings"
@@ -10,13 +12,19 @@ import (
 	databasev1 "github.com/team-loco/loco/gen/go/loco/database/v1"
 )
 
-// The public images new databases run. Renovate moves the digests within a major version: another major
-// version cannot read the files of the one before.
-const (
-	postgresImage = "postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc"
-	redisImage    = "redis:8@sha256:1a83f8503a70bf0197c8a1dbf96a12ade5954714e9170955cc6e9159431b7a71"
-	mongoImage    = "mongo:8@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236"
-)
+//go:embed images.json
+var imagesFile []byte
+
+// images are the public images new databases run, by engine.
+var images = readImages()
+
+func readImages() map[string]string {
+	var read map[string]string
+	if err := json.Unmarshal(imagesFile, &read); err != nil {
+		panic(fmt.Sprintf("read images.json: %v", err))
+	}
+	return read
+}
 
 // dataUser owns the files in each of the images.
 const dataUser = 999
@@ -46,7 +54,7 @@ type Engine struct {
 // Engines lists the engines in the order clients show them.
 var Engines = []Engine{
 	{ //nolint:gosec // a template without a password
-		Engine: databasev1.DatabaseEngine_DATABASE_ENGINE_POSTGRESQL, Image: postgresImage,
+		Engine: databasev1.DatabaseEngine_DATABASE_ENGINE_POSTGRESQL, Image: images["postgresql"],
 		Port: 5432, Folder: "/var/lib/postgresql", User: dataUser,
 		CPU: "500m", Memory: "1Gi", DiskGiB: 10,
 		passwordVariable:   "POSTGRES_PASSWORD",
@@ -54,18 +62,23 @@ var Engines = []Engine{
 		connection:         "postgresql://postgres:%s@%s:%s/postgres",
 	},
 	{
-		Engine: databasev1.DatabaseEngine_DATABASE_ENGINE_REDIS, Image: redisImage,
+		Engine: databasev1.DatabaseEngine_DATABASE_ENGINE_REDIS, Image: images["redis"],
 		Port: 6379, Folder: "/data", User: dataUser,
 		CPU: "100m", Memory: "256Mi", DiskGiB: 1,
-		Args:               []string{"redis-server", "--appendonly", "yes", "--requirepass", "$(REDIS_PASSWORD)"},
+		// Redis refuses writes at three quarters of its memory; the rest is for its buffers.
+		Args: []string{
+			"redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--requirepass", "$(REDIS_PASSWORD)",
+		},
 		passwordVariable:   "REDIS_PASSWORD",
 		connectionVariable: "REDIS_URL",
 		connection:         "redis://default:%s@%s:%s",
 	},
 	{ //nolint:gosec // a template without a password
-		Engine: databasev1.DatabaseEngine_DATABASE_ENGINE_MONGODB, Image: mongoImage,
+		Engine: databasev1.DatabaseEngine_DATABASE_ENGINE_MONGODB, Image: images["mongodb"],
 		Port: 27017, Folder: "/data/db", User: dataUser,
 		CPU: "500m", Memory: "1Gi", DiskGiB: 10,
+		// --quiet leaves out a log line for each health check.
+		Args:               []string{"mongod", "--quiet"},
 		env:                map[string]string{"MONGO_INITDB_ROOT_USERNAME": "root"},
 		passwordVariable:   "MONGO_INITDB_ROOT_PASSWORD",
 		connectionVariable: "MONGO_URL",

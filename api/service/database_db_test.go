@@ -10,10 +10,14 @@ import (
 	"testing"
 
 	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 
+	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
+	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	databasev1 "github.com/team-loco/loco/gen/go/loco/database/v1"
 	secretv1 "github.com/team-loco/loco/gen/go/loco/secret/v1"
 )
@@ -86,7 +90,9 @@ func TestCreateDatabaseDeploysEachEngineWithItsVolumeAndPassword(t *testing.T) {
 		"Redis": {
 			engine: databasev1.DatabaseEngine_DATABASE_ENGINE_REDIS, port: 6379, mount: "/data as 999",
 			size: "1 x 100m and 256Mi",
-			args: []string{"redis-server", "--appendonly", "yes", "--requirepass", "$(REDIS_PASSWORD)"},
+			args: []string{
+				"redis-server", "--appendonly", "yes", "--maxmemory", "192mb", "--requirepass", "$(REDIS_PASSWORD)",
+			},
 			env: map[string]string{
 				"REDIS_PASSWORD": password, "REDIS_URL": "redis://default:" + password + "@" + host,
 			},
@@ -94,6 +100,7 @@ func TestCreateDatabaseDeploysEachEngineWithItsVolumeAndPassword(t *testing.T) {
 		"MongoDB": {
 			engine: databasev1.DatabaseEngine_DATABASE_ENGINE_MONGODB, port: 27017, mount: "/data/db as 999",
 			size: "1 x 500m and 1Gi",
+			args: []string{"mongod", "--quiet"},
 			env: map[string]string{
 				"MONGO_INITDB_ROOT_USERNAME": "root", "MONGO_INITDB_ROOT_PASSWORD": password,
 				"MONGO_URL": "mongodb://root:" + password + "@" + host + "/?authSource=admin",
@@ -149,27 +156,15 @@ func TestCreateDatabaseDeploysEachEngineWithItsVolumeAndPassword(t *testing.T) {
 			if size != test.size {
 				t.Errorf("size = %s, want %s", size, test.size)
 			}
-			run, err := storedRun(t.Context(), f.queries, f.resourceID, f.envID)
-			if err != nil || !maps.Equal(run.GetEnv(), test.env) ||
-				run.GetVolume().GetVolumeId() != volume.ID.String() {
-				t.Errorf("settings = %v, %v, want what the deployment runs", run, err)
+			run := storedRunOf(t, f.deployFixture, f.resourceID, f.envID)
+			if !maps.Equal(run.GetEnv(), test.env) || run.GetVolume().GetVolumeId() != volume.ID.String() {
+				t.Errorf("settings = %v, want what the deployment runs", run)
 			}
-			if f.domainCount(t) != 0 {
+			if f.count(t, "SELECT count(*) FROM resource_domains WHERE resource_id = $1") != 0 {
 				t.Error("the database has a public address")
 			}
 		})
 	}
-}
-
-func (f *databaseFixture) domainCount(t *testing.T) int {
-	t.Helper()
-	var count int
-	if err := f.pool.QueryRow(
-		t.Context(), "SELECT count(*) FROM resource_domains WHERE resource_id = $1", f.resourceID,
-	).Scan(&count); err != nil {
-		t.Fatal(err)
-	}
-	return count
 }
 
 func TestEachDatabaseGetsItsOwnPassword(t *testing.T) {
@@ -218,9 +213,19 @@ func TestARefusedDatabaseLeavesNothing(t *testing.T) {
 		code    connect.Code
 		detail  string
 	}{
-		"the service's name is taken": {
+		"a service has the name": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = planSvc },
-			code:   connect.CodeAlreadyExists, detail: planSvc,
+			code:   connect.CodeAlreadyExists, detail: planSvc + " is a service",
+		},
+		"a service has the name only in another environment": {
+			prepare: func(t *testing.T, f *databaseFixture) {
+				t.Helper()
+				if _, err := f.server.CreateDatabase(f.as(t, genDb.ScopeWrite), databaseRequest(f)); err != nil {
+					t.Fatal(err)
+				}
+				f.envID = f.addEnvironment(t, "staging")
+			},
+			code: connect.CodeAlreadyExists, detail: "its environments share their names",
 		},
 		"the volume's name is taken": {
 			prepare: func(t *testing.T, f *databaseFixture) {
@@ -242,17 +247,25 @@ func TestARefusedDatabaseLeavesNothing(t *testing.T) {
 			},
 			code: connect.CodeAlreadyExists, detail: databaseSecret,
 		},
-		"the slug leaves no room for the volume's": {
+		"the name is too long": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = strings.Repeat("d", 59) },
 			code:   connect.CodeInvalidArgument, detail: "58 characters",
 		},
-		"the slug starts with a digit": {
+		"the name has no Latin letter": {
+			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = "база" },
+			code:   connect.CodeInvalidArgument, detail: "start with a letter from a to z",
+		},
+		"the name is a reserved one": {
+			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = "Secrets" },
+			code:   connect.CodeInvalidArgument, detail: "choose another name",
+		},
+		"the name starts with a digit": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = "1db" },
-			code:   connect.CodeInvalidArgument, detail: "starting with a letter",
+			code:   connect.CodeInvalidArgument, detail: "start with a letter from a to z",
 		},
 		"the secret's name is kept for buckets": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = "loco-bucket-files" },
-			code:   connect.CodeInvalidArgument, detail: "loco-bucket-",
+			code:   connect.CodeInvalidArgument, detail: "Loco keeps this name",
 		},
 		"no such region": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Region = "nowhere" },
@@ -278,7 +291,33 @@ func TestARefusedDatabaseLeavesNothing(t *testing.T) {
 		},
 		"the registry does not answer": {
 			prepare: func(t *testing.T, f *databaseFixture) { t.Helper(); f.resolver.err = errors.New("registry down") },
-			code:    connect.CodeInvalidArgument, detail: "registry may be unavailable",
+			code:    connect.CodeUnavailable, detail: "try again in a few minutes",
+		},
+		"the organization is suspended": {
+			prepare: func(t *testing.T, f *databaseFixture) {
+				t.Helper()
+				f.exec(t, "UPDATE organizations SET suspended_at = now(), suspension_reason = 'unpaid'")
+			},
+			code: connect.CodeFailedPrecondition, detail: "unpaid",
+		},
+		"the workspace has room for the service and not for the volume": {
+			prepare: func(t *testing.T, f *databaseFixture) {
+				t.Helper()
+				limits.ResourcesPerWorkspace.Set(f.resources.counts, int32(f.stored(t)[0])+1)
+			},
+			code: connect.CodeResourceExhausted, detail: "LOCO_LIMIT_RESOURCES_PER_WORKSPACE",
+		},
+		"the environment has no room for the secret": {
+			prepare: func(t *testing.T, f *databaseFixture) {
+				t.Helper()
+				limits.SecretsPerEnvironment.Set(f.secrets.counts, 1)
+				if _, err := f.secrets.SetSecrets(f.as(t, genDb.ScopeWrite), &secretv1.SetSecretsRequest{
+					EnvironmentId: f.envID.String(), Values: map[string]string{"OTHER": "value"},
+				}); err != nil {
+					t.Fatal(err)
+				}
+			},
+			code: connect.CodeResourceExhausted, detail: "LOCO_LIMIT_SECRETS_PER_ENVIRONMENT",
 		},
 		"the caller only reads": {
 			caller: func(t *testing.T, f *databaseFixture) context.Context { t.Helper(); return f.as(t, genDb.ScopeRead) },
@@ -306,6 +345,106 @@ func TestARefusedDatabaseLeavesNothing(t *testing.T) {
 				t.Errorf("resources, secrets, deployments and revision = %v, want %v as before", after, before)
 			}
 		})
+	}
+}
+
+func TestAnEnginesImageIsReadOncePerProcess(t *testing.T) {
+	t.Parallel()
+	f := newDatabaseFixture(t)
+	create := func(name string) error {
+		req := databaseRequest(f)
+		req.Name = name
+		_, err := f.server.CreateDatabase(f.as(t, genDb.ScopeWrite), req)
+		return err
+	}
+	wantCode(t, create(planSvc), connect.CodeAlreadyExists)
+	if len(f.resolver.calls) != 0 {
+		t.Errorf("a taken name read %v from the registry", f.resolver.calls)
+	}
+	f.resolver.err = errors.New("registry down")
+	wantCode(t, create(databaseName), connect.CodeUnavailable)
+	f.resolver.err = nil
+	for _, name := range []string{databaseName, "other-db", strings.Repeat("d", 58)} {
+		if err := create(name); err != nil {
+			t.Fatalf("create %s: %v", name, err)
+		}
+	}
+	if len(f.resolver.calls) != 2 {
+		t.Errorf("registry reads = %v, want the failed one and one more", f.resolver.calls)
+	}
+}
+
+func TestAnotherServiceGetsTheDatabasesConnectionString(t *testing.T) {
+	t.Parallel()
+	f := newDatabaseFixture(t)
+	created, err := f.server.CreateDatabase(f.as(t, genDb.ScopeWrite), databaseRequest(f))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.deployVariables(t, uuid.MustParse(created.GetServiceId()), map[string]string{
+		"ORDERS": ref(databaseName, databaseURLName),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	want := "postgresql://postgres:${{ secrets.ORDERS_DB_PASSWORD }}@orders-db:5432/postgres"
+	if got := f.placement(t, f.clusterID).SecretEnv["ORDERS"]; got != want {
+		t.Errorf("ORDERS = %s, want %s", got, want)
+	}
+}
+
+func TestCreateDatabaseIsInTheAuditLog(t *testing.T) {
+	t.Parallel()
+	f := newDatabaseFixture(t)
+	ctx := f.as(t, genDb.ScopeWrite)
+	var before int64
+	if err := f.pool.QueryRow(t.Context(), "SELECT max(seq) FROM audit_log").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.server.CreateDatabase(ctx, databaseRequest(f)); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := f.pool.Query(
+		t.Context(),
+		"SELECT action || ' ' || target_name FROM audit_log WHERE seq > $1 ORDER BY seq",
+		before,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		audit.ResourceCreated + " " + databaseName,
+		audit.DeploymentRequested + " ", audit.ResourceCreated + " " + databaseVolume,
+		audit.SecretSet + " prod", audit.DeploymentRequested + " ",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("audit log = %q, want %q", got, want)
+	}
+}
+
+func TestGetConfigListsTheDatabases(t *testing.T) {
+	t.Parallel()
+	f := newDatabaseFixture(t)
+	config, err := NewConfigServer(ConfigSettings{ServiceDefaults: testServiceDefaults()}, f.queries).
+		GetConfig(t.Context(), &configv1.GetConfigRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(config.GetDatabases()))
+	for _, d := range config.GetDatabases() {
+		got = append(got, fmt.Sprintf(
+			"%s %s %s %s %d", d.GetEngine(), d.GetVersion(), d.GetCpu(), d.GetMemory(), d.GetDefaultDiskGib(),
+		))
+	}
+	want := []string{
+		"DATABASE_ENGINE_POSTGRESQL 18 500m 1Gi 10", "DATABASE_ENGINE_REDIS 8 100m 256Mi 1",
+		"DATABASE_ENGINE_MONGODB 8 500m 1Gi 10",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("databases = %q, want %q", got, want)
 	}
 }
 

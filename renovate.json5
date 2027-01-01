@@ -59,7 +59,7 @@
     },
     {
       description: "A database image of another major version cannot read the files of the one before, or keeps them in another folder",
-      matchFileNames: ["api/pkg/database/database.go"],
+      matchFileNames: ["api/pkg/database/images.json"],
       matchUpdateTypes: ["major"],
       enabled: false,
     },
@@ -245,8 +245,8 @@
     {
       customType: "regex",
       description: "The images new databases run",
-      managerFilePatterns: ["/^api/pkg/database/database\\.go$/"],
-      matchStrings: ['Image += "(?<depName>[a-z]+):(?<currentValue>\\d+)@(?<currentDigest>sha256:[a-f0-9]+)"'],
+      managerFilePatterns: ["/^api/pkg/database/images\\.json$/"],
+      matchStrings: ['": "(?<depName>[a-z]+):(?<currentValue>\\d+)@(?<currentDigest>sha256:[a-f0-9]+)"'],
       datasourceTemplate: "docker",
     },
     {

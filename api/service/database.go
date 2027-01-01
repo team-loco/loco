@@ -3,13 +3,17 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -20,6 +24,7 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/database/v1/databasev1connect"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/locofile"
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
@@ -28,14 +33,22 @@ const (
 	databaseSecretSuffix = "_PASSWORD"
 )
 
+// publicDatabaseImage is the answer when an engine's image cannot be read.
+const publicDatabaseImage = "could not read the database's image from its registry; try again in a few minutes"
+
 var (
 	errDatabaseName = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
-		"a database's slug must be at most 58 characters, which leaves room for its volume's",
+		"a database's name must start with a letter from a to z and have at most 58 characters, "+
+			"because other services connect to it by that name",
 	)
-	errDatabaseBucketName = rpcerr.NewCoded(
-		connect.CodeInvalidArgument,
-		"a database's slug cannot start with loco-bucket-, because its secret would have a name kept for buckets",
+	errDatabaseNameReserved = rpcerr.NewCoded(
+		connect.CodeInvalidArgument, "Loco keeps this name for itself; choose another name for the database",
+	)
+	errDatabaseNameTaken = rpcerr.NewCoded(
+		connect.CodeAlreadyExists,
+		"the workspace already has a resource with this name, and its environments share their names; "+
+			"choose another name for the database",
 	)
 	errDatabaseSecret = rpcerr.NewCoded(
 		connect.CodeAlreadyExists,
@@ -50,6 +63,8 @@ type DatabaseServer struct {
 	resources   *ResourceServer
 	deployments *DeploymentServer
 	secrets     *SecretServer
+	// images holds each engine's image as a deployment stores it. A digest names one content, so it stays valid.
+	images sync.Map
 }
 
 // NewDatabaseServer creates a DatabaseServer that stores a database through the other servers.
@@ -90,33 +105,17 @@ func (s *DatabaseServer) CreateDatabase(
 		return nil, connect.NewError(connect.CodeInvalidArgument, publicInvalidRequest)
 	}
 	d.engine = database.Engines[index]
+	if d.secret, err = s.checkName(ctx, target.env.WorkspaceID, req.GetName()); err != nil {
+		return nil, err
+	}
 	if d.service, err = s.resources.checkNewResource(d.serviceRequest(req)); err != nil {
 		return nil, err
 	}
-	slug := d.service.slug + databaseVolumeSuffix
-	if !validResourceSlug(slug) {
-		return nil, errDatabaseName
-	}
-	if d.volume, err = s.resources.checkNewResource(databaseVolumeRequest(req, slug)); err != nil {
+	volume := databaseVolumeRequest(req, d.service.slug+databaseVolumeSuffix)
+	if d.volume, err = s.resources.checkNewResource(volume); err != nil {
 		return nil, err
 	}
-	d.secret = strings.ToUpper(strings.ReplaceAll(d.service.slug, "-", "_")) + databaseSecretSuffix
-	if strings.HasPrefix(d.secret, bucketSecretPrefix) {
-		return nil, errDatabaseBucketName
-	}
-	d.image, err = pinBuildSource(
-		ctx,
-		s.deployments.queries,
-		s.deployments.resolver,
-		s.deployments.registryHost,
-		uuid.Nil,
-		&deploymentv1.BuildSource{
-			Type:  buildSourceTypeImage,
-			Image: d.engine.Image,
-		},
-		s.deployments.defaults.TargetPlatform,
-	)
-	if err != nil {
+	if d.image, err = s.image(ctx, d.engine); err != nil {
 		return nil, err
 	}
 	var created *databasev1.CreateDatabaseResponse
@@ -129,6 +128,43 @@ func (s *DatabaseServer) CreateDatabase(
 		return nil, err
 	}
 	return created, nil
+}
+
+// checkName refuses a name the workspace cannot give a database, and returns the name of its secret.
+func (s *DatabaseServer) checkName(ctx context.Context, workspaceID uuid.UUID, name string) (string, error) {
+	slug := locofile.Slug(name)
+	if slug == "" || slug[0] < 'a' || len(slug+databaseVolumeSuffix) > locofile.MaxServiceNameLength {
+		return "", errDatabaseName
+	}
+	secret := strings.ToUpper(strings.ReplaceAll(slug, "-", "_")) + databaseSecretSuffix
+	if !validResourceSlug(slug) || strings.HasPrefix(secret, bucketSecretPrefix) {
+		return "", errDatabaseNameReserved.Detail("%s", slug)
+	}
+	taken, err := s.resources.queries.GetResourceBySlugAndWorkspace(ctx, genDb.GetResourceBySlugAndWorkspaceParams{
+		WorkspaceID: workspaceID, Slug: slug,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return secret, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("get resource by slug: %w", err)
+	}
+	return "", errDatabaseNameTaken.Detail("%s is a %s", slug, taken.Type)
+}
+
+// image reads the engine's image from its registry the first time the process needs it.
+func (s *DatabaseServer) image(ctx context.Context, engine database.Engine) (*deploymentv1.BuildSource, error) {
+	stored, _ := s.images.Load(engine.Image)
+	if known, found := stored.(*deploymentv1.BuildSource); found {
+		return proto.CloneOf(known), nil
+	}
+	image, _, err := pinPublicImage(ctx, s.deployments.resolver, s.deployments.registryHost,
+		&deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: engine.Image})
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, publicDatabaseImage).WithCause(err)
+	}
+	s.images.Store(engine.Image, proto.CloneOf(image))
+	return image, nil
 }
 
 func (d newDatabase) serviceRequest(req *databasev1.CreateDatabaseRequest) *resourcev1.CreateResourceRequest {
