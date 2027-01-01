@@ -654,14 +654,21 @@ func (s *OrgServer) RemoveOrgMember(
 		}); recordErr != nil {
 			return recordErr
 		}
-		if removeErr := qtx.RemoveOrgMember(lockedCtx, genDb.RemoveOrgMemberParams{
+		removed, removeErr := qtx.RemoveOrgMember(lockedCtx, genDb.RemoveOrgMemberParams{
 			UserID: userID,
 			OrgID:  orgID,
-		}); removeErr != nil {
+		})
+		if removeErr != nil {
 			return fmt.Errorf("remove organization member: %w", removeErr)
+		}
+		if removed == 0 {
+			return errNothingRemoved
 		}
 		return nil
 	})
+	if errors.Is(err, errNothingRemoved) {
+		return &orgv1.RemoveOrgMemberResponse{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

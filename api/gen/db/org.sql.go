@@ -733,7 +733,7 @@ func (q *Queries) OrgHasWorkspacesWithResources(ctx context.Context, orgID uuid.
 	return has_resources_in_workspaces, err
 }
 
-const removeOrgMember = `-- name: RemoveOrgMember :exec
+const removeOrgMember = `-- name: RemoveOrgMember :execrows
 DELETE FROM user_scopes us
 WHERE us.user_id = $1
   AND (
@@ -752,9 +752,12 @@ type RemoveOrgMemberParams struct {
 	OrgID  uuid.UUID `json:"orgId"`
 }
 
-func (q *Queries) RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams) error {
-	_, err := q.db.Exec(ctx, removeOrgMember, arg.UserID, arg.OrgID)
-	return err
+func (q *Queries) RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeOrgMember, arg.UserID, arg.OrgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const resumeOrg = `-- name: ResumeOrg :one

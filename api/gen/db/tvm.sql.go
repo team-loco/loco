@@ -148,7 +148,7 @@ func (q *Queries) DeleteAPITokenByHash(ctx context.Context, tokenHash string) er
 	return err
 }
 
-const deleteAPITokenByNameAndEntity = `-- name: DeleteAPITokenByNameAndEntity :exec
+const deleteAPITokenByNameAndEntity = `-- name: DeleteAPITokenByNameAndEntity :execrows
 DELETE FROM api_tokens WHERE name = $1 AND entity_type = $2 AND entity_id = $3
 `
 
@@ -158,9 +158,12 @@ type DeleteAPITokenByNameAndEntityParams struct {
 	EntityID   uuid.UUID  `json:"entityId"`
 }
 
-func (q *Queries) DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) error {
-	_, err := q.db.Exec(ctx, deleteAPITokenByNameAndEntity, arg.Name, arg.EntityType, arg.EntityID)
-	return err
+func (q *Queries) DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteAPITokenByNameAndEntity, arg.Name, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteExpiredAPITokenByName = `-- name: DeleteExpiredAPITokenByName :exec
@@ -218,7 +221,7 @@ func (q *Queries) DeleteExpiredUsedRefreshTokens(ctx context.Context) error {
 	return err
 }
 
-const deleteSessionForUser = `-- name: DeleteSessionForUser :exec
+const deleteSessionForUser = `-- name: DeleteSessionForUser :execrows
 DELETE FROM session_tokens
 WHERE id = $1 AND user_id = $2
 `
@@ -228,9 +231,12 @@ type DeleteSessionForUserParams struct {
 	UserID uuid.UUID `json:"userId"`
 }
 
-func (q *Queries) DeleteSessionForUser(ctx context.Context, arg DeleteSessionForUserParams) error {
-	_, err := q.db.Exec(ctx, deleteSessionForUser, arg.ID, arg.UserID)
-	return err
+func (q *Queries) DeleteSessionForUser(ctx context.Context, arg DeleteSessionForUserParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSessionForUser, arg.ID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteSessionToken = `-- name: DeleteSessionToken :exec
@@ -251,13 +257,16 @@ func (q *Queries) DeleteSessionTokenByAccessHash(ctx context.Context, accessToke
 	return err
 }
 
-const deleteSessionsForUser = `-- name: DeleteSessionsForUser :exec
+const deleteSessionsForUser = `-- name: DeleteSessionsForUser :execrows
 DELETE FROM session_tokens WHERE user_id = $1
 `
 
-func (q *Queries) DeleteSessionsForUser(ctx context.Context, userID uuid.UUID) error {
-	_, err := q.db.Exec(ctx, deleteSessionsForUser, userID)
-	return err
+func (q *Queries) DeleteSessionsForUser(ctx context.Context, userID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSessionsForUser, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const deleteWebSessionByAccessHash = `-- name: DeleteWebSessionByAccessHash :exec
@@ -670,7 +679,7 @@ func (q *Queries) ListSessionsForUser(ctx context.Context, userID uuid.UUID) ([]
 	return items, nil
 }
 
-const removeAllScopesForUserOnEntity = `-- name: RemoveAllScopesForUserOnEntity :exec
+const removeAllScopesForUserOnEntity = `-- name: RemoveAllScopesForUserOnEntity :execrows
 DELETE FROM user_scopes WHERE user_id = $1 AND entity_type = $2 AND entity_id = $3
 `
 
@@ -680,12 +689,15 @@ type RemoveAllScopesForUserOnEntityParams struct {
 	EntityID   uuid.UUID  `json:"entityId"`
 }
 
-func (q *Queries) RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) error {
-	_, err := q.db.Exec(ctx, removeAllScopesForUserOnEntity, arg.UserID, arg.EntityType, arg.EntityID)
-	return err
+func (q *Queries) RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeAllScopesForUserOnEntity, arg.UserID, arg.EntityType, arg.EntityID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
-const removeResourceScopesForUserInWorkspace = `-- name: RemoveResourceScopesForUserInWorkspace :exec
+const removeResourceScopesForUserInWorkspace = `-- name: RemoveResourceScopesForUserInWorkspace :execrows
 DELETE FROM user_scopes
 WHERE user_id = $1
   AND entity_type = 'resource'
@@ -697,9 +709,12 @@ type RemoveResourceScopesForUserInWorkspaceParams struct {
 	WorkspaceID uuid.UUID `json:"workspaceId"`
 }
 
-func (q *Queries) RemoveResourceScopesForUserInWorkspace(ctx context.Context, arg RemoveResourceScopesForUserInWorkspaceParams) error {
-	_, err := q.db.Exec(ctx, removeResourceScopesForUserInWorkspace, arg.UserID, arg.WorkspaceID)
-	return err
+func (q *Queries) RemoveResourceScopesForUserInWorkspace(ctx context.Context, arg RemoveResourceScopesForUserInWorkspaceParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removeResourceScopesForUserInWorkspace, arg.UserID, arg.WorkspaceID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const removeUserScope = `-- name: RemoveUserScope :exec

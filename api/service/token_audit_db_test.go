@@ -3,6 +3,8 @@ package service
 import (
 	"testing"
 
+	"github.com/team-loco/loco/api/audit"
+	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/reqctx"
@@ -45,6 +47,48 @@ AND data->>'entityType' = 'user' AND org_id IS NOT NULL`).Scan(&personalInOrg); 
 	if got, want := (tokenCounts{personal, personalInOrg, orgOwned}), (tokenCounts{2, 0, 1}); got != want {
 		t.Fatalf("token records: personal %d (%d in an organization), organization %d, want 2 (0) and 1",
 			personal, personalInOrg, orgOwned)
+	}
+}
+
+func TestConcurrentTokenRevocationsWriteOneAuditRecord(t *testing.T) {
+	t.Parallel()
+	f := newSecretFixture(t)
+	server := NewTokenServer(f.pool, f.queries, f.machine, limits.Defaults())
+	request := tokenRequest(genDb.Entity{Type: genDb.EntityTypeUser, ID: f.ownerID}, genDb.ScopeRead)
+	_, err := server.CreateToken(f.owner, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke := &tokenv1.RevokeTokenRequest{
+		Name: request.GetName(), EntityType: request.GetEntityType(), EntityId: request.GetEntityId(),
+	}
+	holder, err := f.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollbackOnCleanup(t, holder)
+	const lock = "SELECT 1 FROM api_tokens WHERE name = $1 FOR UPDATE"
+	if _, err = holder.Exec(t.Context(), lock, request.GetName()); err != nil {
+		t.Fatal(err)
+	}
+	results := make(chan error, 2)
+	for range cap(results) {
+		go func() { _, revokeErr := server.RevokeToken(f.owner, revoke); results <- revokeErr }()
+	}
+	dbtest.WaitForLockWaiters(t, f.pool, cap(results))
+	if err = holder.Rollback(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for range cap(results) {
+		if err = <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err = server.RevokeToken(f.owner, revoke); err != nil {
+		t.Fatalf("revoke a token that is gone: %v", err)
+	}
+	if got := f.eventCount(t, audit.TokenRevoked); got != 1 {
+		t.Fatalf("%s records = %d, want 1", audit.TokenRevoked, got)
 	}
 }
 

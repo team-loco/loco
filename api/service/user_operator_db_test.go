@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 
+	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 	userv1 "github.com/team-loco/loco/gen/go/loco/user/v1"
@@ -111,9 +112,11 @@ func TestSystemAdminRevokesOneThenAllSessions(t *testing.T) {
 			webID = session.GetId()
 		}
 	}
-	if _, err := f.admin.clients.User.RevokeSession(ctx,
-		&userv1.RevokeSessionRequest{SessionId: webID, UserId: userID}); err != nil {
-		t.Fatalf("revoke one: %v", err)
+	for range 2 {
+		if _, err := f.admin.clients.User.RevokeSession(ctx,
+			&userv1.RevokeSessionRequest{SessionId: webID, UserId: userID}); err != nil {
+			t.Fatalf("revoke one: %v", err)
+		}
 	}
 	revoked := rpc.NewHTTPClients(http.DefaultClient, f.api.url, f.webToken)
 	_, err := revoked.User.WhoAmI(ctx, &userv1.WhoAmIRequest{})
@@ -126,11 +129,23 @@ func TestSystemAdminRevokesOneThenAllSessions(t *testing.T) {
 		t.Fatalf("target's other session after revoking one: %v", err)
 	}
 
-	if _, err = f.admin.clients.UserAdmin.RevokeUserSessions(
-		ctx,
-		&adminv1.RevokeUserSessionsRequest{UserId: userID},
-	); err != nil {
-		t.Fatalf("revoke all: %v", err)
+	for range 2 {
+		if _, err = f.admin.clients.UserAdmin.RevokeUserSessions(
+			ctx,
+			&adminv1.RevokeUserSessionsRequest{UserId: userID},
+		); err != nil {
+			t.Fatalf("revoke all: %v", err)
+		}
+	}
+	for _, action := range []string{audit.SessionRevoked, audit.UserSessionsRevoked} {
+		var recorded int
+		if err = f.api.pool.QueryRow(ctx, "SELECT count(*) FROM audit_log WHERE action = $1", action).
+			Scan(&recorded); err != nil {
+			t.Fatal(err)
+		}
+		if recorded != 1 {
+			t.Fatalf("%s records after revoking twice = %d, want 1", action, recorded)
+		}
 	}
 	if got := f.sessions(t, f.admin); len(got) != 0 {
 		t.Fatalf("sessions after revoking all = %v", got)

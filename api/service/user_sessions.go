@@ -70,11 +70,15 @@ func (s *UserServer) RevokeSession(
 		return nil, err
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if deleteErr := qtx.DeleteSessionForUser(
+		deleted, deleteErr := qtx.DeleteSessionForUser(
 			ctx,
 			genDb.DeleteSessionForUserParams{ID: id, UserID: userID},
-		); deleteErr != nil {
+		)
+		if deleteErr != nil {
 			return fmt.Errorf("revoke account session: %w", deleteErr)
+		}
+		if deleted == 0 {
+			return nil
 		}
 		target, targetErr := audit.UserTarget(ctx, qtx, userID)
 		if targetErr != nil {
@@ -104,8 +108,12 @@ func (s *UserServer) RevokeUserSessions(
 		return nil, err
 	}
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		if deleteErr := qtx.DeleteSessionsForUser(ctx, userID); deleteErr != nil {
+		deleted, deleteErr := qtx.DeleteSessionsForUser(ctx, userID)
+		if deleteErr != nil {
 			return fmt.Errorf("revoke user sessions: %w", deleteErr)
+		}
+		if deleted == 0 {
+			return nil
 		}
 		target, targetErr := audit.UserTarget(ctx, qtx, userID)
 		if targetErr != nil {

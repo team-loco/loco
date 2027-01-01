@@ -785,7 +785,8 @@ func TestResolveRemovedMemberIsNotReAdded(t *testing.T) {
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
-	if err := f.q.RemoveOrgMember(t.Context(), genDb.RemoveOrgMemberParams{UserID: user.ID, OrgID: orgID}); err != nil {
+	membership := genDb.RemoveOrgMemberParams{UserID: user.ID, OrgID: orgID}
+	if _, err := f.q.RemoveOrgMember(t.Context(), membership); err != nil {
 		t.Fatalf("remove member: %v", err)
 	}
 

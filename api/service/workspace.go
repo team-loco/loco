@@ -736,19 +736,27 @@ func (s *WorkspaceServer) DeleteMember(
 		}); recordErr != nil {
 			return recordErr
 		}
-		if removeErr := qtx.RemoveAllScopesForUserOnEntity(lockedCtx, genDb.RemoveAllScopesForUserOnEntityParams{
+		removed, removeErr := qtx.RemoveAllScopesForUserOnEntity(lockedCtx, genDb.RemoveAllScopesForUserOnEntityParams{
 			UserID:     userID,
 			EntityType: genDb.EntityTypeWorkspace,
 			EntityID:   wsID,
-		}); removeErr != nil {
+		})
+		if removeErr != nil {
 			return fmt.Errorf("remove workspace scopes: %w", removeErr)
 		}
 		resourceScopes := genDb.RemoveResourceScopesForUserInWorkspaceParams{UserID: userID, WorkspaceID: wsID}
-		if removeErr := qtx.RemoveResourceScopesForUserInWorkspace(lockedCtx, resourceScopes); removeErr != nil {
+		resourcesRemoved, removeErr := qtx.RemoveResourceScopesForUserInWorkspace(lockedCtx, resourceScopes)
+		if removeErr != nil {
 			return fmt.Errorf("remove resource scopes: %w", removeErr)
+		}
+		if removed+resourcesRemoved == 0 {
+			return errNothingRemoved
 		}
 		return nil
 	})
+	if errors.Is(err, errNothingRemoved) {
+		return &workspacev1.DeleteMemberResponse{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

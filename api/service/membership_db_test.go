@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -635,5 +636,42 @@ func TestListOrgWorkspacesCountsContentsOfReadableWorkspaces(t *testing.T) {
 		ws.WebhookCount == nil || ws.GetWebhookCount() != 1 {
 		t.Fatalf("get workspace counts %v environments and %v webhooks, want 2 and 1",
 			ws.EnvironmentCount, ws.WebhookCount)
+	}
+}
+
+func TestRemovingAMemberTwiceWritesOneAuditRecord(t *testing.T) {
+	t.Parallel()
+	o := newMembershipOrg(t)
+	member := o.api.signUp(t, "member")
+	o.addOrgMember(t, member)
+	o.grantWorkspace(t, member, o.shared)
+	remove := map[string]func() error{
+		audit.MemberRemoved: func() error {
+			_, err := o.owner.clients.Workspace.DeleteMember(t.Context(), &workspacev1.DeleteMemberRequest{
+				WorkspaceId: o.shared, UserId: member.id.String(),
+			})
+			return err
+		},
+		audit.OrgMemberRemoved: func() error {
+			_, err := o.owner.clients.Org.RemoveOrgMember(t.Context(), &orgv1.RemoveOrgMemberRequest{
+				OrgId: o.orgID, UserId: member.id.String(),
+			})
+			return err
+		},
+	}
+	for _, action := range []string{audit.MemberRemoved, audit.OrgMemberRemoved} {
+		for range 2 {
+			if err := remove[action](); err != nil {
+				t.Fatalf("%s: %v", action, err)
+			}
+		}
+		var recorded int
+		if err := o.api.pool.QueryRow(t.Context(), "SELECT count(*) FROM audit_log WHERE action = $1", action).
+			Scan(&recorded); err != nil {
+			t.Fatal(err)
+		}
+		if recorded != 1 {
+			t.Errorf("%s records after removing twice = %d, want 1", action, recorded)
+		}
 	}
 }

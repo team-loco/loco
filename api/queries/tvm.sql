@@ -50,10 +50,10 @@ ON CONFLICT DO NOTHING;
 -- name: RemoveUserScope :exec
 DELETE FROM user_scopes WHERE user_id = $1 AND scope = $2 AND entity_type = $3 AND entity_id = $4;
 
--- name: RemoveAllScopesForUserOnEntity :exec
+-- name: RemoveAllScopesForUserOnEntity :execrows
 DELETE FROM user_scopes WHERE user_id = $1 AND entity_type = $2 AND entity_id = $3;
 
--- name: RemoveResourceScopesForUserInWorkspace :exec
+-- name: RemoveResourceScopesForUserInWorkspace :execrows
 DELETE FROM user_scopes
 WHERE user_id = $1
   AND entity_type = 'resource'
@@ -145,10 +145,10 @@ FROM session_tokens
 WHERE user_id = $1 AND refresh_expires_at > NOW()
 ORDER BY last_used_at DESC, id DESC;
 
--- name: DeleteSessionsForUser :exec
+-- name: DeleteSessionsForUser :execrows
 DELETE FROM session_tokens WHERE user_id = $1;
 
--- name: DeleteSessionForUser :exec
+-- name: DeleteSessionForUser :execrows
 DELETE FROM session_tokens
 WHERE id = $1 AND user_id = $2;
 
@@ -204,6 +204,6 @@ ORDER BY created_at DESC;
 -- name: GetAPITokenIDByNameAndEntity :one
 SELECT id FROM api_tokens WHERE name = $1 AND entity_type = $2 AND entity_id = $3;
 
--- name: DeleteAPITokenByNameAndEntity :exec
+-- name: DeleteAPITokenByNameAndEntity :execrows
 DELETE FROM api_tokens WHERE name = $1 AND entity_type = $2 AND entity_id = $3;
 

@@ -125,7 +125,7 @@ type Querier interface {
 	CreateWebhook(ctx context.Context, arg CreateWebhookParams) (Webhook, error)
 	CreateWorkspace(ctx context.Context, arg CreateWorkspaceParams) (uuid.UUID, error)
 	DeleteAPITokenByHash(ctx context.Context, tokenHash string) error
-	DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) error
+	DeleteAPITokenByNameAndEntity(ctx context.Context, arg DeleteAPITokenByNameAndEntityParams) (int64, error)
 	DeleteAlert(ctx context.Context, fingerprint string) error
 	DeleteAppliedPlacement(ctx context.Context, arg DeleteAppliedPlacementParams) (int32, error)
 	// Deletes the keys a bucket owns in the environment except the names in keep and those a live
@@ -163,10 +163,10 @@ type Querier interface {
 	DeleteSecrets(ctx context.Context, arg DeleteSecretsParams) ([]string, error)
 	// Deletes the environment's own secrets whose names are not in keep; bucket keys stay.
 	DeleteSecretsExcept(ctx context.Context, arg DeleteSecretsExceptParams) ([]string, error)
-	DeleteSessionForUser(ctx context.Context, arg DeleteSessionForUserParams) error
+	DeleteSessionForUser(ctx context.Context, arg DeleteSessionForUserParams) (int64, error)
 	DeleteSessionToken(ctx context.Context, id uuid.UUID) error
 	DeleteSessionTokenByAccessHash(ctx context.Context, accessTokenHash string) error
-	DeleteSessionsForUser(ctx context.Context, userID uuid.UUID) error
+	DeleteSessionsForUser(ctx context.Context, userID uuid.UUID) (int64, error)
 	DeleteStoppedBuildRegistryCredentials(ctx context.Context) (int64, error)
 	DeleteSystemElevationsEndedBefore(ctx context.Context, cutoff time.Time) (int64, error)
 	DeleteUser(ctx context.Context, id uuid.UUID) error
@@ -633,9 +633,9 @@ type Querier interface {
 	ReencryptSecrets(ctx context.Context, arg ReencryptSecretsParams) (int64, error)
 	RefreshPreview(ctx context.Context, arg RefreshPreviewParams) (PreviewEnvironment, error)
 	RegionExists(ctx context.Context, code string) (bool, error)
-	RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) error
-	RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams) error
-	RemoveResourceScopesForUserInWorkspace(ctx context.Context, arg RemoveResourceScopesForUserInWorkspaceParams) error
+	RemoveAllScopesForUserOnEntity(ctx context.Context, arg RemoveAllScopesForUserOnEntityParams) (int64, error)
+	RemoveOrgMember(ctx context.Context, arg RemoveOrgMemberParams) (int64, error)
+	RemoveResourceScopesForUserInWorkspace(ctx context.Context, arg RemoveResourceScopesForUserInWorkspaceParams) (int64, error)
 	RemoveSystemRoleEntriesExcept(ctx context.Context, arg RemoveSystemRoleEntriesExceptParams) ([]RemoveSystemRoleEntriesExceptRow, error)
 	RemoveSystemRoleGrant(ctx context.Context, userID uuid.UUID) error
 	RemoveSystemScopes(ctx context.Context, userID uuid.UUID) error
