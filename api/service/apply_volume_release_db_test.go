@@ -1,12 +1,16 @@
 package service
 
 import (
+	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 
+	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/reqctx"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 )
@@ -239,6 +243,44 @@ func TestOneEnvironmentRunsAServiceWithoutItsVolume(t *testing.T) {
 		volume, err := attachedVolume(t.Context(), f.queries, f.resourceID, environment)
 		if err != nil || (volume != nil) != want {
 			t.Errorf("volume in %s = %v, %v, want one: %t", environment, volume, err, want)
+		}
+	}
+}
+
+// removedVolumes is the database with every volume removed after the plan reads the settings.
+type removedVolumes struct {
+	genDb.Querier
+}
+
+func (removedVolumes) ListEnvironmentVolumes(
+	context.Context, genDb.ListEnvironmentVolumesParams,
+) ([]genDb.ListEnvironmentVolumesRow, error) {
+	return nil, nil
+}
+
+func TestPlanTreatsAVolumeRemovedWhileItReadsAsGone(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	file := volumeFile(testVolumeSize, volumeService(fileDatabase, fileMount))
+	f.apply(t, file)
+	server := newPlanServer(f.deployFixture)
+	server.queries = removedVolumes{f.queries}
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: f.workspaceReadScopes(t)})
+	for name, test := range map[string]struct {
+		file    string
+		planned bool
+	}{
+		"declared": {file, true},
+		"dropped":  {volumeFile(0, volumeService(fileDatabase, "")), false},
+	} {
+		planned, err := server.Plan(ctx, &planv1.PlanRequest{File: []byte(test.file), EnvironmentId: f.envID.String()})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got := slices.ContainsFunc(planned.GetOperations(), func(op *planv1.PlanOperation) bool {
+			return op.GetService() == testVolumeSlug
+		}); got != test.planned {
+			t.Errorf("%s: an operation on the volume = %t, want %t", name, got, test.planned)
 		}
 	}
 }

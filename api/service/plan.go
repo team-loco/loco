@@ -696,6 +696,11 @@ func (s *PlanServer) liveEnvironment(
 		if typeErr != nil {
 			return liveEnvironment{}, typeErr
 		}
+		disk := live.disk(res.Slug)
+		// The settings are read before the volumes, so a volume removed in between is gone.
+		if disk == nil {
+			state.Volume = nil
+		}
 		live.resources[res.Slug] = res
 		live.services = append(live.services, configplan.Service{
 			Name:           res.Slug,
@@ -706,7 +711,7 @@ func (s *PlanServer) liveEnvironment(
 			Elsewhere:      live.elsewhere[res.ID],
 			State:          state,
 			RunningStates:  running,
-			Disk:           live.disk(res.Slug),
+			Disk:           disk,
 		})
 	}
 	return live, nil
