@@ -439,8 +439,9 @@ tests:
               type: OpenTelemetry
               serviceName: loco-gateway
               backendRefs:
-                - name: cluster-collector
-                  namespace: loco-obs-control-plane-cluster
+                - group: gateway.envoyproxy.io
+                  kind: Backend
+                  name: loco-control-plane-tracing
                   port: 4317
               openTelemetry:
                 resourceAttributes:

@@ -11,7 +11,6 @@ set:
 templates:
   - templates/gateway.yaml
   - templates/api-deployment.yaml
-  - templates/gateway-tracing-grant.yaml
   - templates/obs-proxy-ingest-deployment.yaml
   - templates/obs-proxy-ingest-network-policy.yaml
   - templates/obs-proxy-ingest-route.yaml
@@ -20,7 +19,7 @@ templates:
   - charts/clusterCollector/templates/service.yaml
   - charts/clusterCollector/templates/statefulset.yaml
 tests:
-  - it: sends the gateway's traces to the cluster collector's Service
+  - it: sends the gateway's traces to the DNS name of the cluster collector's Service
     set:
       clusterCollector.namespaceOverride: telemetry
       clusterCollector.fullnameOverride: collector
@@ -28,9 +27,22 @@ tests:
     asserts:
       - equal:
           path: spec.telemetry.tracing.provider.backendRefs
-          value: [{name: collector, namespace: telemetry, port: 14317}]
+          value: [{group: gateway.envoyproxy.io, kind: Backend, name: loco-control-plane-tracing, port: 14317}]
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
+      - equal:
+          path: metadata
+          value:
+            name: loco-control-plane-tracing
+            namespace: edge
+            annotations: {argocd.argoproj.io/sync-wave: "-1"}
+        template: templates/gateway.yaml
+        documentSelector: &backend {path: kind, value: Backend}
+      - equal:
+          path: spec
+          value: {endpoints: [{fqdn: {hostname: collector.telemetry.svc, port: 14317}}]}
+        template: templates/gateway.yaml
+        documentSelector: *backend
       - equal: {path: metadata.name, value: collector}
         template: charts/clusterCollector/templates/service.yaml
       - equal: {path: metadata.namespace, value: telemetry}
@@ -39,28 +51,6 @@ tests:
           path: spec.ports
           value: [{name: otlp, port: 14317, targetPort: 4317, protocol: TCP, appProtocol: grpc}]
         template: charts/clusterCollector/templates/service.yaml
-
-  - it: grants the gateway namespace only the collector's Service, in the collector's namespace
-    set:
-      clusterCollector.namespaceOverride: telemetry
-      clusterCollector.fullnameOverride: collector
-    template: templates/gateway-tracing-grant.yaml
-    asserts:
-      - equal:
-          path: metadata.namespace
-          value: telemetry
-      - equal:
-          path: spec
-          value:
-            from: [{group: gateway.envoyproxy.io, kind: EnvoyProxy, namespace: edge}]
-            to: [{group: "", kind: Service, name: collector}]
-
-  - it: needs no Service grant in the collector's namespace
-    set:
-      gatewayNamespace: loco-obs-control-plane-cluster
-    asserts:
-      - hasDocuments: {count: 0}
-        template: templates/gateway-tracing-grant.yaml
 
   - it: admits only the managed gateway's pods to the collector
     set:
@@ -121,8 +111,9 @@ tests:
       - notExists: {path: spec.telemetry.tracing}
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
-      - hasDocuments: {count: 0}
-        template: templates/gateway-tracing-grant.yaml
+      - containsDocument: {apiVersion: gateway.envoyproxy.io/v1alpha1, kind: Backend, any: true}
+        not: true
+        template: templates/gateway.yaml
       - hasDocuments: {count: 1}
         template: templates/obs-proxy-ingest-route.yaml
       - notContains: &untrusted
