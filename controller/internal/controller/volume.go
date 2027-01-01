@@ -47,7 +47,7 @@ const (
 
 const (
 	detailVolumeGone = "the volume's disk is gone from the cluster with its data; " +
-		"delete this volume and create another"
+		"restore a backup to a new volume or create an empty one, and delete this volume last"
 	detailVolumeNoRoom = "no node in this region has room for a %s disk; " +
 		"create a smaller volume or ask the region's operator for more storage"
 	detailVolumeRefused    = "the region's storage could not create the disk; Loco keeps trying"
@@ -155,6 +155,9 @@ func recordVolumeData(app *locov1alpha1.Placement) {
 // volumeHeldData is whether the volume ever had a disk, which a replacement would silently start empty.
 func volumeHeldData(app *locov1alpha1.Placement) bool {
 	if app.Status.Backups != nil && app.Status.Backups.Restored {
+		return true
+	}
+	if app.Spec.VolumeSpec.HadDisk {
 		return true
 	}
 	return app.Status.Rollout != nil && app.Status.Rollout.ProvenRevision > 0

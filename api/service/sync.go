@@ -371,9 +371,8 @@ func listSyncPlacements(
 	placements := make([]syncPlacement, 0, len(rows))
 	for _, row := range rows {
 		placement := row.Placement
-		limited := row.Suspended || row.OrgStorageFull || row.VolumeReported
-		if limited && !placement.DesiredDeleted {
-			placement, err = limitPlacement(placement, row.Suspended, row.VolumeReported)
+		if changesOnDelivery(row) {
+			placement, err = deliveredPlacement(placement, row.Suspended, row.VolumeReported)
 			if err != nil {
 				slog.ErrorContext(ctx, "placement not sent", "placement_id", placement.ID, "error", err)
 				continue
@@ -384,12 +383,20 @@ func listSyncPlacements(
 	return placements, nil
 }
 
-// limitPlacement is the placement a cluster gets while its organization is suspended or over its bucket
-// storage limit. A suspension deletes a placement that holds no data and stops a bucket's expiry. The limits
-// ride on delivery, so a placement written before or after the organization's state changed carries them.
-// A volume whose region has reported its backups has had its files. When that region loses everything it makes an
-// empty disk, like for every other volume, and never restores the old backup again.
-func limitPlacement(placement genDb.Placement, suspended, volumeReported bool) (genDb.Placement, error) {
+// changesOnDelivery reports whether a cluster gets the placement with more than its stored spec.
+func changesOnDelivery(row genDb.ListPlacementsByIDsRow) bool {
+	if row.Placement.DesiredDeleted {
+		return false
+	}
+	limited := row.Suspended || row.OrgStorageFull
+	hadDisk := row.Placement.VolumeHadDisk || row.VolumeReported
+	return limited || hadDisk
+}
+
+// deliveredPlacement is the placement a cluster gets while its organization is suspended or over its bucket
+// storage limit, or for a volume that had a disk. It is made on delivery, so a placement written before or after
+// any of these began carries it.
+func deliveredPlacement(placement genDb.Placement, suspended, volumeReported bool) (genDb.Placement, error) {
 	payload, err := decodePlacement(placement)
 	if err != nil {
 		return placement, err
@@ -405,8 +412,12 @@ func limitPlacement(placement genDb.Placement, suspended, volumeReported bool) (
 			bucket.ExpiryRules = nil
 		}
 	}
-	if volume := payload.AppSpec.VolumeSpec; volume != nil && volumeReported {
-		volume.RestoreFrom = nil
+	if volume := payload.AppSpec.VolumeSpec; volume != nil {
+		// A region reports backups for a volume without a disk too, but for a restored one only once its files are there.
+		restored := volume.RestoreFrom != nil && volumeReported
+		if volume.HadDisk = placement.VolumeHadDisk || restored; volume.HadDisk {
+			volume.RestoreFrom = nil
+		}
 	}
 	placement.DesiredSpec, err = json.Marshal(payload)
 	if err != nil {
