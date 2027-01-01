@@ -599,3 +599,14 @@ test("edits left unsaved when loco.yaml takes a job over are not saved", async (
 	expect(update?.job).toBeUndefined();
 	expect(api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
+
+test("a managed job where nothing runs shows its stored command and variables, disabled", async () => {
+	const resource = jobResource({ run: STORED });
+	resource.partial = "app";
+	await renderJobSettings(resource, { repository: "acme/web", live: {} });
+	await expect.element(command()).toHaveValue("./stored");
+	await expect.element(command()).toBeDisabled();
+	const value = page.getByRole("textbox", { name: "Value of MODE", exact: true });
+	await expect.element(value).toHaveValue("stored");
+	await expect.element(value).toBeDisabled();
+});
