@@ -1,18 +1,22 @@
-import { equals, type DescMessage, type MessageShape } from "@bufbuild/protobuf";
+import { equals } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
 import { callUnaryMethod, useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { createResourceDomain, deleteResourceDomain } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
-import { FailurePolicySchema } from "@gen/loco/deployment/v1/deployment_pb";
 import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import {
 	getResource,
 	getResourceEnv,
 	updateResource,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import { ResourceSpecSchema, type GetResourceEnvResponse, type Resource } from "@gen/loco/resource/v1/resource_pb";
+import {
+	ResourceSpecSchema,
+	type GetResourceEnvResponse,
+	type Resource,
+	type ResourceSpec,
+} from "@gen/loco/resource/v1/resource_pb";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -64,8 +68,8 @@ const RUN_KEYS = ["added", "env", "removedEnv", ...CONTAINER_KEYS] as const;
 /** What a save that rolls nothing out reports. */
 export const NO_REDEPLOY = "No redeploy needed.";
 
-function same<S extends DescMessage>(schema: S, a: MessageShape<S> | undefined, b: MessageShape<S> | undefined) {
-	return a === undefined || b === undefined ? a === b : equals(schema, a, b);
+function sameSpec(a: ResourceSpec | undefined, b: ResourceSpec | undefined): boolean {
+	return a !== undefined && b !== undefined && equals(ResourceSpecSchema, a, b);
 }
 
 /** What a save works from, read when it starts. */
@@ -236,26 +240,14 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			} catch (err) {
 				const latest = await latestAfterRefusal(err, resource);
 				const stored = latest && resourceConfiguration(latest, environmentId);
-				const policyMoved =
-					policy !== undefined &&
-					stored !== undefined &&
-					!same(FailurePolicySchema, stored.failurePolicy, configuration?.failurePolicy);
-				// Their policy save moves the revision too; with the same spec, the region edits still fit.
-				const onlyPolicyMoved = policyMoved && same(ResourceSpecSchema, stored.spec, configuration?.spec);
-				const revisionMoved = stored !== undefined && stored.revision !== configuration?.revision;
-				if (targets !== undefined && revisionMoved && !onlyPolicyMoved) {
-					const regionsMessage = "Showing its current regions and scaling. Make your region changes again.";
-					await onDone(omit(next, REGION_MAP_KEYS), {
-						tone: "warn",
-						title: withCode`${resource.name} changed since you opened it`,
-						message: policyMoved
-							? `${regionsMessage} Its restarts and timeout changed too. Check them before you save.`
-							: regionsMessage,
-					});
-					return {};
-				}
-				if (policyMoved) {
-					await onDone(next, changedElsewhere);
+				if (stored !== undefined && stored.revision !== configuration?.revision) {
+					// The spec holds the regions; with the same one, the region edits still fit.
+					if (targets === undefined || sameSpec(stored.spec, configuration?.spec)) await onDone(next, changedElsewhere);
+					else
+						await onDone(omit(next, REGION_MAP_KEYS), {
+							...changedElsewhere,
+							message: "Showing its current settings. Make your region changes again, check the rest and save.",
+						});
 					return {};
 				}
 				const labels = [targets && "Regions", policy && "Deployment behavior"].filter(Boolean);

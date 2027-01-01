@@ -558,11 +558,13 @@ func (s *ResourceServer) UpdateResource(
 		if getErr != nil {
 			return fmt.Errorf("get resource: %w", getErr)
 		}
-		var loaded genDb.ResourceEnvironment
+		var revision int64
 		if environmentID != uuid.Nil {
-			if loaded, getErr = resourceEnvironment(ctx, qtx, resourceID, environmentID); getErr != nil {
-				return getErr
+			config, envErr := resourceEnvironment(ctx, qtx, resourceID, environmentID)
+			if envErr != nil {
+				return envErr
 			}
+			revision = config.Revision
 		}
 		changes := resourceChanges(resource, updateParams)
 		actionID := uuid.Must(uuid.NewV7())
@@ -583,7 +585,7 @@ func (s *ResourceServer) UpdateResource(
 		}
 		if req.GetJob() != nil || req.GetRegions() != nil || req.GetRun() != nil {
 			deployChanges, updateErr := s.updateDeploySettings(
-				ctx, qtx, resource, loaded, req, pinned, actionID,
+				ctx, qtx, resource, environmentID, revision, req, pinned, actionID,
 			)
 			if updateErr != nil {
 				return updateErr
@@ -620,18 +622,18 @@ func (s *ResourceServer) UpdateResource(
 }
 
 // updateDeploySettings saves the job settings, regions or run settings a request sets and refuses a
-// result the attached volume does not allow. config is the environment's configuration before the
-// request changed anything, and pinned is the image pinRunBuild pinned.
+// result the attached volume does not allow. revision is the environment configuration's revision before
+// the request changed anything, and pinned is the image pinRunBuild pinned.
 func (s *ResourceServer) updateDeploySettings(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
-	config genDb.ResourceEnvironment,
+	environmentID uuid.UUID,
+	revision int64,
 	req *resourcev1.UpdateResourceRequest,
 	pinned *deploymentv1.BuildSource,
 	actionID uuid.UUID,
 ) (map[string]audit.Change, error) {
-	environmentID := config.EnvironmentID
 	changes := map[string]audit.Change{}
 	var live []liveDeployment
 	if req.GetRun() != nil {
@@ -648,7 +650,7 @@ func (s *ResourceServer) updateDeploySettings(
 		maps.Copy(changes, jobChanges)
 	}
 	if req.GetRegions() != nil {
-		regionChanges, err := s.updateRegions(ctx, qtx, resource, config, req)
+		regionChanges, err := s.updateRegions(ctx, qtx, resource, revision, req)
 		if err != nil {
 			return nil, err
 		}

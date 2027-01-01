@@ -188,40 +188,36 @@ test("a policy someone else changed keeps the region and policy edits for the ne
 	expect(configuration.failurePolicy).toMatchObject({ restartPolicy: RestartPolicy.ALWAYS, deployTimeoutSeconds: 600 });
 });
 
-for (const both of [false, true])
-	test(`regions someone else changed${both ? " with the policy" : ""} drop the region edits, say so and keep the policy edit`, async () => {
-		const { fixture, configuration, regions, theirs } = checkedFixture();
-		await editRegionsAndTimeout(fixture);
-		theirs.regions();
-		if (both) theirs.policy();
-		await saveButton().click();
-		const notice = page.getByText("Make your region changes again.", { exact: false });
-		await expect.element(notice).toBeVisible();
-		const policyNote = page.getByText("Its restarts and timeout changed too. Check them before you save.", {
-			exact: false,
-		});
-		if (both) await expect.element(policyNote).toBeVisible();
-		else await expect.element(policyNote).not.toBeInTheDocument();
-		await expect.element(field("Deploy timeout")).toHaveValue("600");
-		await saveButton().click();
-		await expect.element(discard()).not.toBeInTheDocument();
-		expect(Object.keys(regions())).toEqual([WEST]);
-		expect(regions()[WEST]?.cpu).toBe("500m");
-		expect(configuration.failurePolicy).toMatchObject({
-			restartPolicy: both ? RestartPolicy.ALWAYS : RestartPolicy.ON_FAILURE,
-			deployTimeoutSeconds: 600,
-		});
-	});
+test("regions someone else changed with the policy drop the region edits, say so and keep the policy edit", async () => {
+	const { fixture, configuration, regions, theirs } = checkedFixture();
+	await editRegionsAndTimeout(fixture);
+	theirs.regions();
+	theirs.policy();
+	await saveButton().click();
+	await expect
+		.element(page.getByText("Showing its current settings. Make your region changes again, check the rest and save."))
+		.toBeVisible();
+	await expect.element(always()).toHaveAttribute("aria-pressed", "true");
+	await expect.element(field("Deploy timeout")).toHaveValue("600");
+	await saveButton().click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(Object.keys(regions())).toEqual([WEST]);
+	expect(regions()[WEST]?.cpu).toBe("500m");
+	expect(configuration.failurePolicy).toMatchObject({ restartPolicy: RestartPolicy.ALWAYS, deployTimeoutSeconds: 600 });
+});
 
-test("a region edit alone is dropped when someone else changed the policy", async () => {
-	const { fixture, regions, theirs } = checkedFixture();
+test("a region edit alone stays when someone else changed the policy", async () => {
+	const { fixture, configuration, regions, theirs } = checkedFixture();
 	await renderResource(fixture, { group: "compute" });
 	await toggle(EAST).click();
 	theirs.policy();
 	await saveButton().click();
-	await expect.element(page.getByText("Make your region changes again.", { exact: false })).toBeVisible();
-	await expect.element(toggle(EAST)).toHaveAttribute("aria-pressed", "false");
-	expect(Object.keys(regions())).toEqual([WEST]);
+	await expect.element(page.getByText("Public Shop changed since you opened it", { exact: true })).toBeVisible();
+	await expect.element(toggle(EAST)).toHaveAttribute("aria-pressed", "true");
+	await saveButton().click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(Object.keys(regions()).toSorted()).toEqual([WEST, EAST].toSorted());
+	expect(configuration.failurePolicy?.restartPolicy).toBe(RestartPolicy.ALWAYS);
 });
 
 test("after every region is cleared, a region turned on takes the service defaults", async () => {

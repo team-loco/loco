@@ -137,10 +137,10 @@ with session(out) as browser:
         )
         if concurrent_edit:
             concurrent_edit.clear()
-            # Another save lands between the page's last read and this request.
+            # Someone else saves the deploy timeout between the page's last read and this request.
             sql(
                 state,
-                f"UPDATE resource_environments SET revision=revision+1 WHERE resource_id='{resource}' AND environment_id=(SELECT id FROM environments WHERE workspace_id='{workspace}' AND slug='production');",
+                f"UPDATE resource_environments SET deploy_timeout_seconds=900, revision=revision+1 WHERE resource_id='{resource}' AND environment_id=(SELECT id FROM environments WHERE workspace_id='{workspace}' AND slug='production');",
             )
         route.continue_()
 
@@ -268,10 +268,9 @@ with session(out) as browser:
     expect(west).to_have_attribute("aria-pressed", "false")
     save()
     expect(page.get_by_text("changed since you opened it", exact=False)).to_be_visible()
-    expect(west).to_have_attribute("aria-pressed", "true")
+    expect(west).to_have_attribute("aria-pressed", "false")
     assert stored()["us-va-1"]["enabled"], stored()
 
-    west.click()
     save()
     expect(page.get_by_text("Stopping in us-va-1.", exact=False)).to_be_visible()
     assert not stored()["us-va-1"].get("enabled", False), stored()

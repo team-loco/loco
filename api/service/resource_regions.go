@@ -43,19 +43,27 @@ const regionFieldCPU = "cpu"
 // or not the service has deployed there. Where the environment has a healthy placement, the edit
 // also rolls out: added and changed regions start from the newest healthy deployment. Elsewhere the
 // next deployment reads the saved targets. Either way, placements in removed regions stop. An update
-// that also saves run settings leaves the rollout to them. The request's revision is checked against
-// config, read before the same request saved a failure policy.
+// that also saves run settings leaves the rollout to them. revision is the environment
+// configuration's revision before the same request saved a failure policy, which moves it.
 func (s *ResourceServer) updateRegions(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	res genDb.Resource,
-	config genDb.ResourceEnvironment,
+	revision int64,
 	req *resourcev1.UpdateResourceRequest,
 ) (map[string]audit.Change, error) {
 	if res.Partial != nil {
 		return nil, errPartialRegionEdit
 	}
-	if config.Revision != req.GetRevision() {
+	environmentID, err := parseID("environment_id", req.GetEnvironmentId())
+	if err != nil {
+		return nil, err
+	}
+	config, err := resourceEnvironment(ctx, qtx, res.ID, environmentID)
+	if err != nil {
+		return nil, err
+	}
+	if revision != req.GetRevision() {
 		return nil, errResourceRevisionMoved
 	}
 	if res.Type == genDb.ResourceTypeJob {
@@ -64,7 +72,7 @@ func (s *ResourceServer) updateRegions(
 	if res.Type != genDb.ResourceTypeService {
 		return nil, errOnlyServiceResources
 	}
-	env, err := qtx.GetEnvironmentByID(ctx, config.EnvironmentID)
+	env, err := qtx.GetEnvironmentByID(ctx, environmentID)
 	if err != nil {
 		return nil, fmt.Errorf("get environment: %w", err)
 	}
