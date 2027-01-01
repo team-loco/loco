@@ -538,19 +538,32 @@ func TestReapplyingTheCanceledFileRunsItAgain(t *testing.T) {
 
 func TestSavingUnchangedRunSettingsDeploysNothing(t *testing.T) {
 	t.Parallel()
-	f := newDeployFixture(t)
-	seedDeployment(t, f, sameRegionSpec)
-	deployEnv(t, f, deployedValue)
-	f.finishRollouts(t)
-	before, revision := f.count(t, resourceDeploymentsQuery), runRevision(t, f)
-	if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: deployedValue})); err != nil {
-		t.Fatal(err)
-	}
-	if after := f.count(t, resourceDeploymentsQuery); after != before {
-		t.Fatalf("deployments %d -> %d after saving what is stored, want none", before, after)
-	}
-	if after := runRevision(t, f); after != revision {
-		t.Fatalf("run revision %d -> %d, want unchanged", revision, after)
+	const dropVolumes = "UPDATE resource_environments SET run = run #- '{build,volumes}' WHERE resource_id = $1"
+	for name, recorded := range map[string]bool{
+		"stored with the image's volumes": true, "stored without the image's volumes": false,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newDeployFixture(t)
+			seedDeployment(t, f, sameRegionSpec)
+			deployEnv(t, f, deployedValue)
+			f.finishRollouts(t)
+			if !recorded {
+				if _, err := f.pool.Exec(t.Context(), dropVolumes, f.resourceID); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, revision := f.count(t, resourceDeploymentsQuery), runRevision(t, f)
+			if err := saveRun(t, f, f.envID, imageRun(map[string]string{buildModeKey: deployedValue})); err != nil {
+				t.Fatal(err)
+			}
+			if after := f.count(t, resourceDeploymentsQuery); after != before {
+				t.Errorf("deployments %d -> %d after saving what is stored, want none", before, after)
+			}
+			if after := runRevision(t, f); after != revision {
+				t.Errorf("run revision %d -> %d, want unchanged", revision, after)
+			}
+		})
 	}
 }
 

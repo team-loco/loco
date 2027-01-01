@@ -112,6 +112,10 @@ func (s *ResourceServer) updateRun(
 	if req.GetRun().GetBuild() != nil {
 		run.Build = storedBuild(rollout.pinned)
 	}
+	// The folders follow from the image, and a run that loco.yaml stored records none.
+	if image := run.GetBuild().GetImage(); image != "" && image == before.GetBuild().GetImage() {
+		before.Build.Volumes = run.GetBuild().GetVolumes()
+	}
 	rollout.moved = req.GetRegions() != nil || req.GetJob() != nil
 	if proto.Equal(run, before) && !rollout.moved {
 		return map[string]audit.Change{}, nil
