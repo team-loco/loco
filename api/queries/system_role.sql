@@ -101,3 +101,6 @@ RETURNING *;
 INSERT INTO system_elevation_reaches (elevation_id, org_id)
 SELECT sqlc.arg('elevation_id'), id FROM organizations WHERE id = sqlc.arg('org_id')
 ON CONFLICT DO NOTHING;
+
+-- name: DeleteSystemElevationsEndedBefore :execrows
+DELETE FROM system_elevations WHERE ends_at < sqlc.arg('cutoff');

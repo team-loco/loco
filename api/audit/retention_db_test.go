@@ -1,10 +1,13 @@
 package audit_test
 
 import (
+	"context"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
@@ -149,5 +152,131 @@ func TestRetentionKeepsExpiredRecordsTheStreamHasNotPublished(t *testing.T) {
 	}
 	if left := seqs(t, pool); len(left) != 0 {
 		t.Fatalf("published records left = %d, want none", len(left))
+	}
+}
+
+func TestRetentionDeletesClosedInvitationsAndEndedElevations(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `
+		INSERT INTO invitations (org_id, email, role, invited_by, expires_at, claimed_at, revoked_at)
+		SELECT $1, email, 'member', $2, now() + expires, now() + claimed, now() + revoked
+		FROM (VALUES
+			('claimed-old', interval '1 day', interval '-2 hours', NULL::interval),
+			('claimed-recently', '1 day', '-1 minute', NULL),
+			('revoked-old', '1 day', NULL, '-2 hours'),
+			('revoked-recently', '1 day', NULL, '-1 minute'),
+			('expired-old', '-2 hours', NULL, NULL),
+			('revoked-after-expiring', '-2 hours', NULL, '-1 minute'),
+			('expired-recently', '-1 minute', NULL, NULL),
+			('open', '1 day', NULL, NULL)
+		) AS i (email, expires, claimed, revoked)`, f.orgID, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `
+		WITH elevations AS (
+			INSERT INTO system_elevations (user_id, reason, started_at, ends_at)
+			SELECT $2, reason, now() - interval '1 day', now() + ends
+			FROM (VALUES
+				('ended-old', interval '-2 hours'), ('ended-recently', '-1 minute'), ('active', '1 hour')
+			) AS e (reason, ends)
+			RETURNING id
+		)
+		INSERT INTO system_elevation_reaches (elevation_id, org_id) SELECT id, $1 FROM elevations`,
+		f.orgID, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.DeleteExpired(t.Context(), f.queries, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	for query, want := range map[string][]string{
+		`SELECT email FROM invitations ORDER BY email`: {
+			"claimed-recently", "expired-recently", "open", "revoked-recently",
+		},
+		`SELECT e.reason FROM system_elevations e JOIN system_elevation_reaches r ON r.elevation_id = e.id
+			ORDER BY e.reason`: {"active", "ended-recently"},
+	} {
+		rows, err := f.pool.Query(t.Context(), query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		left, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(left, want) {
+			t.Errorf("%s = %v, want %v", query, left, want)
+		}
+	}
+}
+
+func TestRetentionDeletesEveryBatchOfInvitations(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `
+		INSERT INTO invitations (org_id, email, role, invited_by, expires_at)
+		SELECT $1, n || '@example.test', 'member', $2, now() - interval '2 hours' FROM generate_series(1, $3::int) n`,
+		f.orgID, f.userID, 2*audit.RetentionBatch+1); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.DeleteExpired(t.Context(), f.queries, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	var left int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM invitations`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("invitations left = %d, want none", left)
+	}
+}
+
+func TestRetentionKeepsAnExpiredInvitationBeingResent(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	invitation, err := f.queries.CreateInvitation(t.Context(), genDb.CreateInvitationParams{
+		OrgID: f.orgID, Email: "grace@example.test", Role: genDb.OrgRoleMember, InvitedBy: f.userID,
+		ExpiresAt: time.Now().Add(-2 * time.Hour),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
+		if _, extendErr := genDb.New(tx).ExtendInvitation(t.Context(), genDb.ExtendInvitationParams{
+			ID: invitation.ID, ExpiresAt: time.Now().Add(time.Hour),
+		}); extendErr != nil {
+			return extendErr
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		return audit.DeleteExpired(ctx, f.queries, time.Hour)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = f.queries.GetInvitation(t.Context(), invitation.ID); err != nil {
+		t.Fatalf("read the resent invitation: %v", err)
+	}
+}
+
+func TestRetentionDeletesTheRestWhenAuditRecordsFail(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.pool.Exec(t.Context(), `DROP FUNCTION audit_log_expire`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `
+		INSERT INTO invitations (org_id, email, role, invited_by, expires_at)
+		VALUES ($1, 'grace@example.test', 'member', $2, now() - interval '2 hours')`, f.orgID, f.userID); err != nil {
+		t.Fatal(err)
+	}
+	if err := audit.DeleteExpired(t.Context(), f.queries, time.Hour); err == nil {
+		t.Fatal("the failed deletion of audit records is not reported")
+	}
+	var left int
+	if err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM invitations`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Fatalf("invitations left = %d, want none", left)
 	}
 }

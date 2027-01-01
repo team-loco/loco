@@ -83,6 +83,30 @@ func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationPara
 	return i, err
 }
 
+const deleteInvitationsClosedBefore = `-- name: DeleteInvitationsClosedBefore :execrows
+DELETE FROM invitations
+WHERE id IN (
+    SELECT i.id FROM invitations i
+    WHERE LEAST(i.claimed_at, i.revoked_at, i.expires_at) < $1::timestamptz
+    LIMIT $2
+    FOR UPDATE SKIP LOCKED
+)
+`
+
+type DeleteInvitationsClosedBeforeParams struct {
+	Cutoff    time.Time `json:"cutoff"`
+	BatchSize int32     `json:"batchSize"`
+}
+
+// Deletes the invitations claimed, revoked or expired before the cutoff. The lock leaves out one being resent.
+func (q *Queries) DeleteInvitationsClosedBefore(ctx context.Context, arg DeleteInvitationsClosedBeforeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteInvitationsClosedBefore, arg.Cutoff, arg.BatchSize)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const extendInvitation = `-- name: ExtendInvitation :one
 UPDATE invitations
 SET expires_at = $2

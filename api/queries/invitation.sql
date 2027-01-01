@@ -69,3 +69,13 @@ WHERE i.id = $1;
 
 -- name: ListInvitationsByIDs :many
 SELECT * FROM invitations WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: DeleteInvitationsClosedBefore :execrows
+-- Deletes the invitations claimed, revoked or expired before the cutoff. The lock leaves out one being resent.
+DELETE FROM invitations
+WHERE id IN (
+    SELECT i.id FROM invitations i
+    WHERE LEAST(i.claimed_at, i.revoked_at, i.expires_at) < sqlc.arg('cutoff')::timestamptz
+    LIMIT sqlc.arg('batch_size')
+    FOR UPDATE SKIP LOCKED
+);
