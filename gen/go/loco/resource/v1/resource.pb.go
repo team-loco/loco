@@ -2455,7 +2455,8 @@ type UpdateResourceRequest struct {
 	Regions *RegionTargets `protobuf:"bytes,4,opt,name=regions,proto3,oneof" json:"regions,omitempty"`
 	// revision is the ResourceEnvironment.revision loaded; a region update fails when it moved.
 	Revision int64 `protobuf:"varint,5,opt,name=revision,proto3" json:"revision,omitempty"`
-	// failure_policy changes only this environment's next deployment.
+	// failure_policy changes only this environment's next deployment. A rollout that regions or run start
+	// in the same request uses it.
 	FailurePolicy *v1.FailurePolicy `protobuf:"bytes,6,opt,name=failure_policy,json=failurePolicy,proto3,oneof" json:"failure_policy,omitempty"`
 	// A new slug: a DNS label other than localhost and resource-<UUID>, unique in the workspace.
 	// Resources that loco.yaml manages keep the slug the file names them by, and so does a resource

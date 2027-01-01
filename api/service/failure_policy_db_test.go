@@ -232,6 +232,58 @@ func TestUpdateResourceRefusesAFailurePolicyEditedFromAnOldOne(t *testing.T) {
 	}
 }
 
+func TestRegionsAndTheFailurePolicySavedTogetherRollOutTogether(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	if _, err := createTestDeployment(t, f, sameRegionSpec); err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	server := NewResourceServer(
+		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), nil, nil, nil, nil,
+	)
+	before := testResourceConfiguration(t, f.queries, f.resourceID, f.envID)
+	defaults := testServiceDefaults()
+	loaded := defaults.FailurePolicy(before.RestartPolicy, before.MaxRestarts, before.DeployTimeoutSeconds).Proto()
+	never := &deploymentv1.FailurePolicy{
+		RestartPolicy: deploymentv1.RestartPolicy_RESTART_POLICY_NEVER, DeployTimeoutSeconds: 1200,
+	}
+	save := func(revision int64, base *deploymentv1.FailurePolicy) error {
+		_, err := server.UpdateResource(f.rolloutContext(t), &resourcev1.UpdateResourceRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+			Regions: &resourcev1.RegionTargets{Targets: map[string]*resourcev1.RegionTarget{
+				testRegion: {
+					Enabled: true, Cpu: testRegionCPU, Memory: testRegionMemory, MinReplicas: 2, MaxReplicas: 2,
+				},
+			}},
+			Revision: revision, FailurePolicy: never, BaseFailurePolicy: base,
+		})
+		return err
+	}
+	for name, err := range map[string]error{
+		"old revision": save(before.Revision-1, loaded),
+		"old policy":   save(before.Revision, never),
+	} {
+		if codeOf(err) != connect.CodeFailedPrecondition {
+			t.Fatalf("%s: error = %v, want failed precondition", name, err)
+		}
+	}
+	if after := testResourceConfiguration(t, f.queries, f.resourceID, f.envID); !reflect.DeepEqual(after, before) {
+		t.Fatalf("a refused save changed the configuration to %+v", after)
+	}
+	if got := f.count(t, `SELECT count(*) FROM deployments WHERE resource_id=$1`); got != 1 {
+		t.Fatalf("deployments = %d after refused saves, want 1", got)
+	}
+	if err := save(before.Revision, loaded); err != nil {
+		t.Fatal(err)
+	}
+	rollout := desiredPayload(t, f).AppSpec.ServiceSpec
+	if rollout.Resources.Replicas.Min != 2 || rollout.RestartPolicy.Mode != locoControllerV1.RestartNever ||
+		rollout.DeployTimeoutSeconds != 1200 {
+		t.Fatalf("rollout = %+v, want 2 replicas, never and 1200", rollout)
+	}
+}
+
 func TestCancelRestoresTheSnapshotsPolicyAfterConfigurationAndRegionsChange(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)

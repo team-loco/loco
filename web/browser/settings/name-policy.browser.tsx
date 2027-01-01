@@ -117,7 +117,10 @@ test("a failure policy someone else saves first stays, and the edit waits for an
 	fixture.api.on(ResourceService, {
 		updateResource: ({ failurePolicy, baseFailurePolicy }) => {
 			// Their save lands while this page's first request is on its way.
-			if (!raced) configuration.failurePolicy = theirs;
+			if (!raced) {
+				configuration.failurePolicy = theirs;
+				configuration.revision += 1n;
+			}
 			raced = true;
 			if (
 				baseFailurePolicy !== undefined &&

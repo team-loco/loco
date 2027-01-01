@@ -28580,7 +28580,7 @@
               }
             ],
             "title": "failure_policy",
-            "description": "failure_policy changes only this environment's next deployment."
+            "description": "failure_policy changes only this environment's next deployment. A rollout that regions or run start\n in the same request uses it."
           },
           "slug": {
             "type": [

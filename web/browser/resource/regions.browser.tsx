@@ -1,4 +1,4 @@
-import { DeploymentService, FailurePolicySchema } from "@gen/loco/deployment/v1/deployment_pb";
+import { DeploymentService, FailurePolicySchema, RestartPolicy } from "@gen/loco/deployment/v1/deployment_pb";
 import { create, equals } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { RegionAvailability, RegionTargetSchema, ResourceService } from "@gen/loco/resource/v1/resource_pb";
@@ -109,44 +109,115 @@ test("a never-deployed resource saves an added region with the saved region's si
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
 
-test("regions and the failure policy save in one click, and a policy that failed saves on the next one", async () => {
+/** The fixture's API with both checks: a region save against the revision, a policy save against its base. */
+function checkedFixture() {
 	const fixture = neverDeployedFixture();
 	const configuration = fixture.state.resource.environments[0]!;
-	let down = true;
+	const spec = configuration.spec!.spec;
+	if (spec.case !== "service") throw new Error("the fixture configures a service");
+	const server = { down: false };
 	fixture.api.on(ResourceService, {
 		updateResource: ({ regions, revision, failurePolicy, baseFailurePolicy }) => {
-			if (regions !== undefined) {
-				if (revision !== configuration.revision) throw new ConnectError("regions moved", Code.FailedPrecondition);
-				if (configuration.spec?.spec.case === "service") configuration.spec.spec.value.regions = regions.targets;
-			}
-			if (failurePolicy !== undefined) {
-				if (down) throw new ConnectError("down", Code.Unavailable);
-				if (!equals(FailurePolicySchema, baseFailurePolicy!, configuration.failurePolicy!))
-					throw new ConnectError("policy moved", Code.FailedPrecondition);
-				configuration.failurePolicy = failurePolicy;
-			}
+			if (server.down) throw new ConnectError("down", Code.Unavailable);
+			const regionsMoved = regions !== undefined && revision !== configuration.revision;
+			const policyMoved =
+				failurePolicy !== undefined && !equals(FailurePolicySchema, baseFailurePolicy!, configuration.failurePolicy!);
+			if (regionsMoved || policyMoved) throw new ConnectError("moved", Code.FailedPrecondition);
+			if (regions !== undefined) spec.value.regions = regions.targets;
+			if (failurePolicy !== undefined) configuration.failurePolicy = failurePolicy;
 			configuration.revision += 1n;
 			return {};
 		},
 	});
+	const theirs = {
+		regions: () => {
+			spec.value.regions[WEST]!.cpu = "500m";
+			configuration.revision += 1n;
+		},
+		policy: () => {
+			configuration.failurePolicy = create(FailurePolicySchema, {
+				restartPolicy: RestartPolicy.ALWAYS,
+				deployTimeoutSeconds: 300,
+			});
+			configuration.revision += 1n;
+		},
+	};
+	return { fixture, server, configuration, regions: () => spec.value.regions, theirs };
+}
+
+const saveButton = () => page.getByRole("button", { name: "Save", exact: true });
+const always = () => page.getByRole("button", { name: "Always", exact: true });
+
+async function editRegionsAndTimeout(fixture: ReturnType<typeof regionsFixture>) {
 	await renderResource(fixture, { group: "compute" });
 	await toggle(EAST).click();
 	await openGroup("Rollout");
 	await field("Deploy timeout").fill("600");
-	const save = page.getByRole("button", { name: "Save", exact: true });
-	await save.click();
+}
+
+test("regions and the failure policy save in one request, and a failed one keeps both edits", async () => {
+	const { fixture, server, configuration, regions } = checkedFixture();
+	server.down = true;
+	await editRegionsAndTimeout(fixture);
+	await saveButton().click();
 	await expect.element(page.getByText("Some changes to Public Shop were not saved", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("2 unsaved changes", { exact: true })).toBeVisible();
+	await openGroup("Rollout");
 	await expect.element(field("Deploy timeout")).toHaveValue("600");
-	down = false;
-	await save.click();
+	server.down = false;
+	await saveButton().click();
 	await expect.element(discard()).not.toBeInTheDocument();
+	expect(Object.keys(regions()).toSorted()).toEqual([WEST, EAST].toSorted());
 	expect(configuration.failurePolicy?.deployTimeoutSeconds).toBe(600);
-	const requests = fixture.api.requests(ResourceService, "updateResource");
-	expect(requests.map((request) => [request.regions !== undefined, request.failurePolicy !== undefined])).toEqual([
-		[true, false],
-		[false, true],
-		[false, true],
-	]);
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(2);
+});
+
+test("a policy someone else changed keeps the region and policy edits for the next save", async () => {
+	const { fixture, configuration, regions, theirs } = checkedFixture();
+	await editRegionsAndTimeout(fixture);
+	theirs.policy();
+	await saveButton().click();
+	await expect
+		.element(page.getByText("Showing its current settings with your changes on top. Check them and save again."))
+		.toBeVisible();
+	await expect.element(always()).toHaveAttribute("aria-pressed", "true");
+	await expect.element(field("Deploy timeout")).toHaveValue("600");
+	await saveButton().click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(Object.keys(regions()).toSorted()).toEqual([WEST, EAST].toSorted());
+	expect(configuration.failurePolicy).toMatchObject({ restartPolicy: RestartPolicy.ALWAYS, deployTimeoutSeconds: 600 });
+});
+
+test("regions someone else changed with the policy drop the region edits, say so and keep the policy edit", async () => {
+	const { fixture, configuration, regions, theirs } = checkedFixture();
+	await editRegionsAndTimeout(fixture);
+	theirs.regions();
+	theirs.policy();
+	await saveButton().click();
+	await expect
+		.element(page.getByText("Showing its current settings. Make your region changes again, check the rest and save."))
+		.toBeVisible();
+	await expect.element(always()).toHaveAttribute("aria-pressed", "true");
+	await expect.element(field("Deploy timeout")).toHaveValue("600");
+	await saveButton().click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(Object.keys(regions())).toEqual([WEST]);
+	expect(regions()[WEST]?.cpu).toBe("500m");
+	expect(configuration.failurePolicy).toMatchObject({ restartPolicy: RestartPolicy.ALWAYS, deployTimeoutSeconds: 600 });
+});
+
+test("a region edit alone stays when someone else changed the policy", async () => {
+	const { fixture, configuration, regions, theirs } = checkedFixture();
+	await renderResource(fixture, { group: "compute" });
+	await toggle(EAST).click();
+	theirs.policy();
+	await saveButton().click();
+	await expect.element(page.getByText("Public Shop changed since you opened it", { exact: true })).toBeVisible();
+	await expect.element(toggle(EAST)).toHaveAttribute("aria-pressed", "true");
+	await saveButton().click();
+	await expect.element(discard()).not.toBeInTheDocument();
+	expect(Object.keys(regions()).toSorted()).toEqual([WEST, EAST].toSorted());
+	expect(configuration.failurePolicy?.restartPolicy).toBe(RestartPolicy.ALWAYS);
 });
 
 test("after every region is cleared, a region turned on takes the service defaults", async () => {

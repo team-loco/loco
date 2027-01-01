@@ -2229,7 +2229,8 @@ export type UpdateResourceRequest = Message<"loco.resource.v1.UpdateResourceRequ
   revision: bigint;
 
   /**
-   * failure_policy changes only this environment's next deployment.
+   * failure_policy changes only this environment's next deployment. A rollout that regions or run start
+   * in the same request uses it.
    *
    * @generated from field: optional loco.deployment.v1.FailurePolicy failure_policy = 6;
    */
@@ -2352,7 +2353,8 @@ export type UpdateResourceRequestJson = {
   revision?: string;
 
   /**
-   * failure_policy changes only this environment's next deployment.
+   * failure_policy changes only this environment's next deployment. A rollout that regions or run start
+   * in the same request uses it.
    *
    * @generated from field: optional loco.deployment.v1.FailurePolicy failure_policy = 6;
    */
