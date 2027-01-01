@@ -20,6 +20,8 @@ import (
 	"github.com/team-loco/loco/api/limits"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -402,41 +404,68 @@ func TestSuspensionCancelsBuildsAndRefusesNewOnes(t *testing.T) {
 	wantSuspendedError(t, err)
 }
 
+// pendingFor is what the API sends the bucket's cluster when it reports the bucket at revision.
+func (b *bucketFixture) pendingFor(t *testing.T, placement genDb.Placement, revision int64) []*agentv1.SyncResponse {
+	t.Helper()
+	var sent []*agentv1.SyncResponse
+	session := newSyncSession(b.agent, placement.ClusterID, skipKeptWorkspaces(func(msg *agentv1.SyncResponse) error {
+		sent = append(sent, msg)
+		return nil
+	}))
+	entry := &agentv1.InventoryEntry{PlacementId: placement.ID.String(), Revision: revision}
+	if err := session.reconcileInventory(
+		t.Context(), &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{entry}},
+	); err != nil {
+		t.Fatalf("reconcile inventory: %v", err)
+	}
+	return sent
+}
+
 func TestSuspensionKeepsTheBucketOnItsCluster(t *testing.T) {
 	t.Parallel()
 	b := newBucketFixture(t)
 	stored := b.bucketPlacement(t)
-	// pending is what the API sends a cluster that holds the bucket at revision.
-	pending := func(revision int64) []*agentv1.SyncResponse {
-		t.Helper()
-		var sent []*agentv1.SyncResponse
-		session := newSyncSession(b.agent, stored.ClusterID, skipKeptWorkspaces(func(msg *agentv1.SyncResponse) error {
-			sent = append(sent, msg)
-			return nil
-		}))
-		entry := &agentv1.InventoryEntry{PlacementId: stored.ID.String(), Revision: revision}
-		if err := session.reconcileInventory(
-			t.Context(), &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{entry}},
-		); err != nil {
-			t.Fatalf("reconcile inventory: %v", err)
-		}
-		return sent
+	if rules := b.placedBucket(t, b.bucketID).ExpiryRules; len(rules) == 0 {
+		t.Fatal("the bucket has no expiry rules to pause")
 	}
 
 	b.mustSuspend(t)
-	sent := pending(stored.DesiredRevision)
+	sent := b.pendingFor(t, stored, stored.DesiredRevision)
 	if len(sent) != 1 || sent[0].GetApply() == nil {
 		t.Fatalf("sent %v to a suspended organization's cluster, want the bucket applied", sent)
 	}
+	var delivered locoControllerV1.PlacementPayload
+	if err := json.Unmarshal(sent[0].GetApply().GetApplication(), &delivered); err != nil {
+		t.Fatal(err)
+	}
+	if bucket := delivered.AppSpec.BucketSpec; !bucket.WritesPaused || len(bucket.ExpiryRules) != 0 {
+		t.Errorf("delivered %+v, want writes paused and no expiry rules", bucket)
+	}
 	suspended := b.bucketPlacement(t)
 	b.agent.recordApplied(t.Context(), stored.ClusterID, applied(stored.ID, suspended.DesiredRevision))
-	if sent = pending(suspended.DesiredRevision); len(sent) != 0 {
+	if sent = b.pendingFor(t, stored, suspended.DesiredRevision); len(sent) != 0 {
 		t.Fatalf("sent %v to a cluster that holds the suspended bucket, want nothing", sent)
 	}
 
 	b.mustResume(t)
-	sent = pending(suspended.DesiredRevision)
+	sent = b.pendingFor(t, stored, suspended.DesiredRevision)
 	if len(sent) != 1 || !bytes.Equal(sent[0].GetApply().GetApplication(), stored.DesiredSpec) {
 		t.Fatalf("sent %v after the resume, want an Apply of the original spec", sent)
+	}
+}
+
+func TestDeletingASuspendedOrganizationsBucketDeletesItsData(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	b.mustSuspend(t)
+	placement := b.bucketPlacement(t)
+	if _, err := b.resources.DeleteResource(
+		b.as(t, genDb.ScopeAdmin), &resourcev1.DeleteResourceRequest{ResourceId: b.bucketID.String()},
+	); err != nil {
+		t.Fatal(err)
+	}
+	sent := b.pendingFor(t, placement, placement.DesiredRevision)
+	if len(sent) != 1 || sent[0].GetDelete() == nil {
+		t.Fatalf("sent %v after the delete, want a Delete", sent)
 	}
 }

@@ -504,13 +504,8 @@ func TestKeepWorkspacesLimitCountsOnlyDeletesItStarts(t *testing.T) {
 			return c.Delete(ctx, obj, opts...)
 		},
 	})
-	if err := a.KeepWorkspaces(
-		ctx,
-		&agentv1.KeepWorkspaces{OrphanPlacementIds: orphanIDs},
-	); !errors.Is(
-		err,
-		errRefused,
-	) {
+	err := a.KeepWorkspaces(ctx, &agentv1.KeepWorkspaces{OrphanPlacementIds: orphanIDs})
+	if !errors.Is(err, errRefused) {
 		t.Fatalf("KeepWorkspaces = %v, want the refusals", err)
 	}
 	if exists(t, a, orphan) || exists(t, a, dropped) {
