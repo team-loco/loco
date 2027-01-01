@@ -256,6 +256,24 @@ func printTable(stdout io.Writer, headers []string, rows [][]string) error {
 	return err
 }
 
+// factIndent is the left margin of a resource's facts.
+const factIndent = "  "
+
+// printFacts prints one fact per line. The terminal wraps a long one, which can still be copied whole.
+func printFacts(stdout io.Writer, facts []string) error {
+	lines := strings.ReplaceAll(strings.Join(facts, "\n"), "\n", "\n"+factIndent)
+	_, err := lipgloss.Fprintln(stdout, factIndent+lines+"\n")
+	return err
+}
+
+// wrapFact is label and text, wrapped between words at the terminal's width and indented below the text.
+func wrapFact(stdout io.Writer, label, text string) string {
+	if width := ui.TerminalWidth(stdout); width > 0 {
+		text = lipgloss.Wrap(text, max(1, width-len(factIndent)-len(label)), "")
+	}
+	return label + strings.ReplaceAll(text, "\n", "\n"+strings.Repeat(" ", len(label)))
+}
+
 // age is a duration in its largest whole unit, such as 45s, 12m, 3h or 2d.
 func age(d time.Duration) string {
 	switch {

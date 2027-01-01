@@ -1,0 +1,25 @@
+# A narrow terminal gets the message of a volume wrapped under its label, and the address of a bucket whole.
+[windows] skip
+
+fakeapi volume pgdata us-ca-1 10
+fakeapi volume-problem pgdata 'The volume has a problem.' 'the disk is gone'
+env NO_COLOR=1
+exec terminal 40 resource status pgdata
+stdout '^  Region:      us-ca-1\n  Size:        10 GiB\n'
+stdout '^  Message:     The volume has a problem\.\n               the disk is gone\n'
+
+# The terminal helper fails on a line past the width, which the unbroken address is.
+fakeapi bucket uploads us-ca-1
+! exec terminal 40 resource status uploads
+stdout '^  Region:  us-ca-1\n  Address: https://uploads-1a2b3c4d\.s3\.us-ca-1\.apps\.loco\.test\n'
+stderr 'exceeds terminal width'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"
