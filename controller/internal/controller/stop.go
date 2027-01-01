@@ -70,7 +70,7 @@ func exhaustedRevision(
 			Replica:           status.Name,
 			Restarts:          restarts,
 			LastRestart:       &last,
-			Detail:            cause,
+			Detail:            fullDiskCause(&replica.pod, cause),
 			Facts:             facts,
 			At:                metav1.NewTime(now),
 		}

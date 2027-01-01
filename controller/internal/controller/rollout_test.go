@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
@@ -257,6 +258,39 @@ func TestReplicaProblemDetail(t *testing.T) {
 				t.Fatalf("problem = %+v", got)
 			}
 		})
+	}
+}
+
+func TestARestartSaysThatADiskIsFull(t *testing.T) {
+	now := time.Now()
+	withVolume := map[string]string{locolabels.LabelVolumeID: "pgdata"}
+	for _, tt := range []struct {
+		name, output string
+		labels       map[string]string
+		want         string
+	}{
+		{"PostgreSQL", "PANIC:  could not write: No space left on device\nLOG:  shut down", withVolume, detailDiskFull},
+		{"Node.js", "Error: ENOSPC: no space left on device, write", withVolume, detailDiskFull},
+		{"another failure", "PANIC:  could not open file: Permission denied", withVolume, ""},
+		{"no volume", "No space left on device", nil, ""},
+	} {
+		exit := corev1.ContainerState{Terminated: &corev1.ContainerStateTerminated{
+			ExitCode: 1, FinishedAt: metav1.NewTime(now.Add(-time.Second)), Message: tt.output,
+		}}
+		waiting := corev1.ContainerState{Waiting: &corev1.ContainerStateWaiting{Reason: reasonCrashLoopBackOff}}
+		for state, status := range map[string]corev1.ContainerStatus{
+			"exited":           {State: exit},
+			"between restarts": {RestartCount: 3, State: waiting, LastTerminationState: exit},
+		} {
+			t.Run(tt.name+" "+state, func(t *testing.T) {
+				pod := corev1.Pod{Labels: tt.labels}
+				pod.Status.ContainerStatuses = []corev1.ContainerStatus{status}
+				got := replicaProblem(observed(now, pod), testRestartPolicy, testHealthyAfter, now)
+				if got == nil || got.Reason != locov1alpha1.ProblemRestarting || got.Detail != tt.want {
+					t.Fatalf("problem = %+v, want the detail %q", got, tt.want)
+				}
+			})
+		}
 	}
 }
 

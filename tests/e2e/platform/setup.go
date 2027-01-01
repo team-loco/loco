@@ -528,6 +528,14 @@ exec nginx -c /tmp/e2e-nginx.conf -g 'daemon off;'`,
 	if err = mirrorImage(ctx, source, p.VolumeImage, target, nil, VolumeImageFolder); err != nil {
 		return err
 	}
+	p.PostgresImage = host + "/postgres:e2e"
+	postgres, err := p.mirrorUpstream(ctx, fromImage(p.root, "tests/e2e/fixtures/postgres/Dockerfile"), host, target)
+	if err != nil {
+		return err
+	}
+	if err = mirrorImage(ctx, postgres, p.PostgresImage, target, nil); err != nil {
+		return err
+	}
 	if p.Buckets {
 		p.AWSCLIImage = host + "/aws-cli:e2e"
 		cli := fromImage(p.root, "tests/e2e/fixtures/aws-cli/Dockerfile")
