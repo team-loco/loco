@@ -546,9 +546,9 @@ export function ObservabilitySection({
 						Configure SDK environment
 					</label>
 					<p id="observability-injectOtel-hint" className="m-0 text-[13px] text-fg3">
-						Loco sets variables that make your app's OpenTelemetry SDK send traces to Loco, and turn off its metrics and
-						logs. A variable you set replaces only Loco's value for it. Loco leaves metrics and logs on if you set your
-						own OTLP endpoint for them.
+						Loco sets variables that make your app's OpenTelemetry SDK send its traces to Loco. The SDK's own metrics
+						and logs stay off unless you set your own OTLP endpoint for them. A variable you set replaces Loco's value
+						for it.
 					</p>
 				</div>
 				<Switch
