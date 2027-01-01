@@ -17,6 +17,17 @@ message VolumeSpec {
   }];
   // The disk's size in gibibytes. It only grows.
   int32 size_gib = 2 [(buf.validate.field).int32.gte = 1];
+  // The copy Loco fills the new disk with before a service or job can use it, fixed once the volume
+  // exists. The region must be the copied volume's and the size at least that volume's.
+  VolumeRestoreSource restore_from = 3;
+}
+
+// VolumeRestoreSource is one copy of a volume of the same environment, which ListVolumeBackups lists.
+message VolumeRestoreSource {
+  // The resource ID of the copied volume. It can be one that is being deleted.
+  string volume_id = 1 [(buf.validate.field).string.uuid = true];
+  // The copy's id in VolumeBackup.
+  string backup_id = 2 [(buf.validate.field).string.pattern = "^[0-9a-f]{64}$"];
 }
 
 // VolumeMount is the volume a service or job reads and writes, and where its container sees it. The
