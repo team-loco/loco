@@ -527,3 +527,44 @@ func TestReplacementPlacementIgnoresPredecessorPods(t *testing.T) {
 func testDeploymentUID(app *locov1alpha1.Placement) types.UID {
 	return types.UID("deployment-" + string(app.UID))
 }
+
+func TestRolloutIsUnavailableWhileItsReplicasAreNotReady(t *testing.T) {
+	now := replicaTestNow
+	app := workspaceApp("stale-deployment", "stale-deployment")
+	app.Annotations = map[string]string{locov1alpha1.KeyPlacementRevision: "2"}
+	app.Status.ObservedPlacementRevision = 2
+	serving := &corev1.Pod{
+		Name:      "counted-pod",
+		UID:       "counted-pod",
+		Namespace: testEnvironmentNamespace(app),
+		Labels:    map[string]string{labelApp: testAppName(app)},
+		Status: corev1.PodStatus{Conditions: []corev1.PodCondition{
+			{Type: corev1.PodReady, Status: corev1.ConditionTrue},
+		}},
+	}
+	set := ownedAtRevision(app, serving, "2")
+	c := fake.NewClientBuilder().WithScheme(workspaceTestScheme(t)).WithObjects(serving, set).Build()
+	r := &PlacementReconciler{Client: c, APIReader: c, HealthyAfter: testHealthyAfter}
+	// The Deployment's status still counts the deleted pod.
+	dep := appsv1ac.Deployment(testAppName(app), serving.Namespace).WithUID(testDeploymentUID(app)).WithGeneration(1).
+		WithSpec(appsv1ac.DeploymentSpec().WithReplicas(1)).
+		WithStatus(appsv1ac.DeploymentStatus().WithObservedGeneration(1).
+			WithReplicas(1).WithUpdatedReplicas(1).WithReadyReplicas(1).WithAvailableReplicas(1))
+	observe := func() *locov1alpha1.RolloutStatus {
+		t.Helper()
+		if _, err := r.observeReplicas(t.Context(), app, dep, now); err != nil {
+			t.Fatal(err)
+		}
+		return app.Status.Rollout
+	}
+	if rollout := observe(); !rollout.Available || !rollout.Healthy {
+		t.Fatalf("serving rollout = %+v, want available and healthy", rollout)
+	}
+	if err := c.Delete(t.Context(), serving); err != nil {
+		t.Fatal(err)
+	}
+	if rollout := observe(); rollout.Available || rollout.Healthy {
+		t.Errorf("rollout without a ready replica: available %t, healthy %t, want neither",
+			rollout.Available, rollout.Healthy)
+	}
+}

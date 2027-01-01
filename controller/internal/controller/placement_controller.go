@@ -1053,12 +1053,17 @@ func deploymentReady(dep *appsv1ac.DeploymentApplyConfiguration, replicas int32,
 }
 
 func setReadyReplicas(app *locov1alpha1.Placement) {
-	app.Status.ReadyReplicas = 0
-	for _, replica := range app.Status.Rollout.Replicas {
+	app.Status.ReadyReplicas = readyReplicas(app.Status.Rollout.Replicas)
+}
+
+func readyReplicas(replicas []locov1alpha1.ReplicaStatus) int32 {
+	var ready int32
+	for _, replica := range replicas {
 		if replica.Ready {
-			app.Status.ReadyReplicas++
+			ready++
 		}
 	}
+	return ready
 }
 
 // ensureHTTPRoute ensures the HTTPRoute exists for traffic ingress (Envoy Gateway)

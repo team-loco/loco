@@ -128,7 +128,6 @@ func (r *PlacementReconciler) observeReplicas(
 	policy := app.Spec.ServiceSpec.RestartPolicy
 	rollout := &locov1alpha1.RolloutStatus{
 		DesiredReplicas: ptr.Deref(dep.Spec.Replicas, 0),
-		Available:       rolloutAvailable(dep, app),
 		Stopped:         stoppedRevision(app),
 	}
 	if rollout.Stopped != nil && rollout.DesiredReplicas == 0 {
@@ -156,7 +155,9 @@ func (r *PlacementReconciler) observeReplicas(
 	}
 	sort.Slice(rollout.Replicas, func(i, j int) bool { return rollout.Replicas[i].Name < rollout.Replicas[j].Name })
 	sort.Slice(current, func(i, j int) bool { return current[i].pod.Name < current[j].pod.Name })
-	rollout.Available = rollout.Available || keepsServing(previous, current, revision, rollout.DesiredReplicas)
+	// The Deployment's status can still count a pod that is gone or unready.
+	available := rolloutAvailable(dep, app) && readyReplicas(rollout.Replicas) >= ptr.Deref(dep.Spec.Replicas, 0)
+	rollout.Available = available || keepsServing(previous, current, revision, rollout.DesiredReplicas)
 	rollout.ProvenRevision = previous.ProvenRevision
 	rollout.DeployedRevision = previous.DeployedRevision
 	// Restarts stop a revision only until it proves itself; a proven revision keeps running.
