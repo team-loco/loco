@@ -15,8 +15,9 @@ function firstProblem(graph: Graph, layout: MapLayout) {
 }
 
 /**
- * A flex scroller's content, in the middle when there is room. It opens the scroller on the first problem, or on its top left. It places the scroller
- * once: a later change leaves the reader where they are. One that doesn't scroll upwards opens at its top.
+ * A flex scroller's content, in the middle when there is room. It opens the scroller on the first problem, or on its
+ * top left. It places the scroller once: a later change leaves the reader where they are. One that doesn't scroll
+ * upwards opens at its top.
  */
 export function OpenOnProblem({
 	graph,
