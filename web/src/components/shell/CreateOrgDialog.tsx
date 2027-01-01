@@ -1,6 +1,7 @@
 import { getOption } from "@bufbuild/protobuf";
-import { useMutation, useQuery } from "@connectrpc/connect-query";
+import { createConnectQueryKey, useMutation, useQuery } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
+import { getScopes } from "@gen/loco/token/v1/token-TokenService_connectquery";
 import { createWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { useRef, useState } from "react";
 import { toast } from "@/lib/toast";
@@ -60,7 +61,15 @@ export function CreateOrgDialog({
 		try {
 			orgId ??= (await orgMutation.mutateAsync({ name: trimmed })).orgId;
 			const { workspaceId } = await workspaceMutation.mutateAsync({ orgId, name: "default" });
-			await queryClient.invalidateQueries();
+			// The organization's page needs it in the list, with the role its creator holds on it.
+			await Promise.all([
+				queryClient.invalidateQueries({
+					queryKey: createConnectQueryKey({ schema: listUserOrgs, cardinality: undefined }),
+				}),
+				queryClient.invalidateQueries({
+					queryKey: createConnectQueryKey({ schema: getScopes, cardinality: undefined }),
+				}),
+			]);
 			toast.success(withCode`Created ${trimmed}`, { description: "With a default workspace" });
 			handleOpenChange(false);
 			onSuccess(orgId, workspaceId);

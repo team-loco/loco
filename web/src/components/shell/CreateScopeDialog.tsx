@@ -1,5 +1,6 @@
-import { useMutation } from "@connectrpc/connect-query";
-import { createWorkspace } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
+import { createConnectQueryKey, useMutation } from "@connectrpc/connect-query";
+import { getScopes } from "@gen/loco/token/v1/token-TokenService_connectquery";
+import { createWorkspace, listOrgWorkspaces } from "@gen/loco/workspace/v1/workspace-WorkspaceService_connectquery";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -82,7 +83,13 @@ function CreateWorkspaceForm({ fixedOrgId, onDone }: { fixedOrgId: string | unde
 				name: trimmed,
 				description: description.trim() === "" ? undefined : description.trim(),
 			});
-			await queryClient.invalidateQueries();
+			void queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({ schema: listOrgWorkspaces, cardinality: undefined }),
+			});
+			// The workspace's page needs the role its creator holds on it.
+			await queryClient.invalidateQueries({
+				queryKey: createConnectQueryKey({ schema: getScopes, cardinality: undefined }),
+			});
 			onDone();
 			void navigate(workspacePath(orgId, res.workspaceId));
 		} catch (err) {

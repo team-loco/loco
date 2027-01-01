@@ -352,6 +352,7 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 	const listed = nodes.data?.nodes.find((n) => n.name === selected);
 	// A cluster whose agent reports no reservations, such as the control plane, lists its nodes alone.
 	const unreserved = nodes.isSuccess && sample === undefined;
+	const shown = [selected, params.workspace, params.namespace, params.metric, params.others].join("|");
 	const inspector = useQuery(
 		getNodeAllocations,
 		{
@@ -371,6 +372,9 @@ export function ClusterNodes({ clusterId }: { clusterId: string }) {
 			// Polling keeps the selected node's capacity and freshness current, even off the list page.
 			refetchInterval: 30_000,
 			enabled: sample !== undefined,
+			meta: { shown },
+			// Searching, sorting and paging keep the rows; another node or namespace never borrows them.
+			placeholderData: (previous, last) => (last?.meta?.["shown"] === shown ? previous : undefined),
 		},
 	);
 	const data = inspector.data;
