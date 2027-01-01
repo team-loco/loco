@@ -17,6 +17,7 @@ import { ImageRef } from "@/components/design/ImageRef";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { RowMenu } from "@/components/design/RowMenu";
 import { CellText, type DataColumn, DataTable, expandColumn, useDataTable } from "@/components/design/DataTable";
+import { ReasonNote } from "@/components/design/ReasonNote";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { toastConnectError } from "@/lib/error-handler";
 import { railpackStart } from "@/lib/start-command";
@@ -100,16 +101,7 @@ export function BuildLog({ build, workspaceId }: { build: Build; workspaceId: st
 export function BuildMessage({ build }: { build: Build }) {
 	const message = buildMessage(build);
 	if (message === undefined) return null;
-	return (
-		<div
-			className={cn(
-				"shrink-0 rounded-md px-2.5 py-2 text-[12.5px] [overflow-wrap:anywhere]",
-				build.status === BuildStatus.FAILED ? "bg-bad-bg text-bad-fg" : "bg-panel2 text-fg2",
-			)}
-		>
-			{message}
-		</div>
-	);
+	return <ReasonNote reason={message} failed={build.status === BuildStatus.FAILED} />;
 }
 
 /** A build's log under its heading, with a link to the same lines on the Logs page. */

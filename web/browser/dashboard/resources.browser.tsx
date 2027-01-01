@@ -300,3 +300,30 @@ test("a caller whose grants are in another workspace sees no resources, not an e
 		.element(page.getByText("You have access to 0 resources in this workspace", { exact: true }))
 		.toBeVisible();
 });
+
+test("a status with a note shows it and a click on it opens the resource", async () => {
+	const crashing = create(ResourceSchema, {
+		id: "res-0",
+		workspaceId: "wks-1",
+		slug: longName,
+		name: longName,
+		type: ResourceType.SERVICE,
+		environmentStatuses: [
+			{
+				environmentId: "env-1",
+				status: ResourceStatus.DEGRADED,
+				regions: [{ region: "us-ca-1", desiredReplicas: 1, message: "The app exited with code 1" }],
+			},
+		],
+	});
+	const api = dashboardApi().on(ResourceService, {
+		listWorkspaceResources: () => ({ resources: [crashing], totalCount: 1 }),
+	});
+	const { router } = await setup("resources", desktop, api);
+	const badge = resourcesTable().getByText("Degraded", { exact: true });
+	await badge.hover();
+	await expect.element(page.getByText("The app exited with code 1", { exact: true })).toBeVisible();
+	await expect.element(badge).toHaveAttribute("tabindex", "0");
+	await badge.click();
+	await expect.poll(() => router.state.location.pathname).toBe("/org/org-1/wks/wks-1/resource/res-0");
+});
