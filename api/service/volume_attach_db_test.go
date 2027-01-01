@@ -81,6 +81,13 @@ func (f *volumeFixture) stored(t *testing.T) string {
 	return stored
 }
 
+// useVolume makes another resource the volume's user.
+func (f *volumeFixture) useVolume(t *testing.T, resourceID uuid.UUID) {
+	t.Helper()
+	f.exec(t, "INSERT INTO volume_mounts (resource_id, environment_id, volume_id) VALUES ($1, $2, $3)",
+		resourceID, f.envID, f.volumeID)
+}
+
 // runsOnlyIn checks that the resource's one placement is on the cluster with the volume mounted.
 func (f *volumeFixture) runsOnlyIn(t *testing.T, clusterID, volumeID uuid.UUID) {
 	t.Helper()
@@ -135,8 +142,7 @@ func TestAttachingMovesAServiceToTheVolumeInOneRollout(t *testing.T) {
 			t.Errorf("%s changed the service from\n%s\nto\n%s", name, before, after)
 		}
 	}
-	f.exec(t, "INSERT INTO volume_mounts (resource_id, environment_id, volume_id) VALUES ($1, $2, $3)",
-		rival, f.envID, f.volumeID)
+	f.useVolume(t, rival)
 	before = f.stored(t)
 	if err := f.update(t, f.attachRequest(t, f.mount(), testRegion)); !errors.Is(err, errVolumeTaken) {
 		t.Errorf("attach a volume in use = %v, want %v", err, errVolumeTaken)
@@ -203,6 +209,7 @@ func TestAServiceSwitchesVolumesInOneSave(t *testing.T) {
 				cluster = f.otherCluster
 			}
 			f.runsOnlyIn(t, cluster, second)
+			f.wantHeld(t, "while the version with the second volume starts")
 			if user := f.attachedTo(t); user != "" {
 				t.Errorf("the first volume is still used by %q", user)
 			}
@@ -215,21 +222,8 @@ func TestAttachingMovesAJobToTheVolumeInOneVersion(t *testing.T) {
 	f := newTwoRegionVolumeFixture(t)
 	spec := testJobSpec()
 	spec.Regions = map[string]*resourcev1.RegionTarget{secondRegion: spec.GetRegions()[testRegion]}
-	created, err := f.resources.CreateResource(f.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
-		WorkspaceId: f.workspaceID(t).String(), Name: "backup", Type: resourcev1.ResourceType_RESOURCE_TYPE_JOB,
-		EnvironmentId: f.envID.String(),
-		Spec:          &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: spec}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.resourceID = uuid.MustParse(created.GetResourceId())
-	if _, err = deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
-		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
-		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &deploymentv1.JobDeploymentSpec{
-			Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-		}}},
-	}); err != nil {
+	f.useJob(t, spec)
+	if err := f.deployJob(t, nil); err != nil {
 		t.Fatal(err)
 	}
 	request := func() *resourcev1.UpdateResourceRequest {
@@ -240,12 +234,23 @@ func TestAttachingMovesAJobToTheVolumeInOneVersion(t *testing.T) {
 	before := f.stored(t)
 	stale := request()
 	stale.RunRevision--
-	if err = f.update(t, stale); !errors.Is(err, errRunRevisionMoved) {
+	err := f.update(t, stale)
+	if !errors.Is(err, errRunRevisionMoved) {
 		t.Errorf("attach with stale run settings = %v, want %v", err, errRunRevisionMoved)
 	}
 	if after := f.stored(t); after != before {
 		t.Errorf("the refused attach changed the job from\n%s\nto\n%s", before, after)
 	}
+	rival := f.addService(t, "rival")
+	f.useVolume(t, rival)
+	before = f.stored(t)
+	if err = f.update(t, request()); !errors.Is(err, errVolumeTaken) {
+		t.Errorf("attach a volume in use = %v, want %v", err, errVolumeTaken)
+	}
+	if after := f.stored(t); after != before {
+		t.Errorf("attaching a volume in use changed the job from\n%s\nto\n%s", before, after)
+	}
+	f.exec(t, "DELETE FROM volume_mounts WHERE resource_id = $1", rival)
 	if err = f.update(t, request()); err != nil {
 		t.Fatalf("attach: %v", err)
 	}

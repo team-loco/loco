@@ -44,13 +44,15 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	})
 
 	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: "/data", User: new(int64(101))})
-	a.deploy(t, app)
+	a.deploy(t)
 	a.exec(t, "cp", "/etc/hostname", file)
 	written := a.exec(t, "cat", file)
-	a.deploy(t, app)
+	a.deploy(t)
 	if kept := a.exec(t, "cat", file); kept != written {
 		t.Fatalf("%s after a redeploy = %q, want %q", file, kept, written)
 	}
+	p.MustKubectl(t, "-n", a.w.Namespace, "delete", "pod", a.exec(t, "hostname"))
+	a.waitFile(t, file, written)
 	if user := a.exec(t, "id", "-u"); user != "101" {
 		t.Fatalf("the service runs as user %s, want 101", user)
 	}
@@ -76,6 +78,7 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		t.Fatalf("delete a volume in use = %v, want FAILED_PRECONDITION", err)
 	}
 	a.saveRun(t, nil)
+	a.waitFree(t)
 	deleted, err := a.deleteVolume(t, volume, false)
 	if err != nil || deleted.GetDeleteAfter() == nil {
 		t.Fatalf("delete the detached volume = %v, %v, want the time its disk goes", deleted, err)
@@ -86,15 +89,10 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		t.Fatalf("restore the volume: %v", err)
 	}
 	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: "/data", User: new(int64(101))})
-	platform.Eventually(t, volumeTimeout, "the restored volume's file", func(ctx context.Context) error {
-		out, execErr := p.Kubectl(ctx, a.execArgs("cat", file)...)
-		if execErr != nil || strings.TrimSpace(out) != written {
-			return fmt.Errorf("%s = %q, want %q: %w", file, out, written, execErr)
-		}
-		return nil
-	})
+	a.waitFile(t, file, written)
 
 	a.saveRun(t, nil)
+	a.waitFree(t)
 	for _, forGood := range []bool{false, true} {
 		if _, err = a.deleteVolume(t, volume, forGood); err != nil {
 			t.Fatalf("delete the volume, for good %t: %v", forGood, err)
@@ -141,7 +139,9 @@ func (a *volumeApp) saveRun(t *testing.T, mount *deploymentv1.VolumeMount) {
 	}
 }
 
-func (a *volumeApp) deploy(t *testing.T, app string) {
+// deploy deploys the service and waits until the new version runs. The service's status reads healthy
+// until its cluster reports that the old replica stopped.
+func (a *volumeApp) deploy(t *testing.T) {
 	t.Helper()
 	deployment, err := p.User.Deployment.CreateDeployment(t.Context(), &deploymentv1.CreateDeploymentRequest{
 		ResourceId: a.serviceID, EnvironmentId: a.w.EnvironmentID,
@@ -149,7 +149,42 @@ func (a *volumeApp) deploy(t *testing.T, app string) {
 	if err != nil {
 		t.Fatalf("deploy: %v", err)
 	}
-	waitServing(t, a.w, app, deployment.GetDeploymentId())
+	platform.Eventually(t, volumeTimeout, "the deployment to run", func(ctx context.Context) error {
+		got, getErr := p.User.Deployment.GetDeployment(ctx, &deploymentv1.GetDeploymentRequest{
+			DeploymentId: deployment.GetDeploymentId(),
+		})
+		if getErr != nil {
+			return getErr
+		}
+		status := got.GetDeployment().GetStatus()
+		if status != deploymentv1.DeploymentStatus_DEPLOYMENT_STATUS_RUNNING {
+			return fmt.Errorf("deployment is %v", status)
+		}
+		return nil
+	})
+}
+
+// waitFile waits until the service reads the contents from the file.
+func (a *volumeApp) waitFile(t *testing.T, file, contents string) {
+	t.Helper()
+	platform.Eventually(t, volumeTimeout, file+" in the service", func(ctx context.Context) error {
+		out, err := p.Kubectl(ctx, a.execArgs("cat", file)...)
+		if err != nil || strings.TrimSpace(out) != contents {
+			return fmt.Errorf("%s = %q, want %q: %w", file, out, contents, err)
+		}
+		return nil
+	})
+}
+
+// waitFree waits until no version of the service holds the volume.
+func (a *volumeApp) waitFree(t *testing.T) {
+	t.Helper()
+	platform.Eventually(t, volumeTimeout, "the older version to release the volume", func(context.Context) error {
+		if user := environmentConfiguration(t, a.volumeID, a.w.EnvironmentID).GetVolume().GetUsedBy(); user != nil {
+			return fmt.Errorf("%s holds the volume, detached %t", user.GetResourceSlug(), user.GetDetached())
+		}
+		return nil
+	})
 }
 
 func (a *volumeApp) deleteVolume(

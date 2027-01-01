@@ -457,6 +457,9 @@ func revertPlacement(
 		DeploymentID: canceled.ID, ClusterID: placement.ClusterID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
+		if movedErr := checkMovedToVolume(ctx, qtx, canceled, render.resource.Type); movedErr != nil {
+			return movedErr
+		}
 		return removePlacement(ctx, qtx, canceled.ResourceID, canceled.EnvironmentID, placement.ClusterID)
 	}
 	if err != nil {
@@ -474,6 +477,30 @@ func revertPlacement(
 	}
 	if placeErr := placeDeployment(ctx, qtx, render, previous, target, spec); placeErr != nil {
 		return fmt.Errorf("%w: %w", errDesiredSpec, placeErr)
+	}
+	return nil
+}
+
+// checkMovedToVolume refuses to remove a deployment that moved its resource to a volume's cluster: the
+// version that ran before, on another cluster, has no volume.
+func checkMovedToVolume(
+	ctx context.Context, qtx *genDb.Queries, canceled genDb.Deployment, resourceType genDb.ResourceType,
+) error {
+	spec, err := converter.StoredDeploymentSpec(canceled, resourceType)
+	if err != nil {
+		return fmt.Errorf("%w: decode deployment %s: %w", errDesiredSpec, canceled.ID, err)
+	}
+	if deploymentVolume(spec) == nil {
+		return nil
+	}
+	running, err := qtx.ListRunningPlacements(ctx, genDb.ListRunningPlacementsParams{
+		EnvironmentID: canceled.EnvironmentID, ResourceIds: []uuid.UUID{canceled.ResourceID},
+	})
+	if err != nil {
+		return fmt.Errorf("list running placements: %w", err)
+	}
+	if len(running) > 0 {
+		return errVolumeVersion
 	}
 	return nil
 }

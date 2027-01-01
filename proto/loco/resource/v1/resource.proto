@@ -323,12 +323,16 @@ message VolumeState {
   google.protobuf.Timestamp delete_after = 2;
 }
 
-// VolumeUser is the service or job a volume is attached to.
+// VolumeUser is the service or job that holds a volume: the one it is attached to, or one it was
+// detached from whose older version still runs with it.
 message VolumeUser {
   string resource_id = 1;
   string resource_slug = 2;
   string resource_name = 3;
   ResourceType resource_type = 4;
+  // detached is true while the settings no longer name the volume and an older version still runs with
+  // it. The volume is free once that version stops.
+  bool detached = 5;
 }
 
 // EnvironmentStatus is a resource's status in one environment it has an active deployment in.
@@ -614,9 +618,14 @@ message UpdateResourceRequest {
     expression: "!has(this.volume_size_gib) || this.environment_id != ''"
   };
   option (buf.validate.message).cel = {
-    id: "update_resource.run_alone"
-    message: "run is saved on its own, without regions or job, unless it has a volume"
-    expression: "!has(this.run) || has(this.run.volume) || (!has(this.regions) && !has(this.job))"
+    id: "update_resource.run_without_regions"
+    message: "run is saved on its own, without regions, unless it has a volume"
+    expression: "!has(this.run) || has(this.run.volume) || !has(this.regions)"
+  };
+  option (buf.validate.message).cel = {
+    id: "update_resource.run_without_job"
+    message: "run is saved on its own, without job, unless it has a volume"
+    expression: "!has(this.run) || has(this.run.volume) || !has(this.job)"
   };
   option (buf.validate.message).cel = {
     id: "update_resource.job_without_regions"

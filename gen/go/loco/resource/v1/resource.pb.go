@@ -1171,13 +1171,17 @@ func (x *VolumeState) GetDeleteAfter() *timestamppb.Timestamp {
 	return nil
 }
 
-// VolumeUser is the service or job a volume is attached to.
+// VolumeUser is the service or job that holds a volume: the one it is attached to, or one it was
+// detached from whose older version still runs with it.
 type VolumeUser struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ResourceId    string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
-	ResourceSlug  string                 `protobuf:"bytes,2,opt,name=resource_slug,json=resourceSlug,proto3" json:"resource_slug,omitempty"`
-	ResourceName  string                 `protobuf:"bytes,3,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
-	ResourceType  ResourceType           `protobuf:"varint,4,opt,name=resource_type,json=resourceType,proto3,enum=loco.resource.v1.ResourceType" json:"resource_type,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	ResourceId   string                 `protobuf:"bytes,1,opt,name=resource_id,json=resourceId,proto3" json:"resource_id,omitempty"`
+	ResourceSlug string                 `protobuf:"bytes,2,opt,name=resource_slug,json=resourceSlug,proto3" json:"resource_slug,omitempty"`
+	ResourceName string                 `protobuf:"bytes,3,opt,name=resource_name,json=resourceName,proto3" json:"resource_name,omitempty"`
+	ResourceType ResourceType           `protobuf:"varint,4,opt,name=resource_type,json=resourceType,proto3,enum=loco.resource.v1.ResourceType" json:"resource_type,omitempty"`
+	// detached is true while the settings no longer name the volume and an older version still runs with
+	// it. The volume is free once that version stops.
+	Detached      bool `protobuf:"varint,5,opt,name=detached,proto3" json:"detached,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1238,6 +1242,13 @@ func (x *VolumeUser) GetResourceType() ResourceType {
 		return x.ResourceType
 	}
 	return ResourceType_RESOURCE_TYPE_UNSPECIFIED
+}
+
+func (x *VolumeUser) GetDetached() bool {
+	if x != nil {
+		return x.Detached
+	}
+	return false
 }
 
 // EnvironmentStatus is a resource's status in one environment it has an active deployment in.
@@ -7244,14 +7255,15 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x06volume\x18\b \x01(\v2\x1d.loco.resource.v1.VolumeStateR\x06volume\"\x83\x01\n" +
 	"\vVolumeState\x125\n" +
 	"\aused_by\x18\x01 \x01(\v2\x1c.loco.resource.v1.VolumeUserR\x06usedBy\x12=\n" +
-	"\fdelete_after\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vdeleteAfter\"\xbc\x01\n" +
+	"\fdelete_after\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vdeleteAfter\"\xd8\x01\n" +
 	"\n" +
 	"VolumeUser\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +
 	"resourceId\x12#\n" +
 	"\rresource_slug\x18\x02 \x01(\tR\fresourceSlug\x12#\n" +
 	"\rresource_name\x18\x03 \x01(\tR\fresourceName\x12C\n" +
-	"\rresource_type\x18\x04 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\fresourceType\"\xae\x02\n" +
+	"\rresource_type\x18\x04 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\fresourceType\x12\x1a\n" +
+	"\bdetached\x18\x05 \x01(\bR\bdetached\"\xae\x02\n" +
 	"\x11EnvironmentStatus\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12)\n" +
 	"\x10environment_slug\x18\x02 \x01(\tR\x0fenvironmentSlug\x128\n" +
@@ -7360,7 +7372,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x05count\x18\x02 \x01(\x05R\x05count\"]\n" +
 	"\x11ResourceTypeCount\x122\n" +
 	"\x04type\x18\x01 \x01(\x0e2\x1e.loco.resource.v1.ResourceTypeR\x04type\x12\x14\n" +
-	"\x05count\x18\x02 \x01(\x05R\x05count\"\x80\x0f\n" +
+	"\x05count\x18\x02 \x01(\x05R\x05count\"\x8b\x10\n" +
 	"\x15UpdateResourceRequest\x12)\n" +
 	"\vresource_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\n" +
 	"resourceId\x12\x17\n" +
@@ -7377,12 +7389,13 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x03run\x18\f \x01(\v2\x1d.loco.resource.v1.RunSettingsH\aR\x03run\x88\x01\x01\x12!\n" +
 	"\frun_revision\x18\r \x01(\x03R\vrunRevision\x12R\n" +
 	"\x11bucket_cors_rules\x18\x0e \x01(\v2!.loco.resource.v1.BucketCorsRulesH\bR\x0fbucketCorsRules\x88\x01\x01\x124\n" +
-	"\x0fvolume_size_gib\x18\x0f \x01(\x05B\a\xbaH\x04\x1a\x02(\x01H\tR\rvolumeSizeGib\x88\x01\x01:\xda\a\xbaH\xd6\a\x1a\xe5\x01\n" +
+	"\x0fvolume_size_gib\x18\x0f \x01(\x05B\a\xbaH\x04\x1a\x02(\x01H\tR\rvolumeSizeGib\x88\x01\x01:\xe5\b\xbaH\xe1\b\x1a\xe5\x01\n" +
 	"2update_resource.configuration_requires_environment\x12;regions, failure_policy, job and run require environment_id\x1ar(!has(this.regions) && !has(this.failure_policy) && !has(this.job) && !has(this.run)) || this.environment_id != ''\x1a\x97\x01\n" +
 	"+update_resource.bucket_requires_environment\x12+bucket_expiry_rules requires environment_id\x1a;!has(this.bucket_expiry_rules) || this.environment_id != ''\x1a\x98\x01\n" +
 	"0update_resource.bucket_cors_requires_environment\x12)bucket_cors_rules requires environment_id\x1a9!has(this.bucket_cors_rules) || this.environment_id != ''\x1a\x8f\x01\n" +
-	"+update_resource.volume_requires_environment\x12'volume_size_gib requires environment_id\x1a7!has(this.volume_size_gib) || this.environment_id != ''\x1a\xb6\x01\n" +
-	"\x19update_resource.run_alone\x12Grun is saved on its own, without regions or job, unless it has a volume\x1aP!has(this.run) || has(this.run.volume) || (!has(this.regions) && !has(this.job))\x1al\n" +
+	"+update_resource.volume_requires_environment\x12'volume_size_gib requires environment_id\x1a7!has(this.volume_size_gib) || this.environment_id != ''\x1a\xa5\x01\n" +
+	"#update_resource.run_without_regions\x12@run is saved on its own, without regions, unless it has a volume\x1a<!has(this.run) || has(this.run.volume) || !has(this.regions)\x1a\x99\x01\n" +
+	"\x1fupdate_resource.run_without_job\x12<run is saved on its own, without job, unless it has a volume\x1a8!has(this.run) || has(this.run.volume) || !has(this.job)\x1al\n" +
 	"#update_resource.job_without_regions\x12\x1fa job's regions are part of job\x1a$!has(this.job) || !has(this.regions)B\a\n" +
 	"\x05_nameB\x0e\n" +
 	"\f_descriptionB\n" +

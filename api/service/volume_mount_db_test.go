@@ -10,6 +10,7 @@ import (
 
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -74,9 +75,14 @@ func (f *volumeFixture) wantPlacedVolume(t *testing.T) {
 	}
 }
 
+// attachedTo is the service or job whose settings name the volume.
 func (f *volumeFixture) attachedTo(t *testing.T) string {
 	t.Helper()
-	return f.environment(t).GetVolume().GetUsedBy().GetResourceSlug()
+	user := f.environment(t).GetVolume().GetUsedBy()
+	if user.GetDetached() {
+		return ""
+	}
+	return user.GetResourceSlug()
 }
 
 func TestServiceRunsOnTheClusterThatHoldsItsVolume(t *testing.T) {
@@ -220,8 +226,13 @@ func TestAttachingNeedsSettingsTheVolumeAllows(t *testing.T) {
 	}
 	err = saveRunAs(t, f.deployFixture, f.envID, &resourcev1.RunSettings{Volume: f.mount()},
 		runRevision(t, f.deployFixture))
-	if err == nil {
-		t.Error("attach without access to the volume succeeded")
+	if !errors.Is(err, ErrResourceNotFound) {
+		t.Errorf("attach without access to the volume = %v, want %v", err, ErrResourceNotFound)
+	}
+	service := imageService()
+	service.Volume = f.mount()
+	if _, err = deployServiceIn(t, f.deployFixture, service, f.envID); !errors.Is(err, ErrResourceNotFound) {
+		t.Errorf("deploy with a volume the caller cannot read = %v, want %v", err, ErrResourceNotFound)
 	}
 	if _, err = f.deleteVolume(t, testVolumeSlug, false); err != nil {
 		t.Fatal(err)
@@ -322,34 +333,169 @@ func TestRedeployOfAServiceWithAVolumeNeedsNoSpareRoom(t *testing.T) {
 		t.Fatalf("redeploy without a volume in a full region = %v, want %v", err, errNoRoom)
 	}
 	if _, err := f.deployMount(t, f.mount()); err != nil {
+		t.Fatalf("attach in a full region: %v", err)
+	}
+	f.finishRollouts(t)
+	if _, err := f.deployMount(t, nil); err != nil {
 		t.Fatalf("redeploy with a volume in a full region: %v", err)
 	}
+}
+
+func TestAServiceWithAVolumeGrowsOnlyIntoRoomOnItsNode(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	seedDeployment(t, f.deployFixture, sameRegionSpec)
+	deployCPU := func(cpu string) error {
+		service := imageService()
+		service.Volume = f.mount()
+		service.Regions = map[string]*deploymentv1.RegionDeploymentTarget{testRegion: {Cpu: &cpu}}
+		_, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+			Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+		}, f.volumeScope())
+		return err
+	}
+	if err := deployCPU("200m"); err != nil {
+		t.Fatal(err)
+	}
+	f.reportStatus(t, &agentv1.PlacementStatus{
+		DeploymentId: f.placement(t, f.clusterID).DeploymentID.String(),
+		Available:    true, Healthy: true, Deployed: true, ReadyReplicas: 1, DesiredReplicas: 1,
+		Replicas: []*deploymentv1.Replica{{Name: "replica", Node: "b", State: "Serving", Ready: true}},
+	})
+	f.reportRoom(t, 1000, 100)
+	if err := deployCPU("400m"); !errors.Is(err, errNoRoom) {
+		t.Errorf("grow past the room on the volume's node = %v, want %v", err, errNoRoom)
+	}
+	if err := deployCPU("300m"); err != nil {
+		t.Errorf("grow into the room the old replica leaves: %v", err)
+	}
+}
+
+func TestAServiceWithAVolumeCanStopInItsRegion(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.attach(t)
+	targets, revision := regionTargets(t, f.deployFixture)
+	targets[testRegion].Enabled = false
+	if _, err := f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision,
+		Regions: &resourcev1.RegionTargets{Targets: targets},
+	}); err != nil {
+		t.Fatalf("disable the only region: %v", err)
+	}
+	if user := f.attachedTo(t); user != planSvc {
+		t.Errorf("the volume is used by %q, want the stopped service", user)
+	}
+}
+
+func TestADeployOfAnEditedVersionKeepsTheMount(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	seedDeployment(t, f.deployFixture, sameRegionSpec)
+	base, err := f.deployMount(t, f.mount())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.finishRollouts(t)
+	moved := f.mount()
+	moved.Path = "/elsewhere"
+	for _, test := range []struct {
+		mount *deploymentv1.VolumeMount
+		want  error
+	}{{moved, errVolumeBase}, {f.mount(), nil}, {nil, nil}} {
+		service := imageService()
+		service.Volume = test.mount
+		_, err = deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+			ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), BaseDeploymentId: base,
+			Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Service{Service: service}},
+		}, f.volumeScope())
+		if !errors.Is(err, test.want) {
+			t.Errorf("deploy an edited version with mount %v = %v, want %v", test.mount, err, test.want)
+		}
+	}
+	f.wantPlacedVolume(t)
+}
+
+func TestCancelingAMoveToTheVolumesClusterIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	seedDeployment(t, f.deployFixture, sameRegionSpec)
+	f.markClustersHealthy(t)
+	f.exec(t, "UPDATE clusters SET is_default = false WHERE id = $1", f.clusterID)
+	f.exec(t, "UPDATE clusters SET is_default = true WHERE id = $1", f.otherCluster)
+	if _, err := f.deployMount(t, nil); err != nil {
+		t.Fatal(err)
+	}
+	f.placement(t, f.otherCluster)
+	f.finishRollouts(t)
+	attaching, err := f.deployMount(t, f.mount())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.cancelDeployment(t, attaching); !errors.Is(err, errVolumeVersion) {
+		t.Errorf("cancel the attach = %v, want %v", err, errVolumeVersion)
+	}
+	f.wantPlacedVolume(t)
+}
+
+func TestCancelingAServicesFirstDeploymentWithAVolumeRemovesIt(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.exec(t, "UPDATE resource_environments SET spec = $2 WHERE resource_id = $1", f.resourceID, sameRegionSpec)
+	first, err := f.deployMount(t, f.mount())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = f.cancelDeployment(t, first); err != nil {
+		t.Fatalf("cancel the first deployment: %v", err)
+	}
+	if !f.placement(t, f.clusterID).DesiredDeleted {
+		t.Error("the canceled first deployment still runs")
+	}
+}
+
+// useJob makes a new job the fixture's resource.
+func (f *volumeFixture) useJob(t *testing.T, spec *resourcev1.JobSpec) {
+	t.Helper()
+	created, err := f.resources.CreateResource(f.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
+		WorkspaceId: f.workspaceID(t).String(), Name: "backup", Type: resourcev1.ResourceType_RESOURCE_TYPE_JOB,
+		EnvironmentId: f.envID.String(),
+		Spec:          &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: spec}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.resourceID = uuid.MustParse(created.GetResourceId())
+}
+
+// deployJob deploys the fixture's job with the mount, nil for a deploy that names no volume.
+func (f *volumeFixture) deployJob(t *testing.T, mount *deploymentv1.VolumeMount) error {
+	t.Helper()
+	_, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
+		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &deploymentv1.JobDeploymentSpec{
+			Build:  &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
+			Volume: mount,
+		}}},
+	}, f.volumeScope())
+	return err
 }
 
 func TestJobMountsAVolume(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
 	f.markClustersHealthy(t)
-	created, err := f.resources.CreateResource(f.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
-		WorkspaceId: f.workspaceID(t).String(), Name: "backup", Type: resourcev1.ResourceType_RESOURCE_TYPE_JOB,
-		EnvironmentId: f.envID.String(),
-		Spec:          &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Job{Job: testJobSpec()}},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.resourceID = uuid.MustParse(created.GetResourceId())
-	if _, err = deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
-		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(),
-		Spec: &deploymentv1.DeploymentSpec{Spec: &deploymentv1.DeploymentSpec_Job{Job: &deploymentv1.JobDeploymentSpec{
-			Build:  &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-			Volume: f.mount(),
-		}}},
-	}, f.volumeScope()); err != nil {
+	f.useJob(t, testJobSpec())
+	if err := f.deployJob(t, f.mount()); err != nil {
 		t.Fatalf("deploy a job with a volume: %v", err)
 	}
 	f.wantPlacedVolume(t)
-	if err = f.saveVolume(t, nil); err != nil {
+	if err := f.deployJob(t, nil); err != nil {
+		t.Fatalf("deploy the job without naming the volume: %v", err)
+	}
+	f.wantPlacedVolume(t)
+	if err := f.saveVolume(t, nil); err != nil {
 		t.Fatalf("detach from the job: %v", err)
 	}
 	if mounted := f.placedVolume(t); mounted != nil {

@@ -43,6 +43,10 @@ var (
 		connect.CodeFailedPrecondition,
 		"a service or job uses the volume; detach it first",
 	)
+	errVolumeHeld = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"an older version of a service or job still runs with the volume; the volume is free once that version stops",
+	)
 	errVolumeDeleting = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
 		"the volume is being deleted; restore it first",
@@ -398,7 +402,11 @@ func checkVolumeUnused(ctx context.Context, qtx *genDb.Queries, target volumeTar
 	if err != nil {
 		return err
 	}
-	if user := users[resourceEnvironmentKey{target.resource.ID, target.env.ID}]; user != nil {
+	user := users[resourceEnvironmentKey{target.resource.ID, target.env.ID}]
+	if user.GetDetached() {
+		return errVolumeHeld.Detail("%s runs with %s", user.GetResourceSlug(), target.resource.Slug)
+	}
+	if user != nil {
 		return errVolumeInUse.Detail("%s uses %s", user.GetResourceSlug(), target.resource.Slug)
 	}
 	return nil
@@ -569,12 +577,18 @@ func volumeUsers(
 	}
 	users := make(map[resourceEnvironmentKey]*resourcev1.VolumeUser, len(rows))
 	for _, row := range rows {
+		key := resourceEnvironmentKey{row.VolumeID, row.EnvironmentID}
+		// The service or job whose settings name the volume comes first.
+		if users[key] != nil {
+			continue
+		}
 		userType, typeErr := resourceTypeProto(string(row.Type))
 		if typeErr != nil {
 			return nil, typeErr
 		}
-		users[resourceEnvironmentKey{row.VolumeID, row.EnvironmentID}] = &resourcev1.VolumeUser{
+		users[key] = &resourcev1.VolumeUser{
 			ResourceId: row.ID.String(), ResourceSlug: row.Slug, ResourceName: row.Name, ResourceType: userType,
+			Detached: !row.Attached,
 		}
 	}
 	return users, nil

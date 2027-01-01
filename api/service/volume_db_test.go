@@ -35,8 +35,13 @@ type volumeFixture struct {
 
 func newVolumeFixture(t *testing.T) *volumeFixture {
 	t.Helper()
-	b := newBucketFixture(t)
-	f := &volumeFixture{bucketFixture: b}
+	return volumeFixtureFor(t, newDeployFixture(t))
+}
+
+// volumeFixtureFor adds the bucket and the volume to the deploy fixture.
+func volumeFixtureFor(t *testing.T, d *deployFixture) *volumeFixture {
+	t.Helper()
+	f := &volumeFixture{bucketFixture: bucketFixtureFor(t, d)}
 	f.exec(t, "UPDATE clusters SET volumes = true")
 	id, err := f.createVolume(t, testVolumeSlug, testVolumeSize, f.envID)
 	if err != nil {

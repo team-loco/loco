@@ -28217,7 +28217,7 @@
         },
         "title": "UpdateResourceRequest",
         "additionalProperties": false,
-        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without regions or job, unless it has a volume\nvolume_size_gib requires environment_id\n"
+        "description": "UpdateResourceRequest updates shared identity or one environment's runtime configuration.\nbucket_cors_rules requires environment_id\nbucket_expiry_rules requires environment_id\nregions, failure_policy, job and run require environment_id\na job's regions are part of job\nrun is saved on its own, without job, unless it has a volume\nrun is saved on its own, without regions, unless it has a volume\nvolume_size_gib requires environment_id\n"
       },
       "loco.resource.v1.UpdateResourceResponse": {
         "type": "object",
@@ -28312,11 +28312,16 @@
           "resourceType": {
             "title": "resource_type",
             "$ref": "#/components/schemas/loco.resource.v1.ResourceType"
+          },
+          "detached": {
+            "type": "boolean",
+            "title": "detached",
+            "description": "detached is true while the settings no longer name the volume and an older version still runs with\n it. The volume is free once that version stops."
           }
         },
         "title": "VolumeUser",
         "additionalProperties": false,
-        "description": "VolumeUser is the service or job a volume is attached to."
+        "description": "VolumeUser is the service or job that holds a volume: the one it is attached to, or one it was\n detached from whose older version still runs with it."
       },
       "loco.secret.v1.DeleteSecretsRequest": {
         "type": "object",

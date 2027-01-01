@@ -267,6 +267,9 @@ type Querier interface {
 	GetOrgLimitOverrides(ctx context.Context, orgID uuid.UUID) (OrgLimitOverride, error)
 	GetOrganizationByID(ctx context.Context, id uuid.UUID) (GetOrganizationByIDRow, error)
 	GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
+	// The size of the replicas a service's placement on the cluster asks for, and the node one runs on, or ''
+	// while none is reported on a node.
+	GetPlacedReplica(ctx context.Context, arg GetPlacedReplicaParams) (GetPlacedReplicaRow, error)
 	GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*string, error)
 	GetPreview(ctx context.Context, environmentID uuid.UUID) (PreviewEnvironment, error)
 	GetRegistryGrant(ctx context.Context, arg GetRegistryGrantParams) (GetRegistryGrantRow, error)
@@ -340,6 +343,8 @@ type Querier interface {
 	ListAllocationResources(ctx context.Context, arg ListAllocationResourcesParams) ([]ListAllocationResourcesRow, error)
 	ListAllocationWorkspaceNames(ctx context.Context, ids []uuid.UUID) ([]ListAllocationWorkspaceNamesRow, error)
 	ListAllocationWorkspaces(ctx context.Context, arg ListAllocationWorkspacesParams) ([]ListAllocationWorkspacesRow, error)
+	// The volumes attached to a service or job, by environment.
+	ListAttachedVolumes(ctx context.Context, resourceID uuid.UUID) ([]ListAttachedVolumesRow, error)
 	ListAuditPrincipals(ctx context.Context, ids []uuid.UUID) ([]AuditPrincipal, error)
 	// The records audit_matching selects, newest first. The organization's name comes from the organization,
 	// or from the name a record about a deleted organization holds.
@@ -517,6 +522,10 @@ type Querier interface {
 	ListUnclaimedSystemRoleEmails(ctx context.Context) ([]ListUnclaimedSystemRoleEmailsRow, error)
 	ListUndeletedBuildSources(ctx context.Context, maxBuilds int32) ([]ListUndeletedBuildSourcesRow, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
+	// The services and jobs that hold each volume: attached is true for the one whose settings name it, and
+	// false for one whose older version may still run with it. That is the newest version placed with the
+	// volume, until a later version has started on the volume's cluster or the cluster confirms the removal,
+	// and any version an unfinished job run executes.
 	ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error)
 	ListWebhookDeliveries(ctx context.Context, arg ListWebhookDeliveriesParams) ([]ListWebhookDeliveriesRow, error)
 	ListWorkspaceEnvironments(ctx context.Context, arg ListWorkspaceEnvironmentsParams) ([]Environment, error)

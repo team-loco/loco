@@ -64,7 +64,12 @@ type bucketFixture struct {
 
 func newBucketFixture(t *testing.T) *bucketFixture {
 	t.Helper()
-	f := newDeployFixture(t)
+	return bucketFixtureFor(t, newDeployFixture(t))
+}
+
+// bucketFixtureFor adds the bucket to the deploy fixture.
+func bucketFixtureFor(t *testing.T, f *deployFixture) *bucketFixture {
+	t.Helper()
 	serve := `UPDATE clusters SET domains = ARRAY[$1], object_store = true`
 	if _, err := f.pool.Exec(t.Context(), serve, testBucketAppDomain); err != nil {
 		t.Fatal(err)

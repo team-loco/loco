@@ -269,6 +269,11 @@ func (s *PlanServer) loadPlan(
 	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
 	plan.Errors = append(plan.Errors, deleteErrors(plan, disabledKinds(file, key), references.targets)...)
+	takeoverErrs, err := takeoverErrors(ctx, s.queries, plan.Operations, live.resources)
+	if err != nil {
+		return nil, err
+	}
+	plan.Errors = append(plan.Errors, takeoverErrs...)
 	if len(plan.Errors) == 0 {
 		roomErrs, roomErr := roomErrors(
 			ctx,

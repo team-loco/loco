@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -10,11 +11,13 @@ import (
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -41,14 +44,18 @@ var (
 		"the version to run has a different volume than the service or job has now; "+
 			"attach or detach the volume in its settings first",
 	)
+	errVolumeBase = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"a deploy of an edited version keeps the volume, path and user of the settings; change them there",
+	)
+	errVolumeTakeover = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "loco.yaml cannot manage a service or job that has a volume",
+	)
 )
 
 // deploymentVolume is the volume a service or job snapshot mounts, nil for none.
 func deploymentVolume(spec *deploymentv1.DeploymentSpec) *deploymentv1.VolumeMount {
-	if job := spec.GetJob(); job != nil {
-		return job.GetVolume()
-	}
-	return spec.GetService().GetVolume()
+	return cmp.Or(spec.GetJob().GetVolume(), spec.GetService().GetVolume())
 }
 
 // placementVolume is mount as a placement carries it.
@@ -60,8 +67,9 @@ func placementVolume(mount *deploymentv1.VolumeMount) *locoControllerV1.VolumeMo
 }
 
 // settleVolume completes the volume of a requested deployment. A deploy that names none keeps the
-// attached one, and one that names another needs write access to it. A redeploy or rollback must run
-// with the volume its source had.
+// attached one, and one that names another needs write access to it and a resource loco.yaml does not
+// manage. A deploy of an edited version cannot change it, and a redeploy or rollback must run with the
+// volume its source had.
 func settleVolume(
 	ctx context.Context,
 	authorizer *authz.Authorizer,
@@ -79,6 +87,13 @@ func settleVolume(
 			return errVolumeVersion
 		}
 		return nil
+	}
+	if based := d.req.GetBaseDeploymentId() != ""; based && requested != nil && !proto.Equal(requested, attached) {
+		return errVolumeBase
+	}
+	attaches := requested != nil && requested.GetVolumeId() != attached.GetVolumeId()
+	if attaches && d.resource.Partial != nil {
+		return errVolumeTakeover
 	}
 	if requested != nil || d.setsRun {
 		return authorizeAttach(ctx, authorizer, attached, requested)
@@ -172,6 +187,16 @@ func syncVolumeMount(
 	if attached == 0 {
 		return errVolumeMissing
 	}
+	// AttachVolume holds the volume's lock, so no other service or job takes it after this read.
+	users, err := qtx.ListVolumeUsers(ctx, []uuid.UUID{volumeID})
+	if err != nil {
+		return fmt.Errorf("list volume users: %w", err)
+	}
+	for _, user := range users {
+		if user.EnvironmentID == environmentID && user.ID != resourceID {
+			return errVolumeHeld.Detail("%s runs with it", user.Slug)
+		}
+	}
 	return nil
 }
 
@@ -189,6 +214,45 @@ func attachedVolume(
 		return nil, fmt.Errorf("get attached volume: %w", err)
 	}
 	return &volume, nil
+}
+
+// takeoverErrors reports each service and job the operations bring under loco.yaml that has a volume.
+func takeoverErrors(
+	ctx context.Context,
+	q genDb.Querier,
+	operations []configplan.Operation,
+	resources map[string]genDb.Resource,
+) ([]configplan.Error, error) {
+	var errs []configplan.Error
+	for _, op := range operations {
+		if op.Kind != configplan.KindImport {
+			continue
+		}
+		err := checkTakeover(ctx, q, resources[op.Service].ID)
+		if errors.Is(err, errVolumeTakeover) {
+			errs = append(errs, configplan.Error{Service: op.Service, Err: err})
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return errs, nil
+}
+
+// checkTakeover refuses to bring a service or job with a volume in any environment under loco.yaml,
+// where no edit of its run settings could detach it.
+func checkTakeover(ctx context.Context, q genDb.Querier, resourceID uuid.UUID) error {
+	volumes, err := q.ListAttachedVolumes(ctx, resourceID)
+	if err != nil {
+		return fmt.Errorf("list attached volumes: %w", err)
+	}
+	if len(volumes) > 0 {
+		return errVolumeTakeover.Detail(
+			"detach %s from it in %s first", volumes[0].Slug, volumes[0].EnvironmentSlug,
+		)
+	}
+	return nil
 }
 
 // checkVolumeVersion refuses a version that would run without the volume attached to its resource,
@@ -225,7 +289,8 @@ func checkVolumeVersion(
 }
 
 // checkVolumeSettings refuses stored region settings that a service or job with a volume cannot
-// deploy with: any region but the volume's, or more than one replica.
+// deploy with: any region but the volume's, or more than one replica. One with every region disabled is
+// stopped and keeps its volume.
 func checkVolumeSettings(
 	ctx context.Context,
 	q genDb.Querier,
@@ -244,7 +309,11 @@ func checkVolumeSettings(
 	if job := spec.GetJob(); job != nil {
 		regions = job.GetRegions()
 	}
-	if !slices.Equal(regiontarget.Enabled(regions), []string{volume.Region}) {
+	enabled := regiontarget.Enabled(regions)
+	if len(enabled) == 0 {
+		return nil
+	}
+	if !slices.Equal(enabled, []string{volume.Region}) {
 		return errVolumeRegion.Detail("%s is in %s", volume.Slug, volume.Region)
 	}
 	if spec.GetJob() != nil {

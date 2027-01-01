@@ -108,6 +108,73 @@ func (q *Queries) GetAttachedVolume(ctx context.Context, arg GetAttachedVolumePa
 	return i, err
 }
 
+const getPlacedReplica = `-- name: GetPlacedReplica :one
+SELECT COALESCE(d.spec->'regions'->p.region->>'cpu', '')::text AS cpu,
+       COALESCE(d.spec->'regions'->p.region->>'memory', '')::text AS memory,
+       COALESCE((SELECT replica->>'node' FROM placement_observations o
+                 CROSS JOIN LATERAL jsonb_array_elements(o.replicas) AS replica
+                 WHERE o.placement_id = p.id AND replica->>'node' <> ''
+                 ORDER BY replica->>'ready' DESC NULLS LAST LIMIT 1), '')::text AS node
+FROM placements p
+JOIN deployment_requests d ON d.id = p.deployment_id
+WHERE p.resource_id = $1 AND p.environment_id = $2 AND p.cluster_id = $3 AND NOT p.desired_deleted
+`
+
+type GetPlacedReplicaParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	ClusterID     uuid.UUID `json:"clusterId"`
+}
+
+type GetPlacedReplicaRow struct {
+	Cpu    string `json:"cpu"`
+	Memory string `json:"memory"`
+	Node   string `json:"node"`
+}
+
+// The size of the replicas a service's placement on the cluster asks for, and the node one runs on, or ”
+// while none is reported on a node.
+func (q *Queries) GetPlacedReplica(ctx context.Context, arg GetPlacedReplicaParams) (GetPlacedReplicaRow, error) {
+	row := q.db.QueryRow(ctx, getPlacedReplica, arg.ResourceID, arg.EnvironmentID, arg.ClusterID)
+	var i GetPlacedReplicaRow
+	err := row.Scan(&i.Cpu, &i.Memory, &i.Node)
+	return i, err
+}
+
+const listAttachedVolumes = `-- name: ListAttachedVolumes :many
+SELECT v.slug, e.slug AS environment_slug FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+JOIN environments e ON e.id = m.environment_id
+WHERE m.resource_id = $1
+ORDER BY e.slug
+`
+
+type ListAttachedVolumesRow struct {
+	Slug            string `json:"slug"`
+	EnvironmentSlug string `json:"environmentSlug"`
+}
+
+// The volumes attached to a service or job, by environment.
+func (q *Queries) ListAttachedVolumes(ctx context.Context, resourceID uuid.UUID) ([]ListAttachedVolumesRow, error) {
+	rows, err := q.db.Query(ctx, listAttachedVolumes, resourceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAttachedVolumesRow
+	for rows.Next() {
+		var i ListAttachedVolumesRow
+		if err := rows.Scan(&i.Slug, &i.EnvironmentSlug); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDueVolumes = `-- name: ListDueVolumes :many
 SELECT resource_id, environment_id, volume_delete_after::timestamptz AS delete_after FROM resource_environments
 WHERE volume_delete_after <= $1::timestamptz
@@ -260,20 +327,56 @@ func (q *Queries) ListReadableVolumes(ctx context.Context, arg ListReadableVolum
 }
 
 const listVolumeUsers = `-- name: ListVolumeUsers :many
-SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
-JOIN resources r ON r.id = m.resource_id
-WHERE m.volume_id = ANY($1::uuid[])
+SELECT held.volume_id, held.environment_id, held.attached, r.id, r.slug, r.name, r.type FROM (
+    SELECT m.volume_id, m.environment_id, m.resource_id, true AS attached FROM volume_mounts m
+    WHERE m.volume_id = ANY($1::uuid[])
+    UNION
+    SELECT v.resource_id, v.environment_id, last.resource_id, false
+    FROM placements v
+    CROSS JOIN LATERAL (
+        SELECT d.id, d.resource_id, d.created_at FROM deployment_requests d
+        JOIN placements p ON p.resource_id = d.resource_id AND p.environment_id = d.environment_id
+            AND p.cluster_id = v.cluster_id AND p.deployment_id IS NOT NULL
+        WHERE d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.resource_id::text
+          AND d.environment_id = v.environment_id
+          AND (p.deployment_id = d.id OR EXISTS (SELECT 1 FROM deployment_region_results r
+              WHERE r.deployment_id = d.id AND r.cluster_id = v.cluster_id AND r.placed_at IS NOT NULL))
+        ORDER BY d.created_at DESC, d.id DESC LIMIT 1
+    ) last
+    WHERE v.resource_id = ANY($1::uuid[])
+      AND NOT EXISTS (
+          SELECT 1 FROM deployment_requests later
+          WHERE later.resource_id = last.resource_id AND later.environment_id = v.environment_id
+            AND (later.created_at, later.id) > (last.created_at, last.id)
+            AND (EXISTS (SELECT 1 FROM placements p WHERE p.deployment_id = later.id
+                     AND p.cluster_id = v.cluster_id AND p.started_at IS NOT NULL)
+                 OR EXISTS (SELECT 1 FROM deployment_region_results r WHERE r.deployment_id = later.id
+                     AND r.cluster_id = v.cluster_id AND r.started_at IS NOT NULL))
+      )
+    UNION
+    SELECT v.id, d.environment_id, d.resource_id, false
+    FROM unnest($1::uuid[]) AS v(id)
+    JOIN deployment_requests d ON d.spec ? 'volume' AND d.spec->'volume'->>'volumeId' = v.id::text
+    JOIN job_runs run ON run.deployment_id = d.id AND run.outcome IN ('pending', 'running')
+) held
+JOIN resources r ON r.id = held.resource_id
+ORDER BY held.volume_id, held.environment_id, held.attached DESC, r.id
 `
 
 type ListVolumeUsersRow struct {
 	VolumeID      uuid.UUID    `json:"volumeId"`
 	EnvironmentID uuid.UUID    `json:"environmentId"`
+	Attached      bool         `json:"attached"`
 	ID            uuid.UUID    `json:"id"`
 	Slug          string       `json:"slug"`
 	Name          string       `json:"name"`
 	Type          ResourceType `json:"type"`
 }
 
+// The services and jobs that hold each volume: attached is true for the one whose settings name it, and
+// false for one whose older version may still run with it. That is the newest version placed with the
+// volume, until a later version has started on the volume's cluster or the cluster confirms the removal,
+// and any version an unfinished job run executes.
 func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([]ListVolumeUsersRow, error) {
 	rows, err := q.db.Query(ctx, listVolumeUsers, volumeIds)
 	if err != nil {
@@ -286,6 +389,7 @@ func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([
 		if err := rows.Scan(
 			&i.VolumeID,
 			&i.EnvironmentID,
+			&i.Attached,
 			&i.ID,
 			&i.Slug,
 			&i.Name,
