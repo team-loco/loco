@@ -227,18 +227,24 @@ func (s *eventReader) newEvents(
 	if err != nil {
 		return nil, err
 	}
-	response := &eventv1.ListEventsResponse{FollowCursor: next.Cursor.Encode(), Reload: next.Reload}
+	response := &eventv1.ListEventsResponse{FollowCursor: next.Cursor.Encode(), Reload: next.Reload, More: next.More}
 	if len(next.Seqs) == 0 {
 		return response, nil
 	}
 	query.Seqs, query.Limit = next.Seqs[:min(len(next.Seqs), int(pageSize))], pageSize
-	if response.Events, err = s.listEvents(ctx, query); err != nil {
+	// A cached plan reads the scope's history for a handful of seqs.
+	db := plannedPerCall{s.db}
+	rows, err := events.List(ctx, db, query)
+	if err != nil {
 		return nil, fmt.Errorf("list new events: %w", err)
+	}
+	if response.Events, err = entriesProto(rows); err != nil {
+		return nil, err
 	}
 	response.TotalCount, err = totalCount(ctx, req.GetIncludeTotalCount(),
 		func(ctx context.Context, limit int32) (int64, error) {
 			query.Seqs, query.Limit = next.Seqs, limit
-			return events.Count(ctx, s.db, query)
+			return events.Count(ctx, db, query)
 		})
 	if err != nil {
 		return nil, fmt.Errorf("count new events: %w", err)

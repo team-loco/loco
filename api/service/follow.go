@@ -9,6 +9,7 @@ import (
 
 type followRequest interface {
 	GetPageToken() string
+	GetAfterCursor() string
 	GetFollowCursor() string
 	GetIncludeTotalCount() bool
 }
@@ -24,6 +25,10 @@ func checkNew(
 ) (follow.Next, error) {
 	if req.GetPageToken() != "" {
 		return follow.Next{}, fieldError("follow_cursor", "set page_token or follow_cursor, not both", "")
+	}
+	// The cursor would pass a row the publisher has yet to number, which after_cursor leaves out.
+	if req.GetAfterCursor() != "" {
+		return follow.Next{}, fieldError("follow_cursor", "set after_cursor or follow_cursor, not both", "")
 	}
 	cursor, err := follow.Decode(req.GetFollowCursor())
 	if err != nil {

@@ -127,12 +127,14 @@ func (s *AuditServer) newAuditRecords(
 	if err != nil {
 		return nil, err
 	}
-	response := &auditv1.ListAuditResponse{FollowCursor: next.Cursor.Encode(), Reload: next.Reload}
+	response := &auditv1.ListAuditResponse{FollowCursor: next.Cursor.Encode(), Reload: next.Reload, More: next.More}
 	if len(next.Seqs) == 0 {
 		return response, nil
 	}
 	query.Seqs, query.Limit = next.Seqs[:min(len(next.Seqs), int(pageSize))], pageSize
-	rows, err := audit.List(ctx, s.queries, query)
+	// A cached plan reads the scope's history for a handful of seqs.
+	queries := genDb.New(plannedPerCall{s.db})
+	rows, err := audit.List(ctx, queries, query)
 	if err != nil {
 		return nil, fmt.Errorf("list new audit records: %w", err)
 	}
@@ -140,7 +142,7 @@ func (s *AuditServer) newAuditRecords(
 	response.TotalCount, err = totalCount(ctx, req.GetIncludeTotalCount(),
 		func(ctx context.Context, limit int32) (int64, error) {
 			query.Seqs, query.Limit = next.Seqs, limit
-			return audit.Count(ctx, s.queries, query)
+			return audit.Count(ctx, queries, query)
 		})
 	if err != nil {
 		return nil, fmt.Errorf("count new audit records: %w", err)

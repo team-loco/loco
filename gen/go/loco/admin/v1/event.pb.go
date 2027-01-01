@@ -56,7 +56,7 @@ type ListEventsRequest struct {
 	DeploymentId string `protobuf:"bytes,21,opt,name=deployment_id,json=deploymentId,proto3" json:"deployment_id,omitempty"`
 	// follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
 	// Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-	// Excludes page_token and include_facets.
+	// Excludes page_token, after_cursor and include_facets.
 	FollowCursor string `protobuf:"bytes,22,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
 	// Sets follow_cursor in the response. A request with follow_cursor always gets one.
 	IncludeFollowCursor bool `protobuf:"varint,23,opt,name=include_follow_cursor,json=includeFollowCursor,proto3" json:"include_follow_cursor,omitempty"`
@@ -365,8 +365,11 @@ type ListEventsResponse struct {
 	// Send it back as follow_cursor for the events saved after this response was read. An event saved while the
 	// response was read may be in both.
 	FollowCursor string `protobuf:"bytes,6,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
-	// follow_cursor in the request does not name what this client has, because the database failed over: list the events again.
-	Reload        bool `protobuf:"varint,7,opt,name=reload,proto3" json:"reload,omitempty"`
+	// follow_cursor in the request does not name what this client has, because the database failed over: list the
+	// events again.
+	Reload bool `protobuf:"varint,7,opt,name=reload,proto3" json:"reload,omitempty"`
+	// More events were saved than this response covers, whether or not any matched the filter: check again now.
+	More          bool `protobuf:"varint,8,opt,name=more,proto3" json:"more,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -450,6 +453,13 @@ func (x *ListEventsResponse) GetReload() bool {
 	return false
 }
 
+func (x *ListEventsResponse) GetMore() bool {
+	if x != nil {
+		return x.More
+	}
+	return false
+}
+
 type StreamEventsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Events        []*v1.Event            `protobuf:"bytes,1,rep,name=events,proto3" json:"events,omitempty"`
@@ -528,7 +538,7 @@ const file_loco_admin_v1_event_proto_rawDesc = "" +
 	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12*\n" +
 	"\fafter_cursor\x18\x14 \x01(\tB\a\xbaH\x04r\x02\x18@R\vafterCursor\x120\n" +
 	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\x12.\n" +
-	"\rfollow_cursor\x18\x16 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x02R\ffollowCursor\x122\n" +
+	"\rfollow_cursor\x18\x16 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x04R\ffollowCursor\x122\n" +
 	"\x15include_follow_cursor\x18\x17 \x01(\bR\x13includeFollowCursor\"\xc5\x04\n" +
 	"\x13StreamEventsRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
@@ -544,7 +554,7 @@ const file_loco_admin_v1_event_proto_rawDesc = "" +
 	"\x11installation_only\x18\x13 \x01(\bR\x10installationOnly\x12\x1e\n" +
 	"\x05types\x18\x0f \x03(\tB\b\xbaH\x05\x92\x01\x02\x10dR\x05types\x122\n" +
 	"\fresource_ids\x18\x12 \x03(\tB\x0f\xbaH\f\x92\x01\t\x10d\"\x05r\x03\xb0\x01\x01R\vresourceIds\x120\n" +
-	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\"\xa0\x02\n" +
+	"\rdeployment_id\x18\x15 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\fdeploymentId\"\xb4\x02\n" +
 	"\x12ListEventsResponse\x12,\n" +
 	"\x06events\x18\x01 \x03(\v2\x14.loco.event.v1.EventR\x06events\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
@@ -553,7 +563,8 @@ const file_loco_admin_v1_event_proto_rawDesc = "" +
 	"\x06facets\x18\x04 \x03(\v2\x19.loco.event.v1.EventFacetR\x06facets\x12#\n" +
 	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\x12#\n" +
 	"\rfollow_cursor\x18\x06 \x01(\tR\ffollowCursor\x12\x16\n" +
-	"\x06reload\x18\a \x01(\bR\x06reload\"\\\n" +
+	"\x06reload\x18\a \x01(\bR\x06reload\x12\x12\n" +
+	"\x04more\x18\b \x01(\bR\x04more\"\\\n" +
 	"\x14StreamEventsResponse\x12,\n" +
 	"\x06events\x18\x01 \x03(\v2\x14.loco.event.v1.EventR\x06events\x12\x16\n" +
 	"\x06cursor\x18\x02 \x01(\tR\x06cursor2\xc1\x01\n" +

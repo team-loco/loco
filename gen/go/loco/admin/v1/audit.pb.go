@@ -57,7 +57,7 @@ type ListAuditRequest struct {
 	TargetId string `protobuf:"bytes,18,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
 	// follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.
 	// Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-	// Excludes page_token.
+	// Excludes page_token and after_cursor.
 	FollowCursor string `protobuf:"bytes,19,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
 	// Sets follow_cursor in the response. A request with follow_cursor always gets one.
 	IncludeFollowCursor bool `protobuf:"varint,20,opt,name=include_follow_cursor,json=includeFollowCursor,proto3" json:"include_follow_cursor,omitempty"`
@@ -236,8 +236,11 @@ type ListAuditResponse struct {
 	// Send it back as follow_cursor for the records saved after this response was read. A record saved while the
 	// response was read may be in both.
 	FollowCursor string `protobuf:"bytes,6,opt,name=follow_cursor,json=followCursor,proto3" json:"follow_cursor,omitempty"`
-	// follow_cursor in the request does not name what this client has, because the database failed over: list the records again.
-	Reload        bool `protobuf:"varint,7,opt,name=reload,proto3" json:"reload,omitempty"`
+	// follow_cursor in the request does not name what this client has, because the database failed over: list the
+	// records again.
+	Reload bool `protobuf:"varint,7,opt,name=reload,proto3" json:"reload,omitempty"`
+	// More records were saved than this response covers, whether or not any matched the filter: check again now.
+	More          bool `protobuf:"varint,8,opt,name=more,proto3" json:"more,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -310,6 +313,13 @@ func (x *ListAuditResponse) GetFollowCursor() string {
 func (x *ListAuditResponse) GetReload() bool {
 	if x != nil {
 		return x.Reload
+	}
+	return false
+}
+
+func (x *ListAuditResponse) GetMore() bool {
+	if x != nil {
+		return x.More
 	}
 	return false
 }
@@ -534,8 +544,8 @@ const file_loco_admin_v1_audit_proto_rawDesc = "" +
 	"\n" +
 	"request_id\x18\x11 \x01(\tB\b\xbaH\x05r\x03\x18\x80\x01R\trequestId\x12(\n" +
 	"\ttarget_id\x18\x12 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\btargetId\x12.\n" +
-	"\rfollow_cursor\x18\x13 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x02R\ffollowCursor\x122\n" +
-	"\x15include_follow_cursor\x18\x14 \x01(\bR\x13includeFollowCursor\"\xf4\x01\n" +
+	"\rfollow_cursor\x18\x13 \x01(\tB\t\xbaH\x06r\x04\x18\x80\x80\x04R\ffollowCursor\x122\n" +
+	"\x15include_follow_cursor\x18\x14 \x01(\bR\x13includeFollowCursor\"\x88\x02\n" +
 	"\x11ListAuditResponse\x124\n" +
 	"\arecords\x18\x01 \x03(\v2\x1a.loco.audit.v1.AuditRecordR\arecords\x12&\n" +
 	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x1f\n" +
@@ -543,7 +553,8 @@ const file_loco_admin_v1_audit_proto_rawDesc = "" +
 	"totalCount\x12#\n" +
 	"\rstream_cursor\x18\x05 \x01(\tR\fstreamCursor\x12#\n" +
 	"\rfollow_cursor\x18\x06 \x01(\tR\ffollowCursor\x12\x16\n" +
-	"\x06reload\x18\a \x01(\bR\x06reload\"\xeb\x04\n" +
+	"\x06reload\x18\a \x01(\bR\x06reload\x12\x12\n" +
+	"\x04more\x18\b \x01(\bR\x04more\"\xeb\x04\n" +
 	"\x12StreamAuditRequest\x12\x1f\n" +
 	"\x06cursor\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x18@R\x06cursor\x12\"\n" +
 	"\x06org_id\x18\x02 \x01(\tB\v\xbaH\b\xd8\x01\x01r\x03\xb0\x01\x01R\x05orgId\x12+\n" +

@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/admin/v1/event.proto.
  */
 export const file_loco_admin_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2FkbWluL3YxL2V2ZW50LnByb3RvEg1sb2NvLmFkbWluLnYxIvQEChFMaXN0RXZlbnRzUmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIdCgxhZnRlcl9jdXJzb3IYFCABKAlCB7pIBHICGEASIgoNZGVwbG95bWVudF9pZBgVIAEoCUILukgI2AEBcgOwAQESIAoNZm9sbG93X2N1cnNvchgWIAEoCUIJukgGcgQYgIACEh0KFWluY2x1ZGVfZm9sbG93X2N1cnNvchgXIAEoCCK+AwoTU3RyZWFtRXZlbnRzUmVxdWVzdBIXCgZjdXJzb3IYASABKAlCB7pIBHICGEASGwoGb3JnX2lkGAIgASgJQgu6SAjYAQFyA7ABARIhCgx3b3Jrc3BhY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAYgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgHIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKBmZpbHRlchgNIAEoCzIaLmxvY28uZXZlbnQudjEuRXZlbnRGaWx0ZXISGQoRaW5zdGFsbGF0aW9uX29ubHkYEyABKAgSFwoFdHlwZXMYDyADKAlCCLpIBZIBAhBkEiUKDHJlc291cmNlX2lkcxgSIAMoCUIPukgMkgEJEGQiBXIDsAEBEiIKDWRlcGxveW1lbnRfaWQYFSABKAlCC7pICNgBAXIDsAEBItEBChJMaXN0RXZlbnRzUmVzcG9uc2USJAoGZXZlbnRzGAEgAygLMhQubG9jby5ldmVudC52MS5FdmVudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSKQoGZmFjZXRzGAQgAygLMhkubG9jby5ldmVudC52MS5FdmVudEZhY2V0EhUKDXN0cmVhbV9jdXJzb3IYBSABKAkSFQoNZm9sbG93X2N1cnNvchgGIAEoCRIOCgZyZWxvYWQYByABKAgiTAoUU3RyZWFtRXZlbnRzUmVzcG9uc2USJAoGZXZlbnRzGAEgAygLMhQubG9jby5ldmVudC52MS5FdmVudBIOCgZjdXJzb3IYAiABKAkywQEKEUV2ZW50QWRtaW5TZXJ2aWNlElEKCkxpc3RFdmVudHMSIC5sb2NvLmFkbWluLnYxLkxpc3RFdmVudHNSZXF1ZXN0GiEubG9jby5hZG1pbi52MS5MaXN0RXZlbnRzUmVzcG9uc2USWQoMU3RyZWFtRXZlbnRzEiIubG9jby5hZG1pbi52MS5TdHJlYW1FdmVudHNSZXF1ZXN0GiMubG9jby5hZG1pbi52MS5TdHJlYW1FdmVudHNSZXNwb25zZTABQjhaNmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vYWRtaW4vdjE7YWRtaW52MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_event_v1_event]);
+  fileDesc("Chlsb2NvL2FkbWluL3YxL2V2ZW50LnByb3RvEg1sb2NvLmFkbWluLnYxIvQEChFMaXN0RXZlbnRzUmVxdWVzdBIbCgZvcmdfaWQYASABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GBMgASgIEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIdCgxhZnRlcl9jdXJzb3IYFCABKAlCB7pIBHICGEASIgoNZGVwbG95bWVudF9pZBgVIAEoCUILukgI2AEBcgOwAQESIAoNZm9sbG93X2N1cnNvchgWIAEoCUIJukgGcgQYgIAEEh0KFWluY2x1ZGVfZm9sbG93X2N1cnNvchgXIAEoCCK+AwoTU3RyZWFtRXZlbnRzUmVxdWVzdBIXCgZjdXJzb3IYASABKAlCB7pIBHICGEASGwoGb3JnX2lkGAIgASgJQgu6SAjYAQFyA7ABARIhCgx3b3Jrc3BhY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAYgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgHIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKBmZpbHRlchgNIAEoCzIaLmxvY28uZXZlbnQudjEuRXZlbnRGaWx0ZXISGQoRaW5zdGFsbGF0aW9uX29ubHkYEyABKAgSFwoFdHlwZXMYDyADKAlCCLpIBZIBAhBkEiUKDHJlc291cmNlX2lkcxgSIAMoCUIPukgMkgEJEGQiBXIDsAEBEiIKDWRlcGxveW1lbnRfaWQYFSABKAlCC7pICNgBAXIDsAEBIt8BChJMaXN0RXZlbnRzUmVzcG9uc2USJAoGZXZlbnRzGAEgAygLMhQubG9jby5ldmVudC52MS5FdmVudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSKQoGZmFjZXRzGAQgAygLMhkubG9jby5ldmVudC52MS5FdmVudEZhY2V0EhUKDXN0cmVhbV9jdXJzb3IYBSABKAkSFQoNZm9sbG93X2N1cnNvchgGIAEoCRIOCgZyZWxvYWQYByABKAgSDAoEbW9yZRgIIAEoCCJMChRTdHJlYW1FdmVudHNSZXNwb25zZRIkCgZldmVudHMYASADKAsyFC5sb2NvLmV2ZW50LnYxLkV2ZW50Eg4KBmN1cnNvchgCIAEoCTLBAQoRRXZlbnRBZG1pblNlcnZpY2USUQoKTGlzdEV2ZW50cxIgLmxvY28uYWRtaW4udjEuTGlzdEV2ZW50c1JlcXVlc3QaIS5sb2NvLmFkbWluLnYxLkxpc3RFdmVudHNSZXNwb25zZRJZCgxTdHJlYW1FdmVudHMSIi5sb2NvLmFkbWluLnYxLlN0cmVhbUV2ZW50c1JlcXVlc3QaIy5sb2NvLmFkbWluLnYxLlN0cmVhbUV2ZW50c1Jlc3BvbnNlMAFCOFo2Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9hZG1pbi92MTthZG1pbnYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_event_v1_event]);
 
 /**
  * @generated from message loco.admin.v1.ListEventsRequest
@@ -127,7 +127,7 @@ export type ListEventsRequest = Message<"loco.admin.v1.ListEventsRequest"> & {
   /**
    * follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token and include_facets.
+   * Excludes page_token, after_cursor and include_facets.
    *
    * @generated from field: string follow_cursor = 22;
    */
@@ -251,7 +251,7 @@ export type ListEventsRequestJson = {
   /**
    * follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token and include_facets.
+   * Excludes page_token, after_cursor and include_facets.
    *
    * @generated from field: string follow_cursor = 22;
    */
@@ -459,11 +459,19 @@ export type ListEventsResponse = Message<"loco.admin.v1.ListEventsResponse"> & {
   followCursor: string;
 
   /**
-   * follow_cursor in the request does not name what this client has, because the database failed over: list the events again.
+   * follow_cursor in the request does not name what this client has, because the database failed over: list the
+   * events again.
    *
    * @generated from field: bool reload = 7;
    */
   reload: boolean;
+
+  /**
+   * More events were saved than this response covers, whether or not any matched the filter: check again now.
+   *
+   * @generated from field: bool more = 8;
+   */
+  more: boolean;
 };
 
 /**
@@ -504,11 +512,19 @@ export type ListEventsResponseJson = {
   followCursor?: string;
 
   /**
-   * follow_cursor in the request does not name what this client has, because the database failed over: list the events again.
+   * follow_cursor in the request does not name what this client has, because the database failed over: list the
+   * events again.
    *
    * @generated from field: bool reload = 7;
    */
   reload?: boolean;
+
+  /**
+   * More events were saved than this response covers, whether or not any matched the filter: check again now.
+   *
+   * @generated from field: bool more = 8;
+   */
+  more?: boolean;
 };
 
 /**

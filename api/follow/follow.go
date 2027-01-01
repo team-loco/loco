@@ -87,6 +87,8 @@ type Next struct {
 	// Seqs are the rows saved since the cursor, lowest first. Cursor covers the first taken of them.
 	Seqs   []int64
 	Cursor Cursor
+	// More reports rows that Cursor leaves for the next check.
+	More bool
 	// Reload reports that the cursor's seqs may since name other rows, so the client must read its
 	// rows again; Cursor then starts from the rows saved so far.
 	Reload bool
@@ -103,13 +105,14 @@ func Start(ctx context.Context, db genDb.DBTX, scope Scope) (Cursor, error) {
 	if err != nil {
 		return Cursor{}, err
 	}
-	return Cursor{timeline: uint64(saved.timeline), floor: newest.settled, seen: saved.seqs}, nil
+	// The floor's timeline: after a promotion between the two reads, the client's next check reloads.
+	return Cursor{timeline: uint64(newest.timeline), floor: newest.settled, seen: saved.seqs}, nil
 }
 
-// After returns up to limit rows of the scope saved since the cursor, and the cursor of a client that takes
-// the first take of them.
+// After returns the rows of the scope saved since the cursor, at least limit of them when there are, and the
+// cursor of a client that takes the first take of them.
 func (c Cursor) After(ctx context.Context, db genDb.DBTX, scope Scope, take, limit int32) (Next, error) {
-	saved, err := scope.find(ctx, db, c.floor, c.seen, limit)
+	saved, err := scope.find(ctx, db, c.floor, c.seen, max(limit, take+1))
 	if err != nil {
 		return Next{}, err
 	}
@@ -117,15 +120,15 @@ func (c Cursor) After(ctx context.Context, db genDb.DBTX, scope Scope, take, lim
 		started, startErr := Start(ctx, db, scope)
 		return Next{Cursor: started, Reload: true}, startErr
 	}
-	return Next{Seqs: saved.seqs, Cursor: c.advance(saved, take, limit)}, nil
+	return Next{Seqs: saved.seqs, Cursor: c.advance(saved, int(take)), More: len(saved.seqs) > int(take)}, nil
 }
 
-func (c Cursor) advance(saved found, take, limit int32) Cursor {
-	taken := saved.seqs[:min(len(saved.seqs), int(take))]
+func (c Cursor) advance(saved found, take int) Cursor {
+	taken := saved.seqs[:min(len(saved.seqs), take)]
 	c.seen = slices.Concat(c.seen, taken)
 	slices.Sort(c.seen)
 	// A row left behind may be below the settled seq.
-	if len(saved.seqs) < int(limit) && len(taken) == len(saved.seqs) {
+	if len(taken) == len(saved.seqs) {
 		c = c.raiseFloor(max(c.floor, saved.settled))
 	}
 	if extra := len(c.seen) - maxSeen; extra > 0 {
@@ -201,7 +204,7 @@ func (c Cursor) Encode() string {
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// Decode reads a token Encode returned.
+// Decode reads a token Encode returned and refuses one with more seqs than a cursor holds.
 func Decode(token string) (Cursor, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(token)
 	if err != nil {
@@ -214,6 +217,9 @@ func Decode(token string) (Cursor, error) {
 			return Cursor{}, ErrInvalidCursor
 		}
 		values, raw = append(values, value), raw[size:]
+		if len(values) > 2+maxSeen {
+			return Cursor{}, ErrInvalidCursor
+		}
 	}
 	if len(values) < 2 || int64(values[1]) < 0 {
 		return Cursor{}, ErrInvalidCursor

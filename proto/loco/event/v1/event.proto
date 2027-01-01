@@ -137,8 +137,8 @@ message ListEventsRequest {
   ];
   // follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
   // Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-  // Excludes page_token and include_facets.
-  string follow_cursor = 22 [(buf.validate.field).string.max_len = 32768];
+  // Excludes page_token, after_cursor and include_facets.
+  string follow_cursor = 22 [(buf.validate.field).string.max_len = 65536];
   // Sets follow_cursor in the response. A request with follow_cursor always gets one.
   bool include_follow_cursor = 23;
 }
@@ -172,8 +172,11 @@ message ListEventsResponse {
   // Send it back as follow_cursor for the events saved after this response was read. An event saved while the
   // response was read may be in both.
   string follow_cursor = 6;
-  // follow_cursor in the request does not name what this client has, because the database failed over: list the events again.
+  // follow_cursor in the request does not name what this client has, because the database failed over: list the
+  // events again.
   bool reload = 7;
+  // More events were saved than this response covers, whether or not any matched the filter: check again now.
+  bool more = 8;
 }
 
 message StreamEventsRequest {

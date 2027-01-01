@@ -13540,8 +13540,8 @@
           "followCursor": {
             "type": "string",
             "title": "follow_cursor",
-            "maxLength": 32768,
-            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token."
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and after_cursor."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -13587,7 +13587,12 @@
           "reload": {
             "type": "boolean",
             "title": "reload",
-            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the records again."
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n records again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More records were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListAuditResponse",
@@ -13728,8 +13733,8 @@
           "followCursor": {
             "type": "string",
             "title": "follow_cursor",
-            "maxLength": 32768,
-            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and include_facets."
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token, after_cursor and include_facets."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -13778,7 +13783,12 @@
           "reload": {
             "type": "boolean",
             "title": "reload",
-            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the events again."
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n events again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More events were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListEventsResponse",
@@ -16290,8 +16300,8 @@
           "followCursor": {
             "type": "string",
             "title": "follow_cursor",
-            "maxLength": 32768,
-            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token."
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and after_cursor."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -16337,7 +16347,12 @@
           "reload": {
             "type": "boolean",
             "title": "reload",
-            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the records again."
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n records again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More records were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListAuditResponse",
@@ -22048,8 +22063,8 @@
           "followCursor": {
             "type": "string",
             "title": "follow_cursor",
-            "maxLength": 32768,
-            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token and include_facets."
+            "maxLength": 65536,
+            "description": "follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.\n Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.\n Excludes page_token, after_cursor and include_facets."
           },
           "includeFollowCursor": {
             "type": "boolean",
@@ -22103,7 +22118,12 @@
           "reload": {
             "type": "boolean",
             "title": "reload",
-            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the events again."
+            "description": "follow_cursor in the request does not name what this client has, because the database failed over: list the\n events again."
+          },
+          "more": {
+            "type": "boolean",
+            "title": "more",
+            "description": "More events were saved than this response covers, whether or not any matched the filter: check again now."
           }
         },
         "title": "ListEventsResponse",

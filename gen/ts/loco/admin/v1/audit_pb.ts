@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/admin/v1/audit.proto.
  */
 export const file_loco_admin_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2FkbWluL3YxL2F1ZGl0LnByb3RvEg1sb2NvLmFkbWluLnYxIvoEChBMaXN0QXVkaXRSZXF1ZXN0EhsKBm9yZ19pZBgBIAEoCUILukgI2AEBcgOwAQESGQoRaW5zdGFsbGF0aW9uX29ubHkYAiABKAgSGwoKcGFnZV90b2tlbhgDIAEoCUIHukgEcgIYQBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIbChNpbmNsdWRlX3RvdGFsX2NvdW50GAsgASgIEhkKB2FjdGlvbnMYDCADKAlCCLpIBZIBAhBkEh0KDGFmdGVyX2N1cnNvchgOIAEoCUIHukgEcgIYQBIdCghhY3Rvcl9pZBgPIAEoCUILukgI2AEBcgOwAQESNQoKYWN0b3JfdHlwZRgQIAEoCUIhukge2AEBchlSBHVzZXJSCWFwaV90b2tlblIGc3lzdGVtEhwKCnJlcXVlc3RfaWQYESABKAlCCLpIBXIDGIABEh4KCXRhcmdldF9pZBgSIAEoCUILukgI2AEBcgOwAQESIAoNZm9sbG93X2N1cnNvchgTIAEoCUIJukgGcgQYgIACEh0KFWluY2x1ZGVfZm9sbG93X2N1cnNvchgUIAEoCCKsAQoRTGlzdEF1ZGl0UmVzcG9uc2USKwoHcmVjb3JkcxgBIAMoCzIaLmxvY28uYXVkaXQudjEuQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEhUKDXN0cmVhbV9jdXJzb3IYBSABKAkSFQoNZm9sbG93X2N1cnNvchgGIAEoCRIOCgZyZWxvYWQYByABKAgi3AMKElN0cmVhbUF1ZGl0UmVxdWVzdBIXCgZjdXJzb3IYASABKAlCB7pIBHICGEASGwoGb3JnX2lkGAIgASgJQgu6SAjYAQFyA7ABARIZChFpbnN0YWxsYXRpb25fb25seRgDIAEoCBIhCgx3b3Jrc3BhY2VfaWQYBCABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgGIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhkKB2FjdGlvbnMYCiADKAlCCLpIBZIBAhBkEh0KCGFjdG9yX2lkGAsgASgJQgu6SAjYAQFyA7ABARI1CgphY3Rvcl90eXBlGAwgASgJQiG6SB7YAQFyGVIEdXNlclIJYXBpX3Rva2VuUgZzeXN0ZW0SHAoKcmVxdWVzdF9pZBgNIAEoCUIIukgFcgMYgAESHgoJdGFyZ2V0X2lkGA4gASgJQgu6SAjYAQFyA7ABASJSChNTdHJlYW1BdWRpdFJlc3BvbnNlEisKB3JlY29yZHMYASADKAsyGi5sb2NvLmF1ZGl0LnYxLkF1ZGl0UmVjb3JkEg4KBmN1cnNvchgCIAEoCTK7AQoRQXVkaXRBZG1pblNlcnZpY2USTgoJTGlzdEF1ZGl0Eh8ubG9jby5hZG1pbi52MS5MaXN0QXVkaXRSZXF1ZXN0GiAubG9jby5hZG1pbi52MS5MaXN0QXVkaXRSZXNwb25zZRJWCgtTdHJlYW1BdWRpdBIhLmxvY28uYWRtaW4udjEuU3RyZWFtQXVkaXRSZXF1ZXN0GiIubG9jby5hZG1pbi52MS5TdHJlYW1BdWRpdFJlc3BvbnNlMAFCOFo2Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9hZG1pbi92MTthZG1pbnYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
+  fileDesc("Chlsb2NvL2FkbWluL3YxL2F1ZGl0LnByb3RvEg1sb2NvLmFkbWluLnYxIvoEChBMaXN0QXVkaXRSZXF1ZXN0EhsKBm9yZ19pZBgBIAEoCUILukgI2AEBcgOwAQESGQoRaW5zdGFsbGF0aW9uX29ubHkYAiABKAgSGwoKcGFnZV90b2tlbhgDIAEoCUIHukgEcgIYQBIdCglwYWdlX3NpemUYBCABKAVCCrpIBxoFGPQDKAASIQoMd29ya3NwYWNlX2lkGAUgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgGIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYByABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAkgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIbChNpbmNsdWRlX3RvdGFsX2NvdW50GAsgASgIEhkKB2FjdGlvbnMYDCADKAlCCLpIBZIBAhBkEh0KDGFmdGVyX2N1cnNvchgOIAEoCUIHukgEcgIYQBIdCghhY3Rvcl9pZBgPIAEoCUILukgI2AEBcgOwAQESNQoKYWN0b3JfdHlwZRgQIAEoCUIhukge2AEBchlSBHVzZXJSCWFwaV90b2tlblIGc3lzdGVtEhwKCnJlcXVlc3RfaWQYESABKAlCCLpIBXIDGIABEh4KCXRhcmdldF9pZBgSIAEoCUILukgI2AEBcgOwAQESIAoNZm9sbG93X2N1cnNvchgTIAEoCUIJukgGcgQYgIAEEh0KFWluY2x1ZGVfZm9sbG93X2N1cnNvchgUIAEoCCK6AQoRTGlzdEF1ZGl0UmVzcG9uc2USKwoHcmVjb3JkcxgBIAMoCzIaLmxvY28uYXVkaXQudjEuQXVkaXRSZWNvcmQSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJEhMKC3RvdGFsX2NvdW50GAMgASgFEhUKDXN0cmVhbV9jdXJzb3IYBSABKAkSFQoNZm9sbG93X2N1cnNvchgGIAEoCRIOCgZyZWxvYWQYByABKAgSDAoEbW9yZRgIIAEoCCLcAwoSU3RyZWFtQXVkaXRSZXF1ZXN0EhcKBmN1cnNvchgBIAEoCUIHukgEcgIYQBIbCgZvcmdfaWQYAiABKAlCC7pICNgBAXIDsAEBEhkKEWluc3RhbGxhdGlvbl9vbmx5GAMgASgIEiEKDHdvcmtzcGFjZV9pZBgEIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAYgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGQoHYWN0aW9ucxgKIAMoCUIIukgFkgECEGQSHQoIYWN0b3JfaWQYCyABKAlCC7pICNgBAXIDsAEBEjUKCmFjdG9yX3R5cGUYDCABKAlCIbpIHtgBAXIZUgR1c2VyUglhcGlfdG9rZW5SBnN5c3RlbRIcCgpyZXF1ZXN0X2lkGA0gASgJQgi6SAVyAxiAARIeCgl0YXJnZXRfaWQYDiABKAlCC7pICNgBAXIDsAEBIlIKE1N0cmVhbUF1ZGl0UmVzcG9uc2USKwoHcmVjb3JkcxgBIAMoCzIaLmxvY28uYXVkaXQudjEuQXVkaXRSZWNvcmQSDgoGY3Vyc29yGAIgASgJMrsBChFBdWRpdEFkbWluU2VydmljZRJOCglMaXN0QXVkaXQSHy5sb2NvLmFkbWluLnYxLkxpc3RBdWRpdFJlcXVlc3QaIC5sb2NvLmFkbWluLnYxLkxpc3RBdWRpdFJlc3BvbnNlElYKC1N0cmVhbUF1ZGl0EiEubG9jby5hZG1pbi52MS5TdHJlYW1BdWRpdFJlcXVlc3QaIi5sb2NvLmFkbWluLnYxLlN0cmVhbUF1ZGl0UmVzcG9uc2UwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FkbWluL3YxO2FkbWludjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
 
 /**
  * @generated from message loco.admin.v1.ListAuditRequest
@@ -129,7 +129,7 @@ export type ListAuditRequest = Message<"loco.admin.v1.ListAuditRequest"> & {
   /**
    * follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token.
+   * Excludes page_token and after_cursor.
    *
    * @generated from field: string follow_cursor = 19;
    */
@@ -255,7 +255,7 @@ export type ListAuditRequestJson = {
   /**
    * follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token.
+   * Excludes page_token and after_cursor.
    *
    * @generated from field: string follow_cursor = 19;
    */
@@ -319,11 +319,19 @@ export type ListAuditResponse = Message<"loco.admin.v1.ListAuditResponse"> & {
   followCursor: string;
 
   /**
-   * follow_cursor in the request does not name what this client has, because the database failed over: list the records again.
+   * follow_cursor in the request does not name what this client has, because the database failed over: list the
+   * records again.
    *
    * @generated from field: bool reload = 7;
    */
   reload: boolean;
+
+  /**
+   * More records were saved than this response covers, whether or not any matched the filter: check again now.
+   *
+   * @generated from field: bool more = 8;
+   */
+  more: boolean;
 };
 
 /**
@@ -369,11 +377,19 @@ export type ListAuditResponseJson = {
   followCursor?: string;
 
   /**
-   * follow_cursor in the request does not name what this client has, because the database failed over: list the records again.
+   * follow_cursor in the request does not name what this client has, because the database failed over: list the
+   * records again.
    *
    * @generated from field: bool reload = 7;
    */
   reload?: boolean;
+
+  /**
+   * More records were saved than this response covers, whether or not any matched the filter: check again now.
+   *
+   * @generated from field: bool more = 8;
+   */
+  more?: boolean;
 };
 
 /**

@@ -56,6 +56,7 @@ func (s *EventAdminServer) ListEvents(
 		StreamCursor:  page.GetStreamCursor(),
 		FollowCursor:  page.GetFollowCursor(),
 		Reload:        page.GetReload(),
+		More:          page.GetMore(),
 	}, nil
 }
 

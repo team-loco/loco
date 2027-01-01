@@ -12,6 +12,7 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
@@ -112,6 +113,46 @@ func TestFollowMovesItsFloorPastSettledEvents(t *testing.T) {
 	follower.wantTypes(t)
 }
 
+func TestFollowReportsMoreWhenAPageOfNewEventsMissesTheFilter(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	follower := followEvents(t, f, &eventv1.ListEventsRequest{
+		PageSize: 2, Filter: &eventv1.EventFilter{Types: []string{events.BuildFailed}},
+	})
+	f.observe(t, f.queries, events.BuildCreated, events.BuildStarted, events.BuildFailed)
+	if page := follower.check(t); len(page.GetEvents()) != 0 || !page.GetMore() {
+		t.Fatalf("first check = %v, more %t; want none and more", eventTypes(page.GetEvents()), page.GetMore())
+	}
+	page := follower.check(t)
+	if got := eventTypes(page.GetEvents()); !slices.Equal(got, []string{events.BuildFailed}) || page.GetMore() {
+		t.Fatalf("second check = %v, more %t; want the failed build and no more", got, page.GetMore())
+	}
+}
+
+func TestFollowReadsEveryOrganizationForTheInstallation(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	reader := operatorContext(t, genDb.ScopeRead)
+	req := &adminv1.ListEventsRequest{IncludeFollowCursor: true, PageSize: 1}
+	page, err := f.adminEvents.ListEvents(reader, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.observe(t, f.queries, events.BuildCreated)
+	recordEvents(t, f, events.BuildStarted)
+	req.FollowCursor = page.GetFollowCursor()
+	page, err = f.adminEvents.ListEvents(reader, req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := eventTypes(page.GetEvents()); !slices.Equal(got, []string{events.BuildCreated}) || !page.GetMore() {
+		t.Fatalf("new events = %v, more %t; want the first and more", got, page.GetMore())
+	}
+	if _, err = f.adminEvents.ListEvents(f.owner, req); codeOf(err) != connect.CodePermissionDenied {
+		t.Fatalf("an organization's owner: %v, want permission denied", err)
+	}
+}
+
 func TestFollowFiltersAndCountsNewEvents(t *testing.T) {
 	t.Parallel()
 	f := newEventFixture(t)
@@ -176,6 +217,7 @@ func TestFollowRefusesABadCursor(t *testing.T) {
 		"malformed":         {FollowCursor: "AQ"},
 		"with a page token": {FollowCursor: valid, PageToken: eventPosition(1).encode()},
 		"with facets":       {FollowCursor: valid, IncludeFacets: true},
+		"with after_cursor": {FollowCursor: valid, AfterCursor: eventPosition(0).encode()},
 	} {
 		req.OrgId = f.orgID
 		if _, err := f.events.ListEvents(f.owner, req); codeOf(err) != connect.CodeInvalidArgument {
