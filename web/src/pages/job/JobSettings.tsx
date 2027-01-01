@@ -530,14 +530,14 @@ export function JobSettingsView({
 						/>
 					</SettingsBlock>
 					{error !== null && (
-						<div className="pt-4">
+						<div className="py-4">
 							<Notice tone="bad" title="Couldn't save the settings">
 								{error}
 							</Notice>
 						</div>
 					)}
 					{changed.length > 0 && (
-						<div className="pt-4">
+						<div className="py-4">
 							<ChangedNotice name={resource.name} sections={changed} />
 						</div>
 					)}
