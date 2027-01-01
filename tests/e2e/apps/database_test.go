@@ -64,8 +64,8 @@ func testPostgreSQL(t *testing.T) {
 		Build: run.GetBuild(), Port: new(int32(5432)), Args: run.GetArgs(), Env: run.GetEnv(), Volume: run.GetVolume(),
 	})
 	replacement.waitOutput(t, `URL="$DATABASE_URL"; `+d.read, "kept")
-	d.server = &replacement
 	deleteService(t, replacement.serviceID)
+	d.deleteVolume(t)
 }
 
 func testRedis(t *testing.T) {
@@ -97,6 +97,7 @@ func testRedis(t *testing.T) {
 		t.Errorf("a service of another environment reached the database: %q", out)
 	}
 	d.deleteServices(t)
+	d.deleteVolume(t)
 }
 
 func testMongoDB(t *testing.T) {
@@ -112,6 +113,7 @@ func testMongoDB(t *testing.T) {
 	// MongoDB sizes its cache by the limit it finds.
 	d.client.waitOutput(t, `mongosh "$URL" --quiet --eval 'print(Number(db.hostInfo().system.memLimitMB))'`, "1024")
 	d.deleteServices(t)
+	d.deleteVolume(t)
 }
 
 func newDatabaseApp(t *testing.T, engine databaseEngine) *databaseApp {
@@ -134,13 +136,10 @@ func newDatabaseApp(t *testing.T, engine databaseEngine) *databaseApp {
 			GetBuild().
 			GetImage(),
 	}
-	t.Cleanup(func() {
-		if !t.Failed() {
-			w.DeleteVolume(t, d.server.volumeID, databaseName+"-data")
-		}
-	})
 	d.client = &volumeApp{w: w, serviceID: startService(t, w, "client", idle(d.image, map[string]string{
 		"URL": "${{ " + databaseName + "." + engine.variable + " }}",
+		// mongosh prints a warning when it cannot write to its home folder.
+		"HOME": "/tmp",
 	}))}
 	return d
 }
@@ -191,6 +190,11 @@ func (d *databaseApp) deleteServices(t *testing.T) {
 	t.Helper()
 	deleteService(t, d.client.serviceID)
 	deleteService(t, d.server.serviceID)
+}
+
+func (d *databaseApp) deleteVolume(t *testing.T) {
+	t.Helper()
+	d.server.w.DeleteVolume(t, d.server.volumeID, databaseName+"-data")
 }
 
 func deleteService(t *testing.T, id string) {
