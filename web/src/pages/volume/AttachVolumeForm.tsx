@@ -353,14 +353,19 @@ export function AttachVolumeForm({
 					)
 				}
 				description={
-					staysPut
-						? `A service with a volume runs as one replica. Saving keeps it in ${targetRegion} and sets it to one replica with autoscaling off.`
-						: [
-								resource.type === ResourceType.JOB
-									? `A job with a volume runs in the volume's region only. Saving moves it to ${targetRegion}.`
-									: `A service with a volume runs as one replica in the volume's region. Saving moves it to one replica in ${targetRegion} and turns autoscaling off.`,
-								...(leaves.length === 0 ? [] : [`It stops running in ${REGION_LIST.format(leaves)}.`]),
-							].join(" ")
+					staysPut ? (
+						<>
+							A service with a volume can't run more than one replica. Saving brings it down to one, turns autoscaling
+							off and keeps it in <span className="whitespace-nowrap">{targetRegion}</span>.
+						</>
+					) : (
+						[
+							resource.type === ResourceType.JOB
+								? `A job with a volume runs in the volume's region only. Saving moves it to ${targetRegion}.`
+								: `A service with a volume runs as one replica in the volume's region. Saving moves it to one replica in ${targetRegion} and turns autoscaling off.`,
+							...(leaves.length === 0 ? [] : [`It stops running in ${REGION_LIST.format(leaves)}.`]),
+						].join(" ")
+					)
 				}
 				confirmLabel={staysPut ? confirmStaying : "Move and attach"}
 				onConfirm={() => void save()}

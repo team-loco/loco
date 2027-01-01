@@ -253,7 +253,7 @@ test("a service already in the volume's region only is asked about its replicas,
 	await fillAttach();
 	const dialog = page.getByRole("alertdialog");
 	await expect.element(dialog.getByRole("heading", { name: /^Run .+ as one replica\?$/ })).toBeVisible();
-	await expect.element(dialog.getByText(`Saving keeps it in ${VOLUME_REGION}`, { exact: false })).toBeVisible();
+	await expect.element(dialog.getByText(`keeps it in ${VOLUME_REGION}`, { exact: false })).toBeVisible();
 	await dialog.getByRole("button", { name: "Attach volume", exact: true }).click();
 	await expect.poll(() => updates(fixture)).toHaveLength(1);
 	expect(updates(fixture)[0]?.regions?.targets).toMatchObject({
