@@ -246,6 +246,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 						resourceName={resource.name}
 						target={rollback.target}
 						current={rollback.current}
+						regions={deploymentRegions(rollback.target)}
 						pending={deploy.isPending}
 						onConfirm={() => void rollBack(rollback)}
 					/>

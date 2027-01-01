@@ -15,7 +15,6 @@ import {
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
 import { useNow } from "@/hooks/useNow";
 import { formatRelative, readyMs } from "@/lib/time";
-import { deploymentRegions } from "@/lib/deployment-utils";
 import { cn } from "@/lib/utils";
 
 import { depTag } from "./model";
@@ -150,6 +149,7 @@ export function RollbackDialogContent({
 	resourceName,
 	target,
 	current,
+	regions,
 	options = NO_OPTIONS,
 	onTarget,
 	pending,
@@ -158,7 +158,9 @@ export function RollbackDialogContent({
 	resourceName: string;
 	target: Deployment;
 	current: Deployment | undefined;
-	/** The deployments the region can roll back to, target included; a single one offers no choice. */
+	/** The regions that roll back. */
+	regions: string[];
+	/** The deployments those regions can roll back to, target included; a single one offers no choice. */
 	options?: readonly Deployment[];
 	onTarget?: (deployment: Deployment) => void;
 	pending: boolean;
@@ -168,7 +170,6 @@ export function RollbackDialogContent({
 	const rows = current === undefined ? [] : specRows(current, target);
 	const changes = rows.filter((r) => !r.same);
 	const shown = everything ? rows : changes;
-	const regions = deploymentRegions(target);
 	return (
 		<DialogContent size="wide" title={withCode`Roll back ${resourceName}`} showCloseButton={false}>
 			<DialogBody className="gap-3.5 leading-normal text-fg2">

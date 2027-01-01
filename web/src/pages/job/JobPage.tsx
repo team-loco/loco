@@ -82,7 +82,7 @@ const CLOCK_TICK_MS = 30_000;
 
 type Modal =
 	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
-	| { kind: "rollback"; target: Deployment; current: Deployment | undefined }
+	| { kind: "rollback"; target: Deployment; current: Deployment | undefined; regions: string[] }
 	| { kind: "delete" };
 
 /** The page of a job: its schedule, runs and deployments in one environment. */
@@ -155,14 +155,14 @@ export function JobPage({
 		hasWs ? buildLogsPath(activeOrgId, activeWorkspaceId, buildId, build) : undefined;
 	const regionNames = regions.map((r) => r.name);
 	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], [], regions);
-	const rollbackOptions = (target: Deployment) => rollbackChoices(target, regions, specDeployments);
+	const rollbackOptions = (names: string[]) => rollbackChoices(names, regions, specDeployments);
 
-	const handleRollback = async (target: Deployment) => {
+	const handleRollback = async (target: Deployment, names: string[]) => {
 		if (!canWrite) return;
 		const failures = await createDeployments(
 			deploy.mutateAsync,
 			resource.id,
-			[{ deployment: target, regions: deploymentRegions(target) }],
+			[{ deployment: target, regions: names }],
 			DeploymentTrigger.ROLLBACK,
 		);
 		setModal(null);
@@ -225,8 +225,12 @@ export function JobPage({
 			requestAnimationFrame(() => document.getElementById("set-schedule")?.scrollIntoView());
 		});
 	};
-	const openRollback = (target: Deployment, current: Deployment | undefined) => {
-		if (canWrite) setModal({ kind: "rollback", target, current });
+	const openRollback = (
+		target: Deployment,
+		current: Deployment | undefined,
+		names: string[] = deploymentRegions(target),
+	) => {
+		if (canWrite) setModal({ kind: "rollback", target, current, regions: names });
 	};
 	const compareSpecs = (from: Deployment, to: Deployment) => {
 		setModal({ kind: "spec", deploymentId: from.id, compareId: to.id, shown: [from, to] });
@@ -550,12 +554,13 @@ export function JobPage({
 						resourceName={resource.name}
 						target={modal.target}
 						current={modal.current}
-						options={rollbackOptions(modal.target)}
+						regions={modal.regions}
+						options={rollbackOptions(modal.regions)}
 						onTarget={(target) => {
 							setModal({ ...modal, target });
 						}}
 						pending={deploy.isPending}
-						onConfirm={() => void handleRollback(modal.target)}
+						onConfirm={() => void handleRollback(modal.target, modal.regions)}
 					/>
 				)}
 			</Dialog>
