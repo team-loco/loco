@@ -2,8 +2,9 @@ import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import type { CSSProperties } from "react";
 
 import { Section } from "@/components/design/Page";
+import { cn } from "@/lib/utils";
 
-import { ROW_COLUMNS, blocks, tilesPerRow, type Block } from "./layout";
+import { ROW_COLUMNS, ROW_SECTION, blocks, tilesPerRow, type Block } from "./layout";
 import { WidgetView } from "./WidgetView";
 import type { DashboardScope } from "./widgets";
 
@@ -48,12 +49,11 @@ function Rows({ block, scope }: { block: Block; scope: DashboardScope }) {
 	});
 	return (
 		<div className="@container">
-			<div className="grid grid-cols-12 items-start gap-x-6 gap-y-14">
+			<div className="grid grid-cols-12 gap-6">
 				{cells.map(({ widget, last }) => (
 					<div
 						key={widget.id}
-						// A header is as tall as one with a button, so the cards beside each other line up.
-						className="col-span-full min-w-0 @4xl:[grid-column:span_var(--span)] [&>section>div:first-child]:min-h-9"
+						className={cn("col-span-full min-w-0 @4xl:[grid-column:span_var(--span)]", ROW_SECTION)}
 						style={{ "--span": widget.columns } as CSSProperties}
 					>
 						<WidgetView widget={widget} scope={scope} growLeft={last} />

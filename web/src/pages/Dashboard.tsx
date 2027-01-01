@@ -88,7 +88,7 @@ export function Dashboard() {
 
 	const empty = total === 0 && drafts.length === 0;
 	return (
-		<Page className="gap-14 pt-9">
+		<Page className="gap-6 pt-9">
 			{(loading || empty) && heading}
 			{loading || active === undefined ? (
 				<DashboardSkeleton />

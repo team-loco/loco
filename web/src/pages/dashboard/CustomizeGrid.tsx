@@ -20,7 +20,7 @@ import { useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/design/Button";
 import { cn } from "@/lib/utils";
 
-import { isTile, moveWidget, removeWidget, resizeWidget, spans } from "./layout";
+import { ROW_SECTION, isTile, moveWidget, removeWidget, resizeWidget, spans } from "./layout";
 import { RangeMenu } from "./RangeMenu";
 import { ResizeHandle } from "./ResizeHandle";
 import { SettingsSheet } from "./SettingsSheet";
@@ -104,7 +104,7 @@ function Cell({
 			role="group"
 			aria-label={`${label} widget`}
 			className={cn(
-				"relative col-span-full min-w-0 p-2 @4xl:[grid-column:span_var(--span)]",
+				"relative col-span-full min-w-0 p-1.5 @4xl:[grid-column:span_var(--span)]",
 				isTile(widget) && "@lg:col-span-30",
 				isDragging && "z-30",
 			)}
@@ -112,7 +112,7 @@ function Cell({
 		>
 			<div
 				className={cn(
-					"flex h-full flex-col gap-2 rounded-card border border-dashed border-line2 p-2",
+					"flex h-full flex-col gap-1 rounded-card border border-dashed border-line2 p-2",
 					isDragging && "bg-background shadow-overlay",
 					isOver && !isDragging && "border-solid border-foreground bg-panel2",
 				)}
@@ -142,11 +142,11 @@ function Cell({
 						</Button>
 					</div>
 				</div>
-				<div inert className="min-w-0 flex-1 [&>section>div:first-child]:min-h-9">
+				<div inert className={cn("min-w-0 flex-1", ROW_SECTION)}>
 					{children}
 				</div>
 				{/* Stacked widgets fill the width whatever their columns. */}
-				<div className="hidden justify-end @4xl:flex">
+				<div className="absolute right-4 bottom-4 z-10 hidden @4xl:flex">
 					<ResizeHandle label={label} columns={widget.columns} disabled={disabled} onResize={onResize} />
 				</div>
 			</div>
@@ -203,7 +203,7 @@ export function CustomizeGrid({
 		>
 			<SortableContext items={widgets.map((widget) => widget.id)} strategy={holdStill}>
 				<div className="@container">
-					<div data-columns className="-m-2 grid grid-cols-60">
+					<div data-columns className="-m-1.5 grid grid-cols-60">
 						{widgets.map((widget, i) => (
 							<Cell
 								key={widget.id}
