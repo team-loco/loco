@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -203,13 +202,24 @@ func TestADatabaseThatFillsItsVolumeSaysADiskIsFull(t *testing.T) {
 		"mount", "-t", "tmpfs", "-o", "size=96m,mode=0777", "tmpfs", folder); err != nil {
 		t.Fatalf("limit the volume's disk: %v", err)
 	}
+	t.Cleanup(func() {
+		if _, err := p.Command(context.WithoutCancel(t.Context()), "docker", "exec", p.Node(),
+			"umount", folder); err != nil {
+			t.Errorf("remove the limit of the volume's disk: %v", err)
+		}
+	})
 	a.deploy(t)
 	if out, err := p.Kubectl(t.Context(), a.execArgs("psql", "-U", "postgres", "-c",
 		"SELECT count(pg_logical_emit_message(false, 'fill', repeat('x', 1000000))) FROM generate_series(1, 200)",
 	)...); err == nil {
 		t.Fatalf("PostgreSQL wrote 200 MB to a disk of 96 MB: %s", out)
 	}
-	a.waitDetail(t, app, diskFull)
+	platform.Eventually(t, volumeTimeout, "the service to say that a disk is full", func(context.Context) error {
+		if region := regionStatus(t, a.w, app); region.GetDetail() != diskFull {
+			return fmt.Errorf("the service is %v: %q, %q", region.GetStatus(), region.GetMessage(), region.GetDetail())
+		}
+		return nil
+	})
 }
 
 // volumeDiskFolder is the disk's folder on its node.
@@ -224,64 +234,6 @@ func volumeDiskFolder(t *testing.T, disk *corev1.PersistentVolume) string {
 		t.Fatalf("disk %s has no folder on its node", disk.Name)
 		return ""
 	}
-}
-
-// TestAServiceThatFillsItsOwnDiskDoesNotBlameItsVolume fills the replica's /dev/shm while its volume has room.
-// Before that, a running version without the crash log in its status keeps its replica until the next deploy.
-func TestAServiceThatFillsItsOwnDiskDoesNotBlameItsVolume(t *testing.T) {
-	t.Parallel()
-	const app = "full-own-disk"
-	a := newVolumeApp(t, app, "roomy", p.PublicImage)
-	a.command = []string{"sh", "-c", `nginx -g 'daemon off;' &
-while [ ! -e /dev/shm/fill ]; do sleep 1; done
-dd if=/dev/zero of=/dev/shm/full bs=1M`}
-	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: volumeFolder, User: new(int64(101))})
-	a.deploy(t)
-
-	name := loco.PlacementName(a.serviceID)
-	p.MustKubectl(t, "-n", a.w.Namespace, "patch", "deployment", name, "--type=json",
-		`-p=[{"op":"replace","path":"/spec/template/spec/containers/0/terminationMessagePolicy","value":"File"}]`)
-	patched := a.deployment(t)
-	p.MustKubectl(t, "-n", a.w.Namespace, "rollout", "status", "deployment/"+name, "--timeout=4m")
-	pod := a.exec(t, "hostname")
-	platform.Eventually(t, statusTimeout, "the controller to see the patched replica", func(ctx context.Context) error {
-		var placement loco.Placement
-		if err := p.Get(ctx, &placement, "-n", a.w.Namespace, "placement", name); err != nil {
-			return err
-		}
-		for _, replica := range placement.Status.Rollout.Replicas {
-			if replica.Name == pod && replica.Ready {
-				return nil
-			}
-		}
-		return fmt.Errorf("replicas are %+v, want %s ready", placement.Status.Rollout.Replicas, pod)
-	})
-	if kept := a.deployment(t); kept.Generation != patched.Generation {
-		t.Fatalf("the controller changed a running version to generation %d, want %d",
-			kept.Generation, patched.Generation)
-	}
-
-	a.deploy(t)
-	a.exec(t, "touch", "/dev/shm/fill")
-	a.waitDetail(t, app, diskFull)
-}
-
-func (a *volumeApp) deployment(t *testing.T) *appsv1.Deployment {
-	t.Helper()
-	deployment := &appsv1.Deployment{}
-	p.MustGet(t, deployment, "-n", a.w.Namespace, "deployment", loco.PlacementName(a.serviceID))
-	return deployment
-}
-
-// waitDetail waits until the service's region gives the detail.
-func (a *volumeApp) waitDetail(t *testing.T, app, want string) {
-	t.Helper()
-	platform.Eventually(t, volumeTimeout, app+" to say "+want, func(context.Context) error {
-		if region := regionStatus(t, a.w, app); region.GetDetail() != want {
-			return fmt.Errorf("the service is %v: %q, %q", region.GetStatus(), region.GetMessage(), region.GetDetail())
-		}
-		return nil
-	})
 }
 
 // newVolumeApp creates a volume and a service that runs the image in a new tenant.

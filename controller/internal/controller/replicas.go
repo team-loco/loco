@@ -33,7 +33,13 @@ func replicaState(pod *corev1.Pod, events *podEvent, now time.Time) loco.Replica
 			result.Ready = condition.Status == corev1.ConditionTrue && pod.DeletionTimestamp == nil
 		}
 	}
-	result.DeploymentID = deploymentID(pod.Spec.Containers)
+	for _, container := range pod.Spec.Containers {
+		for _, env := range container.Env {
+			if env.Name == envDeploymentID {
+				result.DeploymentID = env.Value
+			}
+		}
+	}
 	result.StartedAt = pod.CreationTimestamp.DeepCopy()
 	if pod.Status.StartTime != nil {
 		result.StartedAt = pod.Status.StartTime.DeepCopy()
@@ -46,19 +52,6 @@ func replicaState(pod *corev1.Pod, events *podEvent, now time.Time) loco.Replica
 	result.LastRestart = lastRestart(pod, livenessKill)
 	result.Detail = clip.Bytes(result.Detail, replicaDetailBytes)
 	return result
-}
-
-// deploymentID is the version the containers run, "" when they do not say.
-func deploymentID(containers []corev1.Container) string {
-	var id string
-	for _, container := range containers {
-		for _, env := range container.Env {
-			if env.Name == envDeploymentID {
-				id = env.Value
-			}
-		}
-	}
-	return id
 }
 
 // lastExit is the newest container termination the kubelet recorded for the pod.

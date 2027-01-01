@@ -1066,11 +1066,9 @@ func (r *PlacementReconciler) runsWithoutCrashLog(ctx context.Context, app *loco
 	if err := r.Get(ctx, key, dep); err != nil {
 		return false, client.IgnoreNotFound(err)
 	}
-	containers := dep.Spec.Template.Spec.Containers
-	return deploymentID(containers) == app.Spec.DeploymentID && slices.ContainsFunc(containers,
-		func(container corev1.Container) bool {
-			return container.TerminationMessagePolicy != corev1.TerminationMessageFallbackToLogsOnError
-		}), nil
+	container := dep.Spec.Template.Spec.Containers[0]
+	running := slices.Contains(container.Env, corev1.EnvVar{Name: envDeploymentID, Value: app.Spec.DeploymentID})
+	return running && container.TerminationMessagePolicy != corev1.TerminationMessageFallbackToLogsOnError, nil
 }
 
 // keepsRunning is whether a restart stop leaves the revision running: it became healthy once and
