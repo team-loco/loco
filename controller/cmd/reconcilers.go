@@ -99,6 +99,8 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 			DrainSeconds:    *operator.DrainSeconds,
 			HealthyAfter:    time.Duration(*operator.HealthyAfterSeconds) * time.Second,
 			ObjectStore:     operator.ObjectStore,
+
+			VolumeStorageClass: operator.VolumeStorageClass,
 		}
 		return reconciler.SetupWithManager(mgr)
 	}

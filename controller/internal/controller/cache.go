@@ -90,6 +90,7 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 			&corev1.Secret{}:                         secrets,
 			&corev1.Service{}:                        managedObjects,
 			&corev1.ServiceAccount{}:                 managedObjects,
+			&corev1.PersistentVolumeClaim{}:          managedObjects,
 			&networkingv1.NetworkPolicy{}:            managedObjects,
 			&appsv1.Deployment{}:                     managedObjects,
 			&batchv1.Job{}:                           runJobs,
@@ -132,8 +133,8 @@ func placementForObject(_ context.Context, obj client.Object) []reconcile.Reques
 	return []reconcile.Request{{NamespacedName: key}}
 }
 
-// podPlacementsIndex selects the Placements that run pods; a cluster can hold many more buckets,
-// which need nothing from their environment and stay out of environment-wide fan-outs.
+// podPlacementsIndex selects the Placements that run pods; a cluster can hold many more
+// buckets and volumes, which need nothing from their environment and stay out of environment-wide fan-outs.
 const (
 	podPlacementsIndex = "loco.placement.runsPods"
 	podPlacementsValue = "true"
@@ -148,10 +149,14 @@ func indexPodPlacements(ctx context.Context, indexer client.FieldIndexer) error 
 
 func placementRunsPods(obj client.Object) []string {
 	app := obj.(*locov1alpha1.Placement) //nolint:errcheck // The index takes Placements only.
-	if app.Spec.Type == locov1alpha1.ResourceTypeBucket {
+	if !runsPods(app) {
 		return nil
 	}
 	return []string{podPlacementsValue}
+}
+
+func runsPods(app *locov1alpha1.Placement) bool {
+	return app.Spec.Type != locov1alpha1.ResourceTypeBucket && app.Spec.Type != locov1alpha1.ResourceTypeVolume
 }
 
 func (r *PlacementReconciler) placementPerEnvironment(ctx context.Context, _ client.Object) []reconcile.Request {

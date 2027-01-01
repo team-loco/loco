@@ -34,3 +34,15 @@ type VolumeMount struct {
 	// +kubebuilder:validation:Maximum=65535
 	User *int64 `json:"user,omitempty"`
 }
+
+// VolumeMount returns the volume the service or job mounts, nil without one.
+func (spec *PlacementSpec) VolumeMount() *VolumeMount {
+	switch {
+	case spec.Type == ResourceTypeService && spec.ServiceSpec != nil:
+		return spec.ServiceSpec.Volume
+	case spec.Type == ResourceTypeJob && spec.JobSpec != nil:
+		return spec.JobSpec.Volume
+	default:
+		return nil
+	}
+}

@@ -37,6 +37,12 @@ const (
 // reasonSandboxFailed is the event the kubelet records each time a pod's sandbox does not start.
 const reasonSandboxFailed = "FailedCreatePodSandBox"
 
+// A pod whose volume is not attached or mounted has no sandbox either.
+const (
+	reasonAttachFailed = "FailedAttachVolume"
+	reasonMountFailed  = "FailedMount"
+)
+
 // maxSandboxNoteBytes bounds the text of a cached sandbox failure; the kubelet sends any length.
 const maxSandboxNoteBytes = 256
 
@@ -50,6 +56,8 @@ type podEvent struct {
 	readinessFailure  string
 	readinessFailedAt metav1.Time
 	sandboxFailedAt   metav1.Time
+	// volumeFailed is whether the newest sandbox failure was the volume's.
+	volumeFailed bool
 }
 
 type podEventKind int
@@ -74,7 +82,7 @@ func kindOfPodEvent(e *eventsv1.Event) podEventKind {
 		return podEventLivenessKill
 	case e.Reason == reasonUnhealthy && strings.HasPrefix(e.Note, kubeletReadinessFailed):
 		return podEventReadinessFailure
-	case e.Reason == reasonSandboxFailed:
+	case e.Reason == reasonSandboxFailed || volumeFailed(e):
 		return podEventSandboxFailure
 	default:
 		return podEventIgnored
@@ -93,7 +101,7 @@ func trimPodEvent(obj any) (any, error) {
 		return trimmed, nil
 	}
 	trimmed.CreationTimestamp, trimmed.Reason, trimmed.Note = e.CreationTimestamp, e.Reason, e.Note
-	if e.Reason == reasonSandboxFailed {
+	if kindOfPodEvent(e) == podEventSandboxFailure {
 		// The clone frees the rest of the text.
 		trimmed.Note = strings.Clone(clip.Bytes(e.Note, maxSandboxNoteBytes))
 	}
@@ -155,7 +163,7 @@ func (r *PlacementReconciler) placementForPodEvent(ctx context.Context, obj clie
 	case kind == podEventReadinessFailure && at.After(recorded.readinessFailedAt.Time):
 		recorded.readinessFailure, recorded.readinessFailedAt = e.Note, at
 	case kind == podEventSandboxFailure && at.After(recorded.sandboxFailedAt.Time):
-		recorded.sandboxFailedAt = at
+		recorded.sandboxFailedAt, recorded.volumeFailed = at, volumeFailed(e)
 		slog.WarnContext(ctx, "node could not start a replica", "pod", key, "node", pod.Spec.NodeName, "error", e.Note)
 	case kind == podEventPull && at.After(recorded.pulledAt.Time):
 		recorded.pull, recorded.pulledAt = e.Reason, at
@@ -195,6 +203,18 @@ func (e podEvent) sandboxFailing(pod *corev1.Pod) bool {
 		}
 	}
 	return true
+}
+
+func volumeFailed(e *eventsv1.Event) bool {
+	return e.Reason == reasonAttachFailed || e.Reason == reasonMountFailed
+}
+
+// startFailure is why a pod whose sandbox is failing did not start.
+func (e podEvent) startFailure() string {
+	if e.volumeFailed {
+		return detailVolumeNotOnNode
+	}
+	return detailNodeCannotStart
 }
 
 func eventTime(e *eventsv1.Event) metav1.Time {

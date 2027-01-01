@@ -98,7 +98,7 @@ func classifyReplica(pod *corev1.Pod, events *podEvent, now time.Time) loco.Repl
 		if condition.Type == corev1.PodScheduled {
 			scheduled = condition.Status == corev1.ConditionTrue
 			if !scheduled {
-				result.Detail = condition.Message
+				result.Detail = schedulingDetail(condition.Message)
 				result.StateSince = condition.LastTransitionTime.DeepCopy()
 			}
 		}
@@ -117,7 +117,7 @@ func classifyReplica(pod *corev1.Pod, events *podEvent, now time.Time) loco.Repl
 				switch {
 				case !creating || events == nil:
 				case events.sandboxFailing(pod):
-					result.Detail = detailNodeCannotStart
+					result.Detail = events.startFailure()
 				case events.pull == pullReasonPulling:
 					result.State = loco.ReplicaPulling
 					result.StateSince = events.pulledAt.DeepCopy()
