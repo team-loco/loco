@@ -52,7 +52,7 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { deploymentColumns, type DeploymentRow } from "@/pages/deployments/columns";
 
 import { failuresFirst, groupRollouts, rolloutProgress, rolloutReady, rolloutStatus, type Rollout } from "./rollouts";
-import { deploysParam, type DashboardScope } from "./widgets";
+import { LIST_ROWS, deploysParam, type DashboardScope } from "./widgets";
 import { WidgetNotes } from "./WidgetNotes";
 
 // Each poll reads DEPLOYMENT_LOAD deployments, and deploy events refetch the list as they happen.
@@ -283,7 +283,7 @@ export function RecentDeployments({
 	const total = picks?.reduce((sum, b) => sum + b.deploymentCount, 0);
 	const counts = deploymentCounts(picks?.flatMap((b) => b.statusCounts) ?? []);
 	const rows = groupRollouts(listed.data?.deployments ?? [], (listed.data?.nextPageToken ?? "") !== "")
-		.slice(0, settings.rows)
+		.slice(0, LIST_ROWS)
 		.flatMap((rollout) => rolloutRows(rollout, openId));
 	const error = useHeldReads([listed, charted]);
 	// A failed refresh leaves the loaded rows in place.

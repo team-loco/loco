@@ -25,13 +25,14 @@ const widget = (init: MessageInitShape<typeof DashboardWidgetSchema>) => create(
 const theirs = [
 	widget({
 		id: "a",
-		columns: 12,
+		width: 24,
+		height: 14,
 		rangeSeconds: 3600,
-		settings: { case: "deployments", value: { filter: DeploymentsFilter.FAILED, rows: 3 } },
+		settings: { case: "deployments", value: { filter: DeploymentsFilter.FAILED } },
 	}),
-	widget({ id: "b", columns: 6, settings: { case: "jobs", value: {} } }),
+	widget({ id: "b", width: 12, height: 9, settings: { case: "jobs", value: {} } }),
 ];
-const mine = [widget({ id: "mine", columns: 6, settings: { case: "builds", value: { rows: 5 } } })];
+const mine = [widget({ id: "mine", width: 12, height: 9, settings: { case: "builds", value: {} } })];
 
 const linkTo = (payload: string) => `${location.origin}/dashboard#layout=${payload}`;
 const encode = (widgets: DashboardWidget[]) =>
@@ -51,7 +52,7 @@ const saved = (api: FakeApi) => api.preferences.dashboards.get("env-1");
 const writes = (api: FakeApi) => api.requests(UserService, "updatePreferences").length;
 /** Widgets without their ids, which an import replaces. */
 const contents = (widgets: DashboardWidget[] | undefined) =>
-	widgets?.map((w) => ({ columns: w.columns, rangeSeconds: w.rangeSeconds, settings: w.settings }));
+	widgets?.map((w) => ({ width: w.width, height: w.height, rangeSeconds: w.rangeSeconds, settings: w.settings }));
 
 function reader(layout = mine) {
 	const api = dashboardApi();
@@ -103,7 +104,12 @@ test("a copied link gives its reader the same layout", async () => {
 	expect(contents(saved(api))).toEqual(contents(theirs));
 });
 
-const logs = widget({ id: "l", columns: 6, settings: { case: "logs", value: { query: "user:ada@example.test" } } });
+const logs = widget({
+	id: "l",
+	width: 12,
+	height: 9,
+	settings: { case: "logs", value: { query: "user:ada@example.test" } },
+});
 
 test.each([
 	["a copied link carries none", async () => await copiedLink([logs])],
@@ -125,7 +131,7 @@ test("adding below keeps the reader's widgets", async () => {
 
 test("a layout with no room left is replaced only once the person picks that", async () => {
 	const full = Array.from({ length: 29 }, (_, i) =>
-		widget({ id: `w-${String(i)}`, columns: 3, settings: { case: "allocated", value: {} } }),
+		widget({ id: `w-${String(i)}`, width: 6, height: 5, settings: { case: "allocated", value: {} } }),
 	);
 	const api = await open(linkOf(theirs), reader(full));
 	await expect.element(page.getByRole("radio", { name: /^Add below/ })).toBeDisabled();
@@ -270,7 +276,8 @@ test("a widget naming a resource of another environment asks for another one", a
 	});
 	const chart = widget({
 		id: "c",
-		columns: 6,
+		width: 12,
+		height: 9,
 		settings: { case: "resourceChart", value: { resourceId: elsewhere, metric: ResourceMetric.CPU } },
 	});
 	await open(linkOf([chart]), api);
@@ -284,20 +291,20 @@ test("a widget naming a resource of another environment asks for another one", a
 		.toMatchTextContent("The chosen resource is unavailable");
 });
 
-const tooWide = widget({ id: "x", columns: 40, settings: { case: "jobs", value: {} } });
-const newKind = widget({ id: "y", columns: 6 });
+const tooWide = widget({ id: "x", width: 40, height: 9, settings: { case: "jobs", value: {} } });
+const newKind = widget({ id: "y", width: 12, height: 9 });
 // JSON takes an enum by number, one the proto does not define included.
-const newChoice = fromJson(DashboardWidgetSchema, { id: "z", columns: 6, resourceChart: { metric: 99 } });
+const newChoice = fromJson(DashboardWidgetSchema, { id: "z", width: 12, height: 9, resourceChart: { metric: 99 } });
 
 test.each([
-	["is not base64", linkTo("1.2.@@@"), "This link is broken."],
+	["is not base64", linkTo("2.2.@@@"), "This link is broken."],
 	["is cut short", linkOf(theirs).slice(0, -5), "This link is broken."],
-	["holds no widgets", linkTo("1.0."), "This link is broken."],
-	["is cut between two widgets", linkTo(`1.2.${encode([theirs[0]!])}`), "This link is broken."],
+	["holds no widgets", linkTo("2.0."), "This link is broken."],
+	["is cut between two widgets", linkTo(`2.2.${encode([theirs[0]!])}`), "This link is broken."],
 	["breaks a limit of a saved layout", linkOf([tooWide]), "This link is broken."],
 	["repeats a widget id", linkOf([theirs[0]!, theirs[0]!]), "This link is broken."],
-	["is oversized", linkTo(`1.${"A".repeat(MAX_LAYOUT_PAYLOAD)}`), "This link is too large"],
-	["has a newer format", linkTo("2.AAAA"), "This link is from a newer version of Loco."],
+	["is oversized", linkTo(`2.${"A".repeat(MAX_LAYOUT_PAYLOAD)}`), "This link is too large"],
+	["has a newer format", linkTo("3.AAAA"), "This link is from a newer version of Loco."],
 	["has a newer choice in a setting", linkOf([newChoice]), "This link is from a newer version of Loco."],
 	["has a newer kind of widget", linkOf([newKind]), "This link is from a newer version of Loco."],
 ])("a link that %s says so and imports nothing", async (_, link, message) => {

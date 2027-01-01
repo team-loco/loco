@@ -11,7 +11,7 @@ import { Notice } from "@/components/design/Notice";
 import { RadioCard, RadioGroup } from "@/components/design/RadioGroup";
 import { pluralize } from "@/lib/format";
 
-import { MAX_WIDGETS } from "./layout";
+import { MAX_WIDGETS, addBelow, settled } from "./layout";
 import { readLayoutLink } from "./read-link";
 import { useSelections } from "./useSelections";
 import { namedResources, widgetKind, type DashboardScope } from "./widgets";
@@ -58,7 +58,7 @@ export function ImportDialog({
 		if (mode === undefined) return;
 		// Ids of their own: a shared widget keeps none that a widget here already has.
 		const added = incoming.map((widget) => ({ ...widget, id: crypto.randomUUID() }));
-		onImport(mode === "add" ? [...current, ...added] : added);
+		onImport(mode === "add" ? addBelow(current, added) : settled(added));
 	};
 
 	return (

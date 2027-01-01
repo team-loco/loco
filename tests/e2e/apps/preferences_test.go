@@ -23,7 +23,7 @@ func TestPreferencesFollowTheSignedInPerson(t *testing.T) {
 	environment := environments.GetEnvironments()[0].GetId()
 
 	layout := &userv1.DashboardLayout{Widgets: []*userv1.DashboardWidget{{
-		Id: "requests", Columns: 6, RangeSeconds: new(int32(3600)),
+		Id: "requests", X: 6, Width: 12, Height: 5, RangeSeconds: new(int32(3600)),
 		Settings: &userv1.DashboardWidget_Requests{Requests: &userv1.RequestsWidget{}},
 	}}}
 	if _, err = person.session.User.UpdatePreferences(t.Context(), &userv1.UpdatePreferencesRequest{

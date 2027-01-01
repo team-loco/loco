@@ -12,6 +12,7 @@ import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useOnScreen } from "@/hooks/useOnScreen";
+import { useSize } from "@/hooks/useSize";
 import { metricsQueryOptions } from "@/hooks/useQueryMetrics";
 import { aroundWindow, stepSeconds, windowValues } from "@/lib/obs-time";
 import { observabilityPath } from "@/lib/routes";
@@ -32,7 +33,6 @@ import { useSelection, type Selection } from "./useSelections";
 import { widgetSpanMs, type DashboardScope } from "./widgets";
 import { WidgetNotes } from "./WidgetNotes";
 
-const HEIGHT = 200;
 const MARKER_BUCKETS = 100;
 
 /** One metric of one resource over the widget's range, with its current value and limit. */
@@ -81,6 +81,7 @@ export function ResourceChart({
 					</Button>
 				)
 			}
+			bodyClassName="min-h-0 flex-1"
 		>
 			{body}
 		</Section>
@@ -105,6 +106,7 @@ function ChartBody({
 	const navigate = useNavigate();
 	const { ref, onScreen } = useOnScreen();
 	const { retentionMs } = useRange(scope);
+	const [plot, measurePlot] = useSize();
 	const [deploymentId, setDeploymentId] = useState<string | null>(null);
 	const resource = selection.resources[0];
 	const known = retentionMs !== undefined && resource !== undefined;
@@ -189,7 +191,7 @@ function ChartBody({
 	};
 
 	const answered = reads.every((r) => r.data !== undefined);
-	let chart = <Skeleton style={{ height: HEIGHT }} />;
+	let chart = <Skeleton className="h-full" />;
 	if (error !== null)
 		chart = (
 			<div className="p-3">
@@ -201,12 +203,8 @@ function ChartBody({
 			</div>
 		);
 	else if (answered && line.length === 0)
-		chart = (
-			<div className="flex items-center justify-center text-[12px] text-fg3" style={{ height: HEIGHT }}>
-				No data in this range
-			</div>
-		);
-	else if (answered)
+		chart = <div className="flex h-full items-center justify-center text-[12px] text-fg3">No data in this range</div>;
+	else if (answered && plot.height > 0)
 		chart = (
 			<MetricChart
 				title={`${resource?.name ?? ""} ${metric.name}`}
@@ -217,13 +215,13 @@ function ChartBody({
 				highlight={null}
 				unit={metric.unit}
 				limit={limit}
-				height={HEIGHT}
+				height={plot.height}
 				markers={chartMarkers(buckets, nowMs)}
 				actions={actions}
 			/>
 		);
 	return (
-		<div ref={ref} className="flex min-w-0 flex-col gap-2 px-5 pt-4 pb-3.5">
+		<div ref={ref} className="flex h-full min-w-0 flex-col gap-2 px-5 pt-4 pb-3.5">
 			{current !== undefined && (
 				<p className="m-0 flex flex-wrap items-baseline gap-x-2.5">
 					<span data-slot="stat-value" className="font-mono text-[23px] leading-tight tracking-tight tabular-nums">
@@ -235,7 +233,9 @@ function ChartBody({
 					</span>
 				</p>
 			)}
-			{chart}
+			<div ref={measurePlot} className="min-h-24 flex-1 overflow-hidden">
+				{chart}
+			</div>
 			{deploymentId !== null && (
 				<DeploymentDetails
 					id={deploymentId}

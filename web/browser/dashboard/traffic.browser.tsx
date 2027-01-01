@@ -58,7 +58,7 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 			}),
 		});
 	const result = await setup("dashboard", desktop, api);
-	const totals = page.getByRole("region", { name: "Totals", exact: true });
+	const totals = page;
 	for (const [label, value] of [
 		["Requests", "90"],
 		["Errors", "9"],
@@ -101,7 +101,7 @@ test("traffic shows totals, comparison, deleted names and deployment markers", a
 
 test("traffic leaves the comparison blank without prior data", async () => {
 	await setup("dashboard", desktop);
-	const totals = page.getByRole("region", { name: "Totals", exact: true });
+	const totals = page;
 	for (const label of ["Requests", "Errors"]) {
 		const card = totals.getByRole("group", { name: `${label}: —`, exact: true });
 		await expect.element(card).toBeVisible();

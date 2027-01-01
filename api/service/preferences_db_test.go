@@ -60,7 +60,7 @@ func saveWidgets(environmentID string, widgets ...*userv1.DashboardWidget) *user
 
 func cpuChart(id string, resourceID uuid.UUID) *userv1.DashboardWidget {
 	return &userv1.DashboardWidget{
-		Id: id, Columns: 6, RangeSeconds: new(int32(3600)),
+		Id: id, Width: 12, Height: 9, RangeSeconds: new(int32(3600)),
 		Settings: &userv1.DashboardWidget_ResourceChart{ResourceChart: &userv1.ResourceChartWidget{
 			ResourceId: resourceID.String(), Metric: userv1.ResourceMetric_RESOURCE_METRIC_CPU,
 		}},
@@ -92,18 +92,22 @@ func TestPreferencesReturnDefaultsUntilChanged(t *testing.T) {
 	}
 	widgets := got.GetEnvironment().GetDashboard().GetWidgets()
 	ids := make([]string, len(widgets))
-	columns := make([]int32, len(widgets))
+	places := make([][4]int32, len(widgets))
 	for i, widget := range widgets {
 		ids[i] = widget.GetId()
-		columns[i] = widget.GetColumns()
+		places[i] = [4]int32{widget.GetX(), widget.GetY(), widget.GetWidth(), widget.GetHeight()}
 	}
 	const wantIDs = "requests errors bandwidth-out spend allocated service-map error-events deployments builds jobs"
 	if joined := strings.Join(ids, " "); joined != wantIDs {
 		t.Errorf("default dashboard = %q, want %q", joined, wantIDs)
 	}
 	// Five tiles, the map beside the error events, the deployments, then the builds beside the jobs.
-	if want := []int32{3, 3, 3, 3, 3, 7, 5, 12, 6, 6}; !slices.Equal(columns, want) {
-		t.Errorf("default columns = %v, want %v", columns, want)
+	wantPlaces := [][4]int32{
+		{0, 0, 5, 5}, {5, 0, 5, 5}, {10, 0, 5, 5}, {15, 0, 5, 5}, {20, 0, 4, 5},
+		{0, 5, 14, 9}, {14, 5, 10, 9}, {0, 14, 24, 14}, {0, 28, 12, 9}, {12, 28, 12, 9},
+	}
+	if !slices.Equal(places, wantPlaces) {
+		t.Errorf("default places = %v, want %v", places, wantPlaces)
 	}
 	// Every default is a layout the API accepts back.
 	o.owner.updatePreferences(t, saveWidgets(environment, got.GetWidgetDefaults()...))
@@ -384,7 +388,11 @@ func TestUpdatePreferencesRefusesInvalidSettings(t *testing.T) {
 		tooMany[i] = cpuChart(uuid.NewString(), resource)
 	}
 	narrow := cpuChart("narrow", resource)
-	narrow.Columns = 2
+	narrow.Width = 3
+	short := cpuChart("short", resource)
+	short.Height = 3
+	outside := cpuChart("outside", resource)
+	outside.X = 13
 	layoutAndReset := saveWidgets(environment, cpuChart("a", resource))
 	layoutAndReset.ResetDashboard = true
 	for name, req := range map[string]*userv1.UpdatePreferencesRequest{
@@ -397,8 +405,10 @@ func TestUpdatePreferencesRefusesInvalidSettings(t *testing.T) {
 		"layout without an environment":  saveWidgets(""),
 		"31 widgets":                     saveWidgets(environment, tooMany...),
 		"two widgets with one id":        saveWidgets(environment, cpuChart("a", resource), cpuChart("a", resource)),
-		"a widget narrower than 3":       saveWidgets(environment, narrow),
-		"a widget of no kind":            saveWidgets(environment, &userv1.DashboardWidget{Id: "a", Columns: 3}),
+		"a widget narrower than 4":       saveWidgets(environment, narrow),
+		"a widget shorter than 4":        saveWidgets(environment, short),
+		"a widget past the last column":  saveWidgets(environment, outside),
+		"a widget of no kind":            saveWidgets(environment, &userv1.DashboardWidget{Id: "a", Width: 6, Height: 5}),
 		"reset without an environment":   {ResetDashboard: true},
 		"a layout together with a reset": layoutAndReset,
 		// What a JSON client's unknown setting or value decodes to.

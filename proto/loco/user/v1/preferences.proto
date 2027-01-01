@@ -173,7 +173,7 @@ message EnvironmentPreferences {
   DashboardLayout dashboard = 1;
 }
 
-// DashboardLayout is the dashboard's widgets in reading order.
+// DashboardLayout is the dashboard's widgets, placed on a grid of 24 columns.
 message DashboardLayout {
   repeated DashboardWidget widgets = 1 [
     (buf.validate.field).repeated.max_items = 30,
@@ -187,23 +187,43 @@ message DashboardLayout {
 
 // DashboardWidget is one card. A resource its settings name may have been deleted since.
 message DashboardWidget {
+  reserved 2, 17;
+  reserved "columns", "starts_row";
+  option (buf.validate.message).cel = {
+    id: "dashboard.widget_in_grid"
+    message: "a widget must end within the 24 columns"
+    expression: "this.x + this.width <= 24"
+  };
   // Unique in the layout.
   string id = 1 [(buf.validate.field).string = {
     min_len: 1
     max_len: 64
   }];
-  // The widget's width in a row of 12 columns.
-  int32 columns = 2 [(buf.validate.field).int32 = {
-    gte: 3
-    lte: 12
+  // The widget's left column, counted from 0.
+  int32 x = 18 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 20
+  }];
+  // The widget's top row, counted from 0.
+  int32 y = 19 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 10000
+  }];
+  // How many columns the widget covers.
+  int32 width = 20 [(buf.validate.field).int32 = {
+    gte: 4
+    lte: 24
+  }];
+  // How many rows the widget covers.
+  int32 height = 21 [(buf.validate.field).int32 = {
+    gte: 5
+    lte: 50
   }];
   // The time range before now the widget shows; unset follows the dashboard's.
   optional int32 range_seconds = 3 [(buf.validate.field).int32 = {
     gte: 60
     lte: 2592000
   }];
-  // Whether the widget is the first of a row even when the row before has room for it.
-  bool starts_row = 17;
   oneof settings {
     option (buf.validate.oneof).required = true;
     RequestsWidget requests = 4;
@@ -308,6 +328,8 @@ message ServiceMapWidget {
 }
 
 message ErrorEventsWidget {
+  reserved 3;
+  reserved "rows";
   // Empty shows every resource.
   repeated string resource_ids = 1 [(buf.validate.field).repeated = {
     max_items: 100
@@ -318,21 +340,15 @@ message ErrorEventsWidget {
   }];
   // Shows warnings beside errors.
   bool include_warnings = 2;
-  int32 rows = 3 [(buf.validate.field).int32 = {
-    gte: 3
-    lte: 10
-  }];
 }
 
 message DeploymentsWidget {
+  reserved 2;
+  reserved "rows";
   // The status filter the widget opens with.
   DeploymentsFilter filter = 1 [(buf.validate.field).enum = {
     defined_only: true
     not_in: [0]
-  }];
-  int32 rows = 2 [(buf.validate.field).int32 = {
-    gte: 3
-    lte: 10
   }];
 }
 
@@ -345,6 +361,8 @@ enum DeploymentsFilter {
 }
 
 message BuildsWidget {
+  reserved 3;
+  reserved "rows";
   // Empty shows every resource.
   repeated string resource_ids = 1 [(buf.validate.field).repeated = {
     max_items: 100
@@ -354,10 +372,6 @@ message BuildsWidget {
     }
   }];
   bool failed_only = 2;
-  int32 rows = 3 [(buf.validate.field).int32 = {
-    gte: 3
-    lte: 10
-  }];
 }
 
 message JobsWidget {

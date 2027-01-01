@@ -23,10 +23,9 @@ import { OutcomeBadge } from "@/pages/job/OutcomeBadge";
 import { useJobActivity } from "@/pages/job/useJobActivity";
 
 import { useSelection } from "./useSelections";
-import type { DashboardScope } from "./widgets";
+import { LIST_ROWS, type DashboardScope } from "./widgets";
 import { GoneResources, WidgetNotes } from "./WidgetNotes";
 
-const ROWS = 10;
 /** The API's largest page; jobs beyond it are not looked at. */
 const JOBS_LOAD = 100;
 const POLL_MS = 30_000;
@@ -133,7 +132,7 @@ export function JobSchedule({
 		const config = configuredJob(job, environmentId);
 		return config !== undefined && !isManualJob(config.schedule);
 	});
-	const jobs = scheduled.slice(0, ROWS);
+	const jobs = scheduled.slice(0, LIST_ROWS);
 	const more = (data?.nextPageToken ?? "") !== "";
 	const { query: activity } = useJobActivity({
 		environmentId,

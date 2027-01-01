@@ -2,7 +2,7 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { describe, expect, test } from "bun:test";
 
-import { countChanges } from "./layout";
+import { differs } from "./layout";
 import {
 	namedResources,
 	pickSetting,
@@ -19,7 +19,8 @@ const DAY_MS = 24 * HOUR_MS;
 
 const errors = create(DashboardWidgetSchema, {
 	id: "e",
-	columns: 3,
+	width: 6,
+	height: 5,
 	settings: { case: "errors", value: { statuses: ErrorStatuses.SERVER } },
 });
 
@@ -41,10 +42,10 @@ describe("editing a widget", () => {
 
 	test("counts as a change until it is put back", () => {
 		const resourced = withSetting(errors, "resourceIds", ["a"]);
-		expect(countChanges([errors], [resourced])).toBe(1);
-		expect(countChanges([errors], [withSetting(resourced, "resourceIds", [])])).toBe(0);
-		expect(countChanges([errors], [withRange(errors, 3600)])).toBe(1);
-		expect(countChanges([errors], [withRange(withRange(errors, 3600), undefined)])).toBe(0);
+		expect(differs([errors], [resourced])).toBe(true);
+		expect(differs([errors], [withSetting(resourced, "resourceIds", [])])).toBe(false);
+		expect(differs([errors], [withRange(errors, 3600)])).toBe(true);
+		expect(differs([errors], [withRange(withRange(errors, 3600), undefined)])).toBe(false);
 	});
 
 	test("names the resources of whichever setting lists them", () => {
@@ -82,7 +83,7 @@ describe("what a widget shows", () => {
 	});
 
 	test("a widget with a fixed window says so while the dashboard shows another", () => {
-		const events = create(DashboardWidgetSchema, { settings: { case: "errorEvents", value: { rows: 5 } } });
+		const events = create(DashboardWidgetSchema, { settings: { case: "errorEvents", value: {} } });
 		expect(widgetNotes(events, undefined, 7 * DAY_MS, undefined)).toEqual([{ label: "Range", value: "Past 24 hours" }]);
 		expect(widgetNotes(events, undefined, undefined, undefined)).toEqual([]);
 	});

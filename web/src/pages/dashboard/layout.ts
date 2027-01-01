@@ -1,182 +1,147 @@
 import { equals } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
+import { bottom, getFirstCollision, type Layout, type LayoutItem } from "react-grid-layout/core";
 
 import { widgetKind } from "./widgets";
 
-export const ROW_COLUMNS = 12;
-export const MIN_COLUMNS = 3;
+/** The grid every dashboard is laid out on; both the page and Customize draw it. */
+export const COLUMNS = 24;
+export const ROW_PX = 24;
+export const GAP_PX = 16;
 /** The most widgets the API stores in one layout. */
 export const MAX_WIDGETS = 30;
-const TILES_PER_ROW = 5;
 
-/** A widget as tall as its row, its header as tall as one with a button: the cards beside each other line up. */
-export const ROW_SECTION = "*:h-full [&>section>div:first-child]:min-h-9 [&>section>div:last-child]:flex-1";
+/** A card that fills its place, its header as tall as one with a button; what does not fit scrolls. */
+export const FILL =
+	"*:h-full [&>section>div:first-child]:min-h-9 [&>section>div:last-child]:min-h-0 [&>section>div:last-child]:flex-1 [&>section>div:last-child]:overflow-auto";
 
 export function isTile(widget: DashboardWidget): boolean {
-	return widget.columns === MIN_COLUMNS && widgetKind(widget)?.tile === true;
+	return widgetKind(widget)?.tile === true;
 }
 
-/** Whether a row has room for one more widget: it fits the 12 columns, or is the next of five tiles. */
-function hasRoom(row: readonly DashboardWidget[], widget: DashboardWidget): boolean {
-	const used = row.reduce((sum, member) => sum + member.columns, 0);
-	const fits = used + widget.columns <= ROW_COLUMNS;
-	const oneMoreTile = row.length < TILES_PER_ROW && [...row, widget].every(isTile);
-	return fits || oneMoreTile;
+/** Each widget's place as the grid library names it, with the smallest size its card is readable at. */
+export function toLayout(widgets: readonly DashboardWidget[]): Layout {
+	return widgets.map((widget) => ({
+		i: widget.id,
+		x: widget.x,
+		y: widget.y,
+		w: widget.width,
+		h: widget.height,
+		minW: isTile(widget) ? 4 : 6,
+		minH: 5,
+		maxH: 50,
+	}));
 }
 
-/** The widgets in order, split into rows. */
-export function rows(widgets: readonly DashboardWidget[]): DashboardWidget[][] {
-	const result: DashboardWidget[][] = [];
-	for (const widget of widgets) {
-		const row = result.at(-1);
-		if (row !== undefined && !widget.startsRow && hasRoom(row, widget)) row.push(widget);
-		else result.push([widget]);
-	}
-	return result;
-}
-
-export interface Block {
-	/** Whether every widget is a narrow tile. */
-	tiles: boolean;
-	rows: DashboardWidget[][];
-}
-
-/** Neighbouring rows that lay out alike: tile rows in one block, the other rows in another. */
-export function blocks(widgets: readonly DashboardWidget[]): Block[] {
-	const result: Block[] = [];
-	for (const row of rows(widgets)) {
-		const tiles = row.every(isTile);
-		const block = result.at(-1);
-		if (block?.tiles === tiles) block.rows.push(row);
-		else result.push({ tiles, rows: [row] });
-	}
-	return result;
-}
-
-/** How many tiles share the width of a row of tiles. */
-export function tilesPerRow(row: readonly DashboardWidget[]): number {
-	return row.length === TILES_PER_ROW ? TILES_PER_ROW : ROW_COLUMNS / MIN_COLUMNS;
-}
-
-/** The parts of 60 each widget takes of its row, which divides into both twelfths and fifths. */
-export function spans(widgets: readonly DashboardWidget[]): number[] {
-	return rows(widgets).flatMap((row) =>
-		row.map((widget) => (row.every(isTile) ? 60 / tilesPerRow(row) : widget.columns * 5)),
-	);
-}
-
-export function addWidget(widgets: readonly DashboardWidget[], template: DashboardWidget, id: string) {
-	return [...widgets, { ...template, id }];
-}
-
-export function removeWidget(widgets: readonly DashboardWidget[], id: string) {
-	const row = rows(widgets).find((members) => members.some((widget) => widget.id === id));
-	const rest = widgets.filter((widget) => widget.id !== id);
-	// The row stays when its first widget leaves: the next one starts it, unless it already does.
-	const heir = row?.[0]?.id === id && row[0].startsRow ? row[1]?.id : undefined;
-	if (heir === undefined || rows(rest).some((members) => members[0]!.id === heir)) return rest;
-	return rest.map((widget) => (widget.id === heir ? { ...widget, startsRow: true } : widget));
-}
-
-export function resizeWidget(widgets: readonly DashboardWidget[], id: string, columns: number) {
-	return widgets.map((widget) => (widget.id === id ? { ...widget, columns } : widget));
-}
-
-/** Where on a widget the pointer is, and whether the widget fills the grid, above the next one. */
-export interface Aim {
-	left: boolean;
-	top: boolean;
-	stacked: boolean;
-}
-
-/** Where a dragged widget goes: in the row of another one, or in a row of its own above or below that row. */
-export interface Drop {
-	besideId: string;
-	side: "before" | "after" | "above" | "below";
-}
-
-/**
- * Where the widget `id` goes when dropped over `overId`; undefined over itself. In its own row, or with no pointer, it
- * takes the other's place. In another row it goes on the side the pointer is on, and above or below the row when the
- * two do not fit side by side.
- */
-export function dropOver(widgets: readonly DashboardWidget[], id: string, overId: string, aim?: Aim): Drop | undefined {
-	if (id === overId) return undefined;
-	const from = widgets.findIndex((widget) => widget.id === id);
-	const to = widgets.findIndex((widget) => widget.id === overId);
-	const moved = widgets[from]!;
-	const over = widgets[to]!;
-	const sameRow = rows(widgets).some((row) => row.includes(moved) && row.includes(over));
-	if (aim === undefined || sameRow) return { besideId: overId, side: to < from ? "before" : "after" };
-	if (aim.stacked) return { besideId: overId, side: aim.top ? "before" : "after" };
-	if (moved.columns + over.columns <= ROW_COLUMNS) return { besideId: overId, side: aim.left ? "before" : "after" };
-	return { besideId: overId, side: aim.top ? "above" : "below" };
-}
-
-/** The layout that draws these rows: a widget starts its row when it did before, or when the row above has room for it. */
-function fromRows(grid: readonly DashboardWidget[][]): DashboardWidget[] {
-	return grid.flatMap((row, i) =>
-		row.map((widget, j) => {
-			const before = j === 0 ? grid[i - 1] : undefined;
-			return { ...widget, startsRow: before !== undefined && (widget.startsRow || hasRoom(before, widget)) };
+/** The widgets at the places a layout gives them, in reading order. */
+export function withLayout(widgets: readonly DashboardWidget[], layout: Layout): DashboardWidget[] {
+	const places = new Map(layout.map((item) => [item.i, item]));
+	return inReadingOrder(
+		widgets.map((widget) => {
+			const place = places.get(widget.id);
+			return place === undefined ? widget : { ...widget, x: place.x, y: place.y, width: place.w, height: place.h };
 		}),
 	);
 }
 
-/**
- * The rows without one widget. A row that had wrapped for lack of room goes back up when all of it fits, unless it holds
- * `besideId`, where the widget goes.
- */
-function rowsWithout(widgets: readonly DashboardWidget[], id: string, besideId: string): DashboardWidget[][] {
-	const grid = rows(widgets);
-	const at = grid.findIndex((row) => row.some((widget) => widget.id === id));
-	const left = grid[at]!.filter((widget) => widget.id !== id);
-	const next = grid[at + 1] ?? [];
-	const joined = [...left, ...next];
-	const isTarget = next.some((widget) => widget.id === besideId);
-	if (!isTarget && rows(joined).length === 1) return grid.toSpliced(at, 2, joined);
-	return grid.toSpliced(at, 1, ...(left.length > 0 ? [left] : []));
+export function inReadingOrder(widgets: readonly DashboardWidget[]): DashboardWidget[] {
+	return widgets.toSorted((a, b) => a.y - b.y || a.x - b.x);
 }
 
-/** Moves one widget. Every other row keeps its widgets; those a full row has no more room for get the next row. */
-export function moveWidget(widgets: readonly DashboardWidget[], id: string, { besideId, side }: Drop) {
-	const moved = { ...widgets.find((widget) => widget.id === id)!, startsRow: false };
-	return fromRows(
-		rowsWithout(widgets, id, besideId).flatMap((row) => {
-			const at = row.findIndex((widget) => widget.id === besideId);
-			if (at === -1) return [row];
-			if (side === "above") return [[moved], row];
-			if (side === "below") return [row, [moved]];
-			const joined = row.toSpliced(side === "before" ? at : at + 1, 0, moved);
-			return rows(joined.map((widget) => ({ ...widget, startsRow: false })));
-		}),
-	);
+const shared = (aStart: number, aSize: number, bStart: number, bSize: number) =>
+	Math.max(0, Math.min(aStart + aSize, bStart + bSize) - Math.max(aStart, bStart));
+
+/** Moves everything up over the rows that hold nothing. */
+function closeEmptyRows(items: readonly LayoutItem[]): LayoutItem[] {
+	const filled = new Set(items.flatMap((item) => Array.from({ length: item.h }, (_, i) => item.y + i)));
+	const rows = [...filled].toSorted((a, b) => a - b);
+	const rank = new Map(rows.map((row, i) => [row, i]));
+	return items.map((item) => ({ ...item, y: rank.get(item.y)! }));
 }
 
-/** The length of the longest increasing subsequence. */
-function longestRise(values: readonly number[]): number {
-	const lengths: number[] = [];
-	for (const [i, value] of values.entries()) {
-		const before = lengths.filter((_, j) => values[j]! < value);
-		lengths[i] = 1 + Math.max(0, ...before);
+/** Where `item` goes when it is in the way of `placed`; `free` is the place the person moved a widget away from. */
+function makeRoom(item: LayoutItem, placed: readonly LayoutItem[], free: LayoutItem | undefined): LayoutItem {
+	const fits = (place: LayoutItem) =>
+		place.x >= 0 && place.x + place.w <= COLUMNS && getFirstCollision(placed, place) === undefined;
+	const first = getFirstCollision(placed, item);
+	if (first === undefined) return item;
+	const mostlyCovered = shared(item.x, item.w, first.x, first.w) > item.w / 2;
+	const sameSize = free?.w === item.w && free.h === item.h;
+	if (sameSize && mostlyCovered) {
+		const swapped = { ...item, x: free.x, y: free.y };
+		if (fits(swapped)) return swapped;
 	}
-	return Math.max(0, ...lengths);
+	if (!mostlyCovered && first.y >= item.y) {
+		const beside = { ...item, x: first.x <= item.x ? first.x + first.w : first.x - item.w };
+		if (fits(beside)) return beside;
+	}
+	// The highest place with room is where it is or right under another widget.
+	const ends = placed.map((other) => other.y + other.h).filter((y) => y > item.y);
+	return ends
+		.toSorted((a, b) => a - b)
+		.map((y) => ({ ...item, y }))
+		.find(fits)!;
 }
 
-/** How many widgets the draft adds, removes, edits or moves. */
-export function countChanges(saved: readonly DashboardWidget[], draft: readonly DashboardWidget[]): number {
-	const before = new Map(saved.map((widget, index) => [widget.id, { widget, index }]));
-	const kept = draft.flatMap((widget) => {
-		const old = before.get(widget.id);
-		return old === undefined ? [] : [{ widget, old }];
-	});
-	const added = draft.length - kept.length;
-	const removed = saved.length - kept.length;
-	const edited = kept.filter(
-		({ widget, old }) => !equals(DashboardWidgetSchema, { ...widget, startsRow: old.widget.startsRow }, old.widget),
-	).length;
-	const reordered = kept.length - longestRise(kept.map(({ old }) => old.index));
-	const rowStarts = kept.some(({ widget, old }) => widget.startsRow !== old.widget.startsRow);
-	// A row start follows from the other changes, except when it is all that a move changed.
-	return added + removed + edited + reordered || Number(rowStarts);
+/**
+ * The layout with none over another. The `held` widget keeps its place and the others make room:
+ * one of its size takes the place it left, one it covers half of or less slides to its side, and the rest go below.
+ */
+export function makeWay(layout: Layout, held?: LayoutItem): Layout {
+	const placed: LayoutItem[] = held === undefined ? [] : [held];
+	const free = layout.find((item) => item.i === held?.i);
+	const others = layout.filter((item) => item.i !== held?.i).toSorted((a, b) => a.y - b.y || a.x - b.x);
+	for (const item of others) placed.push(makeRoom(item, placed, free));
+	const places = new Map(placed.map((item) => [item.i, item]));
+	return layout.map((item) => places.get(item.i)!);
+}
+
+/** The layout a drop leaves: none over another, and no row empty. */
+export function settle(layout: Layout, held?: LayoutItem): Layout {
+	return closeEmptyRows(makeWay(layout, held));
+}
+
+export function settled(widgets: readonly DashboardWidget[]): DashboardWidget[] {
+	return withLayout(widgets, settle(toLayout(widgets)));
+}
+
+/** Adds widgets below the others, keeping how they sit beside each other. */
+export function addBelow(widgets: readonly DashboardWidget[], added: readonly DashboardWidget[]): DashboardWidget[] {
+	const end = bottom(toLayout(widgets));
+	return settled([...widgets, ...added.map((widget) => ({ ...widget, y: widget.y + end }))]);
+}
+
+export function removeWidget(widgets: readonly DashboardWidget[], id: string): DashboardWidget[] {
+	return settled(widgets.filter((widget) => widget.id !== id));
+}
+
+/** The held widget's next place a column over, or up or down where the layout that `start` settles to changes. */
+export function stepPlace(start: Layout, held: LayoutItem, dx: number, dy: number): LayoutItem {
+	if (dy === 0) return { ...held, x: Math.min(COLUMNS - held.w, Math.max(0, held.x + dx)) };
+	const settledRow = (item: LayoutItem) => settle(start, item).find((one) => one.i === item.i)!.y;
+	const row = settledRow(held);
+	for (let y = held.y + dy; y >= 0 && y <= bottom(start); y += dy)
+		if (settledRow({ ...held, y }) !== row) return { ...held, y };
+	return held;
+}
+
+/** The held widget grown or shrunk, within its smallest size and the grid. */
+export function growPlace(held: LayoutItem, columns: number, rows: number): LayoutItem {
+	return {
+		...held,
+		w: Math.min(COLUMNS - held.x, Math.max(held.minW!, held.w + columns)),
+		h: Math.min(held.maxH!, Math.max(held.minH!, held.h + rows)),
+	};
+}
+
+/** Whether the two layouts hold other widgets, or the same ones with another place, size or setting. */
+export function differs(a: readonly DashboardWidget[], b: readonly DashboardWidget[]): boolean {
+	const others = new Map(b.map((widget) => [widget.id, widget]));
+	return (
+		a.length !== b.length ||
+		a.some((widget) => {
+			const other = others.get(widget.id);
+			return other === undefined || !equals(DashboardWidgetSchema, widget, other);
+		})
+	);
 }

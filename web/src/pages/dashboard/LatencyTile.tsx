@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { choiceTerm } from "@/pages/observability/query";
 
 import { latencyRequests } from "./latency";
-import { AboutButton, Breakdown, StatCard, useRange, useResources, useTileMarkers, VALUE } from "./Totals";
+import { AboutButton, Breakdown, PLOT, StatCard, useRange, useResources, useTileMarkers, VALUE } from "./Totals";
 import { trafficResourceName } from "./traffic-names";
 import { useDeletedResourceNames } from "./useDeletedResourceNames";
 import { useSelection } from "./useSelections";
@@ -118,7 +118,6 @@ export function LatencyTile({
 	return (
 		<StatCard
 			ref={ref}
-			notes={notes}
 			label={label}
 			growLeft={growLeft}
 			corner={
@@ -138,7 +137,7 @@ export function LatencyTile({
 				) : null
 			}
 		>
-			<FactChips facts={notes} />
+			<FactChips facts={notes} className="min-h-0 overflow-y-auto" />
 			{loading ? (
 				<>
 					<Skeleton className="my-1 h-[30px] w-24 max-w-full" />
@@ -157,10 +156,10 @@ export function LatencyTile({
 					</span>
 				</>
 			)}
-			<div className="relative mt-2">
+			<div className={PLOT}>
 				<Sparkline
 					values={loading || failed ? [] : buckets(series.data ?? [], request.stepMs, timeWindow.startMs, endMs)}
-					className="h-[38px] text-foreground"
+					className="absolute inset-0 size-full text-foreground"
 				/>
 				{answered && <DeployMarkers markers={deployMarkers(markers, timeWindow.startMs, timeWindow.endMs, nowMs)} />}
 			</div>

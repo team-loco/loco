@@ -26,14 +26,14 @@ const GONE = "00000000-0000-4000-8000-0000000000ff";
 const button = (name: string | RegExp) => page.getByRole("button", { name, exact: true });
 const section = (name: string) => page.getByRole("region", { name, exact: true });
 const card = (name: string) => page.getByRole("group", { name: new RegExp(`^${name}: `) });
-const bar = () => page.getByText(/unsaved changes?$/);
+const bar = () => page.getByText("Unsaved changes", { exact: true });
 
 function widget(
 	id: string,
 	settings: NonNullable<MessageInitShape<typeof DashboardWidgetSchema>["settings"]>,
-	more: { columns?: number; rangeSeconds?: number } = {},
+	more: { width?: number; height?: number; rangeSeconds?: number } = {},
 ): DashboardWidget {
-	return create(DashboardWidgetSchema, { id, columns: 6, ...more, settings });
+	return create(DashboardWidgetSchema, { id, width: 12, height: 9, ...more, settings });
 }
 
 /** Whether the server would list the resource for this request. */
@@ -67,22 +67,21 @@ const spanSeconds = (request: ReturnType<typeof metrics>[number]) =>
 	Number(request.params!.endTime!.seconds - request.params!.startTime!.seconds);
 
 test("settings are a draft: the preview obeys them, and Save stores them", async () => {
-	const fake = await open([widget("b", { case: "builds", value: { rows: 5 } })]);
+	const fake = await open([widget("b", { case: "builds", value: {} })]);
 	await startCustomizing();
 	await button("Builds settings").click();
 	await button("Failed only").click();
-	await button("Increase rows shown").click();
-	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+	await expect.element(bar()).toBeVisible();
 	await expect.poll(() => fake.requests(BuildService, "listBuilds").at(-1)?.statuses).toEqual([BuildStatus.FAILED]);
 	await button("Close").click();
 	await expect.element(section("Builds")).toMatchTextContent("No failed builds in production");
 	await button("Save").click();
 	await expect.element(button("Dashboard actions")).toBeVisible();
-	expect(saved(fake)[0]!.settings.value).toMatchObject({ failedOnly: true, rows: 6 });
+	expect(saved(fake)[0]!.settings.value).toMatchObject({ failedOnly: true });
 });
 
 test("Discard drops a setting", async () => {
-	const fake = await open([widget("b", { case: "builds", value: { rows: 5 } })]);
+	const fake = await open([widget("b", { case: "builds", value: {} })]);
 	await startCustomizing();
 	await button("Builds settings").click();
 	await button("Failed only").click();
@@ -93,7 +92,7 @@ test("Discard drops a setting", async () => {
 });
 
 test("a resource found by the server's search narrows the widget, and the card says so", async () => {
-	const fake = await open([widget("r", { case: "requests", value: {} }, { columns: 3 })]);
+	const fake = await open([widget("r", { case: "requests", value: {} }, { width: 6, height: 5 })]);
 	await startCustomizing();
 	await button("Requests settings").click();
 	await page.getByRole("combobox", { name: "Add to resources" }).fill("second");
@@ -108,9 +107,9 @@ test("a resource found by the server's search narrows the widget, and the card s
 
 test("a widget whose resources are all gone asks for nothing and can be cleared", async () => {
 	const fake = await open([
-		widget("r", { case: "requests", value: { resourceIds: [GONE] } }, { columns: 3 }),
-		widget("b", { case: "builds", value: { rows: 5, resourceIds: [GONE] } }),
-		widget("e", { case: "errorEvents", value: { rows: 5, resourceIds: [GONE] } }),
+		widget("r", { case: "requests", value: { resourceIds: [GONE] } }, { width: 6, height: 5 }),
+		widget("b", { case: "builds", value: { resourceIds: [GONE] } }),
+		widget("e", { case: "errorEvents", value: { resourceIds: [GONE] } }),
 		widget("j", { case: "jobs", value: { resourceIds: [GONE] } }),
 	]);
 	for (const name of ["Builds", "Error events", "Jobs"])
@@ -129,14 +128,14 @@ test("a widget whose resources are all gone asks for nothing and can be cleared"
 });
 
 test("a partly gone selection shows what is left", async () => {
-	const fake = await open([widget("b", { case: "builds", value: { rows: 5, resourceIds: [GONE, "res-0"] } })]);
+	const fake = await open([widget("b", { case: "builds", value: { resourceIds: [GONE, "res-0"] } })]);
 	await expect.element(section("Builds")).toMatchTextContent(`Only${longName}`);
 	await expect.element(section("Builds")).toMatchTextContent("Unavailable1 resource");
 	await expect.poll(() => fake.requests(BuildService, "listBuilds").at(-1)?.resourceIds).toEqual(["res-0"]);
 });
 
 test("each Deployments widget opens on its own saved filter", async () => {
-	const settings = (filter: DeploymentsFilter) => ({ case: "deployments", value: { filter, rows: 10 } }) as const;
+	const settings = (filter: DeploymentsFilter) => ({ case: "deployments", value: { filter } }) as const;
 	const fake = await open([
 		widget("a", settings(DeploymentsFilter.RUNNING)),
 		widget("f", settings(DeploymentsFilter.FAILED)),
@@ -155,7 +154,7 @@ test("each Deployments widget opens on its own saved filter", async () => {
 });
 
 test("a widget with its own range reads it and says so, and the header's range leaves with the last follower", async () => {
-	const fake = await open([widget("r", { case: "requests", value: {} }, { columns: 3 })]);
+	const fake = await open([widget("r", { case: "requests", value: {} }, { width: 6, height: 5 })]);
 	const header = page.getByRole("group", { name: "Time range" });
 	await expect.element(header).toBeVisible();
 	await startCustomizing();
@@ -169,14 +168,16 @@ test("a widget with its own range reads it and says so, and the header's range l
 });
 
 test("a range longer than what is retained is cut to it", async () => {
-	const fake = await open([widget("r", { case: "requests", value: {} }, { columns: 3, rangeSeconds: 2_592_000 })]);
+	const fake = await open([
+		widget("r", { case: "requests", value: {} }, { width: 6, height: 5, rangeSeconds: 2_592_000 }),
+	]);
 	await expect.element(card("Requests")).toMatchTextContent("Past 7 days");
 	await expect.poll(() => metrics(fake).map(spanSeconds)).toEqual([604_800]);
 });
 
 test("errors counts 4xx beside 5xx when asked", async () => {
 	const fake = await open([
-		widget("e", { case: "errors", value: { statuses: ErrorStatuses.CLIENT_AND_SERVER } }, { columns: 3 }),
+		widget("e", { case: "errors", value: { statuses: ErrorStatuses.CLIENT_AND_SERVER } }, { width: 6, height: 5 }),
 	]);
 	await expect.element(card("Errors")).toMatchTextContent("Counts4xx and 5xx");
 	await expect
@@ -184,30 +185,16 @@ test("errors counts 4xx beside 5xx when asked", async () => {
 		.toContainEqual(["4", "5"]);
 });
 
-test("error events takes warnings and shows as many rows as set", async () => {
-	const fake = api([widget("e", { case: "errorEvents", value: { rows: 3, includeWarnings: true } })]);
-	const events = Array.from({ length: 6 }, (_, i) => ({
-		id: `event-${i.toString()}`,
-		type: "deployment.failed",
-		severity: "error",
-	}));
-	fake.on(EventService, { listEvents: () => ({ events, totalCount: events.length }) });
+test("error events takes warnings", async () => {
+	const fake = api([widget("e", { case: "errorEvents", value: { includeWarnings: true } })]);
 	await setup("dashboard", desktop, fake);
 	await expect
 		.poll(() => fake.requests(EventService, "listEvents").at(-1)?.filter?.severities)
 		.toEqual(["error", "warning"]);
-	// The header row is one of them.
-	const rows = () => section("Error events").getByRole("row").elements().length - 1;
-	await expect.poll(rows).toBe(3);
-	await startCustomizing();
-	await button("Error events settings").click();
-	await button("Increase rows shown").click();
-	await button("Close").click();
-	await expect.poll(rows).toBe(4);
 });
 
 test("the service map leaves hidden resources off", async () => {
-	await open([widget("m", { case: "serviceMap", value: { hiddenResourceIds: ["res-0"] } }, { columns: 12 })]);
+	await open([widget("m", { case: "serviceMap", value: { hiddenResourceIds: ["res-0"] } }, { width: 24, height: 14 })]);
 	await expect.element(section("Service map")).toMatchTextContent(`Hidden${longName}`);
 	const map = section("Service map").getByRole("region", { name: "Map" });
 	await expect.element(map).toMatchTextContent(lastName);
@@ -216,7 +203,7 @@ test("the service map leaves hidden resources off", async () => {
 
 test("widgets that read the same share one request", async () => {
 	const tile = (id: string, rangeSeconds?: number) =>
-		widget(id, { case: "requests", value: {} }, { columns: 3, ...(rangeSeconds && { rangeSeconds }) });
+		widget(id, { case: "requests", value: {} }, { width: 6, height: 5, ...(rangeSeconds && { rangeSeconds }) });
 	const fake = await open([tile("a"), tile("b"), tile("c", 3600), tile("d", 3600)]);
 	await expect.element(card("Requests").first()).toBeVisible();
 	// The range and the one before it, for 24h and for 1h.
@@ -224,7 +211,7 @@ test("widgets that read the same share one request", async () => {
 });
 
 const rollouts = (id: string, filter: DeploymentsFilter) =>
-	widget(id, { case: "deployments", value: { filter, rows: 10 } }, { columns: 12 });
+	widget(id, { case: "deployments", value: { filter } }, { width: 24, height: 14 });
 const picked = (at: number) =>
 	page
 		.getByRole("group", { name: "Filter deployments by status" })
@@ -272,7 +259,7 @@ test("a saved filter changed in Customize shows over the picked one", async () =
 
 test("with no range in the header, every tile with one of its own says it", async () => {
 	const tile = (id: string, rangeSeconds: number) =>
-		widget(id, { case: "requests", value: {} }, { columns: 3, rangeSeconds });
+		widget(id, { case: "requests", value: {} }, { width: 6, height: 5, rangeSeconds });
 	await setup("dashboard", desktop, api([tile("d", 86_400), tile("w", 604_800)]), "?env=production&range=7d");
 	await expect.element(card("Requests").first()).toMatchTextContent("RangePast 24 hours");
 	await expect.element(card("Requests").nth(1)).toMatchTextContent("RangePast 7 days");
@@ -281,8 +268,8 @@ test("with no range in the header, every tile with one of its own says it", asyn
 
 test("retrying the tiles never asks for every resource on behalf of a tile with none left", async () => {
 	const fake = api([
-		widget("g", { case: "requests", value: { resourceIds: [GONE] } }, { columns: 3 }),
-		widget("e", { case: "errors", value: { resourceIds: ["res-0"] } }, { columns: 3 }),
+		widget("g", { case: "requests", value: { resourceIds: [GONE] } }, { width: 6, height: 5 }),
+		widget("e", { case: "errors", value: { resourceIds: ["res-0"] } }, { width: 6, height: 5 }),
 	]);
 	fake.on(ObservabilityService, {
 		queryMetrics: () => {
@@ -303,7 +290,7 @@ test("a filter this version does not know opens on every status", async () => {
 });
 
 test("names already in the settings form stay while the changed list is read", async () => {
-	const fake = api([widget("b", { case: "builds", value: { rows: 5, resourceIds: ["res-0", "res-1"] } })]);
+	const fake = api([widget("b", { case: "builds", value: { resourceIds: ["res-0", "res-1"] } })]);
 	fake.on(ResourceService, {
 		listWorkspaceResources: async (request) => {
 			if (request.resourceIds.join() === "res-0") await new Promise(() => undefined);
@@ -335,7 +322,9 @@ test("chosen jobs without a schedule are said to have none", async () => {
 });
 
 test("the rest of a narrowed tile's resources open Metrics on the same resources", async () => {
-	const fake = api([widget("r", { case: "requests", value: { resourceIds: ["res-0", "res-1"] } }, { columns: 3 })]);
+	const fake = api([
+		widget("r", { case: "requests", value: { resourceIds: ["res-0", "res-1"] } }, { width: 6, height: 5 }),
+	]);
 	fake.on(ObservabilityService, {
 		queryMetrics: (request) => ({
 			series: Array.from({ length: 7 }, (_, i) => ({
@@ -353,7 +342,7 @@ test("the rest of a narrowed tile's resources open Metrics on the same resources
 });
 
 test("the map's hidden list offers resources of every environment", async () => {
-	const fake = await open([widget("m", { case: "serviceMap", value: {} }, { columns: 12 })]);
+	const fake = await open([widget("m", { case: "serviceMap", value: {} }, { width: 24, height: 14 })]);
 	await startCustomizing();
 	await button("Service map settings").click();
 	await page.getByRole("combobox", { name: "Add to hidden resources" }).fill("second");

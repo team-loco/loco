@@ -233,64 +233,72 @@ func addedByHand(widget *userv1.DashboardWidget) bool {
 	}
 }
 
-const (
-	defaultWidgetRows     = 5
-	defaultDeploymentRows = 10
-
-	quarterRow = 3
-	halfRow    = 6
-	fullRow    = 12
-	// A 7 and a 5 share a row, the wider one holding the denser widget.
-	widerHalf    = 7
-	narrowerHalf = 5
-)
+// quarterGrid is a quarter of the dashboard's 24 columns.
+const quarterGrid = 6
 
 // defaultWidgets is one widget of each kind the installation has, in the order Customize lists them,
-// its id naming its kind. Spend exists only where organizations share the installation.
+// its id naming its kind. The widgets of a new dashboard are placed; those added by hand start at 0, 0.
+// Spend exists only where organizations share the installation.
 func defaultWidgets(mode configv1.DeploymentMode) []*userv1.DashboardWidget {
 	widgets := []*userv1.DashboardWidget{
-		{Id: "requests", Columns: quarterRow, Settings: &userv1.DashboardWidget_Requests{
+		{Id: "requests", Width: 5, Height: 5, Settings: &userv1.DashboardWidget_Requests{
 			Requests: &userv1.RequestsWidget{},
 		}},
-		{Id: "errors", Columns: quarterRow, Settings: &userv1.DashboardWidget_Errors{
+		{Id: "errors", X: 5, Width: 5, Height: 5, Settings: &userv1.DashboardWidget_Errors{
 			Errors: &userv1.ErrorsWidget{Statuses: userv1.ErrorStatuses_ERROR_STATUSES_SERVER},
 		}},
-		{Id: "latency", Columns: quarterRow, Settings: &userv1.DashboardWidget_Latency{
+		{Id: "latency", Width: 6, Height: 5, Settings: &userv1.DashboardWidget_Latency{
 			Latency: &userv1.LatencyWidget{Percentile: userv1.LatencyPercentile_LATENCY_PERCENTILE_P95},
 		}},
-		{Id: "bandwidth-out", Columns: quarterRow, Settings: &userv1.DashboardWidget_BandwidthOut{
+		{Id: "bandwidth-out", X: 10, Width: 5, Height: 5, Settings: &userv1.DashboardWidget_BandwidthOut{
 			BandwidthOut: &userv1.BandwidthOutWidget{},
 		}},
-		{Id: "spend", Columns: quarterRow, Settings: &userv1.DashboardWidget_Spend{Spend: &userv1.SpendWidget{}}},
-		{Id: "allocated", Columns: quarterRow, Settings: &userv1.DashboardWidget_Allocated{
+		{
+			Id:       "spend",
+			X:        15,
+			Width:    5,
+			Height:   5,
+			Settings: &userv1.DashboardWidget_Spend{Spend: &userv1.SpendWidget{}},
+		},
+		{Id: "allocated", X: 20, Width: 4, Height: 5, Settings: &userv1.DashboardWidget_Allocated{
 			Allocated: &userv1.AllocatedWidget{},
 		}},
-		{Id: "service-map", Columns: widerHalf, Settings: &userv1.DashboardWidget_ServiceMap{
+		{Id: "service-map", Y: 5, Width: 14, Height: 9, Settings: &userv1.DashboardWidget_ServiceMap{
 			ServiceMap: &userv1.ServiceMapWidget{},
 		}},
-		{Id: "error-events", Columns: narrowerHalf, Settings: &userv1.DashboardWidget_ErrorEvents{
-			ErrorEvents: &userv1.ErrorEventsWidget{Rows: defaultWidgetRows},
+		{Id: "error-events", X: 14, Y: 5, Width: 10, Height: 9, Settings: &userv1.DashboardWidget_ErrorEvents{
+			ErrorEvents: &userv1.ErrorEventsWidget{},
 		}},
-		{Id: "deployments", Columns: fullRow, Settings: &userv1.DashboardWidget_Deployments{
+		{Id: "deployments", Y: 14, Width: 24, Height: 14, Settings: &userv1.DashboardWidget_Deployments{
 			Deployments: &userv1.DeploymentsWidget{
-				Filter: userv1.DeploymentsFilter_DEPLOYMENTS_FILTER_ALL, Rows: defaultDeploymentRows,
+				Filter: userv1.DeploymentsFilter_DEPLOYMENTS_FILTER_ALL,
 			},
 		}},
-		{Id: "builds", Columns: halfRow, Settings: &userv1.DashboardWidget_Builds{
-			Builds: &userv1.BuildsWidget{Rows: defaultWidgetRows},
+		{Id: "builds", Y: 28, Width: 12, Height: 9, Settings: &userv1.DashboardWidget_Builds{
+			Builds: &userv1.BuildsWidget{},
 		}},
-		{Id: "jobs", Columns: halfRow, Settings: &userv1.DashboardWidget_Jobs{
+		{Id: "jobs", X: 12, Y: 28, Width: 12, Height: 9, Settings: &userv1.DashboardWidget_Jobs{
 			Jobs: &userv1.JobsWidget{},
 		}},
-		{Id: "resource-chart", Columns: halfRow, Settings: &userv1.DashboardWidget_ResourceChart{
+		{Id: "resource-chart", Width: 12, Height: 9, Settings: &userv1.DashboardWidget_ResourceChart{
 			ResourceChart: &userv1.ResourceChartWidget{Metric: userv1.ResourceMetric_RESOURCE_METRIC_CPU},
 		}},
-		{Id: "logs", Columns: halfRow, Settings: &userv1.DashboardWidget_Logs{
+		{Id: "logs", Width: 12, Height: 9, Settings: &userv1.DashboardWidget_Logs{
 			Logs: &userv1.LogsWidget{},
 		}},
 	}
 	if mode == configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT {
 		return widgets
 	}
-	return slices.DeleteFunc(widgets, func(widget *userv1.DashboardWidget) bool { return widget.GetSpend() != nil })
+	widgets = slices.DeleteFunc(widgets, func(widget *userv1.DashboardWidget) bool { return widget.GetSpend() != nil })
+	// The four tiles left share the row.
+	var x int32
+	for _, widget := range widgets {
+		switch widget.GetId() {
+		case "requests", "errors", "bandwidth-out", "allocated":
+			widget.X, widget.Width = x, quarterGrid
+			x += quarterGrid
+		}
+	}
+	return widgets
 }

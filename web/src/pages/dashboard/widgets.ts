@@ -45,13 +45,12 @@ export type Setting =
 			label: string;
 			/** A `note` is what the card says while the option is picked. */
 			options: readonly { value: number | boolean; label: string; note?: Fact }[];
-	  }
-	| { control: "rows"; field: "rows"; label: string };
+	  };
 
 export interface WidgetKindInfo {
 	name: string;
 	description: string;
-	/** A stat tile: up to five narrow ones share a row. */
+	/** A stat tile: one number, readable in a small place. */
 	tile?: true;
 	/** Shows the dashboard's time range, or one of its own. */
 	followsRange?: true;
@@ -60,8 +59,8 @@ export interface WidgetKindInfo {
 	settings?: readonly Setting[];
 }
 
-export const MIN_ROWS = 3;
-export const MAX_ROWS = 10;
+/** The most rows a list widget loads; its card scrolls through those it has no room for. */
+export const LIST_ROWS = 30;
 
 const PUBLIC_RESOURCES: Setting = {
 	control: "resources",
@@ -78,7 +77,6 @@ const ANY_RESOURCES: Setting = {
 	empty: "Every resource",
 	max: 100,
 };
-const ROWS: Setting = { control: "rows", field: "rows", label: "Rows shown" };
 
 /** The kinds this version draws; a layout keeps its other widgets undrawn. */
 const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
@@ -169,7 +167,6 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 					{ value: true, label: "Errors and warnings", note: { label: "With", value: "warnings" } },
 				],
 			},
-			ROWS,
 		],
 	},
 	deployments: {
@@ -188,7 +185,6 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 					{ value: DeploymentsFilter.FAILED, label: "Failed" },
 				],
 			},
-			ROWS,
 		],
 	},
 	builds: {
@@ -205,7 +201,6 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 					{ value: true, label: "Failed only", note: { label: "Status", value: "Failed only" } },
 				],
 			},
-			ROWS,
 		],
 	},
 	jobs: {

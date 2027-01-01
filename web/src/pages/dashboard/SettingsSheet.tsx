@@ -3,20 +3,11 @@ import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { Field } from "@/components/design/Field";
 import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/design/Sheet";
-import { Stepper } from "@/components/design/Stepper";
 
 import { LogQueryField } from "./LogQueryField";
 import { RegionField } from "./RegionField";
 import { ResourceField } from "./ResourceField";
-import {
-	MAX_ROWS,
-	MIN_ROWS,
-	pickSetting,
-	settingValue,
-	widgetKind,
-	type DashboardScope,
-	type Setting,
-} from "./widgets";
+import { pickSetting, settingValue, widgetKind, type DashboardScope, type Setting } from "./widgets";
 
 function SettingControl({
 	setting,
@@ -88,19 +79,6 @@ function SettingControl({
 						onChange={(picked) => {
 							onChange(setting.options.find((o) => String(o.value) === picked)!.value);
 						}}
-					/>
-				</Field>
-			);
-		case "rows":
-			return (
-				<Field label={setting.label}>
-					<Stepper
-						label={setting.label}
-						value={value as number}
-						min={MIN_ROWS}
-						max={MAX_ROWS}
-						disabled={disabled}
-						onChange={onChange}
 					/>
 				</Field>
 			);

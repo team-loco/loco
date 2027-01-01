@@ -18,6 +18,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
 import { SaveBar } from "@/components/design/SaveBar";
+import { SegmentedChoice } from "@/components/design/SegmentedChoice";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { useCopy } from "@/hooks/useCopy";
 import { getErrorMessage } from "@/lib/error-handler";
@@ -30,7 +31,7 @@ import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { AddWidgetSheet } from "./AddWidgetSheet";
 import { CustomizeGrid } from "./CustomizeGrid";
 import { DashboardSkeleton } from "./DashboardSkeleton";
-import { addWidget, countChanges } from "./layout";
+import { addBelow, differs } from "./layout";
 import { AllocationError, RangeSwitch, TrafficError, useRange } from "./Totals";
 import { hasLogQuery, layoutLink } from "./share-link";
 import { usePickedFilters } from "./usePickedFilters";
@@ -45,6 +46,8 @@ const parseLink = (value: unknown) => (typeof value === "string" ? value : null)
 interface Draft {
 	base: DashboardWidget[];
 	widgets: DashboardWidget[];
+	/** The page shows `base`, which cannot be edited. */
+	before: boolean;
 	picked: Record<string, string | null>;
 }
 
@@ -76,7 +79,8 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 		);
 	}
 
-	const widgets = draft?.widgets ?? saved;
+	const before = draft?.before === true;
+	const widgets = (before ? draft.base : draft?.widgets) ?? saved;
 	const drawn = widgets.filter((widget) => widgetKind(widget) !== undefined);
 	const ranged = drawn.filter((widget) => widgetKind(widget)?.followsRange === true);
 	const measured = ranged.filter((widget) => widgetKind(widget)?.tile === true);
@@ -84,14 +88,14 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const followsRange = ranged.some((widget) => widget.rangeSeconds === undefined);
 	const firstDeploymentsId = drawn.find((widget) => widget.settings.case === "deployments")?.id;
 	const pageScope = { ...scope, rangeMs: followsRange ? spanMs : undefined, firstDeploymentsId };
-	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets);
+	const changed = draft !== undefined && differs(draft.base, draft.widgets);
 	const busy = save.isPending;
 
 	const edit = (change: (current: DashboardWidget[]) => DashboardWidget[]) => {
 		setDraft((current) => current && { ...current, widgets: change(current.widgets) });
 	};
 	const customize = () => {
-		setDraft((current) => current ?? { base: saved, widgets: saved, picked });
+		setDraft((current) => current ?? { base: saved, widgets: saved, before: false, picked });
 	};
 	const leave = () => {
 		save.reset();
@@ -123,7 +127,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	};
 	// The import dialog shows its own failed save.
 	const failedOutsideImport = save.error !== null && importing === null;
-	const showsSaveBar = changes > 0 || failedOutsideImport;
+	const showsSaveBar = changed || failedOutsideImport;
 	const saveError = save.error !== null && (
 		<Notice
 			tone="bad"
@@ -180,18 +184,18 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 				<>
 					<Button
 						variant="outline"
-						disabled={busy}
+						disabled={busy || before}
 						onClick={() => {
 							setConfirmingReset(true);
 						}}
 					>
 						Reset to default
 					</Button>
-					<Button variant="outline" disabled={busy} onClick={startAdding}>
+					<Button variant="outline" disabled={busy || before} onClick={startAdding}>
 						<PlusIcon />
 						Add widget
 					</Button>
-					{changes === 0 && (
+					{!changed && (
 						<Button disabled={busy} onClick={discard}>
 							Done
 						</Button>
@@ -211,14 +215,14 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 					<EmptyState
 						title="No widgets"
 						action={
-							<Button variant="outline" disabled={busy} onClick={startAdding}>
+							<Button variant="outline" disabled={busy || before} onClick={startAdding}>
 								<PlusIcon />
 								Add widget
 							</Button>
 						}
 					/>
 				</Section>
-			) : draft === undefined ? (
+			) : draft === undefined || before ? (
 				<WidgetGrid widgets={drawn} scope={pageScope} />
 			) : (
 				<CustomizeGrid widgets={drawn} scope={pageScope} disabled={busy} onEdit={edit} />
@@ -226,16 +230,28 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			{showsSaveBar && (
 				<div className="sticky bottom-4 z-20 flex flex-col gap-2">
 					{saveError}
-					{draft !== undefined && changes > 0 && (
+					{changed && (
 						<SaveBar
-							count={changes}
 							saving={busy}
-							disabledReason={null}
+							disabledReason={before ? "Switch to After to save" : null}
 							onDiscard={discard}
 							onSave={() => {
 								save.mutate(draft.widgets, { onSuccess: leave });
 							}}
-						/>
+						>
+							<SegmentedChoice
+								label="Layout"
+								className="flex w-max"
+								options={[
+									{ value: "before", label: "Before" },
+									{ value: "after", label: "After" },
+								]}
+								value={before ? "before" : "after"}
+								onChange={(next) => {
+									setDraft({ ...draft, before: next === "before" });
+								}}
+							/>
+						</SaveBar>
 					)}
 				</div>
 			)}
@@ -270,7 +286,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 					templates={defaults.filter((widget) => widgetKind(widget) !== undefined)}
 					draft={draft.widgets}
 					onAdd={(template) => {
-						edit((current) => addWidget(current, template, crypto.randomUUID()));
+						edit((current) => addBelow(current, [{ ...template, x: 0, y: 0, id: crypto.randomUUID() }]));
 					}}
 				/>
 			)}
@@ -297,7 +313,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 					setConfirmingReset(false);
 				}}
 			/>
-			<LeaveGuard dirty={changes > 0} what="your dashboard layout" />
+			<LeaveGuard dirty={changed} what="your dashboard layout" />
 		</>
 	);
 }

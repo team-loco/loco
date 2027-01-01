@@ -9,30 +9,59 @@ import {
 
 /** One widget of each kind, in the order and at the sizes the API gives them. */
 const WIDGETS = [
-	{ id: "requests", columns: 3, settings: { case: "requests", value: {} } },
-	{ id: "errors", columns: 3, settings: { case: "errors", value: { statuses: ErrorStatuses.SERVER } } },
-	{ id: "latency", columns: 3, settings: { case: "latency", value: { percentile: LatencyPercentile.P95 } } },
-	{ id: "bandwidth-out", columns: 3, settings: { case: "bandwidthOut", value: {} } },
-	{ id: "spend", columns: 3, settings: { case: "spend", value: {} } },
-	{ id: "allocated", columns: 3, settings: { case: "allocated", value: {} } },
-	{ id: "service-map", columns: 7, settings: { case: "serviceMap", value: {} } },
-	{ id: "error-events", columns: 5, settings: { case: "errorEvents", value: { rows: 5 } } },
+	{ id: "requests", x: 0, y: 0, width: 5, height: 5, settings: { case: "requests", value: {} } },
+	{
+		id: "errors",
+		x: 5,
+		y: 0,
+		width: 5,
+		height: 5,
+		settings: { case: "errors", value: { statuses: ErrorStatuses.SERVER } },
+	},
+	{
+		id: "latency",
+		x: 0,
+		y: 0,
+		width: 6,
+		height: 5,
+		settings: { case: "latency", value: { percentile: LatencyPercentile.P95 } },
+	},
+	{ id: "bandwidth-out", x: 10, y: 0, width: 5, height: 5, settings: { case: "bandwidthOut", value: {} } },
+	{ id: "spend", x: 15, y: 0, width: 5, height: 5, settings: { case: "spend", value: {} } },
+	{ id: "allocated", x: 20, y: 0, width: 4, height: 5, settings: { case: "allocated", value: {} } },
+	{ id: "service-map", x: 0, y: 5, width: 14, height: 9, settings: { case: "serviceMap", value: {} } },
+	{ id: "error-events", x: 14, y: 5, width: 10, height: 9, settings: { case: "errorEvents", value: {} } },
 	{
 		id: "deployments",
-		columns: 12,
-		settings: { case: "deployments", value: { filter: DeploymentsFilter.ALL, rows: 10 } },
+		x: 0,
+		y: 14,
+		width: 24,
+		height: 14,
+		settings: { case: "deployments", value: { filter: DeploymentsFilter.ALL } },
 	},
-	{ id: "builds", columns: 6, settings: { case: "builds", value: { rows: 5 } } },
-	{ id: "jobs", columns: 6, settings: { case: "jobs", value: {} } },
-	{ id: "resource-chart", columns: 6, settings: { case: "resourceChart", value: { metric: ResourceMetric.CPU } } },
-	{ id: "logs", columns: 6, settings: { case: "logs", value: {} } },
+	{ id: "builds", x: 0, y: 28, width: 12, height: 9, settings: { case: "builds", value: {} } },
+	{ id: "jobs", x: 12, y: 28, width: 12, height: 9, settings: { case: "jobs", value: {} } },
+	{
+		id: "resource-chart",
+		x: 0,
+		y: 0,
+		width: 12,
+		height: 9,
+		settings: { case: "resourceChart", value: { metric: ResourceMetric.CPU } },
+	},
+	{ id: "logs", x: 0, y: 0, width: 12, height: 9, settings: { case: "logs", value: {} } },
 ].map((widget) => create(DashboardWidgetSchema, widget as MessageInitShape<typeof DashboardWidgetSchema>));
 
 const ADDED_BY_HAND = new Set(["latency", "resource-chart", "logs"]);
 
 /** The widgets the fake API's installation has; spend exists only where organizations share it. */
 export function widgetDefaults(multiTenant: boolean) {
-	return multiTenant ? WIDGETS : WIDGETS.filter((widget) => widget.id !== "spend");
+	if (multiTenant) return WIDGETS;
+	const tiles = ["requests", "errors", "bandwidth-out", "allocated"];
+	return WIDGETS.filter((widget) => widget.id !== "spend").map((widget) => {
+		const at = tiles.indexOf(widget.id);
+		return at === -1 ? widget : { ...widget, x: at * 6, width: 6 };
+	});
 }
 
 export function defaultLayout(multiTenant: boolean) {

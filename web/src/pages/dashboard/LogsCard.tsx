@@ -8,7 +8,7 @@ import { LogPreview } from "@/pages/observability/LogPreview";
 import { withResources } from "@/pages/observability/query";
 
 import { useLogsRead } from "./useLogsRead";
-import type { DashboardScope } from "./widgets";
+import { LIST_ROWS, type DashboardScope } from "./widgets";
 import { GoneResources, WidgetNotes } from "./WidgetNotes";
 
 /** The newest lines of the widget's log query. */
@@ -30,7 +30,13 @@ export function LogsCard({
 	);
 	const href = observabilityPath(orgId, workspaceId, "logs", { env: envSlug, range: spanMs, q: linkQuery || null });
 	return (
-		<Section title="Logs" meta={<WidgetNotes widget={widget} scope={scope} selection={selection} spanMs={spanMs} />}>
+		// The newest line is the last one, so the card opens scrolled to its end.
+		<Section
+			className="[&>div:last-child]:flex-col-reverse"
+			bodyClassName="mb-auto"
+			title="Logs"
+			meta={<WidgetNotes widget={widget} scope={scope} selection={selection} spanMs={spanMs} />}
+		>
 			<div ref={ref} className="p-2">
 				{selection.gone ? (
 					<GoneResources />
@@ -48,6 +54,7 @@ export function LogsCard({
 						resourceIds={selection.ids}
 						query={settings.query}
 						linkQuery={linkQuery}
+						lines={LIST_ROWS}
 						at={undefined}
 						spanMs={spanMs}
 						enabled={selection.ready}

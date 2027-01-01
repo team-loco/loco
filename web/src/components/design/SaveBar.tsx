@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Button } from "./Button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./Tooltip";
 
@@ -10,6 +12,7 @@ function SaveBar({
 	count,
 	names,
 	saveLabel = "Save",
+	children,
 	onDiscard,
 	onSave,
 	saving,
@@ -18,6 +21,8 @@ function SaveBar({
 	count?: number | undefined;
 	names?: readonly string[] | undefined;
 	saveLabel?: string | undefined;
+	/** Controls left of Discard. */
+	children?: ReactNode;
 	onDiscard: () => void;
 	onSave: () => void;
 	saving: boolean;
@@ -38,7 +43,8 @@ function SaveBar({
 					</span>
 				)}
 			</span>
-			<Button variant="outline" size="sm" className="bg-background" disabled={saving} onClick={onDiscard}>
+			{children}
+			<Button variant="destructive-outline" size="sm" disabled={saving} onClick={onDiscard}>
 				Discard
 			</Button>
 			{disabledReason === null ? (
