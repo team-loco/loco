@@ -50,7 +50,7 @@ If one of the three names is taken, or the region has no room, it creates nothin
 - **Names.** The environments of a workspace share their names. After `orders-db` exists in production, creating `orders-db` in staging is refused, so give the staging database another name. Adding the production service to staging, or copying the environment, brings the service [without its volume](#environments-and-previews): the database then starts empty, and loses its data whenever its replica is replaced.
 - **Updates.** A database keeps the exact image it was created with. To update it, save the image of the same major version, such as `postgres:18`, in the service's settings and deploy the service. Another major version cannot read the files: move the data with a dump.
 - **Memory.** Redis refuses writes once its data takes 192 MB of its 256 MiB. When you raise the memory of its service, raise `--maxmemory` in its `args` to about three quarters of the new memory. MongoDB sizes its cache by the memory of its service.
-- **Backups.** Loco makes none of a database; see [Limits](#limits).
+- **Backups.** Loco [backs up](#backups) a database's volume once a day in a region with backup storage. Dump the data yourself in any other region, or when losing up to a day of changes is too much.
 
 Each node pulls these images from Docker Hub, which limits how many images an address may pull. An operator can have the nodes pull through a registry mirror, which is a setting of the cluster's container runtime and not of Loco.
 
