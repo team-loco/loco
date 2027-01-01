@@ -125,7 +125,7 @@ SELECT EXISTS (
 -- name: LockUserForMembership :one
 SELECT id FROM users WHERE id = $1 FOR UPDATE;
 
--- name: RemoveOrgMember :exec
+-- name: RemoveOrgMember :execrows
 DELETE FROM user_scopes us
 WHERE us.user_id = sqlc.arg('user_id')
   AND (

@@ -264,7 +264,7 @@ func (s *TokenServer) ListTokens(
 	}, nil
 }
 
-// RevokeToken revokes/deletes an API token
+// RevokeToken deletes an API token. It succeeds without an audit record when there is none.
 func (s *TokenServer) RevokeToken(
 	ctx context.Context,
 	req *tokenv1.RevokeTokenRequest,
@@ -293,31 +293,38 @@ func (s *TokenServer) RevokeToken(
 		}
 	}
 
-	if err := withTx(ctx, s.db, func(qtx *genDb.Queries) error {
-		revoked, lookupErr := qtx.GetAPITokenIDByNameAndEntity(ctx, genDb.GetAPITokenIDByNameAndEntityParams{
+	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		revokedID, lookupErr := qtx.GetAPITokenIDByNameAndEntity(ctx, genDb.GetAPITokenIDByNameAndEntityParams{
 			Name: req.GetName(), EntityType: targetEntity.Type, EntityID: targetEntity.ID,
 		})
-		if lookupErr != nil && !errors.Is(lookupErr, pgx.ErrNoRows) {
+		if errors.Is(lookupErr, pgx.ErrNoRows) {
+			return errNothingRemoved
+		}
+		if lookupErr != nil {
 			return fmt.Errorf("get token: %w", lookupErr)
 		}
-		var revokedID *uuid.UUID
-		if lookupErr == nil {
-			revokedID = &revoked
-		}
 		// Recorded first, so a token revoking itself is still named as the principal.
-		recordErr := recordTokenEvent(ctx, qtx, audit.TokenRevoked, targetEntity, revokedID, req.GetName())
+		recordErr := recordTokenEvent(ctx, qtx, audit.TokenRevoked, targetEntity, &revokedID, req.GetName())
 		if recordErr != nil {
 			return recordErr
 		}
-		if deleteErr := qtx.DeleteAPITokenByNameAndEntity(ctx, genDb.DeleteAPITokenByNameAndEntityParams{
+		deleted, deleteErr := qtx.DeleteAPITokenByNameAndEntity(ctx, genDb.DeleteAPITokenByNameAndEntityParams{
 			Name:       req.GetName(),
 			EntityType: targetEntity.Type,
 			EntityID:   targetEntity.ID,
-		}); deleteErr != nil {
+		})
+		if deleteErr != nil {
 			return fmt.Errorf("delete token: %w", deleteErr)
 		}
+		if deleted == 0 {
+			return errNothingRemoved
+		}
 		return nil
-	}); err != nil {
+	})
+	if errors.Is(err, errNothingRemoved) {
+		return &tokenv1.RevokeTokenResponse{}, nil
+	}
+	if err != nil {
 		return nil, err
 	}
 
