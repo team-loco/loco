@@ -10,6 +10,7 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { Button } from "@/components/design/Button";
 import { DetailFact } from "@/components/design/DetailFact";
 import { ErrorState, PartialError } from "@/components/design/ErrorState";
+import { ReasonNote } from "@/components/design/ReasonNote";
 import { Sheet, SheetBody, SheetContent, SheetHeader, SheetTitle } from "@/components/design/Sheet";
 import { Skeleton } from "@/components/design/Skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/design/ToggleGroup";
@@ -149,8 +150,10 @@ function RunBody({
 	const href = logsHref(run.id, runWindow.from, runWindow.to);
 	const image = imageOf(run.deploymentId);
 	const started = maybeTsMs(run.startedAt);
+	const failed = run.outcome === JobRunOutcome.FAILED || run.outcome === JobRunOutcome.TIMED_OUT;
 	return (
 		<SheetBody>
+			{run.message !== "" && <ReasonNote reason={run.message} failed={failed} />}
 			<dl className="m-0 shrink-0 text-[13px]">
 				{run.outcome === JobRunOutcome.MISSED ? (
 					<>

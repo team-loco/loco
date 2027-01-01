@@ -13,7 +13,6 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Unavailable } from "@/components/design/Unavailable";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Tooltip";
 import { deployMarkers } from "@/lib/deploy-markers";
 import { DRAFT_NOTE, draftRepository } from "@/lib/drafts";
 import { HOUR_MS } from "@/lib/obs-time";
@@ -81,28 +80,11 @@ export function StatusCell({ row, lastRun }: { row: ListRow; lastRun?: JobRun | 
 	if (isDraftRow(row)) return <StatusBadge glyph="draft" label="Draft" />;
 	const style = active === undefined ? undefined : rowStatus(row.resource, active.id, lastRun);
 	if (cell === undefined || style === undefined) return <span className="text-fg4">—</span>;
-	const { label } = style;
 	const tip = [
 		cell.note,
 		cell.deployedMs === 0 ? "" : `Deployed ${formatRelative(cell.deployedMs, nowMs, { past: true })}`,
 	].filter((s) => s !== "");
-	const content = <StatusBadge {...style} />;
-	if (tip.length === 0) return content;
-	return (
-		<Tooltip>
-			<TooltipTrigger
-				render={<button type="button" aria-label={`${label}. ${tip.join(". ")}`} />}
-				className="max-w-full min-w-0 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-			>
-				{content}
-			</TooltipTrigger>
-			<TooltipContent>
-				{tip.map((line) => (
-					<div key={line}>{line}</div>
-				))}
-			</TooltipContent>
-		</Tooltip>
-	);
+	return <StatusBadge {...style} reason={tip.join("\n")} />;
 }
 
 /** The image a row deploys; a draft from a repository shows the repository. */
