@@ -67,7 +67,7 @@ function resizeCorner(_axis: string, ref: Ref<HTMLElement>) {
 function WidgetFrame({ toolbar, children }: { toolbar: ReactNode; children: ReactNode }) {
 	return (
 		<>
-			<div inert className={cn("h-full", FILL)}>
+			<div inert className={cn("h-full [&>section>div:first-child_a]:invisible", FILL)}>
 				{children}
 			</div>
 			<div className="pointer-events-none absolute -inset-1.5 rounded-card border border-dashed border-line2 group-hover/widget:border-fg4" />
@@ -215,13 +215,13 @@ export function CustomizeGrid({
 			)}
 			{mounted && placeable && (
 				<GridLayout
-					className="select-none"
+					className="select-none [&_.react-grid-placeholder]:rounded-card [&_.react-grid-placeholder]:bg-fg4!"
 					width={width}
 					layout={toLayout(widgets)}
 					gridConfig={{ cols: COLUMNS, rowHeight: ROW_PX, margin: [GAP_PX, GAP_PX], containerPadding: [0, 0] }}
 					dragConfig={{
 						enabled: !disabled,
-						cancel: "[data-toolbar] button:not([aria-label^=Move])",
+						cancel: "[data-slot=resize], [data-toolbar] button:not([aria-label^=Move])",
 						threshold: 4,
 						enableUserSelectHack: false,
 					}}
