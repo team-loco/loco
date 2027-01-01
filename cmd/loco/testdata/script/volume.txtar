@@ -27,9 +27,9 @@ exec loco volume list -o json
 stdout '"sizeGib":10'
 
 exec loco volume resize pgdata --size 20Gi
-stdout '^Volume pgdata in production is growing to 20 GiB\. loco resource status pgdata shows when it is ready\.$'
+stdout '^Changing volume pgdata in production to 20 GiB\. loco resource status pgdata shows when it is ready\.$'
 ! exec loco volume resize pgdata --size 5Gi
-stderr '(?i)resize volume pgdata: a volume can only grow'
+stderr '(?i)resize volume pgdata: a volume cannot get smaller than its disk'
 
 ! exec loco volume delete pgdata
 stderr '(?i)pass --yes to confirm without a prompt'

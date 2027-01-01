@@ -29,8 +29,8 @@ var (
 	)
 )
 
-// Volume is a disk in one region that one service or job keeps files on. Its region is fixed and its
-// size only grows once it exists.
+// Volume is a disk in one region that one service or job keeps files on. Its region is fixed once
+// it exists, and its size cannot get smaller than its disk.
 type Volume struct {
 	Region       string                    `json:"region"`
 	Size         string                    `json:"size"`

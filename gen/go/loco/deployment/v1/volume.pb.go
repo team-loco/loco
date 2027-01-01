@@ -29,7 +29,8 @@ type VolumeSpec struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The one region the volume stores its files in, fixed once the volume exists.
 	Region string `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
-	// The disk's size in gibibytes. It only grows.
+	// The disk's size in gibibytes. It grows, and goes back to VolumeState.min_size_gib at the lowest while the
+	// cluster has not started to grow the disk.
 	SizeGib int32 `protobuf:"varint,2,opt,name=size_gib,json=sizeGib,proto3" json:"size_gib,omitempty"`
 	// The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
 	// exists. The region must be that of the volume it was made from and the size at least that volume's.

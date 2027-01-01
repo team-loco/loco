@@ -33,7 +33,7 @@ var (
 		connect.CodeFailedPrecondition,
 		"the region has no room for a volume this large",
 	)
-	ErrVolumeShrinks     = rpcerr.NewCoded(connect.CodeInvalidArgument, "a volume can only grow")
+	ErrVolumeShrinks     = rpcerr.NewCoded(connect.CodeInvalidArgument, "a volume cannot get smaller than its disk")
 	ErrVolumeRegionFixed = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
 		"a volume's region is fixed once it exists; keep the region, or declare a volume under a new name",
@@ -52,11 +52,22 @@ type Volume struct {
 }
 
 // Disk is whether a volume waits for its deletion, and what its cluster says about storage: whether it
-// has any, and the largest volume that fits, nil when unknown.
+// has any, the size the volume's disk has or grows to, nil when it reports none, and the largest volume that
+// fits, nil when unknown.
 type Disk struct {
 	Deleting         bool
 	Storage          bool
+	SizeGiB          *int32
 	LargestFreeBytes *int64
+}
+
+// MinVolumeSize is the lowest size a volume can have: the one its cluster reported for its disk, or the
+// stored one while the cluster has reported none.
+func MinVolumeSize(reportedGiB *int32, storedGiB int32) int32 {
+	if reportedGiB == nil {
+		return storedGiB
+	}
+	return max(*reportedGiB, 1)
 }
 
 func flattenVolume(volume *Volume) map[string]string {
@@ -100,13 +111,14 @@ func volumeErrors(name string, current Service, desired *Volume, clusters []appd
 		}
 		return nil
 	}
+	minimum := MinVolumeSize(current.Disk.SizeGiB, live.SizeGiB)
 	switch added := desired.SizeGiB - live.SizeGiB; {
 	case current.Disk.Deleting:
 		return fail("", ErrVolumeDeleted.Detail("%s", name))
 	case live.Region != desired.Region:
 		return fail(PathRegion, ErrVolumeRegionFixed.Detail("%s to %s", live.Region, desired.Region))
-	case added < 0:
-		return fail(pathSize, ErrVolumeShrinks.Detail("%s is %d GiB", name, live.SizeGiB))
+	case added != 0 && desired.SizeGiB < minimum:
+		return fail(pathSize, ErrVolumeShrinks.Detail("%s needs at least %d GiB", name, minimum))
 	case added > 0:
 		if err := CheckVolumeRoom(
 			live.Region, current.Disk.Storage, current.Disk.LargestFreeBytes, added,

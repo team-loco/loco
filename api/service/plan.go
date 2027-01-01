@@ -740,6 +740,7 @@ func (e liveEnvironment) disk(slug string) *configplan.Disk {
 	return &configplan.Disk{
 		Deleting:         volume.VolumeDeleteAfter != nil,
 		Storage:          volume.ClusterVolumes,
+		SizeGiB:          volume.VolumeSizeGib,
 		LargestFreeBytes: volume.VolumeLargestFreeBytes,
 	}
 }

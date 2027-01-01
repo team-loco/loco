@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/configplan"
 	"github.com/team-loco/loco/api/pkg/converter"
 	"github.com/team-loco/loco/api/pkg/servicedefaults"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -133,6 +134,7 @@ func resourceEnvironmentsToProto(
 			key := resourceEnvironmentKey{config.ResourceID, config.EnvironmentID}
 			volume = &resourcev1.VolumeState{
 				UsedBy:      volumes.users[key],
+				MinSizeGib:  configplan.MinVolumeSize(volumes.sizes[key], spec.GetVolume().GetSizeGib()),
 				DeleteAfter: optionalTimestamp(config.VolumeDeleteAfter),
 				Restoring:   spec.GetVolume().GetRestoreFrom() != nil && !volumes.reported[key],
 			}

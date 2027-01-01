@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -113,9 +112,9 @@ func (p *StoragePlacer) createVolume(
 	return p.placeStorage(ctx, qtx, resource, environmentID, target, false)
 }
 
-// growVolume stores a larger size for the volume the caller locked and places it again on the
-// cluster that holds it. The same size changes nothing and returns no deployment.
-func (p *StoragePlacer) growVolume(
+// resizeVolume stores a new size for the volume the caller locked and places it again on the cluster that
+// holds it. The same size changes nothing and returns no deployment.
+func (p *StoragePlacer) resizeVolume(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
@@ -130,28 +129,24 @@ func (p *StoragePlacer) growVolume(
 	if added == 0 {
 		return uuid.Nil, nil
 	}
-	if added < 0 {
-		return uuid.Nil, configplan.ErrVolumeShrinks.Detail("%s is %d GiB", volume.Slug, volume.spec.GetSizeGib())
+	if minimum := configplan.MinVolumeSize(volume.VolumeSizeGib, volume.spec.GetSizeGib()); sizeGiB < minimum {
+		return uuid.Nil, configplan.ErrVolumeShrinks.Detail("%s needs at least %d GiB", volume.Slug, minimum)
 	}
-	if err := configplan.CheckVolumeRoom(
-		volume.Region, volume.ClusterVolumes, volume.VolumeLargestFreeBytes, added,
-	); err != nil {
+	if added > 0 {
+		if err := configplan.CheckVolumeRoom(
+			volume.Region, volume.ClusterVolumes, volume.VolumeLargestFreeBytes, added,
+		); err != nil {
+			return uuid.Nil, err
+		}
+	}
+	target := volumeTarget{resource: resource, env: genDb.Environment{ID: environmentID}}
+	if err := storeVolumeSize(ctx, qtx, target, volume, sizeGiB); err != nil {
 		return uuid.Nil, err
 	}
-	spec := proto.CloneOf(volume.spec)
-	spec.SizeGib = sizeGiB
-	specJSON, err := deploymentSpecJSON(spec)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	if _, err = qtx.UpsertResourceEnvironment(ctx, genDb.UpsertResourceEnvironmentParams{
-		ResourceID: resource.ID, EnvironmentID: environmentID, WorkspaceID: resource.WorkspaceID,
-		Spec: specJSON, SpecVersion: specVersion,
-	}); err != nil {
-		return uuid.Nil, fmt.Errorf("store volume size: %w", err)
-	}
-	if err = p.checkVolumeStorage(ctx, qtx, resource.WorkspaceID, added); err != nil {
-		return uuid.Nil, err
+	if added > 0 {
+		if err := p.checkVolumeStorage(ctx, qtx, resource.WorkspaceID, added); err != nil {
+			return uuid.Nil, err
+		}
 	}
 	return p.replaceStorage(ctx, qtx, resource, environmentID)
 }
@@ -203,7 +198,7 @@ func lockVolume(
 	return lockedVolume{LockVolumeRow: row, spec: spec.GetVolume()}, nil
 }
 
-// updateVolume grows a volume in one environment, checked against the revision the caller loaded.
+// updateVolume resizes a volume in one environment, checked against the revision the caller loaded.
 func (s *ResourceServer) updateVolume(
 	ctx context.Context,
 	qtx *genDb.Queries,
@@ -214,6 +209,10 @@ func (s *ResourceServer) updateVolume(
 	if resource.Type != genDb.ResourceTypeVolume {
 		return nil, errNotVolume
 	}
+	// A cluster's report of the disk's size holds the resource.
+	if err := lockResource(ctx, qtx, resource.ID); err != nil {
+		return nil, err
+	}
 	volume, err := lockVolume(ctx, qtx, resource.ID, environmentID, s.clusterSilentAfter)
 	if err != nil {
 		return nil, err
@@ -221,7 +220,7 @@ func (s *ResourceServer) updateVolume(
 	if volume.Revision != req.GetRevision() {
 		return nil, errResourceRevisionMoved
 	}
-	if _, err = s.placer.growVolume(ctx, qtx, resource, environmentID, volume, req.GetVolumeSizeGib()); err != nil {
+	if _, err = s.placer.resizeVolume(ctx, qtx, resource, environmentID, volume, req.GetVolumeSizeGib()); err != nil {
 		return nil, err
 	}
 	return audit.Diff(

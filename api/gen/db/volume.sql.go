@@ -279,7 +279,7 @@ const listEnvironmentVolumes = `-- name: ListEnvironmentVolumes :many
 SELECT r.id, r.slug, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
        (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
            $1::float8) IS TRUE)::boolean AS cluster_available,
-       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes, p.volume_size_gib
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
@@ -304,6 +304,7 @@ type ListEnvironmentVolumesRow struct {
 	ClusterAvailable       bool       `json:"clusterAvailable"`
 	ClusterVolumes         bool       `json:"clusterVolumes"`
 	VolumeLargestFreeBytes *int64     `json:"volumeLargestFreeBytes"`
+	VolumeSizeGib          *int32     `json:"volumeSizeGib"`
 }
 
 // The volumes of an environment as LockVolume reads one, without the lock.
@@ -325,6 +326,7 @@ func (q *Queries) ListEnvironmentVolumes(ctx context.Context, arg ListEnvironmen
 			&i.ClusterAvailable,
 			&i.ClusterVolumes,
 			&i.VolumeLargestFreeBytes,
+			&i.VolumeSizeGib,
 		); err != nil {
 			return nil, err
 		}
@@ -427,6 +429,37 @@ func (q *Queries) ListReadableVolumes(ctx context.Context, arg ListReadableVolum
 	for rows.Next() {
 		var i ListReadableVolumesRow
 		if err := rows.Scan(&i.ID, &i.WorkspaceID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReportedVolumeSizes = `-- name: ListReportedVolumeSizes :many
+SELECT resource_id, environment_id, volume_size_gib FROM placements
+WHERE resource_id = ANY($1::uuid[]) AND NOT desired_deleted AND volume_size_gib IS NOT NULL
+`
+
+type ListReportedVolumeSizesRow struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	VolumeSizeGib *int32    `json:"volumeSizeGib"`
+}
+
+func (q *Queries) ListReportedVolumeSizes(ctx context.Context, volumeIds []uuid.UUID) ([]ListReportedVolumeSizesRow, error) {
+	rows, err := q.db.Query(ctx, listReportedVolumeSizes, volumeIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReportedVolumeSizesRow
+	for rows.Next() {
+		var i ListReportedVolumeSizesRow
+		if err := rows.Scan(&i.ResourceID, &i.EnvironmentID, &i.VolumeSizeGib); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -557,7 +590,7 @@ const lockVolume = `-- name: LockVolume :one
 SELECT r.id, r.slug, r.name, re.spec, re.revision, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
        (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
            $1::float8) IS TRUE)::boolean AS cluster_available,
-       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes, p.volume_size_gib
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
@@ -586,6 +619,7 @@ type LockVolumeRow struct {
 	ClusterAvailable       bool       `json:"clusterAvailable"`
 	ClusterVolumes         bool       `json:"clusterVolumes"`
 	VolumeLargestFreeBytes *int64     `json:"volumeLargestFreeBytes"`
+	VolumeSizeGib          *int32     `json:"volumeSizeGib"`
 }
 
 // The volume in one environment with its placement and whether that cluster takes deploys. The lock
@@ -605,6 +639,7 @@ func (q *Queries) LockVolume(ctx context.Context, arg LockVolumeParams) (LockVol
 		&i.ClusterAvailable,
 		&i.ClusterVolumes,
 		&i.VolumeLargestFreeBytes,
+		&i.VolumeSizeGib,
 	)
 	return i, err
 }

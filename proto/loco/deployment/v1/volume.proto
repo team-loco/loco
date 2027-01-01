@@ -15,7 +15,8 @@ message VolumeSpec {
     min_len: 1
     max_len: 63
   }];
-  // The disk's size in gibibytes. It only grows.
+  // The disk's size in gibibytes. It grows, and goes back to VolumeState.min_size_gib at the lowest while the
+  // cluster has not started to grow the disk.
   int32 size_gib = 2 [(buf.validate.field).int32.gte = 1];
   // The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
   // exists. The region must be that of the volume it was made from and the size at least that volume's.

@@ -17,8 +17,8 @@ func newCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create <volume>",
 		Short: "Create a volume in one environment",
-		Long: `Create a volume in one environment. Its region cannot be changed later, and its size can only grow;
-loco region list shows the regions.
+		Long: `Create a volume in one environment. Its region cannot be changed later, and its size
+cannot get smaller than its disk; loco region list shows the regions.
 
 A name is taken once in a workspace. To add a volume that exists in one environment to another, declare
 it in loco.yaml and run loco infra apply --env <environment> --confirm-import. Each environment has its

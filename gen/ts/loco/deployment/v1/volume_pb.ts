@@ -30,7 +30,8 @@ export type VolumeSpec = Message<"loco.deployment.v1.VolumeSpec"> & {
   region: string;
 
   /**
-   * The disk's size in gibibytes. It only grows.
+   * The disk's size in gibibytes. It grows, and goes back to VolumeState.min_size_gib at the lowest while the
+   * cluster has not started to grow the disk.
    *
    * @generated from field: int32 size_gib = 2;
    */
@@ -60,7 +61,8 @@ export type VolumeSpecJson = {
   region?: string;
 
   /**
-   * The disk's size in gibibytes. It only grows.
+   * The disk's size in gibibytes. It grows, and goes back to VolumeState.min_size_gib at the lowest while the
+   * cluster has not started to grow the disk.
    *
    * @generated from field: int32 size_gib = 2;
    */

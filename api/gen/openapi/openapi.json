@@ -14889,6 +14889,16 @@
             "title": "volume_backups",
             "description": "Set for a volume once its first backup started or failed.",
             "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackups"
+          },
+          "volumeSizeGib": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "volume_size_gib",
+            "minimum": 0,
+            "format": "int32",
+            "description": "The size a volume's disk has or is growing to, which the cluster does not take back; 0 while the volume\n has no disk yet. Unset while the cluster cannot tell."
           }
         },
         "title": "PlacementStatus",
@@ -20470,7 +20480,7 @@
             "title": "size_gib",
             "minimum": 1,
             "format": "int32",
-            "description": "The disk's size in gibibytes. It only grows."
+            "description": "The disk's size in gibibytes. It grows, and goes back to VolumeState.min_size_gib at the lowest while the\n cluster has not started to grow the disk."
           },
           "restoreFrom": {
             "title": "restore_from",
@@ -28476,7 +28486,7 @@
             "title": "volume_size_gib",
             "minimum": 1,
             "format": "int32",
-            "description": "volume_size_gib grows a volume in this environment, checked against revision like regions. A\n size below the volume's is refused, and its region never changes."
+            "description": "volume_size_gib resizes a volume in this environment, checked against revision like regions. A\n size below VolumeState.min_size_gib is refused, and the volume's region never changes."
           }
         },
         "title": "UpdateResourceRequest",
@@ -28530,6 +28540,12 @@
             "type": "boolean",
             "title": "restoring",
             "description": "restoring is true while Loco fills the volume with the backup its spec names. A service or job\n attached meanwhile starts once the files are there. A restore that fails is the region's problem\n volume_not_ready, and Loco tries again unless the problem says otherwise."
+          },
+          "minSizeGib": {
+            "type": "integer",
+            "title": "min_size_gib",
+            "format": "int32",
+            "description": "The lowest size the volume can have: what its disk has or is growing to, 1 while it has no disk, or its\n stored size while the cluster has not reported one."
           }
         },
         "title": "VolumeState",

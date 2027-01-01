@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -199,8 +200,16 @@ func (f *volumeFixture) removeClaim() {
 // grow asks for testGrownSize in the placement's second revision.
 func (f *volumeFixture) grow() {
 	GinkgoHelper()
-	f.app.Spec.VolumeSpec.Size = testGrownSize
-	f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "2"
+	f.resize(testGrownSize)
+}
+
+// resize places the volume again with the size.
+func (f *volumeFixture) resize(size string) {
+	GinkgoHelper()
+	revision, ok := f.app.PlacementRevision()
+	Expect(ok).To(BeTrue())
+	f.app.Spec.VolumeSpec.Size = size
+	f.app.Annotations[locov1alpha1.KeyPlacementRevision] = strconv.FormatInt(revision+1, 10)
 	Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
 }
 
@@ -317,7 +326,7 @@ var _ = Describe("Volume placements", func() {
 		Expect(f.app.Status.Rollout.Problem).To(BeNil())
 	})
 
-	It("grows a disk that stays usable and refuses to shrink it", func() {
+	It("grows a disk that stays usable and leaves it alone for a smaller size", func() {
 		createStorageClass("grows", waits, deletes, true)
 		f := newVolumeFixture("grows")
 		f.reconcile()
@@ -327,6 +336,7 @@ var _ = Describe("Volume placements", func() {
 		f.grow()
 		f.reconcile()
 		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testGrownSize))
+		Expect(f.app.Status.VolumeSize).To(Equal(testGrownSize))
 		f.expectReady(true)
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1), "the disk has not grown yet")
 
@@ -345,8 +355,12 @@ var _ = Describe("Volume placements", func() {
 		Expect(f.app.Status.Rollout.Problem).To(BeNil())
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(2))
 
-		f.app.Spec.VolumeSpec.Size = testVolumeSize
-		Expect(k8sClient.Update(ctx, f.app)).To(MatchError(ContainSubstring("can only grow")))
+		grown := f.claim()
+		f.resize(testVolumeSize)
+		f.reconcile()
+		Expect(f.claim()).To(Equal(grown), "a smaller size changed the claim")
+		Expect(f.app.Status.VolumeSize).To(Equal(testGrownSize))
+		f.expectReady(true)
 	})
 
 	It("keeps a disk usable when the cluster cannot grow it", func() {
@@ -360,6 +374,12 @@ var _ = Describe("Volume placements", func() {
 		f.expectReady(true)
 		f.expectProblem("could not grow the disk to 2Gi")
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
+		Expect(f.app.Status.VolumeSize).To(Equal(testVolumeSize))
+
+		f.resize(testVolumeSize)
+		f.reconcile()
+		f.expectReady(true)
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
 	})
 
 	It("leaves the disk alone while its node has no room to grow it, and grows it once there is", func() {
@@ -505,6 +525,7 @@ var _ = Describe("Volume placements", func() {
 		createStorageClass("unused", waits, deletes, true)
 		f := newVolumeFixture("unused")
 		f.reconcile()
+		Expect(f.app.Status.VolumeSize).To(Equal("0"))
 		f.grow()
 		f.reconcile()
 		Expect(f.claim().DeletionTimestamp).NotTo(BeNil())
@@ -522,6 +543,7 @@ var _ = Describe("Volume placements", func() {
 		f.reconcile()
 		f.removeClaim()
 		f.reconcile()
+		Expect(f.app.Status.VolumeSize).To(BeEmpty())
 		f.expectReady(false)
 		f.expectProblem("gone from the cluster with its data")
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, f.key(), &corev1.PersistentVolumeClaim{}))).To(BeTrue())

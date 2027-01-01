@@ -276,7 +276,7 @@ services:
 | Field of a volume | Required | Meaning |
 |---|---|---|
 | `region` | yes | The region that stores the files. It is fixed once the volume exists in an environment: a plan that changes it is an error. |
-| `size` | yes | A whole number of gibibytes, such as `10Gi`. It can only grow: a plan with a smaller size than the volume has is an error. |
+| `size` | yes | A whole number of gibibytes, such as `10Gi`. It cannot get smaller than the volume's disk: a plan with such a size is an error. |
 | `environments.<name>` | no | `region` or `size` for one environment. |
 
 | Field of `volume` in a service or job | Required | Meaning |

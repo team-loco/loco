@@ -4,7 +4,7 @@
 SELECT r.id, r.slug, r.name, re.spec, re.revision, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
        (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
            sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS cluster_available,
-       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes, p.volume_size_gib
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
@@ -19,7 +19,7 @@ FOR NO KEY UPDATE OF re;
 SELECT r.id, r.slug, re.volume_delete_after, p.cluster_id, COALESCE(p.region, '')::text AS region,
        (cluster_is_eligible(c.is_active, c.removed_at, h.health_status, h.last_heartbeat,
            sqlc.arg(silent_after_seconds)::float8) IS TRUE)::boolean AS cluster_available,
-       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes
+       COALESCE(c.volumes, false)::boolean AS cluster_volumes, c.volume_largest_free_bytes, p.volume_size_gib
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN placements p ON p.resource_id = re.resource_id AND p.environment_id = re.environment_id
@@ -200,6 +200,10 @@ WHERE volume_delete_after <= sqlc.arg(now)::timestamptz
       (sqlc.arg(after_delete_after)::timestamptz, sqlc.arg(after_resource_id)::uuid, sqlc.arg(after_environment_id)::uuid)
 ORDER BY volume_delete_after, resource_id, environment_id
 LIMIT sqlc.arg(max_volumes);
+
+-- name: ListReportedVolumeSizes :many
+SELECT resource_id, environment_id, volume_size_gib FROM placements
+WHERE resource_id = ANY(sqlc.arg(volume_ids)::uuid[]) AND NOT desired_deleted AND volume_size_gib IS NOT NULL;
 
 -- name: SumOrgVolumeSize :one
 SELECT COALESCE(sum((re.spec->>'sizeGib')::bigint), 0)::bigint AS size_gib

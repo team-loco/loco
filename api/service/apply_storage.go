@@ -135,7 +135,7 @@ func (a *applier) replaceStorage(
 	ctx context.Context, qtx *genDb.Queries, res genDb.Resource, desired configplan.State,
 ) error {
 	if desired.Volume != nil {
-		return a.growVolume(ctx, qtx, res, desired.Volume)
+		return a.resizeVolume(ctx, qtx, res, desired.Volume)
 	}
 	return a.replaceBucket(ctx, qtx, res, desired.Bucket)
 }

@@ -78,9 +78,19 @@ func PushFrom(ctx context.Context) (Push, bool) {
 	return push, ok
 }
 
-// Record writes a succeeded action by the request's principal, or by the system for a push
-// WithPush set, in the caller's transaction.
+type systemKey struct{}
+
+// WithSystem makes Record write the actions under ctx as ones Loco took by itself.
+func WithSystem(ctx context.Context) context.Context {
+	return context.WithValue(ctx, systemKey{}, true)
+}
+
+// Record writes a succeeded action by the request's principal, or by the system under WithSystem or for a
+// push WithPush set, in the caller's transaction.
 func Record(ctx context.Context, q genDb.Querier, a Action) error {
+	if ctx.Value(systemKey{}) != nil {
+		return RecordSystem(ctx, q, a)
+	}
 	if push, ok := PushFrom(ctx); ok {
 		return write(ctx, q, principal{
 			kind: genDb.PrincipalTypeSystem, credential: genDb.CredentialTypeNone, name: push.Login,

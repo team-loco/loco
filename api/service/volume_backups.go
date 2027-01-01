@@ -172,6 +172,8 @@ type volumeStates struct {
 	users map[resourceEnvironmentKey]*resourcev1.VolumeUser
 	// reported is the volumes whose region has reported their copies.
 	reported map[resourceEnvironmentKey]bool
+	// sizes holds the sizes clusters reported for the volumes' disks, in GiB.
+	sizes map[resourceEnvironmentKey]*int32
 }
 
 func readVolumeStates(ctx context.Context, q genDb.Querier, resources []genDb.Resource) (volumeStates, error) {
@@ -191,5 +193,13 @@ func readVolumeStates(ctx context.Context, q genDb.Querier, resources []genDb.Re
 	for _, row := range rows {
 		reported[resourceEnvironmentKey{row.ResourceID, row.EnvironmentID}] = true
 	}
-	return volumeStates{users: users, reported: reported}, nil
+	sizeRows, err := q.ListReportedVolumeSizes(ctx, volumeIDs)
+	if err != nil {
+		return volumeStates{}, fmt.Errorf("list volume sizes: %w", err)
+	}
+	sizes := make(map[resourceEnvironmentKey]*int32, len(sizeRows))
+	for _, row := range sizeRows {
+		sizes[resourceEnvironmentKey{row.ResourceID, row.EnvironmentID}] = row.VolumeSizeGib
+	}
+	return volumeStates{users: users, reported: reported, sizes: sizes}, nil
 }

@@ -98,7 +98,7 @@ func (s *fakeResourceService) UpdateResource(
 	}
 	volume := environment.GetSpec().GetVolume()
 	if req.GetVolumeSizeGib() < volume.GetSizeGib() {
-		return nil, connect.NewError(connect.CodeInvalidArgument, "a volume can only grow")
+		return nil, connect.NewError(connect.CodeInvalidArgument, "a volume cannot get smaller than its disk")
 	}
 	volume.SizeGib = req.GetVolumeSizeGib()
 	return &resourcev1.UpdateResourceResponse{}, nil

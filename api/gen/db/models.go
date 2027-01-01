@@ -1565,6 +1565,7 @@ type Placement struct {
 	JobHeldDeploymentIds []uuid.UUID       `json:"jobHeldDeploymentIds"`
 	CreatedAt            time.Time         `json:"createdAt"`
 	UpdatedAt            time.Time         `json:"updatedAt"`
+	VolumeSizeGib        *int32            `json:"volumeSizeGib"`
 }
 
 type PlacementObservation struct {

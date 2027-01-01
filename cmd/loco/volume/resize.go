@@ -13,11 +13,12 @@ func newResizeCmd() *cobra.Command {
 	var size string
 	cmd := &cobra.Command{
 		Use:   "resize <volume>",
-		Short: "Make a volume larger",
-		Long: `Make a volume larger. A volume can only grow. The service or job that uses it keeps running.
+		Short: "Change the size of a volume",
+		Long: `Change the size of a volume. It cannot get smaller than the disk it has or that its region has begun
+to make larger. The service or job that uses it keeps running.
 
 For a volume that loco.yaml manages, change the size in the file too; until then loco infra plan
-refuses the smaller size in it.
+shows or refuses the size in it.
 
 --env or LOCO_ENV names the environment; a workspace with a single environment uses it.`,
 		Example: "  loco volume resize pgdata --size 20Gi",
@@ -43,7 +44,7 @@ refuses the smaller size in it.
 				return cmdutil.WriteJSON(cmd.OutOrStdout(), resp)
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(),
-				"Volume %s in %s is growing to %d GiB. loco resource status %s shows when it is ready.\n",
+				"Changing volume %s in %s to %d GiB. loco resource status %s shows when it is ready.\n",
 				name, t.Environment.GetSlug(), sizeGiB, name)
 			return err
 		},

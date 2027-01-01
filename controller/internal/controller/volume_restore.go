@@ -324,7 +324,12 @@ func (r *VolumeBackupReconciler) handOver(
 			return false, err
 		}
 	}
-	claim := newClaim(volumeClaimKey(app), disk.Spec.StorageClassName, *disk.Spec.Capacity.Storage())
+	// A claim larger than its disk binds to none. It grows once it has the disk.
+	size := resource.MustParse(app.Spec.VolumeSpec.Size)
+	if capacity := *disk.Spec.Capacity.Storage(); capacity.Cmp(size) < 0 {
+		size = capacity
+	}
+	claim := newClaim(volumeClaimKey(app), disk.Spec.StorageClassName, size)
 	claim.Labels, claim.Spec.VolumeName = workloadLabels(app), disk.Name
 	claim.OwnerReferences = []metav1.OwnerReference{
 		*metav1.NewControllerRef(app, locov1alpha1.GroupVersion.WithKind("Placement")),

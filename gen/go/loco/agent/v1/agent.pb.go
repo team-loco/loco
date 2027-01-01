@@ -985,6 +985,9 @@ type PlacementStatus struct {
 	Job *JobPlacementStatus `protobuf:"bytes,21,opt,name=job,proto3" json:"job,omitempty"`
 	// Set for a volume once its first backup started or failed.
 	VolumeBackups *v11.VolumeBackups `protobuf:"bytes,22,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`
+	// The size a volume's disk has or is growing to, which the cluster does not take back; 0 while the volume
+	// has no disk yet. Unset while the cluster cannot tell.
+	VolumeSizeGib *int32 `protobuf:"varint,23,opt,name=volume_size_gib,json=volumeSizeGib,proto3,oneof" json:"volume_size_gib,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1115,6 +1118,13 @@ func (x *PlacementStatus) GetVolumeBackups() *v11.VolumeBackups {
 		return x.VolumeBackups
 	}
 	return nil
+}
+
+func (x *PlacementStatus) GetVolumeSizeGib() int32 {
+	if x != nil && x.VolumeSizeGib != nil {
+		return *x.VolumeSizeGib
+	}
+	return 0
 }
 
 // JobPlacementStatus is the schedule state the controller reports for a job placement.
@@ -2974,7 +2984,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x03R\brevision\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1a\n" +
-	"\bretrying\x18\x04 \x01(\bR\bretrying\"\x91\x05\n" +
+	"\bretrying\x18\x04 \x01(\bR\bretrying\"\xdb\x05\n" +
 	"\x0fPlacementStatus\x12!\n" +
 	"\fplacement_id\x18\x01 \x01(\tR\vplacementId\x12+\n" +
 	"\x11observed_revision\x18\x02 \x01(\x03R\x10observedRevision\x12%\n" +
@@ -2991,7 +3001,9 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\astopped\x18\x11 \x01(\v2\x1e.loco.agent.v1.StoppedRevisionR\astopped\x12\x1a\n" +
 	"\bdeployed\x18\x14 \x01(\bR\bdeployed\x123\n" +
 	"\x03job\x18\x15 \x01(\v2!.loco.agent.v1.JobPlacementStatusR\x03job\x12H\n" +
-	"\x0evolume_backups\x18\x16 \x01(\v2!.loco.deployment.v1.VolumeBackupsR\rvolumeBackups\"P\n" +
+	"\x0evolume_backups\x18\x16 \x01(\v2!.loco.deployment.v1.VolumeBackupsR\rvolumeBackups\x124\n" +
+	"\x0fvolume_size_gib\x18\x17 \x01(\x05B\a\xbaH\x04\x1a\x02(\x00H\x00R\rvolumeSizeGib\x88\x01\x01B\x12\n" +
+	"\x10_volume_size_gib\"P\n" +
 	"\x12JobPlacementStatus\x12:\n" +
 	"\vnext_run_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\tnextRunAt\"\x96\x05\n" +
 	"\fJobRunReport\x12+\n" +
@@ -3321,6 +3333,7 @@ func file_loco_agent_v1_agent_proto_init() {
 		(*SyncRequest_JobMissed)(nil),
 	}
 	file_loco_agent_v1_agent_proto_msgTypes[7].OneofWrappers = []any{}
+	file_loco_agent_v1_agent_proto_msgTypes[9].OneofWrappers = []any{}
 	file_loco_agent_v1_agent_proto_msgTypes[12].OneofWrappers = []any{}
 	file_loco_agent_v1_agent_proto_msgTypes[17].OneofWrappers = []any{
 		(*SyncResponse_Apply)(nil),

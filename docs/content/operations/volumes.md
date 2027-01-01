@@ -111,7 +111,9 @@ Change `size` in `loco.yaml` and apply the file, or use the CLI or the volume's 
 loco volume resize pgdata --size 20Gi
 ```
 
-The service keeps running while the disk grows. A volume can only grow. For a volume that `loco.yaml` manages, change the file too: a plan whose file has a smaller size than the volume is an error.
+The service keeps running while the disk grows. A volume cannot get smaller than its disk. When the region could not start to grow the disk, for example because it has no room, set the old size again. A volume that no service has used yet has no disk and takes any size.
+
+For a volume that `loco.yaml` manages, change the file too: otherwise the next plan goes back to the size in the file, or is an error when the disk is larger.
 
 The size of every volume of an organization together counts toward its [volume storage limit](access.md#count-limits). A deleted volume counts until its files are gone. `loco infra apply` checks the limit and changes nothing when the file goes past it; `loco infra plan` does not check it.
 

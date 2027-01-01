@@ -290,6 +290,9 @@ type PlacementStatus struct {
 
 	// Backups is set for a volume.
 	Backups *VolumeBackupStatus `json:"backups,omitempty"`
+	// VolumeSize is the size the volume's claim asks the cluster for, which the cluster does not take back.
+	// It is 0 while the volume has no disk yet, and empty while that is unknown or the disk is lost.
+	VolumeSize string `json:"volumeSize,omitempty"`
 
 	// AppliedSpec digests the inputs and owned objects of the last completed spec reconcile of a service;
 	// while it matches, a reconcile only refreshes status.

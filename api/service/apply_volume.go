@@ -56,14 +56,14 @@ func (a *applier) addVolume(
 	return bumpEnvironmentRevision(ctx, qtx, a.env.ID)
 }
 
-func (a *applier) growVolume(
+func (a *applier) resizeVolume(
 	ctx context.Context, qtx *genDb.Queries, res genDb.Resource, volume *configplan.Volume,
 ) error {
 	locked, err := lockVolume(ctx, qtx, res.ID, a.env.ID, a.silentAfter)
 	if err != nil {
 		return err
 	}
-	deploymentID, err := a.placer.growVolume(ctx, qtx, res, a.env.ID, locked, volume.SizeGiB)
+	deploymentID, err := a.placer.resizeVolume(ctx, qtx, res, a.env.ID, locked, volume.SizeGiB)
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,7 @@ tests:
           path: metadata.annotations["helm.sh/resource-policy"]
           value: keep
 
-  - it: takes a volume's size, which only grows, and a volume in a service or a job
+  - it: takes a volume's size, reports its disk's, and takes a volume in a service or a job
     set:
       cluster.role: apps
     asserts:
@@ -20,8 +20,8 @@ tests:
           path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.volumeSpec.properties.size.type
           value: string
       - equal:
-          path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.volumeSpec.properties.size["x-kubernetes-validations"][0].rule
-          value: quantity(self).compareTo(quantity(oldSelf)) >= 0
+          path: spec.versions[0].schema.openAPIV3Schema.properties.status.properties.volumeSize.type
+          value: string
       - equal:
           path: spec.versions[0].schema.openAPIV3Schema.properties.spec.properties.serviceSpec.properties.volume.required
           value: [path, volumeId]

@@ -31,7 +31,7 @@ func volumeInput(region, size string, disk *Disk) Input {
 	return in
 }
 
-func TestAVolumeChangesOnlyByGrowing(t *testing.T) {
+func TestAVolumeChangesOnlyItsSize(t *testing.T) {
 	free := func(gib int64) *int64 { return new(gib * bytesPerGiB) }
 	for name, test := range map[string]struct {
 		region, size string
@@ -41,6 +41,9 @@ func TestAVolumeChangesOnlyByGrowing(t *testing.T) {
 	}{
 		"smaller": {
 			size: "9Gi", disk: &Disk{Storage: true}, want: ErrVolumeShrinks, path: pathSize,
+		},
+		"smaller than its disk": {
+			size: "8Gi", disk: &Disk{Storage: true, SizeGiB: new(int32(9))}, want: ErrVolumeShrinks, path: pathSize,
 		},
 		"another region": {
 			region: "eu-de-1", size: tenGibibytes, disk: &Disk{Storage: true}, want: ErrVolumeRegionFixed, path: PathRegion,
@@ -69,6 +72,12 @@ func TestAVolumeChangesOnlyByGrowing(t *testing.T) {
 	if op.Destructive || len(op.Changes) != 1 ||
 		op.Changes[0] != (Change{Path: pathSize, Before: tenGibibytes, After: "14Gi"}) {
 		t.Errorf("operation = %+v, want the size alone", op)
+	}
+	// Taking a size back needs no room.
+	full := &Disk{Storage: true, SizeGiB: new(int32(5)), LargestFreeBytes: free(0)}
+	op = onlyOperation(t, compute(t, volumeInput(testRegion, "5Gi", full)))
+	if len(op.Changes) != 1 || op.Changes[0] != (Change{Path: pathSize, Before: tenGibibytes, After: "5Gi"}) {
+		t.Errorf("operation = %+v, want the size that the disk has", op)
 	}
 }
 
