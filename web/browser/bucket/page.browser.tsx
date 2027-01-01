@@ -1,12 +1,14 @@
-import { create } from "@bufbuild/protobuf";
+import { clone, create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import type { UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 import { BucketCorsRuleSchema, BucketExpiryRuleSchema } from "@gen/loco/deployment/v1/bucket_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
+import { EnvironmentService } from "@gen/loco/environment/v1/environment_pb";
 import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import {
+	ResourceEnvironmentSchema,
 	ResourceService,
 	ResourceStatus,
 	EnvironmentStatusSchema,
@@ -668,4 +670,49 @@ test("a revealed secret key never shows under another environment", async () => 
 	await page.getByRole("button", { name: "Switch environment", exact: true }).click();
 	await expect.element(page.getByText("s3cr3t-value")).not.toBeInTheDocument();
 	await expect.element(page.getByRole("button", { name: "Show value", exact: true })).toBeVisible();
+});
+
+test("switching environment asks before it discards an edit", async () => {
+	const fixture = bucketFixture();
+	const { resource } = fixture.state;
+	resource.environments.push(clone(ResourceEnvironmentSchema, resource.environments[0]!));
+	resource.environments[1]!.environmentId = "env-2";
+	resource.environmentStatuses.push(clone(EnvironmentStatusSchema, resource.environmentStatuses[0]!));
+	resource.environmentStatuses[1]!.environmentId = "env-2";
+	fixture.api.on(EnvironmentService, {
+		listEnvironments: () => ({
+			environments: ["production", "staging"].map((name, i) => ({
+				id: `env-${i + 1}`,
+				workspaceId: "ws-1",
+				slug: name,
+				name,
+			})),
+		}),
+	});
+	await renderBucket(fixture, "&tab=settings");
+	const open = async (name: string) => {
+		await page.getByTitle("Switch environment", { exact: true }).click();
+		await page.getByRole("menuitem", { name, exact: true }).click();
+	};
+	const shows = async (name: string) => {
+		await expect.element(page.getByText(`Settings for Uploads in ${name}`, { exact: true })).toBeVisible();
+		await expect.element(page.getByLabelText("Days").first()).toHaveValue("7");
+	};
+	await shows("production");
+	await open("staging");
+	await shows("staging");
+	await open("production");
+	await shows("production");
+	await page.getByLabelText("Days").first().fill("14");
+	await open("staging");
+	const question = page.getByRole("alertdialog", { name: "Discard unsaved changes?" });
+	await question.getByRole("button", { name: "Keep editing", exact: true }).click();
+	await expect.element(page.getByText("Settings for Uploads in production", { exact: true })).toBeVisible();
+	await expect.element(page.getByLabelText("Days").first()).toHaveValue("14");
+	expect(new URLSearchParams(location.search).get("env")).toBe("production");
+	expect(localStorage.getItem("loco:env:v1:ws-1")).toContain("production");
+	await open("staging");
+	await question.getByRole("button", { name: "Discard changes", exact: true }).click();
+	await shows("staging");
+	await expect.poll(() => localStorage.getItem("loco:env:v1:ws-1")).toContain("staging");
 });

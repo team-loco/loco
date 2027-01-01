@@ -4,7 +4,7 @@ import { listEnvironments } from "@gen/loco/environment/v1/environment-Environme
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { useQueryState } from "nuqs";
 import { useEffect, useRef } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { useOrgWorkspace } from "@/context/ContextProvider";
@@ -18,7 +18,7 @@ const storageKey = (workspaceId: string) => `loco:env:v1:${workspaceId}`;
 export function useEnvironments(enabled = true) {
 	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
 	const scopes = useMyScopes();
-	const [envParam, setEnvParam] = useQueryState("env");
+	const [envParam] = useQueryState("env");
 	const grants =
 		activeOrgId !== null && activeWorkspaceId !== null
 			? scopes.resourceGrants(activeOrgId, activeWorkspaceId)
@@ -52,15 +52,10 @@ export function useEnvironments(enabled = true) {
 	const error = useHeldError(queryError, retrying({ isFetching, errorUpdatedAt, dataUpdatedAt }));
 	const environments = data?.environments ?? [];
 
-	const [storedEnv, storeEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");
+	const [storedEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");
 	const requested = envParam ?? (activeWorkspaceId !== null && storedEnv !== "" ? storedEnv : null);
 	const active: Environment | undefined =
 		environments.find((e) => e.slug === requested || e.id === requested) ?? environments[0];
-
-	const setActive = (env: Environment) => {
-		if (activeWorkspaceId !== null) storeEnv(env.slug);
-		void setEnvParam(env.slug);
-	};
 
 	const grantsLoading = hasResourceGrants && grantedResources.isLoading;
 	const listLoading = environmentsLoading && error === null;
@@ -68,11 +63,34 @@ export function useEnvironments(enabled = true) {
 		environments,
 		active,
 		requested,
-		setActive,
 		error,
 		refetch,
 		// A disabled query reports loading while another view fetches the same list.
 		isLoading: scopes.isLoading || grantsLoading || listLoading,
+	};
+}
+
+/**
+ * Opens another environment on the same page. The router makes the move, which lets a page with unsaved changes
+ * ask first; the workspace remembers the environment once it is open.
+ */
+export function useSwitchEnvironment(active: Environment | undefined) {
+	const { activeWorkspaceId } = useOrgWorkspace();
+	const [, storeEnv] = useStoredValue(storageKey(activeWorkspaceId ?? ""), "");
+	const navigate = useNavigate();
+	const { search, hash } = useLocation();
+	const chosenRef = useRef<string>(null);
+	const opened = active?.slug;
+	useEffect(() => {
+		if (opened === undefined || chosenRef.current !== opened) return;
+		chosenRef.current = null;
+		storeEnv(opened);
+	}, [opened, storeEnv]);
+	return (env: Environment) => {
+		chosenRef.current = env.slug;
+		const params = new URLSearchParams(search);
+		params.set("env", env.slug);
+		void navigate({ search: params.toString(), hash }, { preventScrollReset: true });
 	};
 }
 
