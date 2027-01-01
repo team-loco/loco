@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -201,67 +200,21 @@ func TestUserAgentNamesTheCLIVersionSystemAndHost(t *testing.T) {
 	}
 }
 
-var deviceLoginStarted = &authv1.StartDeviceLoginResponse{
-	UserCode:                "ABCD-EFGH",
-	VerificationUri:         "https://loco.test/device",
-	VerificationUriComplete: "https://loco.test/device?code=ABCD-EFGH",
-	ExpiresIn:               600,
-}
+var deviceLoginModel = model{approveURL: "https://loco.test/device?code=ABCD-EFGH"}
 
-func TestDeviceLoginCopiesUserCode(t *testing.T) {
-	m := initialModel(deviceLoginStarted, time.Now(), func() tea.Msg { return authSuccessMsg{} })
-	msgs, ok := m.Init()().(tea.BatchMsg)
-	if !ok {
-		t.Fatal("device login did not initialize a batch of commands")
-	}
-	for _, cmd := range msgs {
-		if reflect.DeepEqual(cmd(), tea.SetClipboard(deviceLoginStarted.GetUserCode())()) {
-			return
-		}
-	}
-	t.Fatal("device login did not request copying the user code")
-}
-
-func TestDeviceLoginShowsCodeLinksAndTimeLeft(t *testing.T) {
-	expiresAt := time.Now().Add(5*time.Minute + 30*time.Second)
-	view := ansi.Strip(initialModel(deviceLoginStarted, expiresAt, nil).View().Content)
-	for _, text := range []string{
-		deviceLoginStarted.GetUserCode(),
-		deviceLoginStarted.GetVerificationUri(),
-		deviceLoginStarted.GetVerificationUriComplete(),
-		"Code already copied to clipboard.",
-		"Code expires in 6 minutes.",
-	} {
-		if !strings.Contains(view, text) {
-			t.Fatalf("device login view does not contain %q: %s", text, view)
-		}
+func TestDeviceLoginShowsOnlyTheLink(t *testing.T) {
+	view := ansi.Strip(deviceLoginModel.View().Content)
+	if want := "Open this link to complete sign-in:\nhttps://loco.test/device?code=ABCD-EFGH\n"; view != want {
+		t.Fatalf("view = %q, want %q", view, want)
 	}
 }
 
 func TestDeviceLoginShowsThatItIsRetrying(t *testing.T) {
-	var m tea.Model = initialModel(deviceLoginStarted, time.Now(), nil)
+	var m tea.Model = deviceLoginModel
 	for _, failing := range []bool{true, false} {
 		m, _ = m.Update(retryingMsg(failing))
 		if view := ansi.Strip(m.View().Content); strings.Contains(view, retryingLine) != failing {
 			t.Fatalf("view with failing polls %t: %s", failing, view)
-		}
-	}
-}
-
-func TestExpiryLine(t *testing.T) {
-	t.Parallel()
-	for in, want := range map[time.Duration]string{
-		10 * time.Minute:       "Code expires in 10 minutes.",
-		9*time.Minute + 59e9:   "Code expires in 10 minutes.",
-		61 * time.Second:       "Code expires in 2 minutes.",
-		60 * time.Second:       "Code expires in 1 minute.",
-		59*time.Second + 500e6: "Code expires in 1 minute.",
-		45 * time.Second:       "Code expires in 45 seconds.",
-		400 * time.Millisecond: "Code expires in 1 second.",
-		-time.Second:           "Code expires in 0 seconds.",
-	} {
-		if got := expiryLine(in); got != want {
-			t.Errorf("expiryLine(%s) = %q, want %q", in, got, want)
 		}
 	}
 }

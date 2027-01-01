@@ -452,7 +452,7 @@ Create the records and wait until the API answers over HTTPS, which `curl -f htt
 locoadm install ./loco/worker --kube-context worker --name worker-1
 ```
 
-Without a terminal, such as in a script, add `--device` to the worker's `install`: it prints a link and a code that lasts 10 minutes, then waits for you to approve the sign-in in a browser.
+Without a terminal, such as in a script, add `--device` to the worker's `install`: it prints a link that works for 10 minutes, then waits for you to approve the sign-in in a browser.
 
 `install` signs you in when no session exists, registers the cluster under `--name`, which defaults to the directory's name, delivers its join token and installs the worker chart. It then prints the DNS records of the app domains; create them unless the control plane has `dns.enabled`. [Cluster enrollment](cluster-attachment.md) describes registration and tokens.
 

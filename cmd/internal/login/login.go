@@ -33,8 +33,6 @@ import (
 	"github.com/team-loco/loco/internal/rpc"
 )
 
-const spinnerFrameDelay = 100 * time.Millisecond
-
 // Options selects the API to sign in to and how.
 type Options struct {
 	// Command is the command line users rerun, such as "loco login", named in errors.
@@ -242,7 +240,6 @@ func printLoginSuccess(title, orgName, workspaceName string) error {
 }
 
 type (
-	tickMsg        time.Time
 	retryingMsg    bool
 	authSuccessMsg struct {
 		Tokens *authv1.CLITokens
@@ -253,40 +250,16 @@ type (
 )
 
 type model struct {
-	expiresAt       time.Time
-	tokens          *authv1.CLITokens
-	poll            tea.Cmd
-	userCode        string
-	verificationURI string
-	approveURL      string
-	err             error
-	frameIndex      int
-	polling         bool
-	retrying        bool
-	done            bool
-}
-
-var loadingFrames = []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"}
-
-func initialModel(started *authv1.StartDeviceLoginResponse, expiresAt time.Time, poll tea.Cmd) model {
-	return model{
-		userCode:        started.GetUserCode(),
-		verificationURI: started.GetVerificationUri(),
-		approveURL:      started.GetVerificationUriComplete(),
-		expiresAt:       expiresAt,
-		polling:         true,
-		poll:            poll,
-	}
+	tokens     *authv1.CLITokens
+	poll       tea.Cmd
+	approveURL string
+	err        error
+	retrying   bool
+	done       bool
 }
 
 func (m model) Init() tea.Cmd {
-	return tea.Batch(tea.SetClipboard(m.userCode), tick(), m.poll)
-}
-
-func tick() tea.Cmd {
-	return tea.Tick(spinnerFrameDelay, func(t time.Time) tea.Msg {
-		return tickMsg(t)
-	})
+	return m.poll
 }
 
 func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -296,20 +269,13 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "q", "ctrl+c":
 			return m, tea.Quit
 		}
-	case tickMsg:
-		if m.polling && !m.done {
-			m.frameIndex = (m.frameIndex + 1) % len(loadingFrames)
-			return m, tick()
-		}
 	case retryingMsg:
 		m.retrying = bool(msg)
 	case authSuccessMsg:
-		m.polling = false
 		m.done = true
 		m.tokens = msg.Tokens
 		return m, tea.Quit
 	case authErrorMsg:
-		m.polling = false
 		m.done = true
 		m.err = msg.Error
 		return m, tea.Quit
@@ -331,42 +297,13 @@ func (m model) View() tea.View {
 		)
 	}
 
-	codeStyle := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true).Padding(0, 0)
-	urlStyle := lipgloss.NewStyle().Foreground(ui.Link).Underline(true)
-	instructionStyle := lipgloss.NewStyle().Foreground(ui.Fg2)
-	spinnerStyle := lipgloss.NewStyle().Foreground(ui.Accent).Bold(true)
-
-	status := "Waiting for authentication..."
+	view := fmt.Sprintf(
+		"%s\n%s\n",
+		lipgloss.NewStyle().Foreground(ui.Fg2).Render(openLinkLine),
+		lipgloss.NewStyle().Foreground(ui.Link).Underline(true).Render(m.approveURL),
+	)
 	if m.retrying {
-		status = retryingLine
+		view += "\n" + lipgloss.NewStyle().Foreground(ui.Fg2).Render(retryingLine) + "\n"
 	}
-
-	return tea.NewView(fmt.Sprintf(
-		"%s\n%s\n\n%s %s %s %s\n%s\n%s\n\n%s %s\n\n%s",
-		instructionStyle.Render("Open this link to approve this sign-in:"),
-		urlStyle.Render(m.approveURL),
-		instructionStyle.Render("Or open"),
-		urlStyle.Render(m.verificationURI),
-		instructionStyle.Render("and enter the code"),
-		codeStyle.Render(m.userCode),
-		instructionStyle.Render("Code already copied to clipboard."),
-		instructionStyle.Render(expiryLine(time.Until(m.expiresAt))),
-		spinnerStyle.Render(loadingFrames[m.frameIndex]),
-		instructionStyle.Render(status),
-		lipgloss.NewStyle().Foreground(ui.Fg3).Faint(true).Render("Press 'q' or Ctrl+C to quit"),
-	))
-}
-
-// expiryLine counts down in minutes, then in seconds under a minute, rounding up so a working code
-// never shows as 0, such as "Code expires in 10 minutes.".
-func expiryLine(left time.Duration) string {
-	seconds := int((max(left, 0) + time.Second - 1) / time.Second)
-	n, unit := seconds, "second"
-	if seconds >= 60 {
-		n, unit = (seconds+59)/60, "minute"
-	}
-	if n != 1 {
-		unit += "s"
-	}
-	return fmt.Sprintf("Code expires in %d %s.", n, unit)
+	return tea.NewView(view)
 }

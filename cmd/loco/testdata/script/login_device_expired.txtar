@@ -2,9 +2,7 @@
 fakeapi identity-provider
 fakeapi device-login expired
 ! exec loco login --device
-stdout '^Open https://loco\.test/device\?code=ABCD-EFGH to approve this sign-in,$'
-stdout '^or open https://loco\.test/device and enter the code ABCD-EFGH$'
-stdout '^Code expires in 1 second\.$'
+stdout '^Open this link to complete sign-in:\nhttps://loco\.test/device\?code=ABCD-EFGH$'
 stderr 'the device code expired before sign-in was approved'
 ! stderr '(?i)tty'
 ! exists home/.loco/credentials.json

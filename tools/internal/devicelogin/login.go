@@ -26,9 +26,11 @@ var (
 	errDeviceApproval   = errors.New("approve the device code from the dashboard session failed")
 )
 
-var deviceCodeLine = regexp.MustCompile(`^or open \S+ and enter the code (\S+)$`)
+// The code is in the link that approves the sign-in.
+var deviceCodeLine = regexp.MustCompile(`^https?://\S+[?&]code=([^&\s]+)$`)
 
-// Run starts cmd, a locoadm command that may sign in, approves the device code it prints and waits for it to finish.
+// Run starts cmd, a locoadm command that may sign in, approves the device code in the link it prints and
+// waits for it to finish.
 // transcript receives stdout for credential auditing; cmd.Stderr belongs to the caller.
 func Run(ctx context.Context, cmd *exec.Cmd, transcript io.Writer, approve func(context.Context, string) error) error {
 	stdout, err := cmd.StdoutPipe()

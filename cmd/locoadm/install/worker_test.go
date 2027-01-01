@@ -109,6 +109,7 @@ func (f *fakeAPI) StartDeviceLogin(
 	f.signIns++
 	return &authv1.StartDeviceLoginResponse{
 		DeviceCode: "device", UserCode: testCode, ExpiresIn: 60, VerificationUri: "https://app.example.test/device",
+		VerificationUriComplete: "https://app.example.test/device?code=" + testCode,
 	}, nil
 }
 
@@ -364,10 +365,8 @@ func TestWorkerRegistersAfterSigningIn(t *testing.T) {
 					t.Fatal(err)
 				}
 			})
-			if want := "or open https://app.example.test/device and enter the code " + testCode; !strings.Contains(
-				printed,
-				want,
-			) {
+			want := "Open this link to complete sign-in:\nhttps://app.example.test/device?code=" + testCode
+			if !strings.Contains(printed, want) {
 				t.Fatalf("sign-in printed %q, want %q", printed, want)
 			}
 			if api.created != 0 || kubernetes.writes.Load() != 0 {

@@ -27,6 +27,7 @@ const (
 	loopbackTimeout = 5 * time.Minute
 	deviceSlowDown  = 5 * time.Second
 
+	openLinkLine = "Open this link to complete sign-in:"
 	retryingLine = "Loco can't finish the sign-in yet. Still trying."
 )
 
@@ -222,15 +223,11 @@ func deviceLogin(
 		return nil, err
 	}
 	expiresIn := time.Duration(started.GetExpiresIn()) * time.Second
-	expiresAt := time.Now().Add(expiresIn)
-	pollCtx, cancelPoll := context.WithDeadline(ctx, expiresAt)
+	pollCtx, cancelPoll := context.WithTimeout(ctx, expiresIn)
 	defer cancelPoll()
 
 	if !interactive {
-		fmt.Printf("Open %s to approve this sign-in,\n", started.GetVerificationUriComplete())
-		fmt.Printf("or open %s and enter the code %s\n", started.GetVerificationUri(), started.GetUserCode())
-		fmt.Println(expiryLine(expiresIn))
-		fmt.Println("Waiting for approval...")
+		fmt.Printf("%s\n%s\n", openLinkLine, started.GetVerificationUriComplete())
 		notice := sync.OnceFunc(func() { fmt.Fprintln(os.Stderr, retryingLine) })
 		return pollDeviceTokens(ctx, pollCtx, authClient, started, func(failing bool) {
 			if failing {
@@ -250,7 +247,7 @@ func deviceLogin(
 		return authSuccessMsg{Tokens: tokens}
 	}
 
-	program = tea.NewProgram(initialModel(started, expiresAt, poll))
+	program = tea.NewProgram(model{approveURL: started.GetVerificationUriComplete(), poll: poll})
 	fm, err := program.Run()
 	if err != nil {
 		return nil, err
