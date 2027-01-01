@@ -140,6 +140,7 @@ async function renderJobSettings(
 					})),
 				};
 			},
+			getResource: () => ({ resource: state.stored }),
 			getResourceEnv: () => ({ env: {} }),
 			listWorkspaceResources: () => ({ resources: [state.stored] }),
 			updateResource: (request) => {

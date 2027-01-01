@@ -338,15 +338,20 @@ test("settings save edited and added rules with the bucket's own region and revi
 	]);
 });
 
+/** Saves a second expiry rule, for logs/, the way another person's page would. */
+function someoneAddsRule(fixture: ReturnType<typeof bucketFixture>) {
+	const environment = fixture.state.resource.environments[0]!;
+	if (environment.spec?.spec.case !== "bucket") throw new Error("Expected bucket");
+	environment.spec.spec.value.expiryRules.push(create(BucketExpiryRuleSchema, { prefix: "logs/", days: 30 }));
+	environment.revision += 1n;
+}
+
 test("a rule someone else adds during an edit stays, and the edit is asked for again", async () => {
 	const fixture = bucketFixture();
 	const { queryClient } = await renderBucket(fixture, "&tab=settings");
 	await page.getByRole("textbox", { name: "Description", exact: true }).fill("Shared files");
 	await page.getByLabelText("Days").first().fill("14");
-	const environment = fixture.state.resource.environments[0]!;
-	if (environment.spec?.spec.case !== "bucket") throw new Error("Expected bucket");
-	environment.spec.spec.value.expiryRules.push(create(BucketExpiryRuleSchema, { prefix: "logs/", days: 30 }));
-	environment.revision = 4n;
+	someoneAddsRule(fixture);
 	await queryClient.refetchQueries();
 	const save = page.getByRole("button", { name: "Save", exact: true });
 	await save.click();
@@ -366,6 +371,20 @@ test("a rule someone else adds during an edit stays, and the edit is asked for a
 		["tmp/", 14],
 		["logs/", 30],
 	]);
+});
+
+test("a rule someone else adds while the delete question is open stays", async () => {
+	const fixture = bucketFixture();
+	const { queryClient } = await renderBucket(fixture, "&tab=settings");
+	await page.getByLabelText("Days").first().fill("3");
+	await page.getByRole("button", { name: "Save", exact: true }).click();
+	const dialog = page.getByRole("alertdialog");
+	await expect.element(dialog).toBeVisible();
+	someoneAddsRule(fixture);
+	await queryClient.refetchQueries();
+	await dialog.getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(page.getByText("Uploads changed since you opened it", { exact: true })).toBeVisible();
+	expect(fixture.api.requests(ResourceService, "updateResource")).toHaveLength(0);
 });
 
 test("lengthening a rule or removing one saves without asking", async () => {

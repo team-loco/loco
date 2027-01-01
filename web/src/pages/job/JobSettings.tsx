@@ -8,6 +8,7 @@ import { getSource } from "@gen/loco/github/v1/github-GitHubService_connectquery
 import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
 import type { BuildSource, JobDeploymentSpec } from "@gen/loco/deployment/v1/deployment_pb";
 import {
+	getResource,
 	getResourceEnv,
 	listRegions,
 	updateResource,
@@ -71,14 +72,13 @@ const NAV = [
 const SETTINGS_KEYS = ["schedule", "timeZone", "regions", "cpu", "memory", "retries", "timeoutSeconds"] as const;
 const CONTAINER_KEYS = ["image", "command", "args"] as const;
 
-/** The section that shows each field. */
-const SECTIONS: Record<keyof JobSettingsForm, string> = {
+/** The section that shows each field; the save merges variables one by one. */
+const SECTIONS: Record<Exclude<keyof JobSettingsForm, "vars">, string> = {
 	schedule: "Schedule",
 	timeZone: "Schedule",
 	image: "Source",
 	command: "Start command",
 	args: "Start command",
-	vars: "Variables",
 	cpu: "Size",
 	memory: "Size",
 	regions: "Regions",
@@ -192,10 +192,7 @@ export function JobSettingsView({
 	const update = useMutation(updateResource);
 	const deploy = useMutation(createDeployment);
 	const base = baseline(resource, config, version, image);
-	const { form: edited, edits, from, conflicts, patch, drop, clear } = useFieldEdits(base);
-	// The save merges variables one by one, so two people can change them at once.
-	const overwrites = conflicts.filter((key) => key !== "vars");
-	const [changed, setChanged] = useState<readonly string[]>([]);
+	const { form: edited, edits, from, patch, drop, clear, changed, yieldConflicts } = useFieldEdits(base, SECTIONS);
 	const [generation, setGeneration] = useState(0);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
@@ -267,12 +264,17 @@ export function JobSettingsView({
 		);
 	}
 
+	const configuration = resourceConfiguration(resource, environmentId);
+	const runRevision = async () => {
+		const latest = await callUnaryMethod(transport, getResource, { key: { case: "resourceId", value: resource.id } });
+		return latest.resource === undefined
+			? undefined
+			: resourceConfiguration(latest.resource, environmentId)?.runRevision;
+	};
+
 	const save = async () => {
-		setChanged([]);
-		if (overwrites.length > 0) {
+		if (yieldConflicts()) {
 			setError(null);
-			setChanged([...new Set(overwrites.map((key) => SECTIONS[key]))]);
-			drop(overwrites);
 			setGeneration((g) => g + 1);
 			return;
 		}
@@ -281,6 +283,12 @@ export function JobSettingsView({
 		const containerChanged = containerChanges.length > 0 || varsChanged;
 		let updated = false;
 		try {
+			// A deployment carries no revision the API checks, so the page looks for a newer one before it saves anything.
+			if (containerChanged && (await runRevision()) !== configuration?.runRevision) {
+				await onSaved();
+				setError(`${resource.name} changed while you were saving. Check its settings and save again.`);
+				return;
+			}
 			const settingsChanged = settingsChanges.length > 0;
 			const sizes = regionSizes(form, existing, settingsChanges.includes("cpu") || settingsChanges.includes("memory"));
 			if (nameEdited || descriptionEdited || settingsChanged) {
@@ -291,7 +299,7 @@ export function JobSettingsView({
 					...(settingsChanged
 						? {
 								environmentId,
-								revision: resourceConfiguration(resource, environmentId)?.revision ?? 0n,
+								revision: configuration?.revision ?? 0n,
 								job: {
 									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
 									schedule: form.schedule.trim(),
@@ -541,7 +549,6 @@ export function JobSettingsView({
 							disabledReason={blocked}
 							onDiscard={() => {
 								clear();
-								setChanged([]);
 								setGeneration((g) => g + 1);
 								setError(null);
 							}}

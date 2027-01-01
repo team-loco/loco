@@ -94,8 +94,7 @@ export function BucketSettingsView({
 	const [confirming, setConfirming] = useState(false);
 	const base = baseline(resource, environmentId);
 	const region = configuredBucket(resource, environmentId)?.region ?? "";
-	const { form, conflicts, patch, drop, clear } = useFieldEdits(base);
-	const [changed, setChanged] = useState<readonly string[]>([]);
+	const { form, patch, clear, changed, yieldConflicts } = useFieldEdits(base, SECTIONS);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const nameEdited = form.name.trim() !== base.name;
@@ -127,9 +126,9 @@ export function BucketSettingsView({
 	// The one place the update request is built.
 	const save = async () => {
 		setConfirming(false);
-		setSaving(true);
 		setError(null);
-		setChanged([]);
+		if (yieldConflicts()) return;
+		setSaving(true);
 		try {
 			await update.mutateAsync({
 				resourceId: resource.id,
@@ -275,14 +274,9 @@ export function BucketSettingsView({
 							onDiscard={() => {
 								clear();
 								setError(null);
-								setChanged([]);
 							}}
 							onSave={() => {
-								if (conflicts.length > 0) {
-									setError(null);
-									setChanged([...new Set(conflicts.map((key) => SECTIONS[key]))]);
-									drop(conflicts);
-								} else if (deletions.length > 0) setConfirming(true);
+								if (deletions.length > 0) setConfirming(true);
 								else void save();
 							}}
 						/>
