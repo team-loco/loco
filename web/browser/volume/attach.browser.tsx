@@ -1,6 +1,6 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import {
@@ -11,9 +11,12 @@ import {
 	ResourceSpecSchema,
 	ResourceType,
 	RunSettingsSchema,
+	VolumeStateSchema,
 	type RegionTarget,
 } from "@gen/loco/resource/v1/resource_pb";
+import { REFRESH_MS } from "@/pages/resource/model";
 
+import { holdIntervals } from "../fixture";
 import { WEST, field, renderSettings, settingsFixture } from "../settings/settings-fixture";
 
 const VOLUME_REGION = "us-va-1";
@@ -375,4 +378,17 @@ test("detaching saves the run settings without the volume", async () => {
 	await expect.poll(() => updates(fixture)).toHaveLength(1);
 	expect(updates(fixture)[0]?.run?.volume).toBeUndefined();
 	expect(updates(fixture)[0]?.run?.env).toEqual({ LOG_LEVEL: "info" });
+});
+
+test("a service's volume section says its volume is being restored until it is", async () => {
+	holdIntervals();
+	const fixture = attachedFixture();
+	const environment = fixture.volume.environments[0]!;
+	environment.volume = create(VolumeStateSchema, { restoring: true });
+	await renderSettings(fixture, "compute");
+	const notice = page.getByText("The volume's files are being restored.", { exact: false });
+	await expect.element(notice).toBeVisible();
+	environment.volume = create(VolumeStateSchema, {});
+	await vi.advanceTimersByTimeAsync(REFRESH_MS);
+	await expect.element(notice).not.toBeInTheDocument();
 });

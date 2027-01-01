@@ -50,7 +50,9 @@ export function RestoreBackupDialog({
 	const { create, isPending, error, clearError } = useStorageCreate(source.workspaceId, env);
 	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs) ?? taken.problem;
 	const sizeProblem = restoreSizeError(size, spec.sizeGib);
-	const ready = taken.ready && nameProblem === null && sizeProblem === null && !isPending;
+	const nameFree = taken.ready && nameProblem === null;
+	const filled = nameFree && sizeProblem === null;
+	const ready = filled && !isPending;
 
 	const submit = async () => {
 		const id = await create({

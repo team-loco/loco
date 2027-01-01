@@ -70,7 +70,6 @@ function fixture(
 				},
 			],
 		}),
-		listWorkspaceResources: () => ({ resources: [], totalCount: 0 }),
 		createResource: () => ({ resourceId: "res-9" }),
 	});
 	return result;
@@ -125,12 +124,58 @@ test("a failed backup shows why and when, and keeps the list", async () => {
 	await expect.element(restoreButtons()).toHaveLength(2);
 });
 
+test("a grant on the volume alone lists its backups without reading the regions", async () => {
+	const result = fixture();
+	result.api.on(ResourceService, {
+		listRegions: () => {
+			throw new ConnectError("not found", Code.NotFound);
+		},
+	});
+	const scopes = [Scope.READ, Scope.WRITE].map((scope) => ({
+		entityType: EntityType.RESOURCE,
+		entityId: "res-1",
+		scope,
+	}));
+	await renderResource(result, { route: ROUTE, scopes });
+	await expect.element(restoreButtons()).toHaveLength(2);
+	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
+	expect(result.api.requests(ResourceService, "listRegions")).toHaveLength(0);
+});
+
+test("a region that is online has no offline line", async () => {
+	const regionReportedAt = timestampFromMs(Date.UTC(2026, 11, 31, 3));
+	await renderResource(fixture({ enabled: true, backups: { backups: copies }, regionReportedAt }), { route: ROUTE });
+	await expect.element(restoreButtons().first()).toBeEnabled();
+	await expect.element(page.getByText(/Loco last heard from it/)).not.toBeInTheDocument();
+});
+
+for (const [when, response] of [
+	["a backup was being made", { enabled: true, backups: { runningSince: timestampFromMs(0) } }],
+	["none was made yet", { enabled: true, backups: {} }],
+] as const) {
+	test(`an offline region promises nothing where ${when}`, async () => {
+		const regionReportedAt = timestampFromMs(Date.UTC(2026, 11, 31, 3));
+		await renderResource(fixture({ ...response, regionReportedAt }, { offline: true }), { route: ROUTE });
+		await expect.element(page.getByText(/Loco last heard from it on/)).toBeVisible();
+		await expect.element(page.getByText(/being made|within a day/)).not.toBeInTheDocument();
+	});
+}
+
+test("an offline region that never reported says only that the backups aren't known", async () => {
+	await renderResource(fixture({ enabled: false }, { offline: true }), { route: ROUTE });
+	const unknown = "The region hasn't reported yet, so this volume's backups aren't known.";
+	await expect.element(page.getByText(unknown, { exact: true })).toBeVisible();
+	await expect.element(page.getByText(/makes no new backups|Loco last heard/)).not.toBeInTheDocument();
+});
+
 test("an offline region says when Loco last heard from it", async () => {
 	const regionReportedAt = timestampFromMs(Date.UTC(2026, 11, 31, 3));
 	await renderResource(fixture({ enabled: true, backups: { backups: copies }, regionReportedAt }, { offline: true }), {
 		route: ROUTE,
 	});
 	await expect.element(page.getByText(/Loco last heard from it on/)).toBeVisible();
+	await expect.element(restoreButtons().first()).toBeDisabled();
+	await expect.element(restoreButtons().first()).toHaveAttribute("title", "Offline");
 });
 
 test("a failed read shows one banner that retries", async () => {
@@ -153,6 +198,11 @@ test("a volume being deleted keeps its backups and says they go with it", async 
 	await renderResource(fixture(undefined, { deleting: true }), { route: ROUTE });
 	await expect.element(restoreButtons().first()).toBeEnabled();
 	await expect.element(page.getByText(/^Loco removes its files and backups on /)).toBeVisible();
+});
+
+test("a volume without backups is deleted without mention of them", async () => {
+	await renderResource(fixture({ enabled: true, backups: {} }, { deleting: true }), { route: ROUTE });
+	await expect.element(page.getByText(/^Loco removes its files on /)).toBeVisible();
 });
 
 test("restoring creates a volume from the chosen backup and opens it", async () => {

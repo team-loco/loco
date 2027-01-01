@@ -52,7 +52,8 @@ export function restoreSizeError(text: string, min: number): string | null {
 /** Whether a volume has backups, or may have because its region hasn't told Loco. */
 export function mayHaveBackups(response: ListVolumeBackupsResponse | undefined): boolean {
 	const report = response?.backups;
-	return report === undefined || report.backups.length > 0 || report.runningSince !== undefined;
+	if (report === undefined) return true;
+	return report.backups.length > 0 || report.runningSince !== undefined;
 }
 
 const MOUNT_PATH = /^(\/[^/:]+)+$/;

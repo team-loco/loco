@@ -20,8 +20,9 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
-import { useVolumeBackups } from "@/hooks/useVolumeBackups";
+import { BACKUPS_REFRESH_MS, useVolumeBackups } from "@/hooks/useVolumeBackups";
 import { formatBinary } from "@/lib/bucket";
+import { volumeRegionNote } from "@/lib/volume";
 import { formatDateTime, maybeTsMs, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
@@ -32,14 +33,15 @@ function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
 }
 
 /** What the list can't show on its own: why it is empty, or that it won't grow. */
-function listNote(response: ListVolumeBackupsResponse): string | null {
+function listNote(response: ListVolumeBackupsResponse, offline: boolean): string | null {
 	const { enabled, backups: report } = response;
 	if (report === undefined) {
 		const unknown = "The region hasn't reported yet, so this volume's backups aren't known.";
-		return enabled ? unknown : `${unknown} The region makes no new backups.`;
+		return enabled || offline ? unknown : `${unknown} The region makes no new backups.`;
 	}
 	const empty = report.backups.length === 0;
 	if (!enabled) return empty ? "This region makes no backups." : "This region makes no new backups.";
+	if (offline) return null;
 	if (report.runningSince !== undefined) return "A backup is being made.";
 	return empty && report.failure === undefined ? "No backups yet. Loco makes the first one within a day." : null;
 }
@@ -106,7 +108,12 @@ export function VolumeBackupsSection({
 	const { holds } = useMyScopes();
 	const [restoring, setRestoring] = useState<VolumeBackup | null>(null);
 	const query = useVolumeBackups(resource.id, env.id);
-	const regionsQuery = useQuery(listRegions, { environmentId: env.id });
+	const canReadWorkspace = activeOrgId !== null && holds(activeOrgId, resource.workspaceId, Scope.READ);
+	const regionsQuery = useQuery(
+		listRegions,
+		{ environmentId: env.id },
+		{ enabled: canReadWorkspace, refetchInterval: BACKUPS_REFRESH_MS },
+	);
 	const backupsError = useHeldRead(query);
 	const regionError = useHeldRead(regionsQuery);
 	const error = backupsError ?? regionError;
@@ -114,14 +121,16 @@ export function VolumeBackupsSection({
 	const region: RegionInfo | undefined = regionsQuery.data?.regions.find((r) => r.region === spec.region);
 	const report = response?.backups;
 	const rows = report?.backups.toReversed() ?? [];
-	const note = response === undefined ? null : listNote(response);
-	const heardMs = maybeTsMs(response?.regionReportedAt);
 	const offline = region?.availability === RegionAvailability.OFFLINE;
+	const note = response === undefined ? null : listNote(response, offline);
+	const heardMs = maybeTsMs(response?.regionReportedAt);
+	const mayMissBackups = response?.enabled === true;
 	const failure = report?.failure;
 
 	const blockedReason = () => {
 		if (activeOrgId === null || !holds(activeOrgId, resource.workspaceId, Scope.WRITE, resource.id)) return NEEDS_WRITE;
-		return holds(activeOrgId, resource.workspaceId, Scope.WRITE) ? undefined : "Requires Write on the workspace";
+		if (!holds(activeOrgId, resource.workspaceId, Scope.WRITE)) return "Requires Write on the workspace";
+		return volumeRegionNote(region);
 	};
 	const table = useDataTable("volume-backups", {
 		columns: columns(pref, blockedReason(), setRestoring),
@@ -160,7 +169,8 @@ export function VolumeBackupsSection({
 			)}
 			{offline && heardMs !== undefined && (
 				<p className="m-0 px-5 pt-4 text-[13.5px] text-fg2">
-					{`The region is offline. Loco last heard from it on ${formatDateTime(heardMs, false, false, pref)}, so newer backups may be missing here.`}
+					{`The region is offline. Loco last heard from it on ${formatDateTime(heardMs, false, false, pref)}`}
+					{mayMissBackups ? ", so newer backups may be missing here." : "."}
 				</p>
 			)}
 			{note !== null && <p className="m-0 px-5 py-4 text-[13.5px] text-fg3">{note}</p>}
