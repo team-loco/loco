@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"connectrpc.com/connect/v2"
@@ -41,16 +42,16 @@ func placedService(t *testing.T, f *deployFixture, clusterID uuid.UUID) loco.Ser
 
 // saveEnv saves variables alone and checks they are stored beside the unchanged build, with no
 // image change in the audit log.
-func saveEnv(t *testing.T, f *deployFixture, value string) {
+func saveEnv(t *testing.T, f *deployFixture) {
 	t.Helper()
 	before := storedRunOf(t, f, f.resourceID, f.envID).GetBuild()
-	env := map[string]string{buildModeKey: value}
+	env := map[string]string{buildModeKey: deployedValue}
 	if err := saveRun(t, f, f.envID, &resourcev1.RunSettings{Env: env}); err != nil {
 		t.Fatalf("save variables: %v", err)
 	}
 	stored := storedRunOf(t, f, f.resourceID, f.envID)
-	if !proto.Equal(stored.GetBuild(), before) || stored.GetEnv()[buildModeKey] != value {
-		t.Fatalf("stored run = %v, want %s=%s beside build %v", stored, buildModeKey, value, before)
+	if !proto.Equal(stored.GetBuild(), before) || stored.GetEnv()[buildModeKey] != deployedValue {
+		t.Fatalf("stored run = %v, want %s=%s beside build %v", stored, buildModeKey, deployedValue, before)
 	}
 	updates := resourceUpdates(t, f)
 	if change := updates[len(updates)-1]["image"]; change.Before != change.After {
@@ -58,26 +59,93 @@ func saveEnv(t *testing.T, f *deployFixture, value string) {
 	}
 }
 
+// refuseDeployWithoutSpec checks a deploy of the stored settings is refused while their build is unusable.
+func refuseDeployWithoutSpec(t *testing.T, f *deployFixture) {
+	t.Helper()
+	_, err := deployRequest(t, f, &deploymentv1.CreateDeploymentRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Regions: []string{testRegion},
+	})
+	wantCode(t, err, connect.CodeFailedPrecondition)
+}
+
 func TestSavingVariablesAfterADeadBuildRollsOutTheRunningImage(t *testing.T) {
 	t.Parallel()
-	for _, phase := range []agentv1.BuildPhase{
-		agentv1.BuildPhase_BUILD_PHASE_FAILED,
-		agentv1.BuildPhase_BUILD_PHASE_CANCELED,
+	endIn := func(phase agentv1.BuildPhase) func(*testing.T, *buildFixture) {
+		return func(t *testing.T, f *buildFixture) {
+			t.Helper()
+			failBuildDeploy(t, f, phase)
+		}
+	}
+	for name, end := range map[string]func(*testing.T, *buildFixture){
+		"failed build":   endIn(agentv1.BuildPhase_BUILD_PHASE_FAILED),
+		"canceled build": endIn(agentv1.BuildPhase_BUILD_PHASE_CANCELED),
+		"deleted image": func(t *testing.T, f *buildFixture) {
+			t.Helper()
+			buildID := failBuildDeploy(t, f, agentv1.BuildPhase_BUILD_PHASE_FAILED)
+			// A build that succeeded, which nothing runs, and whose image retention deleted.
+			if _, err := f.pool.Exec(t.Context(), `UPDATE builds SET status = 'succeeded', image_digest = $2,
+image_deletion_started_at = now(), image_deleted_at = now() WHERE id = $1`, buildID, testDigest); err != nil {
+				t.Fatal(err)
+			}
+		},
 	} {
-		t.Run(phase.String(), func(t *testing.T) {
+		t.Run(name, func(t *testing.T) {
 			f := newBuildFixture(t)
 			imageDeployment(t, f.deployFixture)
 			f.finishRollouts(t)
 			running := placedService(t, f.deployFixture, f.clusterID).Image
-			failBuildDeploy(t, f, phase)
+			end(t, f)
 
-			saveEnv(t, f.deployFixture, deployedValue)
+			saveEnv(t, f.deployFixture)
 
 			placed := placedService(t, f.deployFixture, f.clusterID)
 			if placed.Image != running || placed.Env[buildModeKey] != deployedValue {
 				t.Fatalf("placed image %s and env %v, want %s with the saved value", placed.Image, placed.Env, running)
 			}
+			refuseDeployWithoutSpec(t, f.deployFixture)
 		})
+	}
+}
+
+func TestSavingAJobsVariablesAfterADeadBuildRollsOutTheRunningImage(t *testing.T) {
+	t.Parallel()
+	job := newJobFixture(t, testJobSchedule)
+	job.finishRollouts(t)
+	running := job.jobSpec(t).Container.Image
+	f := buildFixtureFor(t, job.deployFixture)
+	buildID := f.queued(t)
+	job.deployJob(t, &deploymentv1.JobDeploymentSpec{
+		Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID},
+	})
+	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
+		t.Fatal(err)
+	}
+
+	saveEnv(t, job.deployFixture)
+
+	placed := job.jobSpec(t).Container
+	if placed.Image != running || placed.Env[buildModeKey] != deployedValue {
+		t.Fatalf("placed image %s and env %v, want %s with the saved value", placed.Image, placed.Env, running)
+	}
+}
+
+func TestSavingVariablesAfterASucceededBuildRollsOutItsDigest(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	buildID := f.queued(t)
+	deployBuild(t, f, buildID)
+	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
+	status.ImageDigest = testImageDigest
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
+		t.Fatal(err)
+	}
+
+	saveEnv(t, f.deployFixture)
+
+	placed := placedService(t, f.deployFixture, f.clusterID)
+	if !strings.HasSuffix(placed.Image, "@"+testImageDigest) || placed.Env[buildModeKey] != deployedValue {
+		t.Fatalf("placed image %s and env %v, want the built digest with the saved value", placed.Image, placed.Env)
 	}
 }
 
@@ -88,7 +156,7 @@ func TestSavingVariablesAfterAFailedFirstBuildStoresThem(t *testing.T) {
 	failBuildDeploy(t, f, agentv1.BuildPhase_BUILD_PHASE_FAILED)
 	deployments := f.count(t, resourceDeploymentsQuery)
 
-	saveEnv(t, f.deployFixture, deployedValue)
+	saveEnv(t, f.deployFixture)
 
 	if n := f.count(t, resourceDeploymentsQuery); n != deployments {
 		t.Fatalf("deployments %d -> %d, want the save to only store", deployments, n)
@@ -123,7 +191,7 @@ func TestSavingVariablesAfterADeadBuildKeepsEachRegionsImage(t *testing.T) {
 	}
 	failBuildDeploy(t, f, agentv1.BuildPhase_BUILD_PHASE_FAILED)
 
-	saveEnv(t, f.deployFixture, deployedValue)
+	saveEnv(t, f.deployFixture)
 
 	for cluster, image := range map[uuid.UUID]string{f.clusterID: first, second: other} {
 		placed := placedService(t, f.deployFixture, cluster)
