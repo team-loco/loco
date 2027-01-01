@@ -303,6 +303,9 @@ type Querier interface {
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
 	// report is NULL while the region has never reported. The cluster that holds the volume can be gone.
 	GetVolumeBackups(ctx context.Context, arg GetVolumeBackupsParams) (GetVolumeBackupsRow, error)
+	// A volume of the environment that waits for a backup of the given one: its region has not reported its backups yet,
+	// which it does once the files are there.
+	GetVolumeRestoredFrom(ctx context.Context, arg GetVolumeRestoredFromParams) (string, error)
 	GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook, error)
 	// The delivery's event with its producer and, for a build or deployment, the principal that requested
 	// it; or its audit record with the principal, the target as subject and its changes. Principals carry
@@ -492,7 +495,7 @@ type Querier interface {
 	ListReferenceCandidates(ctx context.Context, resourceID uuid.UUID) ([]ListReferenceCandidatesRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)
-	// The volumes whose region has reported their copies, which a restored one does once its files are there.
+	// The volumes whose region has reported their backups, which a restored one does once its files are there.
 	ListReportedVolumes(ctx context.Context, volumeIds []uuid.UUID) ([]ListReportedVolumesRow, error)
 	ListResourceBucketNames(ctx context.Context, resourceIds []uuid.UUID) ([]string, error)
 	ListResourceDeployments(ctx context.Context, arg ListResourceDeploymentsParams) ([]ListResourceDeploymentsRow, error)

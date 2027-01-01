@@ -294,6 +294,9 @@ func (s *ResourceServer) newResourceSpec(req *resourcev1.CreateResourceRequest) 
 		}
 		return genDb.ResourceTypeBucket, specJSON, nil
 	case req.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME && req.GetSpec().GetVolume() != nil:
+		if from := req.GetSpec().GetVolume().GetRestoreFrom(); from != nil {
+			from.VolumeId = uuid.MustParse(from.GetVolumeId()).String()
+		}
 		specJSON, err := deploymentSpecJSON(req.GetSpec().GetVolume())
 		return genDb.ResourceTypeVolume, specJSON, err
 	default:

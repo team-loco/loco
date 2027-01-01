@@ -14,6 +14,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 var testCopyID = strings.Repeat("a", 64)
@@ -128,7 +129,9 @@ func TestARestoredVolumeIsPlacedWithItsCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 	source := f.volumeID
-	id, err := f.restore(t, nil)
+	id, err := f.restore(t, func(spec *deploymentv1.VolumeSpec) {
+		spec.RestoreFrom.VolumeId = strings.ToUpper(spec.GetRestoreFrom().GetVolumeId())
+	})
 	if err != nil {
 		t.Fatalf("restore from a volume that is being deleted: %v", err)
 	}
@@ -152,6 +155,79 @@ func TestARestoredVolumeIsPlacedWithItsCopy(t *testing.T) {
 	f.reportDisk(t, &agentv1.PlacementStatus{VolumeBackups: &deploymentv1.VolumeBackups{}})
 	if f.environment(t).GetVolume().GetRestoring() {
 		t.Error("the volume still says that it is being restored")
+	}
+}
+
+// The cluster can learn of the source's deletion before it learns of the new volume.
+func TestAVolumeIsKeptWhileAnotherWaitsForItsBackup(t *testing.T) {
+	t.Parallel()
+	f := newBackedUpVolume(t)
+	if _, err := f.deleteVolume(t, testVolumeSlug, false); err != nil {
+		t.Fatal(err)
+	}
+	source := f.volumeID
+	restored, err := f.restore(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.deleteVolume(t, testVolumeSlug, true)
+	wantDetail(t, err, connect.CodeFailedPrecondition, "restored waits")
+	f.exec(
+		t,
+		"UPDATE resource_environments SET volume_delete_after = now() - interval '1 second' WHERE resource_id = $1",
+		source,
+	)
+	sweep := func() {
+		t.Helper()
+		if err = NewVolumeSweeper(f.pool, nil).Run(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sweep()
+	if !f.resourceExists(t) {
+		t.Fatal("the sweep deleted a volume whose backup is still to be restored")
+	}
+	f.volumeID = restored
+	f.reportDisk(t, &agentv1.PlacementStatus{VolumeBackups: &deploymentv1.VolumeBackups{}})
+	f.volumeID = source
+	sweep()
+	if f.resourceExists(t) {
+		t.Fatal("the sweep kept a volume whose backup has been restored")
+	}
+}
+
+// A region that lost what it stored gets every placement again.
+func TestARestoredVolumeIsNotRestoredTwice(t *testing.T) {
+	t.Parallel()
+	f := newBackedUpVolume(t)
+	id, err := f.restore(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.volumeID = id
+	sent := func() *locoControllerV1.VolumeSpec {
+		t.Helper()
+		var placementID uuid.UUID
+		if err = f.pool.QueryRow(t.Context(), "SELECT id FROM placements WHERE resource_id = $1", id).
+			Scan(&placementID); err != nil {
+			t.Fatal(err)
+		}
+		listed, listErr := listSyncPlacements(t.Context(), f.queries, f.clusterID, []uuid.UUID{placementID})
+		if listErr != nil || len(listed) != 1 {
+			t.Fatalf("listed = %v, %v", listed, listErr)
+		}
+		payload, decodeErr := decodePlacement(listed[0].Placement)
+		if decodeErr != nil {
+			t.Fatal(decodeErr)
+		}
+		return payload.AppSpec.VolumeSpec
+	}
+	if sent().RestoreFrom == nil {
+		t.Fatal("the region does not learn which backup to restore")
+	}
+	f.reportDisk(t, &agentv1.PlacementStatus{VolumeBackups: &deploymentv1.VolumeBackups{}})
+	if got := sent(); got.RestoreFrom != nil || got.Size == "" {
+		t.Fatalf("sent = %+v, want the size alone", got)
 	}
 }
 

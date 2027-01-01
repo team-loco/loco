@@ -54,8 +54,21 @@ LEFT JOIN clusters c ON c.id = p.cluster_id
 LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
 WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume';
 
+-- name: GetVolumeRestoredFrom :one
+-- A volume of the environment that waits for a backup of the given one: its region has not reported its backups yet,
+-- which it does once the files are there.
+SELECT r.slug
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
+  AND re.spec->'restoreFrom'->>'volumeId' = sqlc.arg(volume_id)::uuid::text
+  AND NOT EXISTS (SELECT 1 FROM volume_backups b
+      WHERE b.resource_id = re.resource_id AND b.environment_id = re.environment_id)
+ORDER BY r.slug
+LIMIT 1;
+
 -- name: ListReportedVolumes :many
--- The volumes whose region has reported their copies, which a restored one does once its files are there.
+-- The volumes whose region has reported their backups, which a restored one does once its files are there.
 SELECT resource_id, environment_id FROM volume_backups WHERE resource_id = ANY(sqlc.arg(volume_ids)::uuid[]);
 
 -- name: AttachVolume :execrows

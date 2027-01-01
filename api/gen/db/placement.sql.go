@@ -503,6 +503,10 @@ SELECT placements.id, placements.resource_id, placements.cluster_id, placements.
            JOIN org_bucket_storage s ON s.org_id = w.org_id
            WHERE r.id = placements.resource_id AND r.type = 'bucket' AND s.writes_paused
        )::boolean AS org_storage_full,
+       EXISTS (
+           SELECT 1 FROM volume_backups b
+           WHERE b.resource_id = placements.resource_id AND b.environment_id = placements.environment_id
+       )::boolean AS volume_reported,
        COALESCE((SELECT d.traceparent FROM deployments d WHERE d.id = placements.deployment_id), '')::text
          AS traceparent
 FROM placements
@@ -520,6 +524,7 @@ type ListPlacementsByIDsRow struct {
 	Placement      Placement `json:"placement"`
 	Suspended      bool      `json:"suspended"`
 	OrgStorageFull bool      `json:"orgStorageFull"`
+	VolumeReported bool      `json:"volumeReported"`
 	Traceparent    string    `json:"traceparent"`
 }
 
@@ -570,6 +575,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.UpdatedAt,
 			&i.Suspended,
 			&i.OrgStorageFull,
+			&i.VolumeReported,
 			&i.Traceparent,
 		); err != nil {
 			return nil, err

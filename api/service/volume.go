@@ -408,6 +408,9 @@ func removeUnusedVolume(
 	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
 		return err
 	}
+	if err := checkNotRestoredFrom(ctx, qtx, target); err != nil {
+		return err
+	}
 	return removeVolume(ctx, tx, qtx, purges, target, audit.Record)
 }
 
@@ -565,6 +568,13 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 		}
 		// A version that still runs with the volume keeps its files until a sweep after it has stopped.
 		if err = checkVolumeUnused(ctx, qtx, target); errors.Is(err, errVolumeHeld) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		// A later run deletes it.
+		if err = checkNotRestoredFrom(ctx, qtx, target); errors.Is(err, errRestoredFrom) {
 			return nil
 		}
 		if err != nil {

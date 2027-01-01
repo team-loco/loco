@@ -371,13 +371,13 @@ func listSyncPlacements(
 	placements := make([]syncPlacement, 0, len(rows))
 	for _, row := range rows {
 		placement := row.Placement
-		if !placement.DesiredDeleted && (row.Suspended || row.OrgStorageFull) {
-			limited, limitErr := limitPlacement(placement, row.Suspended)
-			if limitErr != nil {
-				slog.ErrorContext(ctx, "placement not sent", "placement_id", placement.ID, "error", limitErr)
+		limited := row.Suspended || row.OrgStorageFull || row.VolumeReported
+		if limited && !placement.DesiredDeleted {
+			placement, err = limitPlacement(placement, row.Suspended, row.VolumeReported)
+			if err != nil {
+				slog.ErrorContext(ctx, "placement not sent", "placement_id", placement.ID, "error", err)
 				continue
 			}
-			placement = limited
 		}
 		placements = append(placements, syncPlacement{Placement: placement, traceparent: row.Traceparent})
 	}
@@ -387,7 +387,9 @@ func listSyncPlacements(
 // limitPlacement is the placement a cluster gets while its organization is suspended or over its bucket
 // storage limit. A suspension deletes a placement that holds no data and stops a bucket's expiry. The limits
 // ride on delivery, so a placement written before or after the organization's state changed carries them.
-func limitPlacement(placement genDb.Placement, suspended bool) (genDb.Placement, error) {
+// A volume whose region has reported its backups has had its files. When that region loses everything it makes an
+// empty disk, like for every other volume, and never restores the old backup again.
+func limitPlacement(placement genDb.Placement, suspended, volumeReported bool) (genDb.Placement, error) {
 	payload, err := decodePlacement(placement)
 	if err != nil {
 		return placement, err
@@ -402,6 +404,9 @@ func limitPlacement(placement genDb.Placement, suspended bool) (genDb.Placement,
 		if suspended {
 			bucket.ExpiryRules = nil
 		}
+	}
+	if volume := payload.AppSpec.VolumeSpec; volume != nil && volumeReported {
+		volume.RestoreFrom = nil
 	}
 	placement.DesiredSpec, err = json.Marshal(payload)
 	if err != nil {

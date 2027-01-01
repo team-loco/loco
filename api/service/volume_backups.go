@@ -20,21 +20,25 @@ import (
 
 var (
 	errRestoreSource = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition, "the copied volume does not exist in this environment",
+		connect.CodeFailedPrecondition, "the volume the backup was made from does not exist in this environment",
 	)
 	errRestoreMissing = rpcerr.NewCoded(
-		connect.CodeFailedPrecondition, "the chosen copy no longer exists; choose another one",
+		connect.CodeFailedPrecondition, "the chosen backup no longer exists; choose another one",
 	)
 	errRestoreRegion = rpcerr.NewCoded(
-		connect.CodeInvalidArgument, "a copy is restored in the region of the volume it was made from",
+		connect.CodeInvalidArgument, "a backup is restored in the region of the volume it was made from",
 	)
 	errRestoreSize = rpcerr.NewCoded(
-		connect.CodeInvalidArgument, "the new volume must be at least as large as the copied one",
+		connect.CodeInvalidArgument, "the new volume must be at least as large as the one the backup was made from",
+	)
+	errRestoredFrom = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"a backup of this volume is still being restored; wait until it is, or delete the new volume for good first",
 	)
 	errRestoreOff = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the region has no backup storage to restore from")
 )
 
-// ListVolumeBackups returns the copies of a volume as its region last reported them.
+// ListVolumeBackups returns the backups of a volume as its region last reported them.
 func (s *ResourceServer) ListVolumeBackups(
 	ctx context.Context,
 	req *resourcev1.ListVolumeBackupsRequest,
@@ -58,7 +62,10 @@ func (s *ResourceServer) ListVolumeBackups(
 	}
 	// A report that changes nothing is not stored, and a cluster that is gone has no heartbeat.
 	reportedAt := row.LastHeartbeat
-	if reportedAt == nil || row.ReportedAt != nil && row.ReportedAt.After(*reportedAt) {
+	switch {
+	case reportedAt == nil:
+		reportedAt = row.ReportedAt
+	case row.ReportedAt != nil && row.ReportedAt.After(*reportedAt):
 		reportedAt = row.ReportedAt
 	}
 	return &resourcev1.ListVolumeBackupsResponse{
@@ -143,6 +150,21 @@ func (p *StoragePlacer) checkVolumeRestore(
 		return errRestoreMissing
 	}
 	return nil
+}
+
+// checkNotRestoredFrom keeps a volume and its backups until every volume that starts with one of them has its files.
+// The cluster can learn of the deletion before it learns of the new volume. The caller holds the volume's lock.
+func checkNotRestoredFrom(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
+	waiting, err := qtx.GetVolumeRestoredFrom(ctx, genDb.GetVolumeRestoredFromParams{
+		EnvironmentID: target.env.ID, VolumeID: target.resource.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find a volume restored from this one: %w", err)
+	}
+	return errRestoredFrom.Detail("%s waits for a backup of %s", waiting, target.resource.Slug)
 }
 
 // volumeStates is what volumes show besides their settings.

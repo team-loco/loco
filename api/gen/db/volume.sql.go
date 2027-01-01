@@ -199,6 +199,32 @@ func (q *Queries) GetVolumeBackups(ctx context.Context, arg GetVolumeBackupsPara
 	return i, err
 }
 
+const getVolumeRestoredFrom = `-- name: GetVolumeRestoredFrom :one
+SELECT r.slug
+FROM resource_environments re
+JOIN resources r ON r.id = re.resource_id
+WHERE re.environment_id = $1 AND r.type = 'volume'
+  AND re.spec->'restoreFrom'->>'volumeId' = $2::uuid::text
+  AND NOT EXISTS (SELECT 1 FROM volume_backups b
+      WHERE b.resource_id = re.resource_id AND b.environment_id = re.environment_id)
+ORDER BY r.slug
+LIMIT 1
+`
+
+type GetVolumeRestoredFromParams struct {
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	VolumeID      uuid.UUID `json:"volumeId"`
+}
+
+// A volume of the environment that waits for a backup of the given one: its region has not reported its backups yet,
+// which it does once the files are there.
+func (q *Queries) GetVolumeRestoredFrom(ctx context.Context, arg GetVolumeRestoredFromParams) (string, error) {
+	row := q.db.QueryRow(ctx, getVolumeRestoredFrom, arg.EnvironmentID, arg.VolumeID)
+	var slug string
+	err := row.Scan(&slug)
+	return slug, err
+}
+
 const listDueVolumes = `-- name: ListDueVolumes :many
 SELECT resource_id, environment_id, volume_delete_after::timestamptz AS delete_after FROM resource_environments
 WHERE volume_delete_after <= $1::timestamptz
@@ -420,7 +446,7 @@ type ListReportedVolumesRow struct {
 	EnvironmentID uuid.UUID `json:"environmentId"`
 }
 
-// The volumes whose region has reported their copies, which a restored one does once its files are there.
+// The volumes whose region has reported their backups, which a restored one does once its files are there.
 func (q *Queries) ListReportedVolumes(ctx context.Context, volumeIds []uuid.UUID) ([]ListReportedVolumesRow, error) {
 	rows, err := q.db.Query(ctx, listReportedVolumes, volumeIds)
 	if err != nil {
