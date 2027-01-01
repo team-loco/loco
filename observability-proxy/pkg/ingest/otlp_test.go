@@ -404,13 +404,19 @@ func TestGRPCExportAnswers(t *testing.T) {
 	}
 }
 
-func TestRetryWaitStaysWithinItsBounds(t *testing.T) {
+func TestRetryWaitVariesWithinItsBounds(t *testing.T) {
 	for _, longest := range []time.Duration{time.Second, 2 * time.Second, 3 * time.Second, testRetryAfter} {
 		service := &Service{retryAfter: longest}
+		waits := map[time.Duration]bool{}
 		for range 1000 {
-			if wait := service.retryWait(); wait < longest/2 || wait > longest || wait%time.Second != 0 {
+			wait := service.retryWait()
+			if wait < longest/2 || wait > longest || wait%time.Second != 0 {
 				t.Fatalf("wait = %s, want whole seconds from %s to %s", wait, longest/2, longest)
 			}
+			waits[wait] = true
+		}
+		if longest == testRetryAfter && len(waits) == 1 {
+			t.Fatalf("every wait is the same: %v", waits)
 		}
 	}
 }
