@@ -31,10 +31,12 @@ func deployFailedBuild(t *testing.T, job *jobFixture) {
 	}
 }
 
-// storeJobRun stores args and a variable for the job.
-func storeJobRun(t *testing.T, job *jobFixture) {
+// storeJobRun stores args and a variable for the job, with build when it names one.
+func storeJobRun(t *testing.T, job *jobFixture, build *deploymentv1.BuildSource) {
 	t.Helper()
-	run := &resourcev1.RunSettings{Args: []string{jobStoredValue}, Env: map[string]string{buildModeKey: jobStoredValue}}
+	run := &resourcev1.RunSettings{
+		Build: build, Args: []string{jobStoredValue}, Env: map[string]string{buildModeKey: jobStoredValue},
+	}
 	if err := saveRun(t, job.deployFixture, job.envID, run); err != nil {
 		t.Fatalf("save the run settings: %v", err)
 	}
@@ -67,7 +69,7 @@ func TestJobSavesAfterAFailedFirstBuildOnlyStore(t *testing.T) {
 	placed, deployed := jobPlacements(t, job), jobDeployments(t, job)
 
 	job.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
-	storeJobRun(t, job)
+	storeJobRun(t, job, nil)
 
 	if got := jobDeployments(t, job); got != deployed {
 		t.Fatalf("deployments after the saves = %d, want %d", got, deployed)
@@ -84,22 +86,15 @@ func TestJobSavesAfterAFailedFirstBuildOnlyStore(t *testing.T) {
 func TestJobRegionAddedWhereNothingRunsRunsTheStoredSettings(t *testing.T) {
 	t.Parallel()
 	job := newUndeployedJobFixture(t, testJobSchedule)
-	job.addRegionCluster(t)
+	second := job.addRegionCluster(t)
 	deployFailedBuild(t, job)
 	// An image saved while nothing runs replaces the failed build in the run settings alone.
-	run := &resourcev1.RunSettings{
-		Build: &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage},
-		Args:  []string{jobStoredValue},
-		Env:   map[string]string{buildModeKey: jobStoredValue},
-	}
-	if err := saveRun(t, job.deployFixture, job.envID, run); err != nil {
-		t.Fatalf("save the run settings: %v", err)
-	}
+	storeJobRun(t, job, &deploymentv1.BuildSource{Type: buildSourceTypeImage, Image: testPublicImage})
 	image := storedRunOf(t, job.deployFixture, job.resourceID, job.envID).GetBuild().GetImage()
 
 	addJobRegion(t, job)
 
-	placed := job.jobSpecIn(t, secondClusterID(t, job.deployFixture)).Container
+	placed := job.jobSpecIn(t, second).Container
 	if placed.Image != image || placed.Env[buildModeKey] != jobStoredValue ||
 		!slices.Equal(placed.Args, []string{jobStoredValue}) {
 		t.Fatalf("added region runs %+v, want the stored image, args and variables", placed)
@@ -110,26 +105,16 @@ func TestJobRegionAddedBesideAFailedBuildCopiesWhatRuns(t *testing.T) {
 	t.Parallel()
 	job := newJobFixture(t, testJobSchedule)
 	job.finishRollouts(t)
-	job.addRegionCluster(t)
+	second := job.addRegionCluster(t)
 	running := job.jobSpec(t).Container.Image
 	deployFailedBuild(t, job)
 
 	addJobRegion(t, job)
 
-	added := job.jobSpecIn(t, secondClusterID(t, job.deployFixture)).Container
+	added := job.jobSpecIn(t, second).Container
 	if added.Image != running {
 		t.Fatalf("added region runs %s, want the running %s", added.Image, running)
 	}
-}
-
-func secondClusterID(t *testing.T, f *deployFixture) uuid.UUID {
-	t.Helper()
-	var id uuid.UUID
-	if err := f.pool.QueryRow(t.Context(), `SELECT id FROM clusters WHERE name = $1`, domainsSecondCluster).
-		Scan(&id); err != nil {
-		t.Fatal(err)
-	}
-	return id
 }
 
 // deployRunningThenBuilding deploys the job's image to running, then a queued build to building. It
@@ -183,12 +168,12 @@ func succeedAndCheck(t *testing.T, f *buildFixture, buildID string, clusters ...
 func TestJobRegionAddedWhileAVersionBuildsGetsThatVersion(t *testing.T) {
 	t.Parallel()
 	job := newUndeployedJobFixture(t, testJobSchedule)
-	job.addRegionCluster(t)
+	second := job.addRegionCluster(t)
 	f, buildID := deployRunningThenBuilding(t, job, testRegion, testRegion)
 
 	addJobRegion(t, job)
 
-	succeedAndCheck(t, f, buildID, job.clusterID, secondClusterID(t, job.deployFixture))
+	succeedAndCheck(t, f, buildID, job.clusterID, second)
 }
 
 func TestJobSettingsEditKeepsABuildingVersion(t *testing.T) {
@@ -197,12 +182,12 @@ func TestJobSettingsEditKeepsABuildingVersion(t *testing.T) {
 	for name, building := range buildingRegions {
 		t.Run(name, func(t *testing.T) {
 			job := newUndeployedJobFixture(t, testJobSchedule)
-			job.addRegionCluster(t)
+			second := job.addRegionCluster(t)
 			addJobRegion(t, job)
 			f, buildID := deployRunningThenBuilding(t, job, testRegion, building)
 			cluster := job.clusterID
 			if building == statusSecondRegion {
-				cluster = secondClusterID(t, job.deployFixture)
+				cluster = second
 			}
 
 			job.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })

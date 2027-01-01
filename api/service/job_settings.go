@@ -101,12 +101,10 @@ func (s *ResourceServer) applyJobSettings(
 	if err != nil {
 		return err
 	}
-	running := map[string]bool{}
 	var plans []regionRedeploy
 	groups := map[uuid.UUID][]liveDeployment{}
 	var order []uuid.UUID
 	for _, region := range live {
-		running[region.Region] = true
 		if !desired.GetRegions()[region.Region].GetEnabled() {
 			if retireErr := retireDeployment(ctx, qtx, res, region); retireErr != nil {
 				return retireErr

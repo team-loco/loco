@@ -112,15 +112,7 @@ func TestSavingAJobsVariablesAfterADeadBuildRollsOutTheRunningImage(t *testing.T
 	job := newJobFixture(t, testJobSchedule)
 	job.finishRollouts(t)
 	running := job.jobSpec(t).Container.Image
-	f := buildFixtureFor(t, job.deployFixture)
-	buildID := f.queued(t)
-	job.deployJob(t, &deploymentv1.JobDeploymentSpec{
-		Build: &deploymentv1.BuildSource{Type: buildSourceTypeDockerfile, BuildId: &buildID},
-	})
-	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
-	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
-		t.Fatal(err)
-	}
+	deployFailedBuild(t, job)
 
 	saveEnv(t, job.deployFixture)
 

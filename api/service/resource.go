@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1148,10 +1149,7 @@ func (s *ResourceServer) redeployRegions(
 			return targetErr
 		}
 		source := plan.source[0]
-		variables := plan.resolved
-		if variables == nil {
-			variables = new(storedResolution(source.Deployment))
-		}
+		variables := cmp.Or(plan.resolved, new(storedResolution(source.Deployment)))
 		resolved, resolveErr := withCurrentBucketKeys(ctx, qtx, environmentID, *variables)
 		if resolveErr != nil {
 			return resolveErr
