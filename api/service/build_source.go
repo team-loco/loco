@@ -130,14 +130,13 @@ func pinDockerfileBuild(
 		)
 	}
 
-	image := buildImage(build)
-	if src.GetImage() != "" && src.GetImage() != image {
+	if src.GetImage() != "" && !namesBuild(src.GetImage(), build) {
 		return nil, errBuildImageMismatch
 	}
 	buildIDStr := build.ID.String()
 	return &deploymentv1.BuildSource{
 		Type:    buildSourceTypeDockerfile,
-		Image:   image,
+		Image:   buildImage(build),
 		BuildId: &buildIDStr,
 	}, nil
 }
@@ -169,7 +168,17 @@ func buildImage(build genDb.Build) string {
 	if build.ImageDigest != nil {
 		return build.ImageRepository + "@" + *build.ImageDigest
 	}
+	return buildTagImage(build)
+}
+
+func buildTagImage(build genDb.Build) string {
 	return build.ImageRepository + ":" + loco.BuildImageTagPrefix + build.ID.String()
+}
+
+// namesBuild reports whether image is a reference to what the build pushes. Settings saved while
+// a build runs hold its tag, and a finished build is pinned by digest.
+func namesBuild(image string, build genDb.Build) bool {
+	return image == buildImage(build) || image == buildTagImage(build)
 }
 
 // pinPublicImage returns the image pinned to the digest it has now, and the port it exposes, or 0.

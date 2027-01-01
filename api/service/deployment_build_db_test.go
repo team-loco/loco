@@ -114,6 +114,19 @@ func TestDeploymentWaitsForBuild(t *testing.T) {
 			).ImageRepository+"@"+testImageDigest {
 				t.Fatalf("image=%s", got)
 			}
+			// The run settings were saved while the build ran, and deploy the built image.
+			again, err := deployRequest(t, f.deployFixture, &deploymentv1.CreateDeploymentRequest{
+				ResourceId:    f.resourceID.String(),
+				EnvironmentId: f.envID.String(),
+				Regions:       []string{testRegion},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			redeployed := f.getDeployment(t, again.GetDeploymentId()).GetSpec().GetService()
+			if got := redeployed.GetBuild().GetImage(); got != wantImage {
+				t.Fatalf("redeployed image = %q, want %q", got, wantImage)
+			}
 		})
 	}
 }
