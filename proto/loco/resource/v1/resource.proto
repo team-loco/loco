@@ -665,7 +665,8 @@ message UpdateResourceRequest {
   optional RegionTargets regions = 4;
   // revision is the ResourceEnvironment.revision loaded; a region update fails when it moved.
   int64 revision = 5;
-  // failure_policy changes only this environment's next deployment.
+  // failure_policy changes only this environment's next deployment. A rollout that regions or run start
+  // in the same request uses it.
   optional deployment.v1.FailurePolicy failure_policy = 6;
   // A new slug: a DNS label other than localhost and resource-<UUID>, unique in the workspace.
   // Resources that loco.yaml manages keep the slug the file names them by, and so does a resource

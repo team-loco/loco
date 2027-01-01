@@ -558,9 +558,10 @@ func (s *ResourceServer) UpdateResource(
 		if getErr != nil {
 			return fmt.Errorf("get resource: %w", getErr)
 		}
+		var loaded genDb.ResourceEnvironment
 		if environmentID != uuid.Nil {
-			if _, envErr := resourceEnvironment(ctx, qtx, resourceID, environmentID); envErr != nil {
-				return envErr
+			if loaded, getErr = resourceEnvironment(ctx, qtx, resourceID, environmentID); getErr != nil {
+				return getErr
 			}
 		}
 		changes := resourceChanges(resource, updateParams)
@@ -572,21 +573,22 @@ func (s *ResourceServer) UpdateResource(
 			}
 			maps.Copy(changes, storageChanges)
 		}
-		if req.GetJob() != nil || req.GetRegions() != nil || req.GetRun() != nil {
-			deployChanges, updateErr := s.updateDeploySettings(
-				ctx, qtx, resource, environmentID, req, pinned, actionID,
-			)
-			if updateErr != nil {
-				return updateErr
-			}
-			maps.Copy(changes, deployChanges)
-		}
+		// A rollout below reads the stored policy.
 		if req.GetFailurePolicy() != nil {
 			policyChanges, updateErr := s.updateFailurePolicy(ctx, qtx, resource, environmentID, req)
 			if updateErr != nil {
 				return updateErr
 			}
 			maps.Copy(changes, policyChanges)
+		}
+		if req.GetJob() != nil || req.GetRegions() != nil || req.GetRun() != nil {
+			deployChanges, updateErr := s.updateDeploySettings(
+				ctx, qtx, resource, loaded, req, pinned, actionID,
+			)
+			if updateErr != nil {
+				return updateErr
+			}
+			maps.Copy(changes, deployChanges)
 		}
 		if metadataChanged {
 			if metadataErr := updateResourceMetadata(ctx, qtx, resource, updateParams); metadataErr != nil {
@@ -618,16 +620,18 @@ func (s *ResourceServer) UpdateResource(
 }
 
 // updateDeploySettings saves the job settings, regions or run settings a request sets and refuses a
-// result the attached volume does not allow. pinned is the image pinRunBuild pinned.
+// result the attached volume does not allow. config is the environment's configuration before the
+// request changed anything, and pinned is the image pinRunBuild pinned.
 func (s *ResourceServer) updateDeploySettings(
 	ctx context.Context,
 	qtx *genDb.Queries,
 	resource genDb.Resource,
-	environmentID uuid.UUID,
+	config genDb.ResourceEnvironment,
 	req *resourcev1.UpdateResourceRequest,
 	pinned *deploymentv1.BuildSource,
 	actionID uuid.UUID,
 ) (map[string]audit.Change, error) {
+	environmentID := config.EnvironmentID
 	changes := map[string]audit.Change{}
 	var live []liveDeployment
 	if req.GetRun() != nil {
@@ -644,7 +648,7 @@ func (s *ResourceServer) updateDeploySettings(
 		maps.Copy(changes, jobChanges)
 	}
 	if req.GetRegions() != nil {
-		regionChanges, err := s.updateRegions(ctx, qtx, resource, req)
+		regionChanges, err := s.updateRegions(ctx, qtx, resource, config, req)
 		if err != nil {
 			return nil, err
 		}

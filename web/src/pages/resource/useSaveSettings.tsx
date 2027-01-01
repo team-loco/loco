@@ -1,4 +1,4 @@
-import { toJsonString } from "@bufbuild/protobuf";
+import { equals, type DescMessage, type MessageShape } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
 import { callUnaryMethod, useMutation, useTransport } from "@connectrpc/connect-query";
@@ -12,7 +12,7 @@ import {
 	getResourceEnv,
 	updateResource,
 } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
-import type { GetResourceEnvResponse, Resource, ResourceEnvironment } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSpecSchema, type GetResourceEnvResponse, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 
 import { resourceConfiguration } from "@/lib/resource-regions";
@@ -64,6 +64,10 @@ const RUN_KEYS = ["added", "env", "removedEnv", ...CONTAINER_KEYS] as const;
 /** What a save that rolls nothing out reports. */
 export const NO_REDEPLOY = "No redeploy needed.";
 
+function same<S extends DescMessage>(schema: S, a: MessageShape<S> | undefined, b: MessageShape<S> | undefined) {
+	return a === undefined || b === undefined ? a === b : equals(schema, a, b);
+}
+
 /** What a save works from, read when it starts. */
 export interface SaveRequest {
 	resource: Resource;
@@ -93,28 +97,18 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 	const queryClient = useQueryClient();
 
 	// The API refuses stale settings with FAILED_PRECONDITION; only what moved since the page loaded it means
-	// someone else saved first.
-	const moved = async (err: unknown, resource: Resource, since: (latest: Resource | undefined) => boolean) => {
-		if (!(err instanceof ConnectError) || err.code !== Code.FailedPrecondition) return false;
+	// someone else saved first. Undefined for any other failure.
+	const latestAfterRefusal = async (err: unknown, resource: Resource): Promise<Resource | undefined> => {
+		if (!(err instanceof ConnectError) || err.code !== Code.FailedPrecondition) return undefined;
 		try {
 			const latest = await callUnaryMethod(transport, getResource, {
 				key: { case: "resourceId", value: resource.id },
 			});
-			return since(latest.resource);
+			return latest.resource;
 		} catch {
-			return false;
+			return undefined;
 		}
 	};
-	const revisionMoved = async (
-		err: unknown,
-		resource: Resource,
-		environmentId: string,
-		revisionOf: (configuration: ResourceEnvironment | undefined) => bigint | string | undefined,
-	) =>
-		await moved(err, resource, (latest) => {
-			const configuration = latest === undefined ? undefined : resourceConfiguration(latest, environmentId);
-			return revisionOf(configuration) !== revisionOf(resourceConfiguration(resource, environmentId));
-		});
 
 	const saveAll = async ({
 		resource,
@@ -223,41 +217,49 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 
 		const spec = configuration?.spec?.spec;
 		const targets = regionTargets(spec?.case === "service" ? spec.value.regions : {}, draft, base, defaults);
-		if (targets !== undefined) {
+		const policy = failurePolicyChanged(draft, base) ? failurePolicyFrom(resolved(draft, base)) : undefined;
+		// One request carries both, and the regions roll out with the new policy.
+		if (targets !== undefined || policy !== undefined) {
+			const keys = [
+				...(targets === undefined ? [] : REGION_MAP_KEYS),
+				...(policy === undefined ? [] : FAILURE_POLICY_KEYS),
+			];
 			try {
 				if (configuration === undefined) throw new Error(`${resource.name} is not in this environment yet.`);
-				await update.mutateAsync({ resourceId, environmentId, regions: { targets }, revision: configuration.revision });
-				next = omit(next, REGION_MAP_KEYS);
-			} catch (err) {
-				if (await revisionMoved(err, resource, environmentId, (c) => c?.revision)) {
-					await onDone(omit(next, REGION_MAP_KEYS), {
-						tone: "warn",
-						title: withCode`${resource.name} changed since you opened it`,
-						message: "Showing its current regions and scaling. Make your region changes again.",
-					});
-					return {};
-				}
-				failed("Regions", REGION_MAP_KEYS, err);
-			}
-		}
-		if (failurePolicyChanged(draft, base)) {
-			try {
 				await update.mutateAsync({
 					resourceId,
 					environmentId,
-					failurePolicy: failurePolicyFrom(resolved(draft, base)),
-					baseFailurePolicy: configuration?.failurePolicy,
+					...(targets === undefined ? {} : { regions: { targets }, revision: configuration.revision }),
+					...(policy === undefined ? {} : { failurePolicy: policy, baseFailurePolicy: configuration.failurePolicy }),
 				});
-				next = omit(next, FAILURE_POLICY_KEYS);
+				next = omit(next, keys);
 			} catch (err) {
-				const policyMoved = await revisionMoved(err, resource, environmentId, (c) =>
-					c?.failurePolicy === undefined ? undefined : toJsonString(FailurePolicySchema, c.failurePolicy),
-				);
+				const latest = await latestAfterRefusal(err, resource);
+				const stored = latest && resourceConfiguration(latest, environmentId);
+				const policyMoved =
+					policy !== undefined &&
+					stored !== undefined &&
+					!same(FailurePolicySchema, stored.failurePolicy, configuration?.failurePolicy);
+				// Their policy save moves the revision too; with the same spec, the region edits still fit.
+				const onlyPolicyMoved = policyMoved && same(ResourceSpecSchema, stored.spec, configuration?.spec);
+				const revisionMoved = stored !== undefined && stored.revision !== configuration?.revision;
+				if (targets !== undefined && revisionMoved && !onlyPolicyMoved) {
+					const regionsMessage = "Showing its current regions and scaling. Make your region changes again.";
+					await onDone(omit(next, REGION_MAP_KEYS), {
+						tone: "warn",
+						title: withCode`${resource.name} changed since you opened it`,
+						message: policyMoved
+							? `${regionsMessage} Its restarts and timeout changed too. Check them before you save.`
+							: regionsMessage,
+					});
+					return {};
+				}
 				if (policyMoved) {
 					await onDone(next, changedElsewhere);
 					return {};
 				}
-				failed("Deployment behavior", FAILURE_POLICY_KEYS, err);
+				const labels = [targets && "Regions", policy && "Deployment behavior"].filter(Boolean);
+				failed(labels.join(" and "), keys, err);
 			}
 		}
 
@@ -277,12 +279,12 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				});
 				savedRegions.push(...planned.regions);
 			} catch (err) {
-				const replaced = (latest: Resource | undefined) =>
-					latest !== undefined &&
-					(environmentStatus(latest, environmentId)?.regions ?? []).some(
-						(region) => planned.regions.includes(region.region) && region.deploymentId !== planned.baseDeploymentId,
-					);
-				if (await moved(err, resource, replaced)) {
+				const latest = await latestAfterRefusal(err, resource);
+				const live = latest === undefined ? [] : (environmentStatus(latest, environmentId)?.regions ?? []);
+				const replaced = live.some(
+					(region) => planned.regions.includes(region.region) && region.deploymentId !== planned.baseDeploymentId,
+				);
+				if (replaced) {
 					if (current !== undefined) await refreshVariables(queryClient, resourceId, environmentId);
 					await onDone(next, changedElsewhere);
 					return {};
@@ -311,7 +313,9 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				});
 				next = omit(next, RUN_KEYS);
 			} catch (err) {
-				if (await revisionMoved(err, resource, environmentId, (c) => c?.runRevision)) {
+				const latest = await latestAfterRefusal(err, resource);
+				const stored = latest && resourceConfiguration(latest, environmentId);
+				if (stored !== undefined && stored.runRevision !== configuration?.runRevision) {
 					await onDone(next, changedElsewhere);
 					return {};
 				}
