@@ -9,6 +9,7 @@ import (
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -354,8 +355,7 @@ func (r *VolumeBackupReconciler) restartRestore(
 func (r *VolumeBackupReconciler) patchDisk(ctx context.Context, disk *corev1.PersistentVolume, change func()) error {
 	original := disk.DeepCopy()
 	change()
-	same := disk.Spec.PersistentVolumeReclaimPolicy == original.Spec.PersistentVolumeReclaimPolicy
-	if same && claimUID(disk) == claimUID(original) {
+	if equality.Semantic.DeepEqual(disk.Spec, original.Spec) {
 		return nil
 	}
 	patch := client.MergeFromWithOptions(original, client.MergeFromWithOptimisticLock{})
@@ -363,10 +363,6 @@ func (r *VolumeBackupReconciler) patchDisk(ctx context.Context, disk *corev1.Per
 		return fmt.Errorf("patch disk %s: %w", disk.Name, err)
 	}
 	return nil
-}
-
-func claimUID(disk *corev1.PersistentVolume) string {
-	return string(ptr.Deref(disk.Spec.ClaimRef, corev1.ObjectReference{}).UID)
 }
 
 // restoredFrom is whether a new volume still waits for the files of one of this volume's copies.

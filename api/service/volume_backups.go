@@ -175,13 +175,13 @@ type volumeStates struct {
 }
 
 func readVolumeStates(ctx context.Context, q genDb.Querier, resources []genDb.Resource) (volumeStates, error) {
-	users, err := volumeUsers(ctx, q, resources)
-	if err != nil {
-		return volumeStates{}, err
-	}
 	volumeIDs := volumeResourceIDs(resources)
 	if len(volumeIDs) == 0 {
 		return volumeStates{}, nil
+	}
+	users, err := volumeUsers(ctx, q, volumeIDs)
+	if err != nil {
+		return volumeStates{}, err
 	}
 	rows, err := q.ListReportedVolumes(ctx, volumeIDs)
 	if err != nil {

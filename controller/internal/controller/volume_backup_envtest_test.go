@@ -1025,15 +1025,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 
 	It("starts a restore again when its disk is lost on the way to the volume", func() {
 		f := newRestoreFixture(cached, "lost-disk")
-		f.reach(locov1alpha1.VolumeCopyRestore)
-		f.awaitJob()
-		disk := f.restoreDisk()
-		f.finishJob(volumecopy.Result{})
-		Eventually(func() bool {
-			f.backUp()
-			f.serveStorage()
-			return f.hasClaim()
-		}).Should(BeTrue())
+		disk := f.fillDisk()
 		Expect(k8sClient.Delete(ctx, disk)).To(Succeed())
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
 		disk.Finalizers = nil
@@ -1048,15 +1040,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 
 	It("says so when a restored disk cannot be attached, and ends once it can", func() {
 		f := newRestoreFixture(cached, "stuck-move")
-		f.reach(locov1alpha1.VolumeCopyRestore)
-		f.awaitJob()
-		f.restoreDisk()
-		f.finishJob(volumecopy.Result{})
-		Eventually(func() bool {
-			f.backUp()
-			f.serveStorage()
-			return f.hasClaim()
-		}).Should(BeTrue())
+		f.fillDisk()
 		f.clock.SetTime(f.clock.Now().Add(volumeHoldTimeout + time.Minute))
 		f.backUp()
 		f.reconcile()
@@ -1114,7 +1098,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		restored := newRestoreFixture(cached, "restore-reader", func(app *locov1alpha1.Placement) {
 			app.Namespace, app.Spec.EnvironmentID = source.app.Namespace, source.app.Spec.EnvironmentID
 		})
-		awaitCached(cached, restored.app, (*locov1alpha1.Placement).Restoring)
+		restored.awaitCache()
 		source.reach(locov1alpha1.VolumeCopyUpload)
 		source.finishJob(volumecopy.Result{
 			Copies: []locov1alpha1.VolumeCopy{{ID: testNewestCopy, Time: runningCopy(source.app).StartedAt}},
@@ -1181,15 +1165,11 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testVolumeSize))
 		f.reconcile()
 		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testGrownSize))
-	})
 
-	It("does not replace a restored disk that is lost", func() {
-		f := newRestoreFixture(cached, "restored-lost")
-		f.finishRestore()
 		f.removeClaim()
 		f.reconcile()
 		f.expectProblem("gone from the cluster with its data")
-		Expect(f.hasClaim()).To(BeFalse())
+		Expect(f.hasClaim()).To(BeFalse(), "a restored disk that is lost is not replaced")
 	})
 
 	It("keeps the copy a volume started with", func() {
@@ -1253,18 +1233,25 @@ func (f *backupFixture) restoreDisk() *corev1.PersistentVolume {
 	return disk
 }
 
-// finishRestore runs a restore to its end.
-func (f *backupFixture) finishRestore() {
+// fillDisk runs a restore until the volume's claim names the filled disk.
+func (f *backupFixture) fillDisk() *corev1.PersistentVolume {
 	GinkgoHelper()
 	f.reach(locov1alpha1.VolumeCopyRestore)
 	f.awaitJob()
-	f.restoreDisk()
+	disk := f.restoreDisk()
 	f.finishJob(volumecopy.Result{})
 	Eventually(func() bool {
 		f.backUp()
 		f.serveStorage()
 		return f.hasClaim()
 	}).Should(BeTrue())
+	return disk
+}
+
+// finishRestore runs a restore to its end.
+func (f *backupFixture) finishRestore() {
+	GinkgoHelper()
+	f.fillDisk()
 	f.bind(testVolumeSize)
 	f.reach("")
 	Expect(f.app.Restoring()).To(BeFalse())
@@ -1309,13 +1296,4 @@ func (f *backupFixture) hasClaim() bool {
 	err := k8sClient.Get(ctx, volumeClaimKey(f.app), &corev1.PersistentVolumeClaim{})
 	Expect(client.IgnoreNotFound(err)).To(Succeed())
 	return err == nil
-}
-
-// awaitCached waits until the controller's cache shows the volume as it has to be.
-func awaitCached(cached client.Client, app *locov1alpha1.Placement, shown func(*locov1alpha1.Placement) bool) {
-	GinkgoHelper()
-	Eventually(func() bool {
-		seen := &locov1alpha1.Placement{}
-		return cached.Get(ctx, client.ObjectKeyFromObject(app), seen) == nil && shown(seen)
-	}).Should(BeTrue())
 }

@@ -174,21 +174,15 @@ func (r *VolumeBackupReconciler) createClone(ctx context.Context, app *locov1alp
 	if restored := snapshot.Status.RestoreSize; restored != nil && !restored.IsZero() {
 		size = *restored
 	}
-	claim := &corev1.PersistentVolumeClaim{}
-	claim.Namespace, claim.Name, claim.Labels = volumeCopyNamespace, volumeCopyName(app), copyLabels()
+	key := client.ObjectKey{Namespace: volumeCopyNamespace, Name: volumeCopyName(app)}
+	claim := newClaim(key, ptr.Deref(source.claim.Spec.StorageClassName, ""), size)
+	claim.Labels = copyLabels()
 	if node := runningCopy(app).Node; node != "" {
 		// The scheduler counts a clone as a whole new disk, which a node with enough room for it can lack.
 		claim.Annotations = map[string]string{annotationSelectedNode: node}
 	}
-	claim.Spec = corev1.PersistentVolumeClaimSpec{
-		AccessModes:      []corev1.PersistentVolumeAccessMode{corev1.ReadWriteOncePod},
-		StorageClassName: source.claim.Spec.StorageClassName,
-		Resources: corev1.VolumeResourceRequirements{
-			Requests: corev1.ResourceList{corev1.ResourceStorage: size},
-		},
-		DataSource: &corev1.TypedLocalObjectReference{
-			APIGroup: new(snapshotv1.GroupName), Kind: snapshotKind, Name: volumeCopyName(app),
-		},
+	claim.Spec.DataSource = &corev1.TypedLocalObjectReference{
+		APIGroup: new(snapshotv1.GroupName), Kind: snapshotKind, Name: volumeCopyName(app),
 	}
 	if err = r.Create(ctx, claim); err != nil {
 		return fmt.Errorf("create the temporary claim: %w", err)

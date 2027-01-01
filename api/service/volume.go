@@ -584,14 +584,10 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 	})
 }
 
-// volumeUsers returns the service or job each volume among resources is attached to, by environment.
+// volumeUsers returns the service or job each volume is attached to, by environment.
 func volumeUsers(
-	ctx context.Context, q genDb.Querier, resources []genDb.Resource,
+	ctx context.Context, q genDb.Querier, volumeIDs []uuid.UUID,
 ) (map[resourceEnvironmentKey]*resourcev1.VolumeUser, error) {
-	volumeIDs := volumeResourceIDs(resources)
-	if len(volumeIDs) == 0 {
-		return nil, nil
-	}
 	rows, err := q.ListVolumeUsers(ctx, volumeIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list volume users: %w", err)
