@@ -172,6 +172,10 @@ func pollDeviceLogin(
 			interval += slowDown
 			continue
 		}
+		// The approval outlives a failed poll, so the next one can still collect the session.
+		if connect.CodeOf(err) == connect.CodeUnavailable {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

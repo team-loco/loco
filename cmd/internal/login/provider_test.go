@@ -61,6 +61,8 @@ func (f *fakeCLIAuth) PollDeviceLogin(
 		return &authv1.PollDeviceLoginResponse{}, nil
 	case 2:
 		return nil, connect.NewError(connect.CodeResourceExhausted, "slow down")
+	case 3:
+		return nil, connect.NewError(connect.CodeUnavailable, "sign-in is temporarily unavailable")
 	default:
 		return &authv1.PollDeviceLoginResponse{Tokens: &authv1.CLITokens{AccessToken: "loco_s_d"}}, nil
 	}
@@ -152,13 +154,13 @@ func TestBrowserLoginRejectsWrongStateAndCancellation(t *testing.T) {
 	}
 }
 
-func TestPollDeviceLoginBacksOff(t *testing.T) {
+func TestPollDeviceLoginKeepsPolling(t *testing.T) {
 	fake, client := newFakeCLIAuth(t)
 	tokens, err := pollDeviceLogin(t.Context(), client, "device", time.Millisecond, time.Millisecond)
 	if err != nil {
 		t.Fatalf("poll: %v", err)
 	}
-	if tokens.GetAccessToken() != "loco_s_d" || fake.polls != 3 {
+	if tokens.GetAccessToken() != "loco_s_d" || fake.polls != 4 {
 		t.Fatalf("tokens = %+v after %d polls", tokens, fake.polls)
 	}
 }
