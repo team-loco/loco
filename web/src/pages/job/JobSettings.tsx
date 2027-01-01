@@ -44,6 +44,7 @@ import { sizeOptions } from "@/lib/sizing";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 import { ChangedNotice } from "@/pages/resource/ChangedNotice";
+import { MANAGED_NOTICE_ID, ManagedNotice } from "@/pages/resource/ManagedNotice";
 import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
 import { withCode } from "@/components/design/InlineCode";
@@ -418,7 +419,9 @@ export function JobSettingsView({
 		}
 	};
 
-	const disabled = !canWrite || saving;
+	const managed = resource.partial !== undefined;
+	// loco.yaml sets everything here but the name.
+	const disabled = managed || !canWrite || saving;
 	const { repository, reference } = splitImage(form.image);
 	const setImage = (nextRepository: string, nextReference: string) => {
 		patch({ image: joinImage(nextRepository, nextReference) });
@@ -433,6 +436,7 @@ export function JobSettingsView({
 					</>
 				}
 			/>
+			{managed && <ManagedNotice />}
 			{!canWrite && <Notice tone="lock">{NEEDS_WRITE}.</Notice>}
 			<div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[170px_minmax(0,1fr)]">
 				<SettingsNav sections={NAV} />
@@ -458,7 +462,7 @@ export function JobSettingsView({
 								resourceId={resource.id}
 								environmentId={environmentId}
 								canWrite={canWrite}
-								managed={resource.partial !== undefined}
+								managed={managed}
 							/>
 						)}
 						{droppedImageEdit && (
@@ -557,7 +561,7 @@ export function JobSettingsView({
 							<Field label="Name" hint="Shown in the dashboard." error={nameProblem}>
 								<Input
 									value={form.name}
-									disabled={disabled}
+									disabled={!canWrite || saving}
 									aria-invalid={nameProblem !== null}
 									onChange={(e) => {
 										patch({ name: e.target.value });
@@ -569,6 +573,7 @@ export function JobSettingsView({
 									value={form.description}
 									placeholder="No description"
 									disabled={disabled}
+									aria-describedby={managed ? MANAGED_NOTICE_ID : undefined}
 									onChange={(e) => {
 										patch({ description: e.target.value });
 									}}
@@ -583,7 +588,15 @@ export function JobSettingsView({
 									Delete <InlineCode>{resource.name}</InlineCode>
 								</>
 							}
-							description="Removes it from every region, along with its run history."
+							description={
+								managed ? (
+									<>
+										Deleting here causes drift with <InlineCode>loco.yaml</InlineCode>.
+									</>
+								) : (
+									"Removes it from every region, along with its run history."
+								)
+							}
 							actionLabel="Delete resource"
 							blockedReason={canDelete ? null : NEEDS_ADMIN}
 							onAction={onDelete}

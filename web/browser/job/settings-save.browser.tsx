@@ -551,3 +551,20 @@ test("a job whose regions run different deployments still deploys", async () => 
 	expect(api.requests(DeploymentService, "createDeployment")[0]?.baseDeploymentId).toBe("");
 	expect(runSaves(api)).toHaveLength(0);
 });
+
+test("a job managed by loco.yaml is read-only apart from its name", async () => {
+	const resource = jobResource({});
+	resource.partial = "app";
+	await renderJobSettings(resource);
+	await expect
+		.element(page.getByRole("note").filter({ hasText: "Managed by loco.yaml. Change settings" }))
+		.toBeVisible();
+	await expect.element(zone()).toBeDisabled();
+	await expect.element(toggle(EAST)).toBeDisabled();
+	await expect.element(tag()).toBeDisabled();
+	await expect.element(page.getByRole("button", { name: "Paste .env" })).toBeDisabled();
+	await expect.element(page.getByRole("textbox", { name: "Retries", exact: true })).toBeDisabled();
+	await expect.element(page.getByRole("textbox", { name: "Description" })).toBeDisabled();
+	await expect.element(page.getByRole("textbox", { name: "Name", exact: true })).toBeEnabled();
+	await expect.element(page.getByText("Deleting here causes drift with loco.yaml.")).toBeVisible();
+});
