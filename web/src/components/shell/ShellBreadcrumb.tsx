@@ -12,7 +12,7 @@ import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbSeparator } from "@/components/design/Breadcrumb";
 import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { useOrgWorkspace, WORKSPACE_STORAGE_KEY } from "@/context/ContextProvider";
-import { useEnvironments } from "@/hooks/useEnvironment";
+import { useEnvironments, useSwitchEnvironment } from "@/hooks/useEnvironment";
 import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
 import { useInSystem } from "@/hooks/useInSystem";
 import { useMyScopes } from "@/hooks/useMyScopes";
@@ -179,7 +179,8 @@ const ENVIRONMENTLESS_PAGES = new Set(["settings", "webhooks", "previews"]);
 function WorkspaceBreadcrumb() {
 	const { pathname } = useLocation();
 	const { orgs, activeOrgId, activeWorkspaceId } = useOrgWorkspace();
-	const { environments, active: env, setActive: setEnv } = useEnvironments();
+	const { environments, active: env } = useEnvironments();
+	const switchEnvironment = useSwitchEnvironment(env);
 	const [creating, setCreating] = useState<ScopeKind | null>(null);
 	const [editingEnv, setEditingEnv] = useState<Environment | "new" | null>(null);
 
@@ -231,7 +232,7 @@ function WorkspaceBreadcrumb() {
 							workspace={workspace}
 							environments={environments}
 							active={env}
-							onSelect={setEnv}
+							onSelect={switchEnvironment}
 							onCreate={() => {
 								setEditingEnv("new");
 							}}
