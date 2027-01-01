@@ -2,6 +2,10 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { matchPath, type DataRouter } from "react-router";
 
+import { reload } from "./reload";
+import { readStorage, removeStorage, writeStorage } from "./storage";
+import { newerBuildServed } from "./update-check";
+
 export const pageImporters = {
 	Deployments: async () => await import("@/pages/Deployments"),
 	Dashboard: async () => await import("@/pages/Dashboard"),
@@ -132,6 +136,9 @@ export async function loadPage<K extends PageName>(name: K): Promise<Awaited<Ret
 	}, SLOW_MS);
 	try {
 		return await load(name);
+	} catch (error) {
+		await reloadOnce();
+		throw error;
 	} finally {
 		clearTimeout(timer);
 		const left = (pending.get(name) ?? 1) - 1;
@@ -209,4 +216,32 @@ export async function preloadRemainingPages(signal: AbortSignal, queryClient: Qu
 		if (stopped()) return;
 		if (!loaded.has(page)) await download(page);
 	}
+}
+
+// The session key of the last reload, the shortest time between two reloads, and how long a reload may take to start.
+const RELOAD_KEY = "loco:page-code-reload:v1";
+const RELOAD_GAP_MS = 60_000;
+const RELOAD_START_MS = 3000;
+
+let reloadAttempt: Promise<void> | undefined;
+
+/** Reloads the app onto a newer build when one is served. Every failed download shares one attempt, which ends once the page is gone, or after `RELOAD_START_MS` when no reload happened. */
+async function reloadOnce(): Promise<void> {
+	reloadAttempt ??= reloadForNewBuild().finally(() => {
+		reloadAttempt = undefined;
+	});
+	await reloadAttempt;
+}
+
+function reloadedRecently(): boolean {
+	const age = Date.now() - Number(readStorage(RELOAD_KEY, "session"));
+	return age >= 0 && age <= RELOAD_GAP_MS;
+}
+
+async function reloadForNewBuild(): Promise<void> {
+	if (!(await newerBuildServed()) || reloadedRecently()) return;
+	if (!writeStorage(RELOAD_KEY, String(Date.now()), "session")) return;
+	reload();
+	await new Promise((resolve) => setTimeout(resolve, RELOAD_START_MS));
+	removeStorage(RELOAD_KEY, "session");
 }

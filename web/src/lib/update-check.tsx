@@ -3,11 +3,16 @@ import { toast } from "@/lib/toast";
 
 // How often an open tab asks whether a newer dashboard build is being served.
 const CHECK_INTERVAL_MS = 5 * 60_000;
+// How long a tab waits for the served version before treating it as unknown.
+const VERSION_TIMEOUT_MS = 3000;
 const TOAST_ID = "loco-update";
 
 async function servedVersion(): Promise<string | null> {
 	try {
-		const response = await fetch("/version.json", { cache: "no-store" });
+		const response = await fetch("/version.json", {
+			cache: "no-store",
+			signal: AbortSignal.timeout(VERSION_TIMEOUT_MS),
+		});
 		if (!response.ok) return null;
 		const { version } = (await response.json()) as { version: string };
 		return version;
@@ -17,8 +22,20 @@ async function servedVersion(): Promise<string | null> {
 	}
 }
 
+function runningVersion(): string | undefined {
+	return document.querySelector<HTMLMetaElement>('meta[name="loco-version"]')?.content;
+}
+
+/** Whether the server serves a build other than the one this tab runs; false when it cannot tell. */
+export async function newerBuildServed(): Promise<boolean> {
+	const running = runningVersion();
+	if (running === undefined) return false;
+	const served = await servedVersion();
+	return served !== null && served !== running;
+}
+
 export function watchForUpdates() {
-	const running = document.querySelector<HTMLMetaElement>('meta[name="loco-version"]')?.content;
+	const running = runningVersion();
 	// The dev server stamps no version, so there is nothing to compare against.
 	if (running === undefined) return;
 	let notified = running;
