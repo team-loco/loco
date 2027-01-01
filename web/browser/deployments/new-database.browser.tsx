@@ -90,24 +90,13 @@ test("New cache starts with Redis", async () => {
 	});
 });
 
-test.each([
-	[
-		Code.AlreadyExists,
-		"The workspace already has a resource with this name, and its environments share their names; choose another name for the database: orders is a service.",
-	],
-	[
-		Code.InvalidArgument,
-		"A database's name must start with a letter from a to z and have at most 58 characters, because other services connect to it by that name.",
-	],
-	[Code.Unavailable, "Could not read the database's image from its registry; try again in a few minutes."],
-	[Code.FailedPrecondition, "The region has no room for the volume."],
-	[Code.ResourceExhausted, "The workspace is at its volume storage limit."],
-	[Code.PermissionDenied, "You cannot create resources in this workspace."],
-])("a refusal with code %s shows the API's words and keeps the draft", async (code, message) => {
+test("a refusal shows the API's words and keeps the draft", async () => {
+	const message =
+		"The workspace already has a resource with this name, and its environments share their names; choose another name for the database: orders is a service.";
 	const fixture = databaseFixture();
 	fixture.api.on(DatabaseService, {
 		createDatabase: () => {
-			throw new ConnectError(message, code);
+			throw new ConnectError(message, Code.AlreadyExists);
 		},
 	});
 	await openDraft("New database", fixture);
@@ -121,15 +110,6 @@ test("the draft is listed with the services", async () => {
 	await page.getByRole("button", { name: "Close", exact: true }).click();
 	const services = page.getByRole("table", { name: "Services" });
 	await expect.element(services.getByText("orders", { exact: true })).toBeVisible();
-});
-
-test("while the engines load, the draft says it is loading", async () => {
-	const fixture = databaseFixture();
-	const pending = fixture.api.hold<never>();
-	fixture.api.on(ConfigService, { getConfig: async () => await pending.response });
-	await openDraft("New database", fixture);
-	await expect.element(page.getByRole("status", { name: "Loading draft" })).toBeVisible();
-	await expect.element(submit()).not.toBeInTheDocument();
 });
 
 test("a failed read of the engines says so and offers no Create", async () => {

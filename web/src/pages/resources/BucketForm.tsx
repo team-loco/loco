@@ -1,12 +1,9 @@
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
-
 import { withCode } from "@/components/design/InlineCode";
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { rulesToSpec, rulesValid, ruleProblems, type RuleDraft } from "@/lib/bucket-expiry";
 import { storageRegion, type BucketDraft, type BucketEdits } from "@/lib/drafts";
 import { ExpiryRules } from "@/pages/bucket/ExpiryRules";
-import { DraftForm } from "./DraftForm";
+import { DraftForm, type StorageFormProps } from "./DraftForm";
 import { DrawerSection } from "./DrawerSection";
 
 const NO_RULES: readonly RuleDraft[] = [];
@@ -31,16 +28,9 @@ export function BucketForm({
 	onEdit,
 	onCreated,
 	onDiscard,
-}: {
-	workspaceId: string;
-	env: Environment;
+}: StorageFormProps & {
 	draft: BucketDraft;
-	regions: RegionInfo[];
-	defaultRegion: string;
-	holder: string | null;
 	onEdit: (edits: BucketEdits) => void;
-	onCreated: (resourceId: string) => void;
-	onDiscard: () => void;
 }) {
 	// The API creates a bucket only in a listed region with a cluster online.
 	const region = storageRegion(draft, regions, defaultRegion);

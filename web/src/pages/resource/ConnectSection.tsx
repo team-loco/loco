@@ -15,8 +15,10 @@ export function ConnectSection({ resourceId, environmentId }: { resourceId: stri
 	const query = useQuery(listResourceOutputs, { environmentId });
 	const error = useHeldRead(query);
 	const mine = query.data?.resources.find((resource) => resource.resourceId === resourceId);
-	const connections = mine?.outputs.filter((output) => output.connection) ?? [];
-	const connectable = mine !== undefined && connections.length > 0;
+	const refs = (mine?.outputs ?? [])
+		.filter((output) => output.connection)
+		.map((output) => referenceOf(mine?.resourceSlug ?? "", output.key));
+	const connectable = refs.length > 0;
 	if (error === null && !connectable) return null;
 	const builtIn = (key: string) => mine?.outputs.find((output) => output.builtIn && output.key === key)?.value;
 	const host = builtIn("PRIVATE_HOST");
@@ -38,15 +40,12 @@ export function ConnectSection({ resourceId, environmentId }: { resourceId: stri
 					<p className="m-0 text-[13px] text-fg3">
 						To connect another service or job, set one of its variables to this reference.
 					</p>
-					{connections.map((output) => {
-						const ref = referenceOf(mine.resourceSlug, output.key);
-						return (
-							<div key={output.key} className="flex items-center gap-2">
-								<code className="min-w-0 font-mono text-[12.5px] [overflow-wrap:anywhere]">{ref}</code>
-								<CopyButton text={ref} name={`Copy ${ref}`} />
-							</div>
-						);
-					})}
+					{refs.map((ref) => (
+						<div key={ref} className="flex items-center gap-2">
+							<code className="min-w-0 font-mono text-[12.5px] [overflow-wrap:anywhere]">{ref}</code>
+							<CopyButton text={ref} name={`Copy ${ref}`} />
+						</div>
+					))}
 					<FactsStrip facts={facts} />
 				</div>
 			)}

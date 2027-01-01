@@ -1,7 +1,5 @@
 import type { DatabaseConfig } from "@gen/loco/config/v1/config_pb";
 import { DatabaseEngine } from "@gen/loco/database/v1/database_pb";
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { FactsStrip } from "@/components/design/FactsStrip";
 import { withCode } from "@/components/design/InlineCode";
@@ -11,7 +9,7 @@ import { formatCpu, formatMemory, parseCpuMilli, parseMemMi } from "@/lib/quanti
 import { DEPLOY_OUTAGE, sizeError } from "@/lib/volume";
 import { VolumeRegionCards, VolumeSizeInput } from "@/pages/volume/VolumeFields";
 
-import { DraftForm } from "./DraftForm";
+import { DraftForm, type StorageFormProps } from "./DraftForm";
 import { DrawerSection } from "./DrawerSection";
 
 const ENGINE_NAMES: Partial<Record<DatabaseEngine, string>> = {
@@ -36,17 +34,10 @@ export function DatabaseForm({
 	onEdit,
 	onCreated,
 	onDiscard,
-}: {
-	workspaceId: string;
-	env: Environment;
+}: StorageFormProps & {
 	draft: DatabaseDraft;
 	engines: readonly DatabaseConfig[];
-	regions: RegionInfo[];
-	defaultRegion: string;
-	holder: string | null;
 	onEdit: (edits: DatabaseEdits) => void;
-	onCreated: (resourceId: string) => void;
-	onDiscard: () => void;
 }) {
 	const named = engines.filter((other) => ENGINE_NAMES[other.engine] !== undefined);
 	// A draft that names no engine starts on the first; one whose engine isn't offered has none.

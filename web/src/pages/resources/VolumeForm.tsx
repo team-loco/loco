@@ -1,12 +1,9 @@
-import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
-
 import { withCode } from "@/components/design/InlineCode";
 import { storageRegion, type VolumeDraft, type VolumeEdits } from "@/lib/drafts";
 import { sizeError } from "@/lib/volume";
 import { VolumeRegionCards, VolumeSizeInput } from "@/pages/volume/VolumeFields";
 
-import { DraftForm } from "./DraftForm";
+import { DraftForm, type StorageFormProps } from "./DraftForm";
 import { DrawerSection } from "./DrawerSection";
 
 /** The sections and footer of a volume draft; the draft panel supplies the header. */
@@ -20,16 +17,9 @@ export function VolumeForm({
 	onEdit,
 	onCreated,
 	onDiscard,
-}: {
-	workspaceId: string;
-	env: Environment;
+}: StorageFormProps & {
 	draft: VolumeDraft;
-	regions: RegionInfo[];
-	defaultRegion: string;
-	holder: string | null;
 	onEdit: (edits: VolumeEdits) => void;
-	onCreated: (resourceId: string) => void;
-	onDiscard: () => void;
 }) {
 	// A default region that can't take a volume is not picked for the user.
 	const region = storageRegion(draft, regions, defaultRegion);
