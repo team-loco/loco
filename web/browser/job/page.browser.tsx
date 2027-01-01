@@ -7,6 +7,7 @@ import {
 	DeploymentStatus,
 	PlacementStatus,
 	RegionDeploymentTargetSchema,
+	type JobDeploymentSpec,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
@@ -167,7 +168,10 @@ test("a job with different sizes shows each region's size", async () => {
  * An open job settings tab, and a deployment with more variables whose read waits for a cue. Someone else makes
  * it, or with `savedDeploys` the page's own save does.
  */
-async function openSettings({ savedDeploys = false } = {}) {
+async function openSettings({
+	savedDeploys = false,
+	variables = { MODE: "fast" },
+}: { savedDeploys?: boolean; variables?: Record<string, string> } = {}) {
 	const f = jobFixture(DeploymentStatus.RUNNING);
 	const { api, resource, current, previous } = f;
 	const settings = resource.environments[0]!.spec?.spec;
@@ -176,11 +180,17 @@ async function openSettings({ savedDeploys = false } = {}) {
 	const next = clone(DeploymentSchema, current);
 	next.id = "deployment-next";
 	if (next.spec?.spec.case !== "job" || current.spec?.spec.case !== "job") throw new Error("Expected job");
-	current.spec.spec.value.env = { MODE: "fast" };
+	current.spec.spec.value.env = variables;
 	next.spec.spec.value.env = { MODE: "fast", TEAM: "data" };
 	next.spec.spec.value.command = ["./next"];
 	let env = current.spec.spec.value.env;
 	const nextRead = api.hold<{}>();
+	const made = new Map<string, string>();
+	/** What the server does to answer a save's requests. */
+	const server: { update: () => void; deploy: (sent: JobDeploymentSpec) => void } = {
+		update: () => {},
+		deploy: () => {},
+	};
 	api
 		.on(ConfigService, {
 			getConfig: () => ({ jobDefaults: { maxRetries: 5, maxTimeoutSeconds: 86400 }, sizeLimits: {} }),
@@ -196,16 +206,25 @@ async function openSettings({ savedDeploys = false } = {}) {
 			updateResource: (request) => {
 				if (request.job !== undefined && request.revision !== resource.environments[0]!.revision)
 					throw new ConnectError("the resource changed since it was loaded", Code.FailedPrecondition);
+				server.update();
 				return {};
 			},
 		})
 		.on(DeploymentService, {
 			getDeployment: async ({ deploymentId }) => {
-				if (deploymentId !== next.id) return { deployment: deploymentId === current.id ? current : previous };
+				if (deploymentId === previous.id) return { deployment: previous };
+				if (deploymentId !== next.id) return { deployment: { ...current, id: deploymentId } };
 				await nextRead.response;
 				return { deployment: next };
 			},
-			createDeployment: () => {
+			createDeployment: ({ baseDeploymentId, idempotencyKey, spec }) => {
+				const recorded = made.get(idempotencyKey);
+				if (recorded !== undefined) return { deploymentId: recorded };
+				const live = resource.environmentStatuses[0]!.regions[0]!.deploymentId;
+				if (baseDeploymentId !== "" && baseDeploymentId !== live)
+					throw new ConnectError("the base deployment is not live in every requested region", Code.FailedPrecondition);
+				made.set(idempotencyKey, next.id);
+				if (spec?.spec.case === "job") server.deploy(spec.spec.value);
 				if (!savedDeploys) return { deploymentId: "deployment-mine" };
 				resource.environmentStatuses[0]!.regions[0]!.deploymentId = next.id;
 				return { deploymentId: next.id };
@@ -214,6 +233,15 @@ async function openSettings({ savedDeploys = false } = {}) {
 	const { queryClient } = await renderProgress(f, "?env=production&tab=settings");
 	return {
 		api,
+		server,
+		/** Runs what a save sent, as the API does before it answers. */
+		run: (sent: JobDeploymentSpec) => {
+			if (next.spec?.spec.case !== "job") throw new Error("Expected job");
+			Object.assign(next.spec.spec.value, { env: sent.env, command: sent.command });
+			env = sent.env;
+			resource.environmentStatuses[0]!.regions[0]!.deploymentId = next.id;
+			resource.environments[0]!.runRevision += 1n;
+		},
 		resource,
 		refetch: async () => {
 			await queryClient.refetchQueries();
@@ -317,12 +345,121 @@ test("a command someone else deploys as the edit is saved stays", async () => {
 	await f.answerNextDeployment();
 	await save().click();
 	await expect.element(page.getByText(/changed while you were saving/).first()).toBeVisible();
-	expect(f.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 	await save().click();
-	await expect.poll(() => f.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
-	const spec = f.api.requests(DeploymentService, "createDeployment")[0]!.spec?.spec;
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	const [refused, saved] = f.api.requests(DeploymentService, "createDeployment");
+	expect(refused).toMatchObject({ baseDeploymentId: "deployment-current", saveMask: { paths: ["env"] } });
+	expect(saved).toMatchObject({ baseDeploymentId: "deployment-next", saveMask: { paths: ["env"] } });
+	const spec = saved!.spec?.spec;
 	expect(spec?.case === "job" ? [spec.value.command, spec.value.env] : undefined).toEqual([
 		["./next"],
 		{ MODE: "slow", TEAM: "data" },
 	]);
+});
+
+test("a job rollback confirmed again after a lost reply resends its request", async () => {
+	const f = jobFixture(DeploymentStatus.FAILED);
+	f.previous.spec = clone(DeploymentSchema, f.current).spec!;
+	f.api
+		.on(DeploymentService, { createDeployment: () => ({ deploymentId: "deployment-mine" }) })
+		.loseReplies(DeploymentService, "createDeployment");
+	await renderProgress(f);
+	await page.getByRole("button", { name: "Roll back", exact: true }).first().click();
+	const dialog = page.getByRole("dialog");
+	const confirm = dialog.getByRole("button", { name: "Roll back", exact: true });
+	await confirm.click();
+	await expect.poll(() => f.api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
+	await confirm.click();
+	await expect.element(dialog).not.toBeInTheDocument();
+	const [first, second] = f.api.requests(DeploymentService, "createDeployment");
+	expect(first?.idempotencyKey).not.toBe("");
+	expect(second).toEqual(first);
+});
+
+test("a description and a variable save neither when someone else deployed first", async () => {
+	const f = await openSettings();
+	await f.answerNextDeployment();
+	await page.getByRole("textbox", { name: "Description", exact: true }).fill("Nightly report");
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	f.someoneDeploys();
+	await save().click();
+	await expect.element(page.getByText(/changed while you were saving/).first()).toBeVisible();
+	expect(f.api.requests(ResourceService, "updateResource")).toHaveLength(0);
+	expect(f.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
+});
+
+test("a job save whose reply was lost is sent again as the same request", async () => {
+	const f = await openSettings();
+	await f.answerNextDeployment();
+	f.server.deploy = f.run;
+	f.api.loseReplies(DeploymentService, "createDeployment");
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	await save().click();
+	await expect.element(page.getByRole("alert").first()).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: "Value of MODE", exact: true })).toHaveValue("slow");
+	const [first, second] = f.api.requests(DeploymentService, "createDeployment");
+	expect(first?.idempotencyKey).not.toBe("");
+	expect(second).toEqual(first);
+});
+
+test("retries and a variable saved together edit the version the retries rolled out, also after a lost reply", async () => {
+	const f = await openSettings();
+	await f.answerNextDeployment();
+	f.server.update = () => {
+		f.resource.environmentStatuses[0]!.regions[0]!.deploymentId = "deployment-retries";
+		f.resource.environments[0]!.revision += 1n;
+	};
+	f.server.deploy = f.run;
+	f.api.loseReplies(DeploymentService, "createDeployment");
+	await page.getByRole("textbox", { name: "Retries", exact: true }).fill("2");
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	await save().click();
+	await expect.element(page.getByText(/The settings saved, but the new version did not deploy/).first()).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	expect(f.api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const [first, second] = f.api.requests(DeploymentService, "createDeployment");
+	expect(first).toMatchObject({ baseDeploymentId: "deployment-retries", saveMask: { paths: ["env"] } });
+	expect(second).toEqual(first);
+});
+
+test("a variable the page reads back after a lost reply is saved", async () => {
+	const f = await openSettings();
+	await f.answerNextDeployment();
+	f.server.deploy = f.run;
+	f.api.loseReplies(DeploymentService, "createDeployment");
+	await page.getByRole("textbox", { name: "Value of MODE", exact: true }).fill("slow");
+	await save().click();
+	await expect.element(page.getByRole("alert").first()).toBeVisible();
+	await f.refetch();
+	await expect.element(save()).not.toBeInTheDocument();
+	await expect.element(page.getByRole("textbox", { name: "Value of MODE", exact: true })).toHaveValue("slow");
+});
+
+test("a job save repeats the same request when its variables come back in another order", async () => {
+	const f = await openSettings({ variables: { MODE: "fast", TEAM: "data" } });
+	await f.answerNextDeployment();
+	f.server.deploy = (sent) => {
+		f.run({ ...sent, env: Object.fromEntries(Object.entries(sent.env).toReversed()) });
+	};
+	f.api.loseReplies(DeploymentService, "createDeployment");
+	const variables = page.getByRole("region", { name: "Variables", exact: true });
+	await variables.getByRole("button", { name: "Add", exact: true }).click();
+	await page.getByRole("textbox", { name: "Variable name", exact: true }).last().fill("BUCKET");
+	await page.getByRole("textbox", { name: "Value of BUCKET", exact: true }).fill("reports");
+	await save().click();
+	await expect.element(page.getByRole("alert").first()).toBeVisible();
+	await save().click();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
+	const [first, second] = f.api.requests(DeploymentService, "createDeployment");
+	const names = [first, second].map((sent) =>
+		sent?.spec?.spec.case === "job" ? Object.keys(sent.spec.spec.value.env) : [],
+	);
+	expect(names).toEqual([
+		["MODE", "TEAM", "BUCKET"],
+		["BUCKET", "TEAM", "MODE"],
+	]);
+	expect(second?.idempotencyKey).toBe(first?.idempotencyKey);
 });

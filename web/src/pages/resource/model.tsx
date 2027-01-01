@@ -31,6 +31,8 @@ import { maybeTsMs, tsMs } from "@/lib/time";
 
 import { configuredRegions } from "@/lib/resource-regions";
 
+import type { KeyedSource } from "./redeploy";
+
 export const PAGE_SIZES = [10, 25, 50, 100];
 export const DEFAULT_PAGE_SIZE = 10;
 
@@ -49,8 +51,19 @@ export interface RegionView {
 
 export type ModalState =
 	| { kind: "spec"; deploymentId: string; compareId: string | null; shown: Deployment[] }
-	| { kind: "rollback"; target: Deployment; current: Deployment | undefined; regions: string[] }
-	| { kind: "redeploy" }
+	| {
+			kind: "rollback";
+			target: Deployment;
+			current: Deployment | undefined;
+			regions: string[];
+			/** Sent by every confirm of this rollback, so a retry after a lost reply rolls back once. */
+			idempotencyKey: string;
+	  }
+	| {
+			kind: "redeploy";
+			/** What the first confirm restarted, sent again by the next one; unset until then. */
+			sources?: KeyedSource[];
+	  }
 	| { kind: "delete" };
 
 export interface Notice {

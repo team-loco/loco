@@ -30,7 +30,7 @@ import { useDrafts } from "@/hooks/useDrafts";
 import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { deploymentRegions } from "@/lib/deployment-utils";
-import { toastConnectError } from "@/lib/error-handler";
+import { getErrorMessage, toastConnectError } from "@/lib/error-handler";
 import { pluralize } from "@/lib/format";
 import { bucketAddress } from "@/lib/bucket";
 import { BucketCopyItems } from "@/pages/bucket/BucketCopyItems";
@@ -39,7 +39,13 @@ import { activitySearch, draftSearch, observabilityPath, resourcePath } from "@/
 import { toast } from "@/lib/toast";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { buildRegions, depTag, focusRegion } from "@/pages/resource/model";
-import { createDeployments, currentSources, toastRedeploying, type DeploymentSource } from "@/pages/resource/redeploy";
+import {
+	createDeployments,
+	currentSources,
+	toastRedeploying,
+	withKeys,
+	type KeyedSource,
+} from "@/pages/resource/redeploy";
 import { DiscardDraftDialog } from "@/pages/resources/DiscardDraftDialog";
 
 import { useCells } from "./cells";
@@ -105,7 +111,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 	const queryClient = useQueryClient();
 	const deploy = useMutation(createDeployment);
 	const [rollback, setRollback] = useState<Rollback | null>(null);
-	const [restarting, setRestarting] = useState<DeploymentSource[] | null>(null);
+	const [restarting, setRestarting] = useState<KeyedSource[] | null>(null);
 	const { resource, address } = row;
 	const canWrite = useMyScopes().holds(orgId, workspaceId, Scope.WRITE, resource.id);
 	const env = linkEnvironment(row, environments, active);
@@ -139,18 +145,21 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 			setRollback(null);
 			toast.success(withCode`Rolling back ${resource.name} to ${depTag(to)}`);
 			await refresh();
+			return null;
 		} catch (err) {
 			toastConnectError(err, withCode`Failed to roll back ${resource.name}`);
+			return getErrorMessage(err, "Failed to create deployment");
 		}
 	};
 
-	const restart = async (sources: DeploymentSource[]) => {
+	const restart = async (sources: KeyedSource[]) => {
 		const failures = await createDeployments(deploy.mutateAsync, resource.id, sources, DeploymentTrigger.REDEPLOY);
-		setRestarting(null);
+		if (failures.length === 0) setRestarting(null);
 		await refresh();
 		if (failures.length > 0)
 			toastConnectError(new Error(failures.join("\n")), withCode`Failed to restart ${resource.name}`);
 		else toastRedeploying(resource.name, sources);
+		return failures.length > 0 ? failures.join("\n") : null;
 	};
 
 	return (
@@ -180,7 +189,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 					disabled={!restartable}
 					title={canWrite ? undefined : NEEDS_WRITE}
 					onClick={() => {
-						setRestarting(currentSources(buildRegions(resource, [], envId, environment, row.deployments)));
+						setRestarting(withKeys(currentSources(buildRegions(resource, [], envId, environment, row.deployments))));
 					}}
 				>
 					<RotateCwIcon className="text-fg3" />
@@ -231,7 +240,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 						resourceName={resource.name}
 						running={restarting.map((s) => s.deployment)}
 						pending={deploy.isPending}
-						onConfirm={() => void restart(restarting)}
+						onConfirm={async () => await restart(restarting)}
 					/>
 				)}
 			</Dialog>
@@ -248,7 +257,7 @@ function ResourceActions({ row }: { row: ResourceRow }) {
 						current={rollback.current}
 						regions={deploymentRegions(rollback.target)}
 						pending={deploy.isPending}
-						onConfirm={() => void rollBack(rollback)}
+						onConfirm={async () => await rollBack(rollback)}
 					/>
 				)}
 			</Dialog>

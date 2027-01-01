@@ -48,7 +48,13 @@ import { runtimeEvent } from "@/lib/runtime-events";
 import { NoticeBanner, SecretsChangedNotice } from "@/pages/resource/Banners";
 import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { NotInEnvironment } from "@/pages/resource/NotInEnvironment";
-import { createDeployments, currentSources, toastRedeploying, type DeploymentSource } from "@/pages/resource/redeploy";
+import {
+	createDeployments,
+	currentSources,
+	toastRedeploying,
+	withKeys,
+	type KeyedSource,
+} from "@/pages/resource/redeploy";
 import { RedeployDialogContent, RollbackDialogContent } from "@/pages/resource/Dialogs";
 import { WARNING_WINDOW_MS, newestFirst, recentWarningCount } from "@/pages/resource/events";
 import { IncidentCard } from "@/pages/resource/IncidentCard";
@@ -296,17 +302,18 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 	const specDeployments = specChoices(modal?.kind === "spec" ? modal.shown : [], currents, regions);
 	const rollbackOptions = (names: string[]) => rollbackChoices(names, regions, specDeployments);
 
-	const redeployFrom = async (sources: DeploymentSource[], trigger: DeploymentTrigger) => {
+	const redeployFrom = async (sources: KeyedSource[], trigger: DeploymentTrigger) => {
+		setNotice(null);
 		const failures = await createDeployments(deploy.mutateAsync, resourceId, sources, trigger);
 		void refresh();
 		return failures;
 	};
 
-	const handleRedeploy = async () => {
+	const handleRedeploy = async (sources: KeyedSource[]) => {
+		setModal({ kind: "redeploy", sources });
 		setRedeploying(true);
-		const failures = await redeployFrom(redeploySources, DeploymentTrigger.REDEPLOY);
+		const failures = await redeployFrom(sources, DeploymentTrigger.REDEPLOY);
 		setRedeploying(false);
-		setModal(null);
 		if (failures.length > 0) {
 			setNotice({
 				tone: "bad",
@@ -317,15 +324,19 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				),
 				message: failures.join("\n"),
 			});
-			return;
+			return failures.join("\n");
 		}
-		toastRedeploying(resource.name, redeploySources);
+		setModal(null);
+		toastRedeploying(resource.name, sources);
+		return null;
 	};
 
-	const handleRollback = async (target: Deployment, names: string[]) => {
-		if (!canWrite) return;
-		const failures = await redeployFrom([{ deployment: target, regions: names }], DeploymentTrigger.ROLLBACK);
-		setModal(null);
+	const handleRollback = async (target: Deployment, names: string[], idempotencyKey: string) => {
+		if (!canWrite) return null;
+		const failures = await redeployFrom(
+			[{ deployment: target, regions: names, idempotencyKey }],
+			DeploymentTrigger.ROLLBACK,
+		);
 		if (failures.length > 0) {
 			setNotice({
 				tone: "bad",
@@ -336,8 +347,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				),
 				message: failures.join("\n"),
 			});
-			return;
+			return failures.join("\n");
 		}
+		setModal(null);
 		toast.info(
 			<>
 				Rolling back <InlineCode>{resource.name}</InlineCode> in <InlineCodeList names={names} />
@@ -346,6 +358,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 				description: withCode`New deployment created from ${formatShortId(target.id)} (${depTag(target)}). Replicas are being replaced.`,
 			},
 		);
+		return null;
 	};
 
 	const handleDelete = async () => {
@@ -367,7 +380,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		names: string[] = deploymentRegions(target),
 	) => {
 		if (!canWrite) return;
-		setModal({ kind: "rollback", target, current, regions: names });
+		setModal({ kind: "rollback", target, current, regions: names, idempotencyKey: crypto.randomUUID() });
 	};
 	const openSpec = (dep: Deployment | undefined, shown: Deployment[] = []) => {
 		if (dep !== undefined) setModal({ kind: "spec", deploymentId: dep.id, compareId: null, shown: [dep, ...shown] });
@@ -650,18 +663,18 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 						regions={modal.regions}
 						options={rollbackOptions(modal.regions)}
 						onTarget={(target) => {
-							setModal({ ...modal, target });
+							setModal({ ...modal, target, idempotencyKey: crypto.randomUUID() });
 						}}
 						pending={deploy.isPending}
-						onConfirm={() => void handleRollback(modal.target, modal.regions)}
+						onConfirm={async () => await handleRollback(modal.target, modal.regions, modal.idempotencyKey)}
 					/>
 				)}
 				{modal?.kind === "redeploy" && (
 					<RedeployDialogContent
 						resourceName={resource.name}
-						running={currents}
+						running={(modal.sources ?? redeploySources).map((s) => s.deployment)}
 						pending={redeploying}
-						onConfirm={() => void handleRedeploy()}
+						onConfirm={async () => await handleRedeploy(modal.sources ?? withKeys(redeploySources))}
 					/>
 				)}
 			</Dialog>

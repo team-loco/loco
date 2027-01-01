@@ -12,6 +12,7 @@ import {
 	DropdownMenuRadioItem,
 	DropdownMenuTrigger,
 } from "@/components/design/DropdownMenu";
+import { Notice } from "@/components/design/Notice";
 import { DeploymentStatusBadge } from "@/components/design/StatusBadge";
 import { useNow } from "@/hooks/useNow";
 import { formatRelative, readyMs } from "@/lib/time";
@@ -57,6 +58,16 @@ function RunningSwap({ from, to }: { from: string; to: string }) {
 	);
 }
 
+/** Confirms with `onConfirm`, which returns why it failed, and holds that message until the next confirm. */
+function useConfirm(onConfirm: () => Promise<string | null>) {
+	const [failure, setFailure] = useState<string | null>(null);
+	const confirm = async () => {
+		setFailure(null);
+		setFailure(await onConfirm());
+	};
+	return { confirm, notice: failure !== null && <Notice tone="bad">{failure}</Notice> };
+}
+
 export function RedeployDialogContent({
 	resourceName,
 	running,
@@ -66,20 +77,23 @@ export function RedeployDialogContent({
 	resourceName: string;
 	running: Deployment[];
 	pending: boolean;
-	onConfirm: () => void;
+	/** Returns why the restart failed, or null. */
+	onConfirm: () => Promise<string | null>;
 }) {
+	const { confirm, notice } = useConfirm(onConfirm);
 	const regions = running.flatMap((d) => d.placements.filter((p) => p.live).map((p) => p.region));
 	return (
 		<DialogContent title={withCode`Restart ${resourceName}`} showCloseButton={false}>
-			<DialogBody className="leading-normal text-fg2">
+			<DialogBody className="gap-3.5 leading-normal text-fg2">
 				<span>
 					Replaces every replica in <InlineCodeList names={regions} /> with a fresh one from the same spec. Picks up
 					changed secrets.
 				</span>
+				{notice}
 			</DialogBody>
 			<DialogFooter>
 				<DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-				<Button disabled={pending} onClick={onConfirm}>
+				<Button disabled={pending} onClick={() => void confirm()}>
 					{pending ? "Restarting…" : "Restart"}
 				</Button>
 			</DialogFooter>
@@ -164,8 +178,10 @@ export function RollbackDialogContent({
 	options?: readonly Deployment[];
 	onTarget?: (deployment: Deployment) => void;
 	pending: boolean;
-	onConfirm: () => void;
+	/** Returns why the rollback failed, or null. */
+	onConfirm: () => Promise<string | null>;
 }) {
+	const { confirm, notice } = useConfirm(onConfirm);
 	const [everything, setEverything] = useState(false);
 	const rows = current === undefined ? [] : specRows(current, target);
 	const changes = rows.filter((r) => !r.same);
@@ -239,10 +255,11 @@ export function RollbackDialogContent({
 					<InlineCode>{depTag(target)}</InlineCode>.
 					{current !== undefined && " The running deployment is replaced once the new replicas are ready."}
 				</span>
+				{notice}
 			</DialogBody>
 			<DialogFooter>
 				<DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-				<Button disabled={pending} onClick={onConfirm}>
+				<Button disabled={pending} onClick={() => void confirm()}>
 					{pending ? "Rolling back…" : "Roll back"}
 				</Button>
 			</DialogFooter>

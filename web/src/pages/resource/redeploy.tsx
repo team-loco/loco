@@ -14,6 +14,15 @@ export interface DeploymentSource {
 	regions: string[];
 }
 
+/** A source and the key every confirm of its deployment sends, so a retry after a lost reply deploys once. */
+export interface KeyedSource extends DeploymentSource {
+	idempotencyKey: string;
+}
+
+export function withKeys(sources: readonly DeploymentSource[]): KeyedSource[] {
+	return sources.map((source) => ({ ...source, idempotencyKey: crypto.randomUUID() }));
+}
+
 /** The running deployments of the regions that serve one, with the regions each one serves. */
 export function currentSources(regions: readonly RegionView[]): DeploymentSource[] {
 	const sources = new Map<string, DeploymentSource>();
@@ -31,11 +40,11 @@ export function currentSources(regions: readonly RegionView[]): DeploymentSource
 export async function createDeployments(
 	create: (request: MessageInitShape<typeof CreateDeploymentRequestSchema>) => Promise<unknown>,
 	resourceId: string,
-	sources: readonly DeploymentSource[],
+	sources: readonly KeyedSource[],
 	trigger: DeploymentTrigger,
 ): Promise<string[]> {
 	const failures: string[] = [];
-	for (const { deployment: d, regions } of sources) {
+	for (const { deployment: d, regions, idempotencyKey } of sources) {
 		try {
 			await create({
 				resourceId,
@@ -43,7 +52,7 @@ export async function createDeployments(
 				environmentId: d.environmentId,
 				trigger,
 				sourceDeploymentId: d.id,
-				idempotencyKey: crypto.randomUUID(),
+				idempotencyKey,
 			});
 		} catch (err) {
 			failures.push(`${regions.join(", ")}: ${getErrorMessage(err, "Failed to create deployment")}`);

@@ -2,10 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { InlineCodeList, withCode } from "@/components/design/InlineCode";
 import { callUnaryMethod, useMutation, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { create, toJsonString } from "@bufbuild/protobuf";
-import { useRef, useState } from "react";
-import { CreateDeploymentRequestSchema } from "@gen/loco/deployment/v1/deployment_pb";
-import { createDeployment } from "@gen/loco/deployment/v1/deployment-DeploymentService_connectquery";
+import { useState } from "react";
 import { createResourceDomain, deleteResourceDomain } from "@gen/loco/domain/v1/domain-DomainService_connectquery";
 import { DomainSource } from "@gen/loco/domain/v1/domain_pb";
 import {
@@ -21,6 +18,7 @@ import { environmentStatus } from "@/lib/resource-status";
 import { getErrorMessage } from "@/lib/error-handler";
 
 import { GROUPS, ROWS, sectionId, type RowId } from "./settings-groups";
+import { useKeyedDeployment } from "@/hooks/useKeyedDeployment";
 import { currentSources } from "./redeploy";
 import { refreshVariables } from "./variables";
 
@@ -85,11 +83,9 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 	const update = useMutation(updateResource);
 	const addDomain = useMutation(createResourceDomain);
 	const removeDomain = useMutation(deleteResourceDomain);
-	const deploy = useMutation(createDeployment);
+	const deploy = useKeyedDeployment();
 	const transport = useTransport();
 	const queryClient = useQueryClient();
-	// The key of each deployment whose reply has not arrived, by its request: sending it again repeats nothing.
-	const keysRef = useRef(new Map<string, string>());
 
 	// The API refuses stale settings with FAILED_PRECONDITION; only what moved since the page loaded it means
 	// someone else saved first.
@@ -258,19 +254,14 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		};
 		const savedRegions: string[] = [];
 		for (const planned of sent) {
-			const request = create(CreateDeploymentRequestSchema, {
-				resourceId,
-				environmentId,
-				...planned,
-				saveMask: { paths: savedPaths(draft) },
-				removeHealthCheck: draft.health?.form.enabled === false,
-			});
-			const content = toJsonString(CreateDeploymentRequestSchema, request);
-			const idempotencyKey = keysRef.current.get(content) ?? crypto.randomUUID();
-			keysRef.current.set(content, idempotencyKey);
 			try {
-				await deploy.mutateAsync({ ...request, idempotencyKey });
-				keysRef.current.delete(content);
+				await deploy({
+					resourceId,
+					environmentId,
+					...planned,
+					saveMask: { paths: savedPaths(draft) },
+					removeHealthCheck: draft.health?.form.enabled === false,
+				});
 				savedRegions.push(...planned.regions);
 			} catch (err) {
 				const replaced = (latest: Resource | undefined) =>
