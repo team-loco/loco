@@ -59,7 +59,7 @@ func (s Service) Running() bool {
 // here reports whether the environment has anything of the service to delete.
 func (s Service) here() bool {
 	if s.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME {
-		return s.holdsVolume()
+		return s.State.Volume != nil && !s.Disk.Deleting
 	}
 	return !s.Elsewhere || s.Running() || len(s.State.Domains) != 0
 }

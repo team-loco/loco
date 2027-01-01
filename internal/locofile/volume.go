@@ -85,14 +85,6 @@ func validateVolume(path string, volume Volume) []error {
 	return errs
 }
 
-// volumeUser is a service or job with a volume.
-type volumeUser struct {
-	path       string
-	mount      *VolumeMount
-	regions    []string
-	oneReplica bool
-}
-
 // validateMounts checks the volumes the services and jobs of one environment use, where suffix
 // names the environment in an error's path.
 func validateMounts(
@@ -101,45 +93,38 @@ func validateMounts(
 	volumes map[string]Volume,
 	suffix string,
 ) []error {
-	users := make([]volumeUser, 0, len(services)+len(jobs))
-	for _, name := range sortedKeys(services) {
-		service := services[name]
-		users = append(users, volumeUser{
-			path: servicePath(name), mount: service.Volume, regions: sortedKeys(service.Regions),
-			oneReplica: !slices.ContainsFunc(slices.Collect(maps.Values(service.Regions)), Region.scales),
-		})
-	}
-	for _, name := range sortedKeys(jobs) {
-		users = append(users, volumeUser{
-			path: entryPath(keyJobs, name), mount: jobs[name].Volume, regions: sortedKeys(jobs[name].Regions),
-			oneReplica: true,
-		})
-	}
 	var errs []error
 	usedBy := map[string]string{}
-	for _, user := range users {
-		if user.mount == nil {
-			continue
+	fail := func(path string, err error) {
+		errs = append(errs, &FieldError{Path: path + suffix, Err: err})
+	}
+	check := func(path string, mount *VolumeMount, regions []string) {
+		if mount == nil {
+			return
 		}
-		fail := func(field string, err error) {
-			errs = append(errs, &FieldError{Path: user.path + field + suffix, Err: err})
-		}
-		name := user.mount.Name
-		volume, declared := volumes[name]
+		volume, declared := volumes[mount.Name]
 		if !declared {
-			fail(".volume.name", fmt.Errorf("%w: %s", ErrVolumeUnknown, name))
-			continue
+			fail(path+".volume.name", fmt.Errorf("%w: %s", ErrVolumeUnknown, mount.Name))
+			return
 		}
-		if other, taken := usedBy[name]; taken {
-			fail(".volume.name", fmt.Errorf("%w: %s uses %s", ErrVolumeShared, other, name))
+		if other, taken := usedBy[mount.Name]; taken {
+			fail(path+".volume.name", fmt.Errorf("%w: %s uses %s", ErrVolumeShared, other, mount.Name))
 		}
-		usedBy[name] = user.path
-		if !slices.Equal(user.regions, []string{volume.Region}) {
-			fail(".regions", fmt.Errorf("%w: %s is in %s", ErrVolumeRegions, name, volume.Region))
+		usedBy[mount.Name] = path
+		if !slices.Equal(regions, []string{volume.Region}) {
+			fail(path+".regions", fmt.Errorf("%w: %s is in %s", ErrVolumeRegions, mount.Name, volume.Region))
 		}
-		if !user.oneReplica {
-			fail(".regions", ErrVolumeReplicas)
+	}
+	for _, name := range sortedKeys(services) {
+		service := services[name]
+		check(servicePath(name), service.Volume, sortedKeys(service.Regions))
+		scales := slices.ContainsFunc(slices.Collect(maps.Values(service.Regions)), Region.scales)
+		if service.Volume != nil && scales {
+			fail(servicePath(name)+".regions", ErrVolumeReplicas)
 		}
+	}
+	for _, name := range sortedKeys(jobs) {
+		check(entryPath(keyJobs, name), jobs[name].Volume, sortedKeys(jobs[name].Regions))
 	}
 	return errs
 }

@@ -59,11 +59,6 @@ type Disk struct {
 	LargestFreeBytes *int64
 }
 
-// holdsVolume reports whether the environment holds the volume and is not deleting it.
-func (s Service) holdsVolume() bool {
-	return s.State.Volume != nil && !s.Disk.Deleting
-}
-
 func flattenVolume(volume *Volume) map[string]string {
 	return map[string]string{PathRegion: volume.Region, pathSize: formatInt(volume.SizeGiB) + "Gi"}
 }
