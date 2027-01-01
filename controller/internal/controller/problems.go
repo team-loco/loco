@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"slices"
 	"time"
 
 	corev1 "k8s.io/api/core/v1"
@@ -65,18 +66,21 @@ func replicaProblemReason(
 // unschedulableAt is when a pod without a node is a problem: at once, or after volumeReleaseTime while the
 // previous replica releases the volume. It is false for a pod the scheduler did not refuse.
 func unschedulableAt(pod corev1.Pod) (time.Time, bool) {
-	for _, condition := range pod.Status.Conditions {
-		if condition.Type != corev1.PodScheduled || condition.Status != corev1.ConditionFalse ||
-			condition.Reason != corev1.PodReasonUnschedulable {
-			continue
-		}
-		at := condition.LastTransitionTime.Time
-		if schedulingDetail(condition.Message) == detailVolumeInUse {
-			at = at.Add(volumeReleaseTime)
-		}
-		return at, true
+	index := slices.IndexFunc(pod.Status.Conditions, refusedByScheduler)
+	if index < 0 {
+		return time.Time{}, false
 	}
-	return time.Time{}, false
+	condition := pod.Status.Conditions[index]
+	at := condition.LastTransitionTime.Time
+	if schedulingDetail(condition.Message) == detailVolumeInUse {
+		at = at.Add(volumeReleaseTime)
+	}
+	return at, true
+}
+
+func refusedByScheduler(condition corev1.PodCondition) bool {
+	notScheduled := condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse
+	return notScheduled && condition.Reason == corev1.PodReasonUnschedulable
 }
 
 func waitingProblemReason(reason string) loco.ProblemReason {
