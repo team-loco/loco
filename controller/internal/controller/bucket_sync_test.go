@@ -19,6 +19,7 @@ const (
 	testCurrentSecret  = "current-secret"
 	testPreviousSecret = "previous-secret"
 	testGroup          = "bucket-uploads"
+	testExpiryPrefix   = "tmp/"
 )
 
 func newTestStore(t *testing.T) (*fakeRustFS, *rustfs.Client) {
@@ -31,7 +32,7 @@ func TestSyncBucketSetsRulesPoliciesAndLiveKeys(t *testing.T) {
 	fake, store := newTestStore(t)
 	spec := &locov1alpha1.BucketSpec{
 		BucketName:  testBucketName,
-		ExpiryRules: []locov1alpha1.BucketExpiryRule{{Prefix: "", Days: 30}, {Prefix: "tmp/", Days: 1}},
+		ExpiryRules: []locov1alpha1.BucketExpiryRule{{Prefix: "", Days: 30}, {Prefix: testExpiryPrefix, Days: 1}},
 	}
 	pairs := []bucketKeyPair{{testCurrentKey, testCurrentSecret}, {testPreviousKey, testPreviousSecret}}
 
@@ -123,6 +124,32 @@ func TestSyncBucketPausesWritesWhileItsOrganizationIsFull(t *testing.T) {
 		if got := fake.state().groups[testGroup].policy; got != step.wantPolicy {
 			t.Errorf("organization full %t with %d keys: policy %q, want %q",
 				step.full, len(step.keys), got, step.wantPolicy)
+		}
+	}
+}
+
+func TestSyncBucketStopsWritesAndExpiryWhileItsOrganizationIsSuspended(t *testing.T) {
+	fake, store := newTestStore(t)
+	keys := []bucketKeyPair{{testCurrentKey, testCurrentSecret}}
+	spec := &locov1alpha1.BucketSpec{
+		BucketName: testBucketName, ExpiryRules: []locov1alpha1.BucketExpiryRule{{Prefix: testExpiryPrefix, Days: 1}},
+	}
+	for _, suspended := range []bool{false, true, false} {
+		spec.OrgSuspended = suspended
+		if err := syncBucket(t.Context(), store, testOwner, spec, keys); err != nil {
+			t.Fatalf("sync: %v", err)
+		}
+		state := fake.state()
+		wantPolicy := testGroup
+		if suspended {
+			wantPolicy = pausedPolicy(testBucketName)
+		}
+		if got := state.groups[testGroup].policy; got != wantPolicy {
+			t.Errorf("suspended %t: policy %q, want %q", suspended, got, wantPolicy)
+		}
+		lifecycle := state.buckets[testBucketName].lifecycle
+		if expires := strings.Contains(lifecycle, "<Expiration>"); expires == suspended {
+			t.Errorf("suspended %t: lifecycle %s", suspended, lifecycle)
 		}
 	}
 }

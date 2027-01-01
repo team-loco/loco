@@ -288,8 +288,17 @@ message SyncResponse {
 // KeepWorkspaces is the complete set of workspace environments the cluster keeps.
 message KeepWorkspaces {
   repeated Environment environments = 1;
-  // Placements reported by this cluster that have no row in the API.
+  // Placements reported by this cluster that have no row in the API. The agent keeps the ones that
+  // hold data.
   repeated string orphan_placement_ids = 2 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  // Placements the API deleted whose Delete failed on every attempt. The agent deletes them,
+  // data included.
+  repeated string failed_delete_placement_ids = 3 [(buf.validate.field).repeated = {
     max_items: 1000
     items: {
       string: {uuid: true}

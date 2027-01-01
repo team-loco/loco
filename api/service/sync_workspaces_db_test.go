@@ -76,7 +76,7 @@ func TestKeptWorkspacesLeaveOutADeletedWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 	session, sent := recordingSession(f)
-	if err := session.sendKeptWorkspaces(ctx, nil); err != nil {
+	if err := session.sendKeptWorkspaces(ctx, unlistedPlacements{}); err != nil {
 		t.Fatal(err)
 	}
 	if ids, _ := lastKeptWorkspaces(t, *sent); len(ids) != 0 {
@@ -95,7 +95,7 @@ func TestKeptWorkspacesAreNotSentWhenTheQueryFails(t *testing.T) {
 	session, sent := recordingSession(f)
 	session.server.db = closed
 	session.server.queries = genDb.New(closed)
-	if err := session.sendKeptWorkspaces(t.Context(), nil); err == nil {
+	if err := session.sendKeptWorkspaces(t.Context(), unlistedPlacements{}); err == nil {
 		t.Fatal("a failed workspace query returned nil")
 	}
 	if len(*sent) != 0 {
@@ -169,7 +169,7 @@ func TestKeptEnvironmentsFollowClusterPlacementGrace(t *testing.T) {
 	check := func(want ...string) {
 		t.Helper()
 		*sent = nil
-		if err := session.sendKeptWorkspaces(ctx, nil); err != nil {
+		if err := session.sendKeptWorkspaces(ctx, unlistedPlacements{}); err != nil {
 			t.Fatal(err)
 		}
 		environments := (*sent)[0].GetKeepWorkspaces().GetEnvironments()
@@ -235,18 +235,24 @@ func TestKeptWorkspacesBoundsOrphanChunks(t *testing.T) {
 	for i := range ids {
 		ids[i] = uuid.NewString()
 	}
-	if err := session.sendKeptWorkspaces(t.Context(), ids); err != nil {
+	if err := session.sendKeptWorkspaces(
+		t.Context(), unlistedPlacements{orphans: ids, failedDeletes: ids[:1]},
+	); err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	var got, failedDeletes []string
 	for _, msg := range *sent {
 		if err := protovalidate.Validate(msg); err != nil {
 			t.Fatal(err)
 		}
+		failedDeletes = append(failedDeletes, msg.GetKeepWorkspaces().GetFailedDeletePlacementIds()...)
 		got = append(got, msg.GetKeepWorkspaces().GetOrphanPlacementIds()...)
 	}
 	if len(*sent) != 2 || !slices.Equal(got, ids) {
 		t.Fatalf("sent %d messages containing %d IDs, want two messages containing every orphan", len(*sent), len(got))
+	}
+	if !slices.Equal(failedDeletes, ids[:1]) {
+		t.Fatalf("sent failed deletes %v, want %v once", failedDeletes, ids[:1])
 	}
 	if err := protovalidate.Validate(&agentv1.KeepWorkspaces{OrphanPlacementIds: ids}); err == nil {
 		t.Fatal("oversized orphan list passed validation")

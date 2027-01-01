@@ -253,7 +253,8 @@ func TestPruningIncludesFailedDeletionAfterParentDeletion(t *testing.T) {
 			}
 			prune := (*sent)[0].GetKeepWorkspaces()
 			if len(prune.GetEnvironments()) != 0 ||
-				!slices.Equal(prune.GetOrphanPlacementIds(), []string{retired.ID.String()}) {
+				len(prune.GetOrphanPlacementIds()) != 0 ||
+				!slices.Equal(prune.GetFailedDeletePlacementIds(), []string{retired.ID.String()}) {
 				t.Fatalf("prune = %v, want failed deletion pruned without retaining its namespace", prune)
 			}
 		})

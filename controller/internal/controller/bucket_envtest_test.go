@@ -51,7 +51,7 @@ func newBucketFixtureFor(name, bucket string) *bucketFixture {
 			EnvironmentID: "env-bucket-" + name, EnvironmentName: testEnvironmentName, DeploymentID: "d-" + name,
 			BucketSpec: &locov1alpha1.BucketSpec{
 				BucketName:   bucket,
-				ExpiryRules:  []locov1alpha1.BucketExpiryRule{{Prefix: "tmp/", Days: 7}},
+				ExpiryRules:  []locov1alpha1.BucketExpiryRule{{Prefix: testExpiryPrefix, Days: 7}},
 				EnvSecretRef: &locov1alpha1.EnvSecretRef{Name: "env-" + placementID, Revision: 1},
 			},
 		},

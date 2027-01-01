@@ -144,7 +144,8 @@ curl -sS "$LOCO_API/loco.admin.v1.OrgAdminService/SuspendOrg" \
 
 While an organization is suspended:
 
-- Every application of its workspaces is removed from its cluster, so none of its pods run. Services, specs, secrets, domains and deployment history stay as they are.
+- Every service and job of its workspaces is removed from its cluster, so none of its pods run. Services, specs, secrets, domains and deployment history stay as they are.
+- Its buckets stay on their clusters with every object. Reads, lists, deletes and existing links to objects keep working; uploads fail, in the dashboard and CLI with the reason and in S3 clients with `AccessDenied`. Expiry rules delete nothing until the organization is resumed, and then delete what came due meanwhile.
 - Its queued and running builds are canceled.
 - Deployments, applies that deploy, scaling and new builds fail with `FailedPrecondition` and the reason, so `loco deploy` fails too.
 - Reads, secret and domain changes, deletes and member changes keep working.

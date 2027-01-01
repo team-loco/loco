@@ -1815,10 +1815,14 @@ func (*SyncResponse_JobMissedAck) isSyncResponse_Message() {}
 type KeepWorkspaces struct {
 	state        protoimpl.MessageState        `protogen:"open.v1"`
 	Environments []*KeepWorkspaces_Environment `protobuf:"bytes,1,rep,name=environments,proto3" json:"environments,omitempty"`
-	// Placements reported by this cluster that have no row in the API.
+	// Placements reported by this cluster that have no row in the API. The agent keeps the ones that
+	// hold data.
 	OrphanPlacementIds []string `protobuf:"bytes,2,rep,name=orphan_placement_ids,json=orphanPlacementIds,proto3" json:"orphan_placement_ids,omitempty"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// Placements the API deleted whose Delete failed on every attempt. The agent deletes them,
+	// data included.
+	FailedDeletePlacementIds []string `protobuf:"bytes,3,rep,name=failed_delete_placement_ids,json=failedDeletePlacementIds,proto3" json:"failed_delete_placement_ids,omitempty"`
+	unknownFields            protoimpl.UnknownFields
+	sizeCache                protoimpl.SizeCache
 }
 
 func (x *KeepWorkspaces) Reset() {
@@ -1861,6 +1865,13 @@ func (x *KeepWorkspaces) GetEnvironments() []*KeepWorkspaces_Environment {
 func (x *KeepWorkspaces) GetOrphanPlacementIds() []string {
 	if x != nil {
 		return x.OrphanPlacementIds
+	}
+	return nil
+}
+
+func (x *KeepWorkspaces) GetFailedDeletePlacementIds() []string {
+	if x != nil {
+		return x.FailedDeletePlacementIds
 	}
 	return nil
 }
@@ -2963,11 +2974,13 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\x0fkeep_workspaces\x18\x06 \x01(\v2\x1d.loco.agent.v1.KeepWorkspacesH\x00R\x0ekeepWorkspaces\x12:\n" +
 	"\vjob_run_ack\x18\a \x01(\v2\x18.loco.agent.v1.JobRunAckH\x00R\tjobRunAck\x12C\n" +
 	"\x0ejob_missed_ack\x18\b \x01(\v2\x1b.loco.agent.v1.JobMissedAckH\x00R\fjobMissedAckB\t\n" +
-	"\amessage\"\x90\x02\n" +
+	"\amessage\"\xe1\x02\n" +
 	"\x0eKeepWorkspaces\x12M\n" +
 	"\fenvironments\x18\x01 \x03(\v2).loco.agent.v1.KeepWorkspaces.EnvironmentR\fenvironments\x12B\n" +
 	"\x14orphan_placement_ids\x18\x02 \x03(\tB\x10\xbaH\r\x92\x01\n" +
-	"\x10\xe8\a\"\x05r\x03\xb0\x01\x01R\x12orphanPlacementIds\x1ak\n" +
+	"\x10\xe8\a\"\x05r\x03\xb0\x01\x01R\x12orphanPlacementIds\x12O\n" +
+	"\x1bfailed_delete_placement_ids\x18\x03 \x03(\tB\x10\xbaH\r\x92\x01\n" +
+	"\x10\xe8\a\"\x05r\x03\xb0\x01\x01R\x18failedDeletePlacementIds\x1ak\n" +
 	"\vEnvironment\x12+\n" +
 	"\fworkspace_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\vworkspaceId\x12/\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\renvironmentId\"a\n" +

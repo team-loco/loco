@@ -14464,7 +14464,17 @@
             },
             "title": "orphan_placement_ids",
             "maxItems": 1000,
-            "description": "Placements reported by this cluster that have no row in the API."
+            "description": "Placements reported by this cluster that have no row in the API. The agent keeps the ones that\n hold data."
+          },
+          "failedDeletePlacementIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "failed_delete_placement_ids",
+            "maxItems": 1000,
+            "description": "Placements the API deleted whose Delete failed on every attempt. The agent deletes them,\n data included."
           }
         },
         "title": "KeepWorkspaces",

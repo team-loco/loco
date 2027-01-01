@@ -192,12 +192,15 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	}
 }
 
-// queuePrune hands keep to the prune worker, adding the orphans of a request the worker has not
+// queuePrune hands keep to the prune worker, adding the placements of a request the worker has not
 // taken yet. The receive loop is the only sender, so after the drain the send finds the slot empty.
 func queuePrune(prunes chan *agentv1.KeepWorkspaces, keep *agentv1.KeepWorkspaces) {
 	select {
 	case waiting := <-prunes:
 		keep.OrphanPlacementIds = append(waiting.GetOrphanPlacementIds(), keep.GetOrphanPlacementIds()...)
+		keep.FailedDeletePlacementIds = append(
+			waiting.GetFailedDeletePlacementIds(), keep.GetFailedDeletePlacementIds()...,
+		)
 	default:
 	}
 	prunes <- keep
@@ -211,7 +214,7 @@ func (a *Agent) runPrunes(ctx context.Context, prunes <-chan *agentv1.KeepWorksp
 		case <-ctx.Done():
 			return
 		case keep := <-prunes:
-			err := a.applier.KeepWorkspaces(ctx, keep.GetEnvironments(), keep.GetOrphanPlacementIds())
+			err := a.applier.KeepWorkspaces(ctx, keep)
 			if err != nil && ctx.Err() == nil {
 				slog.ErrorContext(ctx, "failed to prune workspaces", "error", err)
 			}

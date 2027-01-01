@@ -186,8 +186,8 @@ func ensureOrganizationActive(ctx context.Context, qtx *genDb.Queries, resourceI
 }
 
 // checkOrganizationActive is ensureOrganizationActive for a resource the caller holds, which SuspendOrg waits on.
-func checkOrganizationActive(ctx context.Context, qtx *genDb.Queries, resourceID uuid.UUID) error {
-	reason, err := qtx.GetResourceOrganizationSuspension(ctx, resourceID)
+func checkOrganizationActive(ctx context.Context, q genDb.Querier, resourceID uuid.UUID) error {
+	reason, err := q.GetResourceOrganizationSuspension(ctx, resourceID)
 	return organizationActive(reason, err)
 }
 

@@ -111,13 +111,17 @@ func (s *ResourceServer) AbortBucketUpload(
 	return &resourcev1.AbortBucketUploadResponse{}, nil
 }
 
-// bucketUploads is bucketObjects for an upload, refused while the organization's uploads are paused.
+// bucketUploads is bucketObjects for an upload, refused while the organization is suspended or its uploads
+// are paused.
 func (s *ResourceServer) bucketUploads(
 	ctx context.Context,
 	rawResourceID, rawEnvironmentID string,
 ) (*bucketobjects.Client, bucketTarget, error) {
 	client, target, err := s.bucketObjects(ctx, rawResourceID, rawEnvironmentID, actions.UploadBucketObject)
 	if err != nil {
+		return nil, bucketTarget{}, err
+	}
+	if err = checkOrganizationActive(ctx, s.queries, target.resource.ID); err != nil {
 		return nil, bucketTarget{}, err
 	}
 	owner, err := s.queries.GetWorkspaceOrganizationIDByResourceID(ctx, target.resource.ID)

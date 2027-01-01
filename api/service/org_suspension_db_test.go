@@ -401,3 +401,42 @@ func TestSuspensionCancelsBuildsAndRefusesNewOnes(t *testing.T) {
 	_, _, err := f.server.queueBuild(f.ctx, f.pool, uuid.MustParse(fresh), resourceID)
 	wantSuspendedError(t, err)
 }
+
+func TestSuspensionKeepsTheBucketOnItsCluster(t *testing.T) {
+	t.Parallel()
+	b := newBucketFixture(t)
+	stored := b.bucketPlacement(t)
+	// pending is what the API sends a cluster that holds the bucket at revision.
+	pending := func(revision int64) []*agentv1.SyncResponse {
+		t.Helper()
+		var sent []*agentv1.SyncResponse
+		session := newSyncSession(b.agent, stored.ClusterID, skipKeptWorkspaces(func(msg *agentv1.SyncResponse) error {
+			sent = append(sent, msg)
+			return nil
+		}))
+		entry := &agentv1.InventoryEntry{PlacementId: stored.ID.String(), Revision: revision}
+		if err := session.reconcileInventory(
+			t.Context(), &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{entry}},
+		); err != nil {
+			t.Fatalf("reconcile inventory: %v", err)
+		}
+		return sent
+	}
+
+	b.mustSuspend(t)
+	sent := pending(stored.DesiredRevision)
+	if len(sent) != 1 || sent[0].GetApply() == nil {
+		t.Fatalf("sent %v to a suspended organization's cluster, want the bucket applied", sent)
+	}
+	suspended := b.bucketPlacement(t)
+	b.agent.recordApplied(t.Context(), stored.ClusterID, applied(stored.ID, suspended.DesiredRevision))
+	if sent = pending(suspended.DesiredRevision); len(sent) != 0 {
+		t.Fatalf("sent %v to a cluster that holds the suspended bucket, want nothing", sent)
+	}
+
+	b.mustResume(t)
+	sent = pending(suspended.DesiredRevision)
+	if len(sent) != 1 || !bytes.Equal(sent[0].GetApply().GetApplication(), stored.DesiredSpec) {
+		t.Fatalf("sent %v after the resume, want an Apply of the original spec", sent)
+	}
+}

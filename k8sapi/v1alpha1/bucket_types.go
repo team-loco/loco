@@ -23,6 +23,11 @@ type BucketSpec struct {
 	// +optional
 	OrgStorageFull bool `json:"orgStorageFull,omitempty"`
 
+	// OrgSuspended pauses the bucket's writes and its expiry rules while its organization is suspended.
+	// Reads, lists and deletes still work.
+	// +optional
+	OrgSuspended bool `json:"orgSuspended,omitempty"`
+
 	// ExpiryRules delete objects a number of days after they were written. Where rules overlap,
 	// the one with fewer days wins.
 	// +optional

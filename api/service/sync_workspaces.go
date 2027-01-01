@@ -13,7 +13,7 @@ import (
 const orphanPlacementChunkEntries = 1000
 
 // sendKeptWorkspaces keeps environments with an open placement window or one closed within the grace.
-func (ss *syncSession) sendKeptWorkspaces(ctx context.Context, orphanIDs []string) error {
+func (ss *syncSession) sendKeptWorkspaces(ctx context.Context, unlisted unlistedPlacements) error {
 	environments, err := ss.server.queries.ListClusterEnvironmentsSince(ctx, genDb.ListClusterEnvironmentsSinceParams{
 		ClusterID: ss.clusterID,
 		Since:     time.Now().Add(-ss.server.config.WorkspaceNamespaceGrace),
@@ -28,14 +28,16 @@ func (ss *syncSession) sendKeptWorkspaces(ctx context.Context, orphanIDs []strin
 		})
 	}
 	for {
-		n := min(len(orphanIDs), orphanPlacementChunkEntries)
-		kept.OrphanPlacementIds = orphanIDs[:n]
+		n := min(len(unlisted.orphans), orphanPlacementChunkEntries)
+		m := min(len(unlisted.failedDeletes), orphanPlacementChunkEntries)
+		kept.OrphanPlacementIds = unlisted.orphans[:n]
+		kept.FailedDeletePlacementIds = unlisted.failedDeletes[:m]
 		msg := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_KeepWorkspaces{KeepWorkspaces: kept}}
 		if err := ss.sendFn(msg); err != nil {
 			return fmt.Errorf("send kept workspaces: %w", err)
 		}
-		orphanIDs = orphanIDs[n:]
-		if len(orphanIDs) == 0 {
+		unlisted = unlistedPlacements{orphans: unlisted.orphans[n:], failedDeletes: unlisted.failedDeletes[m:]}
+		if len(unlisted.orphans) == 0 && len(unlisted.failedDeletes) == 0 {
 			return nil
 		}
 		kept = &agentv1.KeepWorkspaces{Environments: kept.GetEnvironments()}

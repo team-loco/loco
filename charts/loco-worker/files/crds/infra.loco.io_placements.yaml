@@ -167,6 +167,11 @@ spec:
                       OrgStorageFull pauses the bucket's writes: every bucket of its organization together stores the
                       organization's bucket storage limit or more. Reads, lists and deletes still work.
                     type: boolean
+                  orgSuspended:
+                    description: |-
+                      OrgSuspended pauses the bucket's writes and its expiry rules while its organization is suspended.
+                      Reads, lists and deletes still work.
+                    type: boolean
                 required:
                 - bucketName
                 type: object
