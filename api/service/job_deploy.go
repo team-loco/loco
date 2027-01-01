@@ -213,6 +213,9 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if err = checkRunRevision(config, input.runRevision); err != nil {
 		return uuid.Nil, err
 	}
+	if err = checkBaseDeployment(ctx, qtx, config, req); err != nil {
+		return uuid.Nil, err
+	}
 	if len(regions) == 0 {
 		regions = regiontarget.Enabled(resourceSpec.GetJob().GetRegions())
 	}
@@ -235,6 +238,10 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if err != nil {
 		return uuid.Nil, err
 	}
+	run, err := requestedRun(config, req, merged)
+	if err != nil {
+		return uuid.Nil, err
+	}
 	requested := uuid.Must(uuid.NewV7())
 	deploymentID, err := createDeployment(ctx, qtx, &counts, newDeployment{
 		params: genDb.CreateDeploymentParams{
@@ -252,7 +259,7 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 		resolved: resolved,
 		targets:  targets,
 		render:   render.payload,
-		intent:   requestedDeployment,
+		run:      run,
 	})
 	if err != nil {
 		return uuid.Nil, err

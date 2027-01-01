@@ -9,6 +9,7 @@ import {
 	FailurePolicySchema,
 	HealthCheckConfigSchema,
 	RestartPolicy,
+	type Deployment,
 	type FailurePolicy,
 	ObservabilityConfigSchema,
 	type ObservabilityConfig,
@@ -173,6 +174,8 @@ export interface Baseline {
 	scaling: Record<string, Scaling>;
 	regions: Record<string, boolean>;
 	isPublic: boolean;
+	/** The settings the running deployments disagree on. Setting one to the value shown still changes the others. */
+	mixed: ReadonlySet<keyof SettingsDraft>;
 }
 
 /** A variable added in the settings, before it has a name the deployments know. */
@@ -184,6 +187,21 @@ export interface AddedVariable {
 
 function deployedRegions(regions: RegionView[]): RegionView[] {
 	return regions.filter(isDeployed);
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function mixedSettings(running: Deployment[]): ReadonlySet<keyof SettingsDraft> {
+	const settings = running.flatMap((deployment) => {
+		const svc = getServiceSpec(deployment);
+		if (svc === undefined) return [];
+		const { port, command, args, build, observability } = svc;
+		return [{ port, command, args, image: build?.image, observability: observabilitySettings(observability) }];
+	});
+	const [first] = settings;
+	if (first === undefined) return new Set();
+	const keys = Object.keys(first) as (keyof typeof first)[];
+	return new Set(keys.filter((key) => settings.some((other) => !same(other[key], first[key]))));
 }
 
 function templateRegion(regions: RegionView[]): RegionView | undefined {
@@ -256,6 +274,7 @@ export function baseline(
 		),
 		regions: Object.fromEntries(regions.map((r) => [r.name, isDeployed(r) || configured.includes(r.name)])),
 		isPublic,
+		mixed: mixedSettings(running),
 	};
 }
 
@@ -281,6 +300,7 @@ export function resolved(draft: SettingsDraft, base: Baseline): Baseline {
 		scaling: { ...base.scaling, ...draft.scaling },
 		regions: { ...base.regions, ...draft.regions },
 		isPublic: draft.isPublic ?? base.isPublic,
+		mixed: base.mixed,
 	};
 }
 
@@ -347,7 +367,8 @@ export function editHealth(edit: HealthEdit | undefined, base: Baseline, patch: 
 
 /**
  * The draft's changes as the pending list names them: fields typed back to their baseline value are
- * left out, so nothing unlisted is validated, planned or saved. The editor keeps the raw draft.
+ * left out, so nothing unlisted is validated, planned or saved. A field the running deployments
+ * disagree on stays. The editor keeps the raw draft.
  */
 export function effectiveDraft(draft: SettingsDraft, base: Baseline): SettingsDraft {
 	const next = resolved(draft, base);
@@ -362,7 +383,9 @@ export function effectiveDraft(draft: SettingsDraft, base: Baseline): SettingsDr
 			next.observability.injectOtel === base.observability.injectOtel &&
 			!differs(next.observability.traceSampling, base.observability.traceSampling),
 	};
-	return Object.fromEntries(Object.entries(draft).filter(([k]) => unchanged[k] !== true));
+	return Object.fromEntries(
+		Object.entries(draft).filter(([k]) => unchanged[k] !== true || base.mixed.has(k as keyof SettingsDraft)),
+	);
 }
 
 export function omit(draft: SettingsDraft, keys: readonly (keyof SettingsDraft)[]): SettingsDraft {
@@ -544,9 +567,22 @@ function applyDraft(
 }
 
 interface PlannedDeploy {
+	/** The running deployment the spec edits. */
+	baseDeploymentId: string;
 	commit: SourceCommit | undefined;
 	regions: string[];
 	spec: DeploymentSpec;
+}
+
+/** The settings a deployment of the draft stores, as CreateDeployment's save_mask names them. */
+export function savedPaths(draft: SettingsDraft): string[] {
+	return [
+		...(draft.image === undefined ? [] : ["build"]),
+		...(variablesChanged(draft) ? ["env"] : []),
+		...(draft.command === undefined ? [] : ["command"]),
+		...(draft.args === undefined ? [] : ["args"]),
+		...(draft.port === undefined ? [] : ["port"]),
+	];
 }
 
 export function variablesChanged(draft: SettingsDraft): boolean {
@@ -565,7 +601,7 @@ export function plainEnv(current: Record<string, string>, draft: SettingsDraft):
 	return Object.fromEntries([...kept, ...fresh]);
 }
 
-/** Why each added variable cannot be saved, by its id. */
+/** Why each added variable cannot be saved, by its id. One already saved with the same value can. */
 export function addedProblems(draft: SettingsDraft, current: Record<string, string>): Map<string, ReactNode> {
 	const problems = new Map<string, ReactNode>();
 	const added = draft.added ?? [];
@@ -577,7 +613,10 @@ export function addedProblems(draft: SettingsDraft, current: Record<string, stri
 		if (key === "") {
 			if (row.value !== "") problems.set(row.id, "Enter a name for this value.");
 		} else if (!isEnvKey(key)) problems.set(row.id, "Use letters, digits and underscores, not starting with a digit.");
-		else if ((Object.hasOwn(current, key) && !removed.has(key)) || (counts.get(key) ?? 0) > 1)
+		else if (
+			(Object.hasOwn(current, key) && current[key] !== row.value && !removed.has(key)) ||
+			(counts.get(key) ?? 0) > 1
+		)
 			problems.set(row.id, withCode`${key} is already a variable.`);
 	}
 	return problems;
@@ -607,7 +646,14 @@ export function planSave(
 		const needed = redeployAll || storedRemoval;
 		if (!changed && !needed) return [];
 		const sameImage = draft.image === undefined || draft.image.trim() === current.build?.image;
-		return [{ regions: names, spec: specForRegions(spec, names), commit: sameImage ? deployment.commit : undefined }];
+		return [
+			{
+				baseDeploymentId: deployment.id,
+				regions: names,
+				spec: specForRegions(spec, names),
+				commit: sameImage ? deployment.commit : undefined,
+			},
+		];
 	});
 }
 
@@ -689,10 +735,12 @@ export function regionTargets(
 						maxReplicas: kept.maxReplicas,
 						cpuTarget: kept.scalers?.cpuTarget ?? fallback.cpuTarget,
 					});
+		// A region being turned on takes the size shown; one that is on keeps its own.
+		const own = kept?.enabled && kept.cpu ? kept : want;
 		targets[name] = create(RegionTargetSchema, {
 			enabled: true,
-			cpu: want.cpu,
-			memory: want.memory,
+			cpu: draft.cpu ?? own.cpu,
+			memory: draft.memory ?? own.memory,
 			...scalingSpec(scaling),
 		});
 	}

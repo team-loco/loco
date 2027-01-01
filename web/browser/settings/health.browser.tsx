@@ -101,7 +101,7 @@ test("enabling health uses configured defaults including startup delay and can b
 	await expect.element(toggle()).toBeChecked();
 });
 
-test("a partial regional save names saved and failed regions, locks through reload, and clears the submitted draft", async () => {
+test("a partial regional save names saved and failed regions, locks through reload, and keeps the submitted draft", async () => {
 	const fixture = settingsFixture({ regions: [WEST, EAST] });
 	fixture.state.failing.add(EAST);
 	const reload = fixture.api.hold<{ resource: typeof fixture.state.resource }>();
@@ -130,12 +130,12 @@ test("a partial regional save names saved and failed regions, locks through relo
 	await expect.element(toggle()).toBeDisabled();
 	holdReload = false;
 	reload.release({ resource: fixture.state.resource });
-	await expect.element(discard()).not.toBeInTheDocument();
+	await expect.element(discard()).toBeEnabled();
 	const notice = page.getByRole("status").filter({ hasText: `${EAST}: Region down.` });
 	await expect.element(notice).toMatchTextContent(`${EAST}: Region down.`);
 	await expect.element(notice).toMatchTextContent("Saved changes in");
 	await expect.element(notice).toMatchTextContent(WEST);
-	await expect.element(toggle()).toBeChecked();
+	await expect.element(toggle()).not.toBeChecked();
 	await expect.element(toggle()).toBeEnabled();
 	const requests = fixture.api.requests(DeploymentService, "createDeployment");
 	expect(requests).toHaveLength(2);
