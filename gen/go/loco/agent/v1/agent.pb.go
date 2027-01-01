@@ -1939,8 +1939,8 @@ type JobRunAck struct {
 	state  protoimpl.MessageState `protogen:"open.v1"`
 	JobUid string                 `protobuf:"bytes,1,opt,name=job_uid,json=jobUid,proto3" json:"job_uid,omitempty"`
 	// The outcome the control plane holds for the run after the commit: the reported one, the
-	// terminal one it already held, or CANCELED when the run's resource or placement is gone and the
-	// report was dropped.
+	// terminal one it already held, or CANCELED when the run's resource, environment or placement is
+	// gone and the report was dropped.
 	Outcome       v11.JobRunOutcome `protobuf:"varint,2,opt,name=outcome,proto3,enum=loco.deployment.v1.JobRunOutcome" json:"outcome,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1990,8 +1990,9 @@ func (x *JobRunAck) GetOutcome() v11.JobRunOutcome {
 	return v11.JobRunOutcome(0)
 }
 
-// JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, echoed as
-// reported; the agent drops them from the placement's status.
+// JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, or dropped them
+// because their resource, environment or placement is gone. It echoes them as reported, and the
+// agent removes them from the placement's status.
 type JobMissedAck struct {
 	state              protoimpl.MessageState `protogen:"open.v1"`
 	PlacementId        string                 `protobuf:"bytes,1,opt,name=placement_id,json=placementId,proto3" json:"placement_id,omitempty"`
