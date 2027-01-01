@@ -273,7 +273,7 @@ test("slash preserves modified keys, dialog focus and text editing", async () =>
 	await expect.element(close).toHaveFocus();
 });
 
-test("closing New token before the reply lists the token and opens an empty form next time", async () => {
+test("New token stays open until the token is made, then shows its secret", async () => {
 	const api = tokenApi();
 	const held = api.hold<{ token: string }>();
 	api.on(TokenService, { createToken: async () => await held.response });
@@ -282,12 +282,10 @@ test("closing New token before the reply lists the token and opens an empty form
 	await page.getByRole("menuitem", { name: "Duplicate" }).click();
 	await drawer().getByRole("button", { name: "Create token", exact: true }).click();
 	await expect.poll(() => api.requests(TokenService, "createToken")).toHaveLength(1);
-	await drawer().getByRole("button", { name: "Cancel", exact: true }).click();
-	await expect.element(drawer()).not.toBeInTheDocument();
-	const before = api.requests(TokenService, "listTokens").length;
+	await expect.element(drawer().getByRole("button", { name: "Cancel", exact: true })).toBeDisabled();
+	await drawer().getByRole("button", { name: "Close", exact: true }).click();
+	await userEvent.keyboard("{Escape}");
+	await userEvent.click(document.body, { position: { x: 5, y: 5 }, force: true });
 	held.release({ token: credential });
-	await expect.poll(() => api.requests(TokenService, "listTokens").length).toBeGreaterThan(before);
-	await page.getByRole("button", { name: "New token", exact: true }).click();
-	await expect.element(drawer().getByLabelText("Name", { exact: true })).toHaveValue("");
-	await expect.element(page.getByRole("dialog", { name: "Token created", exact: true })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("dialog", { name: "Token created", exact: true })).toBeVisible();
 });

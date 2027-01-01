@@ -1,11 +1,17 @@
 import { useTimePreferences } from "@/lib/useTimePreferences";
-import { Code } from "@connectrpc/connect";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useMutation, useQuery } from "@connectrpc/connect-query";
 import { CheckIcon, EyeIcon, EyeOffIcon } from "lucide-react";
 import { useRef, useState, type RefObject, type ReactNode } from "react";
 import { createToken } from "@gen/loco/token/v1/token-TokenService_connectquery";
 import { getConfig } from "@gen/loco/config/v1/config-ConfigService_connectquery";
-import { TokenService, type Token } from "@gen/loco/token/v1/token_pb";
+import {
+	type CreateTokenRequestSchema,
+	type CreateTokenResponse,
+	TokenService,
+	type Token,
+} from "@gen/loco/token/v1/token_pb";
+import type { MessageInitShape } from "@bufbuild/protobuf";
 
 import { BASE_URL } from "@/auth/connect-transport";
 import { ErrorState } from "@/components/design/ErrorState";
@@ -70,20 +76,18 @@ export function CreateTokenDrawer({
 	now,
 	onClose,
 	onCreated,
-	onOwner,
 }: {
 	draft: CreateDraft | null;
 	viewing?: { token: Token; owner: OwnerKey } | null;
 	data: TokenData;
 	now: number;
 	onClose: () => void;
-	onCreated: () => void;
-	/** Shows the list of the owner that got the token. */
-	onOwner: (owner: OwnerKey) => void;
+	onCreated: (owner: OwnerKey) => void;
 }) {
 	const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
 	const nameRef = useRef<HTMLInputElement>(null);
 	const config = useQuery(getConfig, {}, { enabled: draft !== null });
+	const create = useMutation(createToken);
 	const configError = useHeldRead(config);
 	let settings: ReactNode = null;
 	if (secret !== null || draft === null) settings = null;
@@ -95,11 +99,12 @@ export function CreateTokenDrawer({
 				draft={draft}
 				data={data}
 				now={now}
+				create={create.mutateAsync}
+				creating={create.isPending}
 				onCancel={onClose}
-				onCreated={onCreated}
-				onReveal={(owner, name, value) => {
+				onCreated={(owner, name, value) => {
 					setSecret({ name, value });
-					onOwner(owner);
+					onCreated(owner);
 				}}
 			/>
 		);
@@ -115,7 +120,7 @@ export function CreateTokenDrawer({
 			open={draft !== null || viewing !== null}
 			disablePointerDismissal={secret !== null}
 			onOpenChange={(open) => {
-				if (open) return;
+				if (open || create.isPending) return;
 				setSecret(null);
 				onClose();
 			}}
@@ -225,19 +230,20 @@ function CreateForm({
 	draft,
 	data,
 	now,
+	create,
+	creating,
 	onCancel,
 	onCreated,
-	onReveal,
 }: {
 	maximum: bigint;
 	nameRef: RefObject<HTMLInputElement | null>;
 	draft: CreateDraft;
 	data: TokenData;
 	now: number;
+	create: (request: MessageInitShape<typeof CreateTokenRequestSchema>) => Promise<CreateTokenResponse>;
+	creating: boolean;
 	onCancel: () => void;
-	onCreated: () => void;
-	/** Hands over the secret while the form is still open. */
-	onReveal: (owner: OwnerKey, name: string, secret: string) => void;
+	onCreated: (owner: OwnerKey, name: string, secret: string) => void;
 }) {
 	const timePref = useTimePreferences();
 	const [ownerKey, setOwnerKey] = useState(draft.owner);
@@ -266,7 +272,6 @@ function CreateForm({
 		setItemsByOwner((prev) => ({ ...prev, [ownerKey]: next }));
 	};
 	const [nameTaken, setNameTaken] = useState<string | null>(null);
-	const mutation = useMutation(createToken, { onSuccess: onCreated });
 	const owner = data.owners[ownerKey].owner;
 
 	const nameErr =
@@ -282,28 +287,25 @@ function CreateForm({
 					: null);
 	const valid = name !== "" && nameErr === null && items.length > 0 && expiryErr === null;
 	const allows = allowsFor(items.map((r) => ({ kind: r.node.kind, level: r.level })));
-	const submit = () => {
+	const submit = async () => {
 		if (name === "") setNameTouched(true);
-		if (mutation.isPending || owner.id === null || !owner.canCreate || !valid) return;
-		// These callbacks run only while the form is open.
-		mutation.mutate(
-			{
+		if (creating || owner.id === null || !owner.canCreate || !valid) return;
+		try {
+			const res = await create({
 				name,
 				entityType: owner.entityType,
 				entityId: owner.id,
 				scopes: grantsToScopes(items),
 				expiresInSec: BigInt(seconds),
-			},
-			{
-				onSuccess: (res) => {
-					onReveal(ownerKey, name, res.token);
-				},
-				onError: (err) => {
-					if (err.code === Code.AlreadyExists) setNameTaken(getErrorMessage(err));
-					else toastConnectError(err, "Failed to create token");
-				},
-			},
-		);
+			});
+			onCreated(ownerKey, name, res.token);
+		} catch (err) {
+			if (err instanceof ConnectError && err.code === Code.AlreadyExists) {
+				setNameTaken(getErrorMessage(err));
+				return;
+			}
+			toastConnectError(err, "Failed to create token");
+		}
 	};
 
 	return (
@@ -312,7 +314,7 @@ function CreateForm({
 			className="contents"
 			onSubmit={(e) => {
 				e.preventDefault();
-				submit();
+				void submit();
 			}}
 		>
 			<TokenFields
@@ -446,15 +448,11 @@ function CreateForm({
 				}
 			/>
 			<SheetFooter>
-				<Button type="button" variant="outline" onClick={onCancel}>
+				<Button type="button" variant="outline" disabled={creating} onClick={onCancel}>
 					Cancel
 				</Button>
-				<Button
-					type="submit"
-					disabled={mutation.isPending || !owner.canCreate || !valid}
-					title={owner.createHint ?? undefined}
-				>
-					{mutation.isPending ? "Creating…" : "Create token"}
+				<Button type="submit" disabled={creating || !owner.canCreate || !valid} title={owner.createHint ?? undefined}>
+					{creating ? "Creating…" : "Create token"}
 				</Button>
 			</SheetFooter>
 		</form>

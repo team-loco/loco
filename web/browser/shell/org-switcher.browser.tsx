@@ -42,6 +42,25 @@ test("the organization chosen last opens, even when an earlier choice answers af
 	expect(visited).not.toContain("/org/org-slow/team");
 });
 
+test("leaving for another page drops an organization that is still opening", async () => {
+	const api = shellApi().on(OrgService, { listUserOrgs: () => ({ orgs }) });
+	const slow = api.hold<{ workspaces: [] }>();
+	api.on(WorkspaceService, {
+		listOrgWorkspaces: async (request) =>
+			request.orgId === "org-slow" ? await slow.response : { workspaces: [{ id: workspaceId, orgId, name: "shared" }] },
+	});
+	const { router } = await renderShell(undefined, api);
+	await choose("slow");
+	await expect
+		.poll(() => api.requests(WorkspaceService, "listOrgWorkspaces").map((request) => request.orgId))
+		.toContain("org-slow");
+	await page.getByRole("link", { name: "Resources", exact: true }).click();
+	await expect.element(page.getByRole("heading", { level: 1, name: "Resources" })).toBeVisible();
+	slow.release({ workspaces: [] });
+	await new Promise((resolve) => setTimeout(resolve, 200));
+	expect(router.state.location.pathname).toBe(`/org/${orgId}/wks/${workspaceId}/resources`);
+});
+
 test("an organization that cannot be opened says so", async () => {
 	const api = shellApi()
 		.on(OrgService, { listUserOrgs: () => ({ orgs }) })

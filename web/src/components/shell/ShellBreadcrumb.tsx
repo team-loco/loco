@@ -1,8 +1,8 @@
 import { callUnaryMethod, useQuery, useTransport } from "@connectrpc/connect-query";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { ArrowRightIcon } from "lucide-react";
-import { useRef, useState } from "react";
-import { matchPath, useLocation, useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
+import { matchPath, NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import type { Organization } from "@gen/loco/org/v1/org_pb";
@@ -40,6 +40,18 @@ function OrgSwitcher({ org, onCreate }: { org: Organization; onCreate: () => voi
 	const transport = useTransport();
 	const { orgs } = useOrgWorkspace();
 	const chosenRef = useRef<string>(null);
+	const { key } = useLocation();
+	const rewritten = useNavigationType() === NavigationType.Replace;
+	// Going elsewhere drops a choice that is still opening; a page rewriting its own address does not.
+	useEffect(() => {
+		if (!rewritten) chosenRef.current = null;
+	}, [key, rewritten]);
+	useEffect(
+		() => () => {
+			chosenRef.current = null;
+		},
+		[],
+	);
 	const open = async ({ id, name }: Organization) => {
 		chosenRef.current = id;
 		try {
