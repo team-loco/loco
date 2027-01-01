@@ -5,11 +5,11 @@ import { configuredVolume, sizeLabel, volumeState } from "@/lib/volume";
 import { resourcePath } from "@/lib/routes";
 import { Link } from "react-router";
 
-import { Mono, NameCell, plainCells, Regions, StatusCell, useCells, type SharedCellValues } from "./cells";
-import { withResourceColumns } from "./columns";
+import { Mono, plainCells, useCells, type SharedCellValues } from "./cells";
+import { storageColumns, withResourceColumns } from "./columns";
 import { GroupTable } from "./GroupTable";
 import type { ResourceGroup } from "./query";
-import { isDraftRow, regionNames, rowName, type DraftRow, type ListRow } from "./table";
+import { isDraftRow, type DraftRow, type ListRow } from "./table";
 import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
@@ -47,30 +47,7 @@ function UsedByCell({ row }: { row: ListRow }) {
 
 function columns(environmentId: string): DataColumn<ListRow>[] {
 	return [
-		{
-			id: "status",
-			header: "Status",
-			size: 130,
-			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.get(environmentId)?.status),
-			meta: { fit: true, label: "Status" },
-			cell: ({ row }) => <StatusCell row={row.original} />,
-		},
-		{
-			id: "name",
-			header: "Volume",
-			size: 230,
-			accessorFn: rowName,
-			meta: { primary: true },
-			cell: ({ row }) => <NameCell row={row.original} />,
-		},
-		{
-			id: "regions",
-			header: "Region",
-			size: 110,
-			accessorFn: (row) => regionNames(row)[0] ?? "",
-			meta: { fit: true },
-			cell: ({ row }) => <Regions row={row.original} />,
-		},
+		...storageColumns(environmentId, "Volume"),
 		{
 			id: "size",
 			header: "Size",

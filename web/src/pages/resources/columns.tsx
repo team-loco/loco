@@ -37,6 +37,36 @@ function deployedMs(row: ListRow): number {
 	return Math.max(0, ...[...row.cells.values()].map((cell) => cell.deployedMs));
 }
 
+/** The first columns of a bucket's or volume's table. */
+export function storageColumns(environmentId: string, noun: string): DataColumn<ListRow>[] {
+	return [
+		{
+			id: "status",
+			header: "Status",
+			size: 130,
+			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.get(environmentId)?.status),
+			meta: { fit: true, label: "Status" },
+			cell: ({ row }) => <StatusCell row={row.original} />,
+		},
+		{
+			id: "name",
+			header: noun,
+			size: 230,
+			accessorFn: rowName,
+			meta: { primary: true },
+			cell: ({ row }) => <NameCell row={row.original} />,
+		},
+		{
+			id: "regions",
+			header: "Region",
+			size: 110,
+			accessorFn: (row) => regionNames(row)[0] ?? "",
+			meta: { fit: true },
+			cell: ({ row }) => <Regions row={row.original} />,
+		},
+	];
+}
+
 /** The columns of a group whose table has its own: those, then every other column of the services table, hidden until picked. */
 export function withResourceColumns(own: DataColumn<ListRow>[]): DataColumn<ListRow>[] {
 	// A job has no traffic and a bucket's is its requests column.

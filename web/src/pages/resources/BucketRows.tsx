@@ -5,28 +5,11 @@ import { Sparkline } from "@/components/design/Sparkline";
 import { Unavailable } from "@/components/design/Unavailable";
 
 import { latencyLabel, rateLabel } from "./bucket-row";
-import {
-	BucketSizeCell,
-	NameCell,
-	plainCells,
-	Regions,
-	StatusCell,
-	UsageText,
-	useCells,
-	type SharedCellValues,
-} from "./cells";
-import { withResourceColumns } from "./columns";
+import { BucketSizeCell, plainCells, UsageText, useCells, type SharedCellValues } from "./cells";
+import { storageColumns, withResourceColumns } from "./columns";
 import { GroupTable } from "./GroupTable";
 import type { ResourceGroup } from "./query";
-import {
-	buildRows,
-	environmentBucketIds,
-	isDraftRow,
-	regionNames,
-	rowName,
-	type DraftRow,
-	type ListRow,
-} from "./table";
+import { buildRows, environmentBucketIds, isDraftRow, type DraftRow, type ListRow } from "./table";
 import { useBucketUsage } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
@@ -68,30 +51,7 @@ function UsageOf({ row, children }: { row: ListRow; children: (id: string) => Re
 
 function columns(environmentId: string): DataColumn<ListRow>[] {
 	return [
-		{
-			id: "status",
-			header: "Status",
-			size: 120,
-			accessorFn: (row) => (isDraftRow(row) ? undefined : row.cells.get(environmentId)?.status),
-			meta: { fit: true, label: "Status" },
-			cell: ({ row }) => <StatusCell row={row.original} />,
-		},
-		{
-			id: "name",
-			header: "Bucket",
-			size: 230,
-			accessorFn: rowName,
-			meta: { primary: true },
-			cell: ({ row }) => <NameCell row={row.original} />,
-		},
-		{
-			id: "regions",
-			header: "Region",
-			size: 110,
-			accessorFn: (row) => regionNames(row)[0] ?? "",
-			meta: { fit: true },
-			cell: ({ row }) => <Regions row={row.original} />,
-		},
+		...storageColumns(environmentId, "Bucket"),
 		{
 			id: "requests",
 			header: "Requests, last hour",

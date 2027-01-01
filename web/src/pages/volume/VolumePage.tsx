@@ -1,4 +1,4 @@
-import { EllipsisIcon, HardDriveIcon, Settings2Icon, Trash2Icon } from "lucide-react";
+import { HardDriveIcon, Trash2Icon } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -6,19 +6,13 @@ import { ResourceStatus, type Resource } from "@gen/loco/resource/v1/resource_pb
 import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { Button } from "@/components/design/Button";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuTrigger,
-} from "@/components/design/DropdownMenu";
+import { DropdownMenuItem } from "@/components/design/DropdownMenu";
 import { EmptyState } from "@/components/design/EmptyState";
 import { FactsStrip } from "@/components/design/FactsStrip";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { Page } from "@/components/design/Page";
 import { ResourceStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
-import { ToggleChip } from "@/components/design/ToggleChip";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
@@ -30,7 +24,6 @@ import { useTimePreferences } from "@/lib/useTimePreferences";
 import { configuredVolume, sizeLabel, volumeState } from "@/lib/volume";
 import { dayLabel } from "@/pages/bucket/bucket-page";
 import { BEING_DELETED } from "@/pages/resources/row-status";
-import { SettingsBackBar } from "@/pages/resource/SettingsBackBar";
 import { StorageHeader } from "@/pages/resource/StorageHeader";
 
 import { DeleteVolumeDialog } from "./DeleteVolumeDialog";
@@ -109,6 +102,7 @@ export function VolumePage({
 			<StorageHeader
 				resource={resource}
 				environmentId={envId}
+				envName={envName}
 				type={{ label: "Volume", icon: <HardDriveIcon /> }}
 				status={
 					spec !== undefined &&
@@ -118,50 +112,25 @@ export function VolumePage({
 						status?.status !== ResourceStatus.HEALTHY && <ResourceStatusBadge status={status?.status} />
 					))
 				}
-				actions={
-					<>
-						<ToggleChip
-							variant="button"
-							className="h-7.5 px-2.5 text-[12.5px]"
-							pressed={tab === "settings"}
-							onPressedChange={(pressed) => {
-								void setParams({ tab: pressed ? "settings" : null }, { history: "push" });
-							}}
-						>
-							<Settings2Icon />
-							Resource settings
-						</ToggleChip>
-						<DropdownMenu>
-							<DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
-								<EllipsisIcon />
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
-								<DropdownMenuItem
-									variant="destructive"
-									disabled={!canDelete || spec === undefined || user !== undefined}
-									title={canDelete ? undefined : NEEDS_ADMIN}
-									onClick={() => {
-										setConfirming(true);
-									}}
-								>
-									<Trash2Icon />
-									{deleting ? "Delete now" : "Delete volume"}
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
-					</>
+				menu={
+					<DropdownMenuItem
+						variant="destructive"
+						disabled={!canDelete || spec === undefined || user !== undefined}
+						title={canDelete ? undefined : NEEDS_ADMIN}
+						onClick={() => {
+							setConfirming(true);
+						}}
+					>
+						<Trash2Icon />
+						{deleting ? "Delete now" : "Delete volume"}
+					</DropdownMenuItem>
 				}
+				settingsOpen={tab === "settings"}
+				onSettingsOpenChange={(open) => {
+					void setParams({ tab: open ? "settings" : null }, { history: "push" });
+				}}
 			/>
 
-			{tab === "settings" && (
-				<SettingsBackBar
-					name={resource.name}
-					envName={envName}
-					onBack={() => {
-						void setParams({ tab: null }, { history: "push" });
-					}}
-				/>
-			)}
 			{environmentId === undefined && (
 				<EmptyState title="No environment">Choose an environment to see this volume.</EmptyState>
 			)}

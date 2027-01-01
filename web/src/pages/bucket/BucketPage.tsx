@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArchiveIcon, EllipsisIcon, KeyRoundIcon, PlugIcon, Settings2Icon, Trash2Icon } from "lucide-react";
+import { ArchiveIcon, KeyRoundIcon, PlugIcon, Trash2Icon } from "lucide-react";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { useNavigate } from "react-router";
@@ -10,20 +10,13 @@ import { Scope } from "@gen/loco/token/v1/token_pb";
 
 import { Button } from "@/components/design/Button";
 import { DeleteResourceDialog } from "@/components/DeleteResourceDialog";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuItem,
-	DropdownMenuSeparator,
-	DropdownMenuTrigger,
-} from "@/components/design/DropdownMenu";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/design/DropdownMenu";
 import { EmptyState } from "@/components/design/EmptyState";
 import { FactsStrip } from "@/components/design/FactsStrip";
 import { withCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { Page } from "@/components/design/Page";
 import { ResourceStatusBadge } from "@/components/design/StatusBadge";
-import { ToggleChip } from "@/components/design/ToggleChip";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { NEEDS_ADMIN, NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
@@ -39,7 +32,6 @@ import { maybeTsMs } from "@/lib/time";
 import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { ResourceAddress } from "@/pages/resource/ResourceAddress";
-import { SettingsBackBar } from "@/pages/resource/SettingsBackBar";
 import { StorageHeader } from "@/pages/resource/StorageHeader";
 
 import { BucketSettingsView } from "./BucketSettings";
@@ -129,6 +121,7 @@ export function BucketPage({
 			<StorageHeader
 				resource={resource}
 				environmentId={envId}
+				envName={envName}
 				type={{ label: "Bucket", icon: <ArchiveIcon /> }}
 				status={
 					bucket !== undefined &&
@@ -136,63 +129,42 @@ export function BucketPage({
 				}
 				address={address !== undefined && <ResourceAddress url={address.url} copyName="Copy bucket address" />}
 				actions={
+					<Button variant="ghost" size="sm" onClick={showConnection}>
+						<PlugIcon />
+						Connection details
+					</Button>
+				}
+				menu={
 					<>
-						<Button variant="ghost" size="sm" onClick={showConnection}>
-							<PlugIcon />
-							Connection details
-						</Button>
-						<ToggleChip
-							variant="button"
-							className="h-7.5 px-2.5 text-[12.5px]"
-							pressed={tab === "settings"}
-							onPressedChange={(pressed) => {
-								void setParams({ tab: pressed ? "settings" : null }, { history: "push" });
+						<BucketCopyItems address={address} />
+						<DropdownMenuItem
+							disabled={!canWrite || bucket === undefined}
+							title={canWrite ? undefined : NEEDS_WRITE}
+							onClick={openRotate}
+						>
+							<KeyRoundIcon className="text-fg3" />
+							Rotate keys
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+						<DropdownMenuItem
+							variant="destructive"
+							disabled={!canDelete}
+							title={canDelete ? undefined : NEEDS_ADMIN}
+							onClick={() => {
+								setModal("delete");
 							}}
 						>
-							<Settings2Icon />
-							Resource settings
-						</ToggleChip>
-						<DropdownMenu>
-							<DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="More actions" />}>
-								<EllipsisIcon />
-							</DropdownMenuTrigger>
-							<DropdownMenuContent align="end" className="w-auto min-w-[200px] rounded-lg p-1">
-								<BucketCopyItems address={address} />
-								<DropdownMenuItem
-									disabled={!canWrite || bucket === undefined}
-									title={canWrite ? undefined : NEEDS_WRITE}
-									onClick={openRotate}
-								>
-									<KeyRoundIcon className="text-fg3" />
-									Rotate keys
-								</DropdownMenuItem>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem
-									variant="destructive"
-									disabled={!canDelete}
-									title={canDelete ? undefined : NEEDS_ADMIN}
-									onClick={() => {
-										setModal("delete");
-									}}
-								>
-									<Trash2Icon />
-									Delete resource
-								</DropdownMenuItem>
-							</DropdownMenuContent>
-						</DropdownMenu>
+							<Trash2Icon />
+							Delete resource
+						</DropdownMenuItem>
 					</>
 				}
+				settingsOpen={tab === "settings"}
+				onSettingsOpenChange={(open) => {
+					void setParams({ tab: open ? "settings" : null }, { history: "push" });
+				}}
 			/>
 
-			{tab === "settings" && (
-				<SettingsBackBar
-					name={resource.name}
-					envName={envName}
-					onBack={() => {
-						void setParams({ tab: null }, { history: "push" });
-					}}
-				/>
-			)}
 			{tab === "settings" && environmentId === undefined && (
 				<EmptyState title="No environment">Choose an environment to edit this bucket's settings.</EmptyState>
 			)}
