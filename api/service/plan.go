@@ -281,6 +281,9 @@ func (s *PlanServer) loadPlan(
 	plan.Errors = append(plan.Errors, domainErrs...)
 	plan.Errors = append(plan.Errors, nameErrors(plan.Operations, live.resources)...)
 	plan.Errors = append(plan.Errors, deleteErrors(plan, disabled, references.targets)...)
+	if err = warnOfFolders(ctx, s.queries, plan.Operations, live); err != nil {
+		return nil, err
+	}
 	imageErrs, err := imageMountErrors(ctx, s.queries, plan.Operations)
 	if err != nil {
 		return nil, err

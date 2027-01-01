@@ -1029,9 +1029,12 @@ type ResourceEnvironment struct {
 	// GetResource returns it; ListWorkspaceResources leaves it out.
 	Run *RunSettings `protobuf:"bytes,7,opt,name=run,proto3" json:"run,omitempty"`
 	// Set for a volume.
-	Volume        *VolumeState `protobuf:"bytes,8,opt,name=volume,proto3" json:"volume,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Volume *VolumeState `protobuf:"bytes,8,opt,name=volume,proto3" json:"volume,omitempty"`
+	// volume_warnings say, as full sentences, which files of the image in run its volume does not keep.
+	// They stay until the settings are right. GetResource returns them; ListWorkspaceResources leaves them out.
+	VolumeWarnings []string `protobuf:"bytes,9,rep,name=volume_warnings,json=volumeWarnings,proto3" json:"volume_warnings,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ResourceEnvironment) Reset() {
@@ -1116,6 +1119,13 @@ func (x *ResourceEnvironment) GetRun() *RunSettings {
 func (x *ResourceEnvironment) GetVolume() *VolumeState {
 	if x != nil {
 		return x.Volume
+	}
+	return nil
+}
+
+func (x *ResourceEnvironment) GetVolumeWarnings() []string {
+	if x != nil {
+		return x.VolumeWarnings
 	}
 	return nil
 }
@@ -7375,7 +7385,7 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\fenvironments\x18\x12 \x03(\v2%.loco.resource.v1.ResourceEnvironmentR\fenvironmentsB\x0e\n" +
 	"\f_descriptionB\n" +
 	"\n" +
-	"\b_partial\"\x84\x03\n" +
+	"\b_partial\"\xad\x03\n" +
 	"\x13ResourceEnvironment\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x122\n" +
 	"\x04spec\x18\x02 \x01(\v2\x1e.loco.resource.v1.ResourceSpecR\x04spec\x12!\n" +
@@ -7384,7 +7394,8 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\x0efailure_policy\x18\x05 \x01(\v2!.loco.deployment.v1.FailurePolicyR\rfailurePolicy\x12!\n" +
 	"\frun_revision\x18\x06 \x01(\x03R\vrunRevision\x12/\n" +
 	"\x03run\x18\a \x01(\v2\x1d.loco.resource.v1.RunSettingsR\x03run\x125\n" +
-	"\x06volume\x18\b \x01(\v2\x1d.loco.resource.v1.VolumeStateR\x06volume\"\xa1\x01\n" +
+	"\x06volume\x18\b \x01(\v2\x1d.loco.resource.v1.VolumeStateR\x06volume\x12'\n" +
+	"\x0fvolume_warnings\x18\t \x03(\tR\x0evolumeWarnings\"\xa1\x01\n" +
 	"\vVolumeState\x125\n" +
 	"\aused_by\x18\x01 \x01(\v2\x1c.loco.resource.v1.VolumeUserR\x06usedBy\x12=\n" +
 	"\fdelete_after\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vdeleteAfter\x12\x1c\n" +

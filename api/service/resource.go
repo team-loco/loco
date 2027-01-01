@@ -443,6 +443,12 @@ func (s *ResourceServer) GetResource(
 	if err != nil {
 		return nil, err
 	}
+	for _, environment := range resource.GetEnvironments() {
+		environment.VolumeWarnings, err = runWarnings(ctx, s.queries, environment.GetRun())
+		if err != nil {
+			return nil, err
+		}
+	}
 	return &resourcev1.GetResourceResponse{Resource: resource}, nil
 }
 

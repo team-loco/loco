@@ -208,3 +208,9 @@ func turnOff(current Service, disabled Disabled, partial string) (op Operation, 
 func RedeploysNothing(path string) bool {
 	return path == PathPaused || path == PathAutoDeploy || strings.HasPrefix(path, pathDeploy+".")
 }
+
+// ChangesImageOrMount reports whether a change at path is one of the image or of the volume's mount.
+func ChangesImageOrMount(path string) bool {
+	field, _, _ := strings.Cut(path, ".")
+	return field == pathImage || field == PathVolume
+}
