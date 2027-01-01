@@ -1,0 +1,5 @@
+/* Popups open in place. Playwright scrolls the page when it retries a click on a moving element, and that scroll can move the popup away mid-click. */
+[class*="animate-in"],
+[class*="animate-out"] {
+	animation: none;
+}
