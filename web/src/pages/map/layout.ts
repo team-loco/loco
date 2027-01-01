@@ -1,13 +1,35 @@
-import { graphlib, layout } from "@dagrejs/dagre";
+import ELK, { type ElkNode } from "elkjs/lib/elk-api.js";
+import workerUrl from "elkjs/lib/elk-worker.min.js" with { type: "file" };
 
-import { relink } from "./arrange";
-import { lineKey, type MapLayout, type MapSize, type Point } from "./geometry";
+import { laidOut } from "./arrange";
+import { CARD_SIZE, COLUMN_GAP, ROW_GAP, lineKey, type Line, type MapLayout, type Point } from "./geometry";
 import { compare, type Link } from "./route";
 
-/** Past this many boxes the cheaper of dagre's two compact rankings keeps the page responsive. */
-const LARGE = 300;
 /** Columns the grid of unconnected boxes has at least. */
 const GRID_COLUMNS = 4;
+
+/**
+ * ELK in a worker of its own, off the main thread: hundreds of boxes take seconds. The library says nothing when the
+ * worker fails, so `failed` does.
+ */
+function start() {
+	const worker = new Worker(workerUrl);
+	const failed = new Promise<never>((_, reject) => {
+		worker.addEventListener("error", () => {
+			started = undefined;
+			worker.terminate();
+			reject(new Error("The layout worker stopped"));
+		});
+	});
+	return { elk: new ELK({ workerFactory: () => worker }), failed };
+}
+
+let started: ReturnType<typeof start> | undefined;
+
+async function inWorker(input: ElkNode) {
+	const { elk, failed } = (started ??= start());
+	return await Promise.race([elk.layout(input), failed]);
+}
 
 interface Box {
 	id: string;
@@ -18,44 +40,7 @@ interface Box {
 
 const names = new Intl.Collator(undefined, { numeric: true });
 
-/** The boxes as a walk along the lines meets them, starting from those nothing reads. */
-function walked(ids: readonly string[], links: readonly Link[]): string[] {
-	const next = Map.groupBy(links, (link) => link.from);
-	const read = new Set(links.map((link) => link.to));
-	const met = new Set<string>();
-	const visit = (id: string) => {
-		if (met.has(id)) return;
-		met.add(id);
-		for (const { to } of next.get(id) ?? []) visit(to);
-	};
-	for (const start of [...ids.filter((box) => !read.has(box)), ...ids]) visit(start);
-	return [...met];
-}
-
-/** dagre's columns, given the boxes in the reverse of the walk, which crosses fewer lines than by name. */
-function columnsOf(ids: readonly string[], links: readonly Link[], size: MapSize) {
-	const { width, height, ranksep, nodesep, edgesep, margin } = size;
-	const graph = new graphlib.Graph({ multigraph: true });
-	graph.setGraph({
-		rankdir: "LR",
-		ranker: ids.length > LARGE ? "tight-tree" : "network-simplex",
-		ranksep,
-		nodesep,
-		edgesep,
-		marginx: margin,
-		marginy: margin,
-	});
-	graph.setDefaultEdgeLabel(() => ({}));
-	const order = walked(ids, links).toReversed();
-	const rank = new Map(order.map((id, i) => [id, i]));
-	for (const id of order) graph.setNode(id, { width, height });
-	for (const { from, to } of links.toSorted((a, b) => rank.get(a.from)! - rank.get(b.from)!))
-		graph.setEdge(from, to, {}, lineKey(from, to));
-	layout(graph);
-	return graph;
-}
-
-/** Which of dagre's places each box takes: boxes with the same lines in one column go down it in the order given. */
+/** Whose ELK place each box takes: boxes with the same lines in one column go down it in the order given. */
 function places(ids: readonly string[], links: readonly Link[], at: (id: string) => Point): Map<string, string> {
 	const reads = Map.groupBy(links, (link) => link.from);
 	const readers = Map.groupBy(links, (link) => link.to);
@@ -74,52 +59,99 @@ function places(ids: readonly string[], links: readonly Link[], at: (id: string)
 	);
 }
 
-/** The connected boxes in dagre's columns, and the room they take with a margin around them. */
-function connect(ids: readonly string[], links: readonly Link[], size: MapSize) {
-	const graph = columnsOf(ids, links, size);
-	const node = (id: string) => graph.node(id) as Point;
-	const place = places(ids, links, node);
-	const positions = new Map(
-		ids.map((id) => {
-			const centre = node(place.get(id)!);
-			return [id, { x: centre.x - size.width / 2, y: centre.y - size.height / 2 }];
+const whole = ({ x, y }: Point): Point => ({ x: Math.round(x), y: Math.round(y) });
+
+/**
+ * ELK's columns for the connected boxes and its lines between them, and the room they take with a margin around them.
+ * Each line leaves its box from a place of its own, and the lines into a box share one. ELK places by the order it is
+ * given, so the boxes and lines come in the order of their names.
+ */
+async function connect(ids: readonly string[], links: readonly Link[]) {
+	const { width, height, margin } = CARD_SIZE;
+	const out = (link: Link) => `${link.from}>${link.to}`;
+	const into = (id: string) => `${id}<`;
+	const side = (id: string, port: "EAST" | "WEST") => ({ id, layoutOptions: { "elk.port.side": port } });
+	const leaving = Map.groupBy(links, (link) => link.from);
+	const read = new Set(links.map((link) => link.to));
+	const input: ElkNode = {
+		id: "map",
+		layoutOptions: {
+			"elk.algorithm": "layered",
+			"elk.direction": "RIGHT",
+			"elk.edgeRouting": "ORTHOGONAL",
+			"elk.padding": `[top=${String(margin)},left=${String(margin)},bottom=${String(margin)},right=${String(margin)}]`,
+			"elk.spacing.nodeNode": String(ROW_GAP),
+			"elk.spacing.componentComponent": String(ROW_GAP),
+			"elk.spacing.edgeNode": "20",
+			"elk.spacing.edgeEdge": "12",
+			"elk.layered.spacing.nodeNodeBetweenLayers": "64",
+			"elk.layered.spacing.edgeNodeBetweenLayers": "20",
+			"elk.layered.spacing.edgeEdgeBetweenLayers": "12",
+		},
+		children: ids.map((id) => ({
+			id,
+			width,
+			height,
+			layoutOptions: { "elk.portConstraints": "FIXED_SIDE" },
+			ports: [
+				...(leaving.get(id) ?? []).map((link) => side(out(link), "EAST")),
+				...(read.has(id) ? [side(into(id), "WEST")] : []),
+			],
+		})),
+		edges: links.map((link) => ({ id: lineKey(link.from, link.to), sources: [out(link)], targets: [into(link.to)] })),
+	};
+	const graph = await inWorker(input);
+	const at = new Map(graph.children!.map((node) => [node.id, { x: node.x!, y: node.y! }]));
+	const place = places(ids, links, (id) => at.get(id)!);
+	const drawn = new Map(
+		graph.edges!.map(({ id, sections }): [string, Line] => {
+			const { startPoint, bendPoints = [], endPoint } = sections![0]!;
+			return [id, [startPoint, ...bendPoints, endPoint].map(whole)];
 		}),
 	);
-	const { width, height } = graph.graph() as { width: number; height: number };
-	return { positions, width, height };
+	return {
+		positions: new Map(ids.map((id) => [id, whole(at.get(place.get(id)!)!)])),
+		lines: new Map(
+			links.map(({ from, to }) => [lineKey(from, to), drawn.get(lineKey(place.get(from)!, place.get(to)!))!]),
+		),
+		width: graph.width!,
+		height: graph.height!,
+	};
 }
 
 /**
- * Referring boxes sit left of what they read, placed by dagre; boxes with no line fill a grid underneath, the public
- * ones first. The result depends on the sets of boxes and lines alone, not on their order.
+ * Referring boxes sit left of what they read, placed by ELK; boxes with no line fill a grid underneath, the public
+ * ones first. The result depends on the boxes' names and the lines between them, not on their order or IDs.
  */
-export function layoutMap(boxes: readonly Box[], links: readonly Link[], size: MapSize): MapLayout {
-	const { width, height, ranksep, nodesep, margin } = size;
-	const ids = boxes
-		.toSorted((a, b) => Number(b.public) - Number(a.public) || names.compare(a.name, b.name) || compare(a.id, b.id))
-		.map((box) => box.id);
-	const ordered = links.toSorted((a, b) => compare(a.from, b.from) || compare(a.to, b.to));
+export async function layoutMap(boxes: readonly Box[], links: readonly Link[]): Promise<MapLayout> {
+	const { width, height, margin } = CARD_SIZE;
+	// Names are unique in a workspace; two that sort alike, such as "a1" and "a01", go by their characters.
+	const named = boxes.toSorted((a, b) => names.compare(a.name, b.name) || compare(a.name, b.name));
+	const rank = new Map(named.map(({ id }, i) => [id, i]));
+	const ordered = links.toSorted((a, b) => rank.get(a.from)! - rank.get(b.from)! || rank.get(a.to)! - rank.get(b.to)!);
 	const linked = new Set(ordered.flatMap(({ from, to }) => [from, to]));
-	const connected = ids.filter((id) => linked.has(id));
+	const connected = named.flatMap(({ id }) => (linked.has(id) ? [id] : []));
 	const drawn =
 		connected.length === 0
-			? { positions: new Map<string, Point>(), width: 0, height: 0 }
-			: connect(connected, ordered, size);
+			? { positions: new Map<string, Point>(), lines: new Map<string, Line>(), width: 0, height: 0 }
+			: await connect(connected, ordered);
 
-	const loose = ids.filter((id) => !linked.has(id));
-	const fitting = Math.floor((drawn.width - 2 * margin + nodesep) / (width + nodesep));
+	const loose = named
+		.filter(({ id }) => !linked.has(id))
+		.toSorted((a, b) => Number(b.public) - Number(a.public))
+		.map(({ id }) => id);
+	const fitting = Math.floor((drawn.width - 2 * margin + ROW_GAP) / (width + ROW_GAP));
 	const across = Math.min(loose.length, Math.max(GRID_COLUMNS, fitting));
-	const gridWidth = across === 0 ? 0 : across * (width + nodesep) - nodesep + 2 * margin;
+	const gridWidth = across === 0 ? 0 : across * (width + ROW_GAP) - ROW_GAP + 2 * margin;
 	const total = Math.max(drawn.width, gridWidth);
 	// The narrower of the drawing and the grid sits in the middle of the other.
-	const shift = (total - drawn.width) / 2;
-	const positions = new Map([...drawn.positions].map(([id, { x, y }]) => [id, { x: x + shift, y }]));
-	const top = connected.length === 0 ? margin : drawn.height - margin + ranksep / 2;
+	const shift = Math.round((total - drawn.width) / 2);
+	const centred = ({ x, y }: Point): Point => ({ x: x + shift, y });
+	const positions = new Map([...drawn.positions].map(([id, at]) => [id, centred(at)]));
+	const top = connected.length === 0 ? margin : drawn.height - margin + COLUMN_GAP / 2;
 	loose.forEach((id, i) => {
-		const x = (total - gridWidth) / 2 + margin + (i % across) * (width + nodesep);
-		positions.set(id, { x, y: top + Math.floor(i / across) * (height + nodesep) });
+		const x = (total - gridWidth) / 2 + margin + (i % across) * (width + ROW_GAP);
+		positions.set(id, whole({ x, y: top + Math.floor(i / across) * (height + ROW_GAP) }));
 	});
-	// A map with placed boxes has every box at whole pixels, so the first move shifts none of the others.
-	const whole = new Map([...positions].map(([id, { x, y }]) => [id, { x: Math.round(x), y: Math.round(y) }]));
-	return relink({ positions: whole, size }, ordered);
+	return laidOut(positions, new Map([...drawn.lines].map(([key, line]) => [key, line.map(centred)])));
 }

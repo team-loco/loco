@@ -19,7 +19,7 @@ const DOWN_COST = 60;
 const LEVEL = 8;
 /** How far lines that run back, leftwards or upwards, stand from those that run the other way. */
 const BACK = 10;
-/** How far the lines of different callers turn from each other, by the caller's turn. */
+/** How far lines turn from each other, by how far down its column the caller stands. */
 const LANES = [0, 8, -8, 16, -16];
 
 export const compare = (a: string, b: string) => Number(a > b) - Number(a < b);
@@ -105,7 +105,7 @@ function freeHeight(aim: number, left: number, right: number, field: Field): num
 	const [roomy, tight] = [blocked(ROOM), blocked(TIGHT)];
 	const free = (y: number, spans: typeof tight) => !spans.some(([top, bottom]) => y > top && y < bottom);
 	const away = (y: number) => Math.abs(y - aim);
-	const nearest = [aim, ...roomy.flat(), ...tight.flat()].toSorted((a, b) => away(a) - away(b));
+	const nearest = [aim, ...roomy.flat(), ...tight.flat()].toSorted((a, b) => away(a) - away(b) || a - b);
 	const cramped = nearest.find((y) => free(y, tight))!;
 	const open = nearest.find((y) => free(y, roomy))!;
 	return away(open) <= away(cramped) + TIGHT_COST ? open : cramped;
@@ -115,7 +115,7 @@ function freeHeight(aim: number, left: number, right: number, field: Field): num
 function boxesMet({ from, to }: Link, line: Line, field: Field): Point[] {
 	const others = [...field.at].filter(([id]) => id !== from && id !== to).map(([, box]) => box);
 	const drawn = field.beside > 0 ? [line, backBeside(line)] : [line];
-	return others.filter((box) => drawn.some((each) => crosses(each, box, field, TIGHT / 3)));
+	return others.filter((box) => drawn.some((each) => crosses(each, box, field, TIGHT)));
 }
 
 /** The line from `start` to `end`, around the boxes in its way. */
@@ -149,21 +149,27 @@ function around(link: Link, start: Point, end: Point, field: Field, lane: number
 	}
 }
 
+/** The lane of a caller at this height: callers of one column stand at least a box apart, so take different ones. */
+function laneOf(y: number, height: number): number {
+	const row = Math.round(y / (height + TIGHT));
+	return LANES[((row % LANES.length) + LANES.length) % LANES.length]!;
+}
+
 /**
  * The line that leaves one side of a box for the facing side of another, and how bad it looks. Lines that run back have
  * places of their own on a side, so a box's calls and the calls to it stand apart. When the other box calls back, one
  * line runs beside the other.
  */
-function plan(link: Link, field: Field, laneOf: (caller: string) => number) {
+function plan(link: Link, field: Field) {
 	const { at, width, height, beside } = field;
 	const [a, b] = [at.get(link.from)!, at.get(link.to)!];
 	const back = b.x < a.x;
 	if (back && beside > 0) {
-		const there: { line: Line; cost: number } = plan({ from: link.to, to: link.from }, field, laneOf);
+		const there: { line: Line; cost: number } = plan({ from: link.to, to: link.from }, field);
 		return { ...there, line: backBeside(there.line) };
 	}
 	const port = back ? BACK : 0;
-	const lane = laneOf(link.from);
+	const lane = laneOf(a.y, height);
 	const [startX, endX] = back ? [a.x, b.x + width] : [a.x + width, b.x];
 	const [startY, endY] = [a.y + height / 2 + port, b.y + height / 2 + port];
 	const start = { x: startX, y: startY };
@@ -183,10 +189,15 @@ function plan(link: Link, field: Field, laneOf: (caller: string) => number) {
 const flip = ({ x, y }: Point): Point => ({ x: y, y: x });
 
 /**
- * A line for each of `links` between full-size boxes at any places. A line depends on its own two boxes and on the
- * boxes in its way: no line moves another. `all` is every link of the map.
+ * A line for each of `links` between full-size boxes at any places. A line depends on where its own two boxes are, on
+ * whether they call each other, and on the boxes in its way: no line moves another, and no ID is read. `drawn` is every
+ * line on the map.
  */
-export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[], all = links): Map<string, Line> {
+export function routeLines(
+	at: ReadonlyMap<string, Point>,
+	links: readonly Link[],
+	drawn: readonly Link[] = links,
+): Map<string, Line> {
 	const { width, height } = CARD_SIZE;
 	const level = { at, width, height };
 	const upright = {
@@ -194,15 +205,12 @@ export function routeLines(at: ReadonlyMap<string, Point>, links: readonly Link[
 		width: height,
 		height: width,
 	};
-	const callers = [...new Set(all.map(({ from }) => from))].toSorted(compare);
-	const turn = new Map(callers.map((id, i) => [id, i]));
-	const keys = new Set(all.map(({ from, to }) => lineKey(from, to)));
-	const laneOf = (caller: string) => LANES[turn.get(caller)! % LANES.length]!;
+	const keys = new Set(drawn.map(({ from, to }) => lineKey(from, to)));
 	return new Map(
 		links.map((link) => {
 			const { from, to } = link;
 			const beside = keys.has(lineKey(to, from)) ? BACK : 0;
-			const [across, down] = [level, upright].map((field) => plan(link, { ...field, beside }, laneOf));
+			const [across, down] = [level, upright].map((field) => plan(link, { ...field, beside }));
 			const line = across!.cost <= down!.cost + DOWN_COST ? across!.line : down!.line.map(flip);
 			return [lineKey(from, to), line];
 		}),

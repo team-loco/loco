@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { arrange, drop } from "./arrange";
+import { arrange, drop, shrink } from "./arrange";
 import { CARD_SIZE, PILL_SIZE, lineKey, type MapSize, type Point } from "./geometry";
 import { INTERNET } from "./graph";
 import { layoutMap } from "./layout";
@@ -21,13 +21,11 @@ const traffic = [
 	{ from: INTERNET, to: "c" },
 	{ from: INTERNET, to: "z" },
 ];
-const laidOut = (size: MapSize) =>
-	layoutMap(
-		ids.map((id) => ({ id, name: id, public: false })),
-		references,
-		size,
-	);
-const resting = laidOut(CARD_SIZE);
+const resting = await layoutMap(
+	ids.map((id) => ({ id, name: id, public: false })),
+	references,
+);
+const laidOut = (size: MapSize) => (size === CARD_SIZE ? resting : shrink(resting, size));
 const drawn = ({
 	size = CARD_SIZE,
 	held,

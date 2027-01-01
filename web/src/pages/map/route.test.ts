@@ -44,6 +44,14 @@ test("moving a box that is in no line's way changes only its own lines", () => {
 	expect(moved.get("worker:mailer")).not.toEqual(lineOf({ from: "worker", to: "mailer" }));
 });
 
+test("a line between other boxes moves no line, whatever its caller is named", () => {
+	const more = routeLines(new Map(at).set("aaa", { x: 2000, y: 2000 }).set("zzz", { x: 2400, y: 2000 }), [
+		...links,
+		{ from: "aaa", to: "zzz" },
+	]);
+	for (const link of links) expect(more.get(lineKey(link.from, link.to))).toEqual(lineOf(link));
+});
+
 test("the line between two boxes that are nearly level is straight", () => {
 	const pair = [{ from: "a", to: "b" }];
 	const between = (b: Point) =>
@@ -57,6 +65,17 @@ test("the line between two boxes that are nearly level is straight", () => {
 	expect(between({ x: 400, y: 6 })).toHaveLength(2);
 	expect(between({ x: 6, y: 300 })).toHaveLength(2);
 	expect(between({ x: 400, y: 80 })).toHaveLength(4);
+});
+
+test("a line keeps its distance from a box it passes", () => {
+	const places = new Map([
+		["a", { x: 0, y: 100 }],
+		["b", { x: 600, y: 100 }],
+		// The straight line from a to b would run 5px under this one.
+		["c", { x: 300, y: 63 }],
+	]);
+	const line = routeLines(places, [{ from: "a", to: "b" }]).get("a:b")!;
+	expect(crosses(line, places.get("c")!, CARD_SIZE, 11)).toBe(false);
 });
 
 /** The stretches of a line, as the areas they cover. */

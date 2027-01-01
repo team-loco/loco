@@ -1,7 +1,7 @@
 import type { LineKind } from "@/lib/routes";
 
 import { freePlace, hold, relink, withBox, withoutBox } from "./arrange";
-import { join, lineKey, type MapLayout, type Point } from "./geometry";
+import { COLUMN_GAP, join, lineKey, type MapLayout, type Point } from "./geometry";
 import { INTERNET } from "./graph";
 import { compare, type Link } from "./route";
 
@@ -15,7 +15,7 @@ export function withInternet(layout: MapLayout, automatic: MapLayout, publicIds:
 	if (level.length === 0) return layout;
 	const left = Math.min(...[...positions.values()].map(({ x }) => x));
 	const at = {
-		x: left - size.width - size.ranksep,
+		x: left - size.width - COLUMN_GAP,
 		y: Math.round(level.reduce((sum, y) => sum + y, 0) / level.length),
 	};
 	return withBox(layout, INTERNET, layout === automatic ? at : freePlace(at, [...layout.positions.values()]));
@@ -29,7 +29,7 @@ function routed(layout: MapLayout, links: readonly Link[]): MapLayout {
 	const key = JSON.stringify([
 		layout.size.width,
 		[...layout.positions].toSorted(([a], [b]) => compare(a, b)),
-		links.map(({ from, to }) => lineKey(from, to)),
+		links.map(({ from, to }) => [lineKey(from, to), layout.drawing.lines.get(lineKey(from, to))]),
 	]);
 	const known = recent.get(key);
 	if (known !== undefined) return known;

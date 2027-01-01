@@ -16,10 +16,9 @@ const links = [
 	["worker", "mailer"],
 	["auth", "postgres"],
 ].map(([from, to]) => ({ from: from!, to: to! }));
-const automatic = layoutMap(
+const automatic = await layoutMap(
 	ids.map((id) => ({ id, name: id, public: false })),
 	links,
-	CARD_SIZE,
 );
 
 const overlapping = ({ positions }: MapLayout, { width, height }: MapSize) => {
@@ -74,7 +73,7 @@ describe.each(Object.entries(ARRANGED))("%s", (_name, placed) => {
 		["pills", PILL_SIZE],
 	])("%s: no box overlaps, no line passes behind another box, and all of it is in the area", (_size, size) => {
 		const full = arrange(automatic, new Map(Object.entries(placed)), links);
-		const layout = size === CARD_SIZE ? full : shrink(full, size);
+		const layout = shrink(full, size);
 		expect(overlapping(layout, size)).toEqual([]);
 		expect(covered(layout)).toEqual([]);
 		const points = [
@@ -118,6 +117,44 @@ test("a held box goes over the others without moving them, and only its own line
 		if (from === "web") line.not.toEqual(automatic.lines.get(key)!);
 		else line.toEqual(automatic.lines.get(key)!);
 	}
+});
+
+/** The lines that keep clear of the box `id` moved to `at`, and are not its own. */
+const untouched = (id: string, at: Point) =>
+	links.filter(({ from, to }) => {
+		const line = automatic.lines.get(lineKey(from, to))!;
+		return from !== id && to !== id && !crosses(line, at, CARD_SIZE);
+	});
+
+test("dropping a box leaves every other line as the layout drew it", () => {
+	for (const id of ids) {
+		const at = automatic.positions.get(id)!;
+		const layout = drop(automatic, id, { x: at.x + 40, y: at.y + 700 }, links);
+		for (const { from, to } of untouched(id, layout.positions.get(id)!))
+			expect(layout.lines.get(lineKey(from, to))).toEqual(automatic.lines.get(lineKey(from, to)));
+	}
+});
+
+test("a line goes around a box dropped on it", () => {
+	const [start, end] = automatic.lines.get(lineKey("worker", "mailer"))!;
+	const middle = {
+		x: (start!.x + end!.x) / 2 - CARD_SIZE.width / 2,
+		y: (start!.y + end!.y) / 2 - CARD_SIZE.height / 2,
+	};
+	const layout = drop(automatic, "web", middle, links);
+	expect(covered(layout)).toEqual([]);
+});
+
+test("a map saved after a drag opens as it was left", () => {
+	const dropped = drop(automatic, "api", { x: 900, y: 800 }, links);
+	const reopened = arrange(automatic, dropped.positions, links);
+	expect(reopened.lines).toEqual(dropped.lines);
+});
+
+test("a box put back where the layout had it takes the layout's lines back", () => {
+	const dropped = drop(automatic, "api", { x: 900, y: 800 }, links);
+	const back = drop(dropped, "api", automatic.positions.get("api")!, links);
+	expect(back.lines).toEqual(new Map(automatic.lines));
 });
 
 test("a box dropped beside one at a fractional place lands on whole pixels, clear of it", () => {

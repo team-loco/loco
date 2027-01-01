@@ -21,7 +21,7 @@ import { WidgetNotes } from "@/pages/dashboard/WidgetNotes";
 import { arrange, shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
 import { createDetailsHandle } from "./details-handle";
-import { CARD_SIZE, PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
+import { PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
 import { publicIds, withIcons, type Graph } from "./graph";
 import { drawnMap, withInternet } from "./lines";
 import { LineToggle } from "./LineToggle";
@@ -127,21 +127,18 @@ function WidgetBody({
 	);
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
 	const placed = positionsOf(saved ?? NO_BOXES, graph?.nodes ?? []);
-	// Positions are saved for full-size boxes, so a map that has some is laid out at full size and shrunk.
-	const size = placed.size > 0 ? CARD_SIZE : PILL_SIZE;
+	const { ref: seen, onScreen } = useOnScreen();
 	const drawable = total === undefined && saved !== undefined;
 	const {
 		layout: automatic,
 		error: layoutError,
 		retry,
-	} = useMapLayout(drawable ? graph : undefined, size, scope.environmentId);
-	const fullSize = automatic?.size.width === CARD_SIZE.width;
+	} = useMapLayout(drawable ? graph : undefined, scope.environmentId, onScreen);
 	const open = publicIds(graph?.nodes ?? [], scope.environmentId);
-	const arranged = fullSize ? arrange(automatic, placed, graph?.edges ?? []) : automatic;
-	const whole = arranged && automatic && withInternet(arranged, automatic, open);
-	const layout = whole && fullSize ? shrink(whole, PILL_SIZE) : whole;
+	const arranged = automatic && arrange(automatic, placed, graph?.edges ?? []);
+	// Positions are saved for full-size boxes, so the map is arranged at full size and shrunk.
+	const layout = arranged && shrink(withInternet(arranged, automatic, open), PILL_SIZE);
 	const [room, measure] = useSize();
-	const { ref: seen, onScreen } = useOnScreen();
 	const {
 		traffic,
 		error: trafficError,
@@ -173,7 +170,12 @@ function WidgetBody({
 			</div>
 		);
 	const loaded = graph !== undefined && saved !== undefined;
-	if (!loaded || layout === undefined) return <Skeleton className="size-full" />;
+	if (!loaded || layout === undefined)
+		return (
+			<div ref={seen} className="h-full">
+				<Skeleton className="size-full" />
+			</div>
+		);
 	const called = trafficEdges(traffic, graph.nodes);
 	const failures = mapFailures({
 		kind,

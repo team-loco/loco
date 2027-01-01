@@ -20,7 +20,7 @@ export default defineConfig({
 			name: "bun-file-imports",
 			enforce: "pre",
 			transform(code, id) {
-				if (!id.endsWith(".tsx")) return;
+				if (!/\.tsx?($|\?)/.test(id)) return;
 				return code.replace(/(from\s+["'])([^"']+)(["'])\s+with\s*\{\s*type:\s*["']file["']\s*\}/g, "$1$2?url$3");
 			},
 		},
