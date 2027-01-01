@@ -16,9 +16,9 @@ export function isTile(widget: DashboardWidget): boolean {
 	return widget.columns === MIN_COLUMNS && widgetKind(widget)?.tile === true;
 }
 
-/** Whether a row takes one more widget that starts no row: it fits the 12 columns, or is the next of five tiles. */
-function takes(row: readonly DashboardWidget[], used: number, widget: DashboardWidget): boolean {
-	if (widget.startsRow) return false;
+/** Whether a row has room for one more widget: it fits the 12 columns, or is the next of five tiles. */
+function hasRoom(row: readonly DashboardWidget[], widget: DashboardWidget): boolean {
+	const used = row.reduce((sum, member) => sum + member.columns, 0);
 	const fits = used + widget.columns <= ROW_COLUMNS;
 	const oneMoreTile = row.length < TILES_PER_ROW && [...row, widget].every(isTile);
 	return fits || oneMoreTile;
@@ -27,16 +27,10 @@ function takes(row: readonly DashboardWidget[], used: number, widget: DashboardW
 /** The widgets in order, split into rows. */
 export function rows(widgets: readonly DashboardWidget[]): DashboardWidget[][] {
 	const result: DashboardWidget[][] = [];
-	let used = 0;
 	for (const widget of widgets) {
 		const row = result.at(-1);
-		if (row !== undefined && takes(row, used, widget)) {
-			row.push(widget);
-			used += widget.columns;
-		} else {
-			result.push([widget]);
-			used = widget.columns;
-		}
+		if (row !== undefined && !widget.startsRow && hasRoom(row, widget)) row.push(widget);
+		else result.push([widget]);
 	}
 	return result;
 }
@@ -88,54 +82,70 @@ export function resizeWidget(widgets: readonly DashboardWidget[], id: string, co
 	return widgets.map((widget) => (widget.id === id ? { ...widget, columns } : widget));
 }
 
-/** Which half of a widget the pointer is over. */
-export interface Half {
+/** Where on a widget the pointer is, and whether the widget is drawn wider than its columns, above the next one. */
+export interface Aim {
 	left: boolean;
 	top: boolean;
+	stacked: boolean;
 }
 
-/** Where a dragged widget goes: beside another one, and whether it is the first of a row there. */
+/** Where a dragged widget goes: in the row of another one, or in a row of its own above or below that row. */
 export interface Drop {
 	besideId: string;
-	before: boolean;
-	startsRow: boolean;
+	side: "before" | "after" | "above" | "below";
 }
 
 /**
  * Where the widget `id` goes when dropped over `overId`; undefined over itself. In its own row, or with no pointer, it
- * takes the other's place. In another row it goes on the side the pointer is on, and above or below the whole row when
- * the two do not fit side by side.
+ * takes the other's place. In another row it goes on the side the pointer is on, and above or below the row when the
+ * two do not fit side by side.
  */
-export function dropOver(
-	widgets: readonly DashboardWidget[],
-	id: string,
-	overId: string,
-	half?: Half,
-): Drop | undefined {
+export function dropOver(widgets: readonly DashboardWidget[], id: string, overId: string, aim?: Aim): Drop | undefined {
+	if (id === overId) return undefined;
 	const from = widgets.findIndex((widget) => widget.id === id);
 	const to = widgets.findIndex((widget) => widget.id === overId);
-	const moved = widgets[from];
-	const over = widgets[to];
-	const row = rows(widgets).find((members) => members.some((widget) => widget.id === overId));
-	if (moved === undefined || over === undefined || row === undefined || from === to) return undefined;
-	const at = (beside: DashboardWidget, before: boolean) => ({
-		besideId: beside.id,
-		before,
-		startsRow: before && beside === row[0],
-	});
-	if (half === undefined || row.includes(moved)) return at(over, to < from);
-	if (moved.columns + over.columns <= ROW_COLUMNS) return at(over, half.left);
-	return half.top ? at(row[0]!, true) : at(row.at(-1)!, false);
+	const moved = widgets[from]!;
+	const over = widgets[to]!;
+	const sameRow = rows(widgets).some((row) => row.includes(moved) && row.includes(over));
+	if (aim === undefined || sameRow) return { besideId: overId, side: to < from ? "before" : "after" };
+	if (aim.stacked) return { besideId: overId, side: aim.top ? "before" : "after" };
+	if (moved.columns + over.columns <= ROW_COLUMNS) return { besideId: overId, side: aim.left ? "before" : "after" };
+	return { besideId: overId, side: aim.top ? "above" : "below" };
 }
 
-export function moveWidget(widgets: readonly DashboardWidget[], id: string, { besideId, before, startsRow }: Drop) {
-	const moved = widgets.find((widget) => widget.id === id);
-	if (moved === undefined) return [...widgets];
-	return removeWidget(widgets, id).flatMap((widget) => {
-		if (widget.id !== besideId) return [widget];
-		const placed = { ...moved, startsRow };
-		return before ? [placed, { ...widget, startsRow: widget.startsRow && !startsRow }] : [widget, placed];
-	});
+/** The layout that draws these rows: a widget starts its row when the row before has room for it. */
+function fromRows(grid: readonly DashboardWidget[][]): DashboardWidget[] {
+	return grid.flatMap((row, i) =>
+		row.map((widget, j) => {
+			const before = j === 0 ? grid[i - 1] : undefined;
+			return { ...widget, startsRow: before !== undefined && hasRoom(before, widget) };
+		}),
+	);
+}
+
+/** The rows without one widget. A row that had wrapped for lack of room goes back up when all of it fits. */
+function rowsWithout(widgets: readonly DashboardWidget[], id: string): DashboardWidget[][] {
+	const grid = rows(widgets);
+	const at = grid.findIndex((row) => row.some((widget) => widget.id === id));
+	const left = grid[at]!.filter((widget) => widget.id !== id);
+	const joined = [...left, ...(grid[at + 1] ?? [])];
+	if (rows(joined).length === 1) return grid.toSpliced(at, 2, joined);
+	return grid.toSpliced(at, 1, ...(left.length > 0 ? [left] : []));
+}
+
+/** Moves one widget. Every other row keeps its widgets; those a full row has no more room for get the next row. */
+export function moveWidget(widgets: readonly DashboardWidget[], id: string, { besideId, side }: Drop) {
+	const moved = widgets.find((widget) => widget.id === id)!;
+	return fromRows(
+		rowsWithout(widgets, id).flatMap((row) => {
+			const at = row.findIndex((widget) => widget.id === besideId);
+			if (at === -1) return [row];
+			if (side === "above") return [[moved], row];
+			if (side === "below") return [row, [moved]];
+			const joined = row.toSpliced(side === "before" ? at : at + 1, 0, moved);
+			return rows(joined.map((widget) => ({ ...widget, startsRow: false })));
+		}),
+	);
 }
 
 /** The length of the longest increasing subsequence. */
@@ -161,8 +171,7 @@ export function countChanges(saved: readonly DashboardWidget[], draft: readonly 
 		({ widget, old }) => !equals(DashboardWidgetSchema, { ...widget, startsRow: old.widget.startsRow }, old.widget),
 	).length;
 	const reordered = kept.length - longestRise(kept.map(({ old }) => old.index));
-	const starting = kept.filter(({ widget, old }) => widget.startsRow && !old.widget.startsRow).length;
-	const joining = kept.filter(({ widget, old }) => !widget.startsRow && old.widget.startsRow).length;
-	// One move can change the order, start a row with one widget and take that from another.
-	return added + removed + edited + Math.max(reordered, starting, joining);
+	const rowStarts = kept.some(({ widget, old }) => widget.startsRow !== old.widget.startsRow);
+	// A row start follows from the other changes, except when it is all that a move changed.
+	return added + removed + edited + reordered || Number(rowStarts);
 }

@@ -57,7 +57,7 @@ describe("dropping", () => {
 	const wide = widget("wide", 12, "deployments");
 	const saved = [...tiles(5), map, events, wide];
 	const drop = (id: string, over: string, left: boolean, top: boolean, from: readonly DashboardWidget[] = saved) =>
-		moveWidget(from, id, dropOver(from, id, over, { left, top })!);
+		moveWidget(from, id, dropOver(from, id, over, { left, top, stacked: false })!);
 	const layout = (widgets: readonly DashboardWidget[]) => rows(widgets).map(ids);
 
 	test("a tile goes to the left of the first widget of the row below", () => {
@@ -80,8 +80,28 @@ describe("dropping", () => {
 		expect(layout(drop("t4", "wide", true, false)).slice(1)).toEqual([["map", "events"], ["wide"], ["t4"]]);
 	});
 
-	test("a full-width widget never splits a row", () => {
+	test("a widget dropped above or below a row does not split it or join it", () => {
 		expect(layout(drop("wide", "events", true, true)).slice(1)).toEqual([["wide"], ["map", "events"]]);
+		const row = [widget("a", 5), widget("b", 7), widget("c", 6), widget("d", 6)];
+		expect(layout(drop("c", "b", false, true, row))).toEqual([["c"], ["a", "b"], ["d"]]);
+		expect(layout(drop("a", "d", false, false, [...row, widget("e", 5)]))).toEqual([["b"], ["c", "d"], ["a"], ["e"]]);
+	});
+
+	test("the rows a move does not touch keep their widgets", () => {
+		const below = ["e", "f", "g", "h"].map((id) => widget(id, 6, "deployments"));
+		const placed = drop("t4", "map", true, false, [...tiles(5), map, events, ...below]);
+		expect(layout(placed).slice(1)).toEqual([["t4", "map"], ["events"], ["e", "f"], ["g", "h"]]);
+	});
+
+	test("there and back is no change", () => {
+		const pair = [widget("a", 6), widget("b", 6), widget("c", 6)];
+		const there = moveWidget(pair, "a", dropOver(pair, "a", "b")!);
+		expect(countChanges(pair, moveWidget(there, "a", dropOver(there, "a", "b")!))).toBe(0);
+	});
+
+	test("stacked widgets have a top and a bottom half", () => {
+		const aim = { left: false, top: true, stacked: true };
+		expect(dropOver(saved, "t4", "map", aim)).toEqual({ besideId: "map", side: "before" });
 	});
 
 	test("the next widget starts the row its first one leaves", () => {

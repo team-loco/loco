@@ -9,7 +9,7 @@ import {
 	type Announcements,
 	type ClientRect,
 	type CollisionDetection,
-	type DragOverEvent,
+	type DragMoveEvent,
 	type KeyboardCoordinateGetter,
 	type UniqueIdentifier,
 } from "@dnd-kit/core";
@@ -18,23 +18,12 @@ import type { DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { GripVerticalIcon, SettingsIcon, XIcon } from "lucide-react";
 import { MotionConfig, motion, useReducedMotion, type MotionStyle } from "motion/react";
 import { parseAsString, useQueryStates } from "nuqs";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/design/Button";
 import { cn } from "@/lib/utils";
 
-import {
-	ROW_SECTION,
-	dropOver,
-	isTile,
-	moveWidget,
-	removeWidget,
-	resizeWidget,
-	rows,
-	spans,
-	type Drop,
-	type Half,
-} from "./layout";
+import { ROW_SECTION, dropOver, isTile, moveWidget, removeWidget, resizeWidget, spans, type Drop } from "./layout";
 import { RangeMenu } from "./RangeMenu";
 import { ResizeHandle, type Pull } from "./ResizeHandle";
 import { SettingsSheet } from "./SettingsSheet";
@@ -77,13 +66,9 @@ function dropPlace() {
 		const { x, y } = pointerCoordinates;
 		const distance = ({ left, right, top, bottom }: ClientRect) =>
 			Math.hypot(Math.max(left - x, 0, x - right), Math.max(top - y, 0, y - bottom));
-		const places = [...droppableRects].toSorted(([, a], [, b]) => distance(a) - distance(b));
-		// Widgets stacked in one column have no sides.
-		const stacked = places.every(([, rect]) => rect.left === places[0]![1].left);
-		return places.map(([id, rect]) => {
-			const half: Half = { left: x < rect.left + rect.width / 2, top: y < rect.top + rect.height / 2 };
-			return { id, data: { half: stacked ? undefined : half } };
-		});
+		return [...droppableRects]
+			.toSorted(([, a], [, b]) => distance(a) - distance(b))
+			.map(([id, rect]) => ({ id, data: { pointer: { x, y }, rect } }));
 	};
 	const reset = () => {
 		stepped = undefined;
@@ -91,8 +76,7 @@ function dropPlace() {
 	return { step, detect, reset };
 }
 
-const sameDrop = (a: Drop | undefined, b: Drop | undefined) =>
-	a?.besideId === b?.besideId && a?.before === b?.before && a?.startsRow === b?.startsRow;
+const sameDrop = (a: Drop | undefined, b: Drop | undefined) => a?.besideId === b?.besideId && a?.side === b?.side;
 
 /** Each widget's name, numbered from the second of its kind. */
 function widgetLabels(widgets: readonly DashboardWidget[]): Map<UniqueIdentifier, string> {
@@ -124,7 +108,7 @@ function Cell({
 	widget,
 	label,
 	span,
-	first,
+	startsRow,
 	order,
 	arrangement,
 	disabled,
@@ -136,8 +120,7 @@ function Cell({
 	widget: DashboardWidget;
 	label: string;
 	span: number;
-	/** Whether the widget is the first of its row. */
-	first: boolean;
+	startsRow: boolean;
 	/** The widget's place in the grid. */
 	order: number;
 	/** Every widget's place and width as one string; the widget slides when it changes. */
@@ -170,7 +153,7 @@ function Cell({
 				isTile(widget) && "@lg:col-span-30",
 				pull !== undefined && "z-10",
 			)}
-			style={{ "--start": first ? 1 : "auto", "--span": span, order } as MotionStyle}
+			style={{ "--start": startsRow ? 1 : "auto", "--span": span, order } as MotionStyle}
 		>
 			<div className={cn("flex h-full flex-col gap-1 border border-transparent p-2", isDragging && "opacity-30")}>
 				<div className="@container flex items-center justify-between">
@@ -280,18 +263,28 @@ export function CustomizeGrid({
 	const labels = widgetLabels(widgets);
 	// The widget being dragged, and where it goes.
 	const [drag, setDrag] = useState<{ id: string; drop: Drop | undefined }>();
-	const aim = ({ active, collisions }: Pick<DragOverEvent, "active" | "collisions">) => {
+	const gridRef = useRef<HTMLDivElement>(null);
+	const drawnSpans = spans(widgets);
+	const aim = ({ active, collisions }: DragMoveEvent) => {
 		const nearest = collisions?.[0];
 		if (nearest === undefined) return;
 		const id = String(active.id);
-		const drop = dropOver(widgets, id, String(nearest.id), nearest.data?.["half"] as Half | undefined);
+		const overId = String(nearest.id);
+		const { pointer, rect } = (nearest.data ?? {}) as { pointer?: { x: number; y: number }; rect?: ClientRect };
+		const columnsPx = (gridRef.current!.clientWidth * drawnSpans[widgets.findIndex((w) => w.id === overId)]!) / 60;
+		const aimed = pointer !== undefined &&
+			rect !== undefined && {
+				left: pointer.x < rect.left + rect.width / 2,
+				top: pointer.y < rect.top + rect.height / 2,
+				stacked: rect.width > columnsPx + 1,
+			};
+		const drop = dropOver(widgets, id, overId, aimed || undefined);
 		setDrag((current) => (sameDrop(current?.drop, drop) ? current : { id, drop }));
 	};
 	const lifted = widgets.find((widget) => widget.id === drag?.id);
 	const placed = drag?.drop === undefined ? widgets : moveWidget(widgets, drag.id, drag.drop);
 	const shares = spans(placed);
-	const firsts = new Set(rows(placed).map((row) => row[0]!.id));
-	const places = new Map(placed.map((widget, i) => [widget.id, i]));
+	const places = new Map(placed.map(({ id, startsRow }, i) => [id, { order: i, span: shares[i]!, startsRow }]));
 	const arrangement = placed
 		.map((widget) => `${widget.id}:${widget.columns.toString()}:${String(widget.startsRow)}`)
 		.join();
@@ -306,28 +299,26 @@ export function CustomizeGrid({
 				setDrag({ id: String(active.id), drop: undefined });
 			}}
 			onDragMove={aim}
-			onDragOver={aim}
 			onDragCancel={() => {
 				setDrag(undefined);
 			}}
 			onDragEnd={() => {
 				setDrag(undefined);
-				const drop = drag?.drop;
-				if (drop !== undefined) onEdit((draft) => moveWidget(draft, drag!.id, drop));
+				if (drag?.drop === undefined) return;
+				// Widgets of a kind this version cannot draw stay in the layout, last.
+				onEdit((draft) => [...placed, ...draft.filter((widget) => !places.has(widget.id))]);
 			}}
 		>
 			<SortableContext items={widgets.map((widget) => widget.id)} strategy={holdStill}>
 				<MotionConfig reducedMotion="user" transition={SLIDE}>
 					<div className="@container">
-						<div data-columns className="-m-1.5 grid grid-cols-60">
+						<div ref={gridRef} data-columns className="-m-1.5 grid grid-cols-60">
 							{widgets.map((widget) => (
 								<Cell
 									key={widget.id}
 									widget={widget}
 									label={labels.get(widget.id)!}
-									span={shares[places.get(widget.id)!]!}
-									first={firsts.has(widget.id)}
-									order={places.get(widget.id)!}
+									{...places.get(widget.id)!}
 									arrangement={arrangement}
 									disabled={disabled}
 									onResize={(columns) => {
