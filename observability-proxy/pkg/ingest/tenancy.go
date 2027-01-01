@@ -237,37 +237,21 @@ func spansEmptied(resourceSpans ptrace.ResourceSpans, reject rejectFunc) bool {
 }
 
 func (f *tenancyFilter) metrics(metrics pmetric.Metrics) {
-	f.rejectSummaries(metrics)
-	f.stamp(admit(f, metrics.ResourceMetrics(), metricsEmptied), (*ingestv1.Retention).GetMetricDays)
+	f.stamp(admit(f, metrics.ResourceMetrics(), f.metricsEmptied), (*ingestv1.Retention).GetMetricDays)
 }
 
-// rejectSummaries drops summary metrics, which ClickHouse has no table for.
-func (f *tenancyFilter) rejectSummaries(metrics pmetric.Metrics) {
-	for _, resourceMetrics := range metrics.ResourceMetrics().All() {
-		for _, scopeMetrics := range resourceMetrics.ScopeMetrics().All() {
-			scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
-				if metric.Type() != pmetric.MetricTypeSummary {
-					return false
-				}
-				f.counts[rejectSummary] += int64(metric.Summary().DataPoints().Len())
-				return true
-			})
-		}
-	}
-}
-
-func metricsEmptied(resourceMetrics pmetric.ResourceMetrics, reject rejectFunc) bool {
+func (f *tenancyFilter) metricsEmptied(resourceMetrics pmetric.ResourceMetrics, reject rejectFunc) bool {
 	resource := resourceMetrics.Resource()
 	resourceMetrics.ScopeMetrics().RemoveIf(func(scopeMetrics pmetric.ScopeMetrics) bool {
 		scopeMetrics.Metrics().RemoveIf(func(metric pmetric.Metric) bool {
-			return metricEmptied(resource, metric, reject)
+			return f.metricEmptied(resource, metric, reject)
 		})
 		return scopeMetrics.Metrics().Len() == 0
 	})
 	return resourceMetrics.ScopeMetrics().Len() == 0
 }
 
-func metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject rejectFunc) bool {
+func (f *tenancyFilter) metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject rejectFunc) bool {
 	switch metric.Type() {
 	case pmetric.MetricTypeGauge:
 		points := metric.Gauge().DataPoints()
@@ -287,7 +271,11 @@ func metricEmptied(resource pcommon.Resource, metric pmetric.Metric, reject reje
 			return reject(resource, point.Timestamp())
 		})
 		return points.Len() == 0
-	case pmetric.MetricTypeEmpty, pmetric.MetricTypeSummary:
+	case pmetric.MetricTypeSummary:
+		// ClickHouse has no table for summaries.
+		f.counts[rejectSummary] += int64(metric.Summary().DataPoints().Len())
+		return true
+	case pmetric.MetricTypeEmpty:
 		return false
 	default:
 		return false
