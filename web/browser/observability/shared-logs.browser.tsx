@@ -212,6 +212,20 @@ test("loaded-log paging restores page and detail, navigates adjacent lines, copi
 	await expect.poll(() => header.element().getBoundingClientRect().width).toBeCloseTo(before + 16, 0);
 });
 
+test("the request columns show a gateway access log line", async () => {
+	const line = create(LogEntrySchema, {
+		timestamp: stamp(5000),
+		level: LogLevel.INFO,
+		body: "GET /cart 502",
+		resourceId: pilot.id,
+		logAttributes: { method: "GET", path: "/cart", response_code: "502", duration: "31" },
+	});
+	await renderControls(withLogs([line]), "&view=logs&live=0&cols=method,path,status,duration");
+	const row = lines().getByRole("row").filter({ hasText: "GET /cart 502" });
+	for (const value of ["GET", "/cart", "502", "31 ms"])
+		await expect.element(row.getByRole("cell", { name: value, exact: true })).toBeVisible();
+});
+
 test("the capped summary separates loaded rows, range totals and Older loading", async () => {
 	const api = withLogs(entries);
 	api.on(ObservabilityService, {
