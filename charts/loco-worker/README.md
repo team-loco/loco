@@ -177,7 +177,7 @@ Each volume attaches to the node of its service, so a cloud's limit on attached 
 
 ### Volume backups
 
-`volumes.backups` copies every volume once a day to an S3 bucket and keeps one copy for each of the last 7 days. Use a bucket outside the cluster, so the copies survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no copies.
+`volumes.backups` backs up every volume once a day to an S3 bucket and keeps one backup for each of the last 7 days. Use a bucket outside the cluster, so the backups survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no backups. A new volume can start with one of these backups, and the backups of a volume are deleted with it.
 
 ```yaml
 volumes:
@@ -198,45 +198,77 @@ kubectl create secret generic volume-backups --namespace loco-system \
   --from-literal=encryptionKey="$(openssl rand -hex 32)"
 ```
 
-**Keep `encryptionKey` somewhere safe outside the cluster.** Each volume's copies are encrypted with a password made from it. Without it nobody can read any copy, and changing it has the same effect: the existing copies cannot be read, and new ones of the same volumes fail. Loco makes no copy while the Secret lacks it.
+**Keep `encryptionKey` somewhere safe outside the cluster.** Each volume's backups are encrypted with a password made from it. Without it nobody can read any backup, and changing it has the same effect: the existing backups cannot be read, and new ones of the same volumes fail. Loco makes no backup while the Secret lacks it.
 
 The cluster needs:
 
 | Need | Why |
 | --- | --- |
-| The [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) CRDs and snapshot controller | The copy is made from a `VolumeSnapshot`, so the service keeps running. |
+| The [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) CRDs and snapshot controller | The backup is made from a `VolumeSnapshot`, so the service keeps running. |
 | A `VolumeSnapshotClass` of the volumes' driver with `deletionPolicy: Delete` | With `Retain`, every daily snapshot would stay on the disks. |
 | A driver that makes a volume from a snapshot | OpenEBS LVM does it for thin volumes only (`thinProvision: "yes"`), and refuses a `StorageClass` that sets `thinPoolName`. |
-| Free space in the storage pool | The temporary disk shares the original's blocks. While a copy runs, every block the app overwrites takes new space. Where the driver publishes its free space (`CSIStorageCapacity`, as OpenEBS LVM does), Loco starts a copy only while the node has the volume's size free. With any other driver, keep as much free space as apps write during a copy. |
-| User namespaces | The copy's pod reads the files as root of its own user namespace, like every app's pod. |
+| Free space in the storage pool | The temporary disk shares the original's blocks. While a backup runs, every block the app overwrites takes new space. Where the driver publishes its free space (`CSIStorageCapacity`, as OpenEBS LVM does), Loco starts a backup only while the node has the volume's size free. With any other driver, keep as much free space as apps write during a backup. |
+| User namespaces | The backup's pod reads the files as root of its own user namespace, like every app's pod. |
 
-A copy is a Job in the namespace `loco-volume-copies`, never in a customer's. The chart makes that namespace with the `baseline` Pod Security level, as the copy's container reads files of any user with the `DAC_OVERRIDE` capability. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
+A backup is a Job in the namespace `loco-volume-copies`, never in a customer's. The chart makes that namespace with the `baseline` Pod Security level, as the backup's container reads files of any user with the `DAC_OVERRIDE` capability. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
 
 An Argo CD project that restricts its destinations has to allow `loco-volume-copies` beside the release's namespace.
 
-The copy's pod gets the two storage keys and the password of its own volume's copies. `encryptionKey` stays in the release's namespace.
+The backup's pod gets the two storage keys and the password of its own volume's backups. `encryptionKey` stays in the release's namespace.
 
-`volumes.backups.maxConcurrent` limits the copies that run at once, and a node runs one at a time. The copy that is due longest goes first. A copy that has waited 12 hours says so on its volume and keeps its turn. An upload has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most.
+`volumes.backups.maxConcurrent` limits the backups that run at once, and a node runs one at a time. Restores and the deletion of a volume's backups take places too. A restore goes before every daily backup, and after that the backup that is due longest goes first. A backup that has waited 12 hours says so on its volume and keeps its turn. An upload has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most.
 
-A failed copy is tried again after an hour. One that reached its time limit, or whose snapshot or temporary disk failed, waits for the volume's next daily time.
+A failed backup is tried again after an hour. One that reached its time limit, or whose snapshot or temporary disk failed, waits for the volume's next daily time.
 
-Once the volume lists the new copy and the temporary disk is gone, a second Job removes the older copies that Loco does not keep. It has an hour, and its failure changes nothing for the volume.
+Once the volume lists the new backup and the temporary disk is gone, a second Job removes the older backups that Loco does not keep. It has an hour, and its failure changes nothing for the volume.
 
-Loco does not limit the copies of one organization. One with many volumes can hold all places for a while, and the other volumes wait for their turn.
+#### Restores
 
-restic keeps its list of the stored files on the node, up to 5 GiB. The node stops a copy that needs more, and its volume says "the copy stopped before it was finished".
+A restore fills a new disk in `loco-volume-copies`, in a Job that gets the storage keys and the password of the volume the backup was made from. Its container adds the capabilities `DAC_OVERRIDE`, `CHOWN`, `FOWNER`, `FSETID` and `SETFCAP`, all within the `baseline` level, to write files of any user with their owners and modes. Once every file is there, the controller moves the disk: it sets the `PersistentVolume` to `Retain`, deletes the Job's claim, creates the volume's claim in the customer's namespace and sets the policy back to `Delete`. A service or job that uses the volume starts after that.
+
+The time limit of a restore is the same as of an upload. A restore that failed is tried again after an hour. A backup that a restore reads is not removed: the removal of old backups, and the deletion of a deleted volume's backups, wait until the restore has ended.
+
+A backup whose files do not fit on the new disk, or that no longer exists, is not tried again within the day: the volume says to restore it to another one.
+
+The Job runs on a node with the operating system and architecture of the region's apps, and asks for the CPU and memory in `volumes.backups.resources`. Where a disk stays on one node, such as with OpenEBS LVM, the Job's node is the volume's node for good. A service that needs more CPU or memory than that node has free waits for room there.
+
+Restores and daily backups share `maxConcurrent`. At the default of 10, filling 1,000 volumes that take 10 minutes each needs about 17 hours, and no daily backup starts meanwhile. Raise the value before you restore a whole region.
+
+A cluster that is set up again after it lost everything gets empty disks, also for a volume that once started with a backup. Restore each volume's last backup to a new volume.
+
+A volume whose Placement or namespace is deleted by hand gets a new, empty disk, and its backups stay in the bucket. Loco still lists them, and the new disk's own backups join them. Each of those pushes out the oldest one, so restore the last good backup to a new volume within 7 days.
+
+#### Deletion
+
+When a volume is deleted for good in Loco, a Job deletes its backups, and the volume's Placement stays until that has succeeded. It is tried again every hour. A few small files of the empty repository stay under `<environment ID>/<volume ID>/`.
+
+The deletion fails for good when `encryptionKey` was changed or the bucket is gone. The volume's Placement and its namespace then stay in the cluster. Put the old key or the bucket back, and the next try succeeds. When the backups are lost anyway, run `kubectl edit placements.infra.loco.io <name> --namespace <namespace>` and delete the line `loco.io/volume-backups` from `finalizers`.
+
+Loco cannot delete backups in these cases. Delete everything under `<environment ID>/<volume ID>/` in the bucket by hand:
+
+- The volume was deleted while its cluster was gone for good.
+- The volume's Placement or namespace was deleted by hand, and the volume was then deleted in Loco before its next backup.
+- The volume was deleted while `endpoint` was empty. Turning backups off also lets go of the volumes that wait for the deletion of their backups.
+- The volume was set up again in a rebuilt cluster, and was deleted before its first backup there.
+
+Loco does not limit the backups of one organization. One with many volumes can hold all places for a while, and the other volumes wait for their turn.
+
+restic keeps its list of the stored files on the node, up to 5 GiB. The node stops a backup that needs more, and its volume says "the backup stopped before it was finished".
 
 The volume's status has a reason without your storage's details. The controller's log has them in these lines:
 
 | Log line | Meaning |
 | --- | --- |
-| `a volume's copy failed` | No copy was made. |
-| `a volume's old copies could not be removed` | The new copy is good, and the next one tries again. `copies` is how many old ones are in the bucket. When it grows day after day, the bucket grows too, and `detail` says what to fix. |
-| `what a volume's copy left behind cannot be removed` | The listed objects are still there 30 minutes after the copy. Until they are gone the disk cannot grow and its node makes no other copy. Loco keeps trying. |
+| `a volume's backup failed` | No backup was made. |
+| `a volume's old backups could not be removed` | The new backup is good, and the next one tries again. `copies` is how many old ones are in the bucket. When it grows day after day, the bucket grows too, and `detail` says what to fix. |
+| `a restored disk cannot be handed to its volume` | The files are there, but the cluster has not given the disk to the volume's claim within its time. Look at the events of the claim and of the `PersistentVolume` that `disk` names. Loco keeps trying. |
+| `the backups of a deleted volume could not be deleted` | The volume is gone for its owner, and its Placement waits for the next try an hour later. `detail` says what to fix. |
+| `the backups of a deleted volume stay in the backup storage` | `reason` says why. With `backups are off`, delete everything under `<environment>/<resource>/` of the line in the bucket by hand. With `the control plane did not delete the volume`, its Placement or namespace was deleted in the cluster: keep the backups while Loco still lists the volume. |
+| `what a volume's backup left behind cannot be removed` | The listed objects are still there 30 minutes after the backup. Until they are gone the disk cannot grow and its node makes no other backup. Loco keeps trying. |
 
-A volume whose very first copy is killed at the wrong moment can be left with half a repository. Every copy then fails with "the copy stopped before it was finished", and the log line's `detail` has `repository already contains keys`. Look at `<environment ID>/<volume ID>/` in the bucket. Only when `snapshots/` under it is empty or missing, delete everything under that path, and the next copy starts over. When `snapshots/` has objects, delete nothing: they are copies.
+A volume whose very first backup is killed at the wrong moment can be left with half a repository. Every backup then fails with "the backup stopped before it was finished", and the log line's `detail` has `repository already contains keys`. Look at `<environment ID>/<volume ID>/` in the bucket. Only when `snapshots/` under it is empty or missing, delete everything under that path, and the next backup starts over. When `snapshots/` has objects, delete nothing: they are backups.
 
-Emptying `endpoint` stops the copies and cleans up the running ones. The copies in the bucket stay. The controller keeps its access to `VolumeSnapshot` objects while `endpoint` is empty, as it may still have a copy to clean up.
+Emptying `endpoint` stops the backups and cleans up the running ones. The backups in the bucket stay. The controller keeps its access to `VolumeSnapshot` objects while `endpoint` is empty, as it may still have a backup to clean up.
 
 ## OpenTelemetry collectors
 

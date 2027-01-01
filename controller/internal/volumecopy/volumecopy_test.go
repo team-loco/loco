@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -102,6 +104,179 @@ func TestACopyRestoresTheFilesWithoutLostAndFound(t *testing.T) {
 	rows, err := os.ReadFile(filepath.Join(target, "rows"))
 	if err != nil || string(rows) != "saved" || len(entries) != 1 {
 		t.Fatalf("restored %v with rows %q, %v", entries, rows, err)
+	}
+}
+
+func TestRestoreBringsBackTheDisksFilesAndItsRootsMode(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	rows := filepath.Join(r.Source, "rows")
+	write(t, rows, "chosen")
+	if err := os.Chmod(r.Source, 0o710); err != nil { //nolint:gosec // The mode of a disk that a group uses.
+		t.Fatal(err)
+	}
+	r.Copy = mustCopy(t, r)[0].ID
+	write(t, rows, "newer")
+	r.Time = testTime.AddDate(0, 0, 1)
+	mustCopy(t, r)
+
+	if err := os.Remove(rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(r.Source, 0o755); err != nil { //nolint:gosec // The mode of a new disk.
+		t.Fatal(err)
+	}
+	if err := r.Restore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(rows); err != nil || string(got) != "chosen" {
+		t.Fatalf("restored %q, %v, want the chosen copy", got, err)
+	}
+	if info, err := os.Stat(r.Source); err != nil || info.Mode().Perm() != 0o710 {
+		t.Fatalf("the root has %v, %v, want the copy's mode", info, err)
+	}
+
+	r.Copy = strings.Repeat("0", 64)
+	if got := resultOf(t.Context(), r.Restore(t.Context())); got.Failure != FailureMissing {
+		t.Fatalf("result = %+v, want %s", got, FailureMissing)
+	}
+	r.Repository = "environment/deleted"
+	if got := resultOf(t.Context(), r.Restore(t.Context())); got.Failure != FailureMissing {
+		t.Fatalf("result without a repository = %+v, want %s", got, FailureMissing)
+	}
+}
+
+func TestPurgeDeletesEveryCopyAndItsFiles(t *testing.T) {
+	store := t.TempDir()
+	r := testRunner(t, store)
+	for day := range 2 {
+		write(t, filepath.Join(r.Source, "rows"), strings.Repeat("x", day+1))
+		r.Time = testTime.AddDate(0, 0, day)
+		mustCopy(t, r)
+	}
+	for range 2 {
+		if err := r.Purge(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored, err := r.snapshots(t.Context())
+	if err != nil || len(stored) != 0 {
+		t.Fatalf("the store still lists %v, %v", stored, err)
+	}
+	packs, err := filepath.Glob(filepath.Join(store, testRepository, "data", "*", "*"))
+	if err != nil || len(packs) != 0 {
+		t.Fatalf("the store still holds %v, %v", packs, err)
+	}
+	r.Repository = "environment/never-copied"
+	if err = r.Purge(t.Context()); err != nil {
+		t.Fatalf("purge of a volume without copies: %v", err)
+	}
+}
+
+func TestPurgeDeletesTheFilesAnEarlierRunLeft(t *testing.T) {
+	store := t.TempDir()
+	r := testRunner(t, store)
+	write(t, filepath.Join(r.Source, "rows"), "saved")
+	mustCopy(t, r)
+	if _, err := r.restic(t.Context(), "forget", "--host", host, "--unsafe-allow-remove-all"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Purge(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	packs, err := filepath.Glob(filepath.Join(store, testRepository, "data", "*", "*"))
+	if err != nil || len(packs) != 0 {
+		t.Fatalf("the store still holds %v, %v", packs, err)
+	}
+}
+
+func TestRestoreKeepsTheHolesOfAFile(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	const size = 64 << 20
+	file := filepath.Join(r.Source, "sparse")
+	write(t, file, "start")
+	if err := os.Truncate(file, size); err != nil {
+		t.Fatal(err)
+	}
+	r.Copy = mustCopy(t, r)[0].ID
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Restore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	var stat syscall.Stat_t
+	if err := syscall.Stat(file, &stat); err != nil {
+		t.Fatal(err)
+	}
+	if used := stat.Blocks * 512; stat.Size != size || used > size/4 {
+		t.Fatalf(
+			"the restored file has %d bytes and uses %d of the disk, want %d with its holes",
+			stat.Size,
+			used,
+			size,
+		)
+	}
+}
+
+func TestARestoreThatDoesNotFitSaysSo(t *testing.T) {
+	r := newRunner(t, t.TempDir())
+	bin := t.TempDir()
+	// What restic 0.20.0 prints on a full disk.
+	script := `#!/bin/sh
+[ "$1" = restore ] || exit 0
+echo "ignoring error for /volume/rows: write /volume/rows: no space left on device" >&2
+echo "Fatal: There were 1 errors" >&2
+exit 1`
+	if err := os.WriteFile(
+		filepath.Join(bin, "restic"),
+		[]byte(script),
+		0o700,
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	if got := resultOf(t.Context(), r.Restore(t.Context())); got.Failure != FailureDiskFull {
+		t.Fatalf("result = %+v, want %s", got, FailureDiskFull)
+	}
+}
+
+// A restore reads the repository while the same volume's daily copy adds to it.
+func TestACopyWaitsForAnotherReaderOfItsRepository(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	write(t, filepath.Join(r.Source, "rows"), "saved")
+	mustCopy(t, r)
+	input, stop := io.Pipe()
+	reading := make(chan error, 1)
+	go func() {
+		reader := exec.CommandContext(t.Context(), "restic", "backup", "--stdin", "--host", "reader")
+		reader.Env = append(os.Environ(), "RESTIC_REPOSITORY="+r.Store+"/"+r.Repository, "RESTIC_PASSWORD="+r.Password,
+			"RESTIC_CACHE_DIR="+r.Scratch)
+		reader.Stdin = input
+		reading <- reader.Run()
+	}()
+	if _, err := stop.Write([]byte("held")); err != nil {
+		t.Fatal(err)
+	}
+	locks := filepath.Join(r.Store, testRepository, "locks", "*")
+	for {
+		held, err := filepath.Glob(locks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(held) > 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.AfterFunc(3*time.Second, func() {
+		if err := stop.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	r.Time = testTime.AddDate(0, 0, 1)
+	mustCopy(t, r)
+	if err := <-reading; err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -203,6 +378,25 @@ func TestRetriesDoNotPushOutTheDailyCopies(t *testing.T) {
 	copies := mustCopy(t, r)
 	if len(copies) != Kept || !copies[0].Time.Time.Equal(testTime) || !copies[Kept-1].Time.Time.Equal(r.Time) {
 		t.Fatalf("copies = %v, want the last one of each day", copies)
+	}
+}
+
+func TestANewDiskLeavesTheBackupsOfTheOldOne(t *testing.T) {
+	old := testRunner(t, t.TempDir())
+	var ids []string
+	for day := range 3 {
+		old.Time = testTime.AddDate(0, 0, day)
+		write(t, filepath.Join(old.Source, "rows"), strings.Repeat("x", day+1))
+		ids = idsOf(mustCopy(t, old))
+	}
+	r := newRunner(t, old.Store)
+	r.Since, r.Time = old.Time.Add(time.Hour), old.Time.Add(2*time.Hour)
+	result := r.Run(t.Context())
+	if got := idsOf(result.Copies); len(got) != len(ids)+1 || !slices.Equal(got[:len(ids)], ids) {
+		t.Fatalf("backups = %v, want %v and the new one", got, ids)
+	}
+	if len(result.Remove) != 0 {
+		t.Fatalf("the first backup of the new disk removes %v", result.Remove)
 	}
 }
 

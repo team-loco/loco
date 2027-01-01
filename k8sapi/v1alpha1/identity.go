@@ -5,6 +5,9 @@ import "strconv"
 const (
 	KeyPlacementID       = "loco.io/placement-id"
 	KeyPlacementRevision = "loco.io/placement-revision"
+	// KeyDeletedRevision is the revision at which the API deleted a volume for good. The agent sets it before it
+	// deletes the Placement.
+	KeyDeletedRevision = "loco.io/deleted-revision"
 )
 
 // PlacementPayload is the desired application the API stores on a placement and the agent applies.
@@ -24,6 +27,13 @@ func (a *Placement) PlacementID() string {
 
 func (a *Placement) PlacementRevision() (int64, bool) {
 	return revisionOf(a.GetAnnotations(), KeyPlacementRevision)
+}
+
+// DeletedForGood is whether the API deleted this volume and has not asked for it again since.
+func (a *Placement) DeletedForGood() bool {
+	deleted, marked := revisionOf(a.GetAnnotations(), KeyDeletedRevision)
+	wanted, placed := a.PlacementRevision()
+	return marked && placed && deleted >= wanted
 }
 
 // Placement reads the control-plane ID and revision; ok is false unless both are present.

@@ -95,6 +95,8 @@ type Platform struct {
 	PostgresImage string
 	// AWSCLIImage is the AWS CLI's image; with Buckets only.
 	AWSCLIImage string
+	// PostgresImage is PostgreSQL's image; with Volumes only.
+	PostgresImage string
 
 	// User and Admin call the API as the application user and the configured system admin.
 	User      *rpc.Clients

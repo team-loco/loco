@@ -192,7 +192,7 @@ func bootstrapWatcher(t *testing.T, ctx context.Context, count int) *appwatch.Wa
 	t.Cleanup(srv.Close)
 	watchCtx, stop := context.WithCancel(ctx)
 	t.Cleanup(stop)
-	watcher, err := appwatch.Start(watchCtx, &rest.Config{Host: srv.URL}, testAgentNamespace)
+	watcher, err := appwatch.Start(watchCtx, &rest.Config{Host: srv.URL}, testAgentNamespace, false)
 	if err != nil {
 		t.Fatal(err)
 	}

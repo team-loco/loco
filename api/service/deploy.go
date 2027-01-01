@@ -587,6 +587,11 @@ func (r placementRenderer) placementSpec(
 		appSpec.VolumeSpec = &locoControllerV1.VolumeSpec{
 			Size: fmt.Sprintf("%dGi", deploymentSpec.GetVolume().GetSizeGib()),
 		}
+		if from := deploymentSpec.GetVolume().GetRestoreFrom(); from != nil {
+			appSpec.VolumeSpec.RestoreFrom = &locoControllerV1.VolumeRestoreSource{
+				VolumeID: from.GetVolumeId(), BackupID: from.GetBackupId(), Platform: string(r.defaults.TargetPlatform),
+			}
+		}
 
 	default:
 		return nil, fmt.Errorf("unknown resource type: %s", r.resource.Type)

@@ -8,6 +8,7 @@ SET agent_version = $2,
     object_store = sqlc.arg(object_store),
     object_store_hostname = sqlc.arg(object_store_hostname),
     volumes = sqlc.arg(volumes),
+    volume_backups = sqlc.arg(volume_backups),
     volume_largest_free_bytes = sqlc.narg(volume_largest_free_bytes),
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
@@ -78,19 +79,21 @@ SET role = sqlc.arg(role)::cluster_role,
     object_store = sqlc.arg(object_store),
     object_store_hostname = sqlc.arg(object_store_hostname),
     volumes = sqlc.arg(volumes),
+    volume_backups = sqlc.arg(volume_backups),
     volume_largest_free_bytes = sqlc.narg(volume_largest_free_bytes),
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = sqlc.arg(id) AND removed_at IS NULL AND sync_generation = sqlc.arg(generation)
-  AND (role, domains, object_store, object_store_hostname, volumes, volume_largest_free_bytes, gateway_addresses,
-       platforms) IS DISTINCT FROM
+  AND (role, domains, object_store, object_store_hostname, volumes, volume_backups, volume_largest_free_bytes,
+       gateway_addresses, platforms) IS DISTINCT FROM
       (sqlc.arg(role)::cluster_role,
        CASE WHEN sqlc.arg(gateway_unread)::boolean THEN domains ELSE sqlc.arg(domains)::text[] END,
        sqlc.arg(object_store)::boolean,
        sqlc.arg(object_store_hostname)::text,
        sqlc.arg(volumes)::boolean,
+       sqlc.arg(volume_backups)::boolean,
        sqlc.narg(volume_largest_free_bytes)::bigint,
        CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses ELSE sqlc.arg(gateway_addresses)::text[] END,
        CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END);

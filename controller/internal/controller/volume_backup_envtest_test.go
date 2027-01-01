@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"strings"
 	"time"
 
 	snapshotv1 "github.com/kubernetes-csi/external-snapshotter/client/v8/apis/volumesnapshot/v1"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	appsv1 "k8s.io/api/apps/v1"
 	batchv1 "k8s.io/api/batch/v1"
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
@@ -24,6 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/cluster"
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	"sigs.k8s.io/controller-runtime/pkg/event"
 
 	"github.com/team-loco/loco/controller/internal/managed"
 	"github.com/team-loco/loco/controller/internal/volumecopy"
@@ -104,13 +108,30 @@ func createSnapshotClass(name, driver string, policy snapshotv1.DeletionPolicy) 
 	return name
 }
 
-func newBackupFixture(cached client.Client, name string) *backupFixture {
+func newBackupFixture(
+	cached client.Client, name string, changes ...func(*locov1alpha1.Placement),
+) *backupFixture {
+	GinkgoHelper()
+	f := newDisklessFixture(cached, name, changes...)
+	f.reconcile()
+	f.bind(testVolumeSize)
+	f.placeDisk(testBackupNode)
+	// The volume's ID picks its slot: this one is an hour old, and the next one is 23 hours away.
+	f.clock.SetTime(nextVolumeCopy(f.app).Add(time.Hour))
+	return f
+}
+
+// newDisklessFixture is a volume that has just been created.
+func newDisklessFixture(
+	cached client.Client, name string, changes ...func(*locov1alpha1.Placement),
+) *backupFixture {
 	GinkgoHelper()
 	name = "backup-" + name
 	createStorageClass(name, storagev1.VolumeBindingWaitForFirstConsumer, corev1.PersistentVolumeReclaimDelete, true)
 	f := &backupFixture{
-		volumeFixture: newVolumeFixture(name), cached: cached, live: k8sClient,
-		clock: testingclock.NewFakePassiveClock(time.Now()),
+		volumeFixture: newVolumeFixture(name, changes...), cached: cached, live: k8sClient,
+		// Every slot of the day has passed since the volume was created. Events keep no nanoseconds.
+		clock: testingclock.NewFakePassiveClock(time.Now().Truncate(time.Second).Add(volumeCopyPeriod + time.Hour)),
 		config: VolumeBackupConfig{
 			Endpoint: testBackupEndpoint, Bucket: testBackupBucket, Region: "us-east-1", SecretName: testBackupSecret,
 			SnapshotClassName: name, MaxConcurrent: 100, Image: "controller:test",
@@ -125,11 +146,6 @@ func newBackupFixture(cached client.Client, name string) *backupFixture {
 			Expect(k8sClient.Update(ctx, app)).To(Succeed())
 		}
 	})
-	f.reconcile()
-	f.bind(testVolumeSize)
-	f.placeDisk(testBackupNode)
-	// The volume's ID picks its slot: this one is an hour old, and the next one is 23 hours away.
-	f.clock.SetTime(nextVolumeCopy(f.app).Add(time.Hour))
 	return f
 }
 
@@ -138,7 +154,8 @@ func (f *backupFixture) backUp() ctrl.Result {
 	GinkgoHelper()
 	r := &VolumeBackupReconciler{
 		Client: f.cached, APIReader: f.live, LocoNamespace: testBackupNamespace, Config: f.config, Clock: f.clock,
-		began: f.began,
+		VolumeStorageClass: f.r.VolumeStorageClass,
+		began:              f.began,
 	}
 	r.admissions.waiting = f.admissions
 	f.awaitCache()
@@ -156,8 +173,8 @@ func (f *backupFixture) awaitCache() {
 	Eventually(func() bool {
 		live, seen := &locov1alpha1.Placement{}, &locov1alpha1.Placement{}
 		key := client.ObjectKeyFromObject(f.app)
-		Expect(client.IgnoreNotFound(f.cached.Get(ctx, key, seen))).To(Succeed())
 		Expect(client.IgnoreNotFound(k8sClient.Get(ctx, key, live))).To(Succeed())
+		Expect(client.IgnoreNotFound(f.cached.Get(ctx, key, seen))).To(Succeed())
 		return live.ResourceVersion == seen.ResourceVersion
 	}).Should(BeTrue())
 }
@@ -349,6 +366,42 @@ func (f *backupFixture) endJob(message string, succeeded bool) {
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
 }
 
+func (f *backupFixture) expectRetryAtNextSlot() {
+	GinkgoHelper()
+	next := volumeCopySlot(f.app, f.clock.Now()).Add(volumeCopyPeriod)
+	Expect(f.backups().Failure.RetryAt.Time).To(BeTemporally("==", next))
+}
+
+// deleteForGood deletes the volume the way the agent does when the API says so.
+func (f *backupFixture) deleteForGood() {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)).To(Succeed())
+	f.app.Annotations[locov1alpha1.KeyDeletedRevision] = f.app.Annotations[locov1alpha1.KeyPlacementRevision]
+	Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+	Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+}
+
+func (f *backupFixture) expectGone() {
+	GinkgoHelper()
+	Eventually(func() bool {
+		f.backUp()
+		f.serveStorage()
+		err := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), &locov1alpha1.Placement{})
+		return apierrors.IsNotFound(err)
+	}).WithTimeout(10 * time.Second).Should(BeTrue())
+	f.serveStorage()
+	Expect(f.leftovers()).To(BeEmpty())
+}
+
+func jobEnv(job *batchv1.Job, name string) string {
+	for _, variable := range job.Spec.Template.Spec.Containers[0].Env {
+		if variable.Name == name {
+			return variable.Value
+		}
+	}
+	return ""
+}
+
 var _ = Describe("Volume backups", Ordered, func() {
 	var cached client.Client
 
@@ -416,7 +469,10 @@ var _ = Describe("Volume backups", Ordered, func() {
 		))
 		keys := &corev1.Secret{}
 		Expect(k8sClient.Get(ctx, f.copyKey(), keys)).To(Succeed())
-		want, err := volumecopy.Password(backupSecretData[backupEncryptionKey], volumeRepository(f.app))
+		want, err := volumecopy.Password(
+			backupSecretData[backupEncryptionKey],
+			volumeRepository(f.app, volumecopy.TaskCopy),
+		)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(keys.Data).To(Equal(map[string][]byte{
 			backupAccessKey: []byte("access"), backupSecretKey: []byte("secret-key"), volumeCopyPassword: []byte(want),
@@ -563,7 +619,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		apart := affinity.PodAntiAffinity.RequiredDuringSchedulingIgnoredDuringExecution
 		Expect(apart).To(HaveLen(1))
 		Expect(apart[0].TopologyKey).To(Equal(corev1.LabelHostname))
-		Expect(apart[0].LabelSelector.MatchLabels).To(Equal(copyLabels()))
+		Expect(apart[0].LabelSelector.MatchLabels).To(Equal(taskLabels(volumecopy.TaskCopy)))
 		Expect(job.Spec.Template.Labels).To(HaveKeyWithValue(managed.LabelComponent, componentVolumeCopy))
 	})
 
@@ -663,6 +719,24 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupSnapshot))
 		Expect(f.backups().Failure.RetryAt.Time).To(
 			BeTemporally("==", volumeCopySlot(f.app, f.clock.Now()).Add(volumeCopyPeriod)))
+	})
+
+	It("ends a snapshot that fails in other words at every try", func() {
+		f := newBackupFixture(cached, "snapshot-words")
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+		f.backUp()
+		for try := range 4 {
+			f.failSnapshot(fmt.Sprintf("rpc error: code = Internal desc = ./base/%d: file changed as we read it", try))
+			f.backUp()
+			f.clock.SetTime(f.clock.Now().Add(volumeSnapshotFailing / 2))
+		}
+		f.backUp()
+		Expect(f.backups().Failure).NotTo(BeNil())
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupSnapshot))
+		f.reach("")
+		Expect(f.leftovers()).To(BeEmpty())
+		f.clock.SetTime(f.backups().Failure.RetryAt.Add(time.Second))
+		f.reach(locov1alpha1.VolumeCopyUpload)
 	})
 
 	It("names the node again on a temporary disk that lost it, and ends one that keeps failing", func() {
@@ -808,7 +882,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.leftovers()).NotTo(BeEmpty())
 		f.grow()
 		f.reconcile()
-		f.expectProblem("after the region finishes the disk's daily copy")
+		f.expectProblem("after the region finishes the disk's daily backup")
 		f.expectReady(true)
 
 		f.reach("")
@@ -849,11 +923,13 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testGrownSize))
 	})
 
-	It("holds a deleted volume until its copy is cleaned up", func() {
+	It("holds a deleted volume until its copy is cleaned up and every copy is deleted", func() {
 		f := newBackupFixture(cached, "deleted")
 		f.reach(locov1alpha1.VolumeCopyUpload)
+		// Its own copy is all that runs in a region that allows one.
+		f.config.MaxConcurrent = placesInUse(cached)
 		generation := f.app.Generation
-		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		f.deleteForGood()
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)).To(Succeed())
 		Expect(f.app.Generation).To(BeNumerically(">", generation), "the deletion has to reach the controller")
 		Eventually(func() []string {
@@ -861,13 +937,53 @@ var _ = Describe("Volume backups", Ordered, func() {
 			return f.app.Finalizers
 		}).ShouldNot(BeEmpty())
 		Expect(f.leftovers()).NotTo(BeEmpty())
-		Eventually(func() bool {
-			f.serveStorage()
-			f.backUp()
-			err := k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), &locov1alpha1.Placement{})
-			return apierrors.IsNotFound(err)
-		}).WithTimeout(10 * time.Second).Should(BeTrue())
+		f.reach(locov1alpha1.VolumeCopyPurge)
 		Expect(f.leftovers()).To(BeEmpty())
+		job := f.awaitJob()
+		Expect(job.Spec.Template.Spec.Containers[0].Command).To(ContainElement(string(volumecopy.TaskPurge)))
+		Expect(jobEnv(job, volumecopy.EnvRepository)).To(Equal(volumeRepository(f.app, volumecopy.TaskCopy)))
+
+		f.finishJob(volumecopy.Result{Failure: volumecopy.FailureUnreachable})
+		f.backUp()
+		Expect(f.app.Finalizers).NotTo(BeEmpty())
+		f.reach("")
+		Eventually(func() time.Duration {
+			f.serveStorage()
+			return f.backUp().RequeueAfter
+		}).Should(BeNumerically("~", volumeCopyRetry, time.Minute), "a failed deletion is tried again")
+		f.clock.SetTime(f.clock.Now().Add(volumeCopyRetry))
+		f.finishJob(volumecopy.Result{})
+		f.expectGone()
+	})
+
+	DescribeTable("leaves the backups of a volume that the API still has",
+		func(name string, annotations map[string]string) {
+			f := newBackupFixture(cached, name)
+			f.reach(locov1alpha1.VolumeCopyUpload)
+			maps.Copy(f.app.Annotations, annotations)
+			Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+			f.expectGone()
+		},
+		Entry("when it is deleted by hand", "by-hand", nil),
+		Entry("when the API wanted it again after a deletion", "wanted-again", map[string]string{
+			locov1alpha1.KeyDeletedRevision: "2", locov1alpha1.KeyPlacementRevision: "3",
+		}),
+	)
+
+	It("tells the backup Job when the volume's disk was new", func() {
+		f := newBackupFixture(cached, "since")
+		f.reach(locov1alpha1.VolumeCopyUpload)
+		Expect(jobEnv(f.awaitJob(), "LOCO_BACKUP_SINCE")).
+			To(Equal(f.app.CreationTimestamp.UTC().Format(time.RFC3339)))
+	})
+
+	It("lets a deleted volume go without its copies once backups are turned off", func() {
+		f := newBackupFixture(cached, "deleted-off")
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+		f.config = VolumeBackupConfig{}
+		f.deleteForGood()
+		f.expectGone()
 	})
 
 	It("cleans up a running copy after backups are turned off", func() {
@@ -877,6 +993,265 @@ var _ = Describe("Volume backups", Ordered, func() {
 		f.reach("")
 		Expect(f.leftovers()).To(BeEmpty())
 	})
+
+	It("fills a new volume with the chosen copy before anything can mount it", func() {
+		f := newRestoreFixture(cached, "restored")
+		f.reach(locov1alpha1.VolumeCopyRestore)
+		f.reconcile()
+		f.expectReady(false)
+		Expect(f.app.Status.Rollout.Problem).To(BeNil(), "a running restore is no problem")
+		job := f.awaitJob()
+		Expect(jobEnv(job, volumecopy.EnvRepository)).To(Equal(f.app.Spec.EnvironmentID + "/" + testSourceVolume))
+		Expect(jobEnv(job, volumecopy.EnvCopy)).To(Equal(testChosenCopy))
+		container := job.Spec.Template.Spec.Containers[0]
+		Expect(container.Command).To(ContainElement(string(volumecopy.TaskRestore)))
+		Expect(job.Spec.Template.Spec.NodeSelector).To(Equal(map[string]string{
+			corev1.LabelOSStable: "linux", corev1.LabelArchStable: "arm64",
+		}), "the disk can stay on the Job's node for good, so the volume's apps have to run there")
+		Expect(container.VolumeMounts).To(ContainElement(
+			corev1.VolumeMount{Name: volumeName, MountPath: volumeCopySource},
+		))
+		keys := &corev1.Secret{}
+		Expect(k8sClient.Get(ctx, f.copyKey(), keys)).To(Succeed())
+		want, err := volumecopy.Password(
+			backupSecretData[backupEncryptionKey], volumeRepository(f.app, volumecopy.TaskRestore),
+		)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(string(keys.Data[volumeCopyPassword])).To(Equal(want))
+
+		disk := f.restoreDisk()
+		f.finishJob(volumecopy.Result{})
+		f.backUp()
+		Expect(f.phase()).To(Equal(locov1alpha1.VolumeCopyMove))
+		Expect(f.hasClaim()).To(BeFalse())
+		f.backUp()
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
+		Expect(disk.Spec.PersistentVolumeReclaimPolicy).To(Equal(corev1.PersistentVolumeReclaimRetain),
+			"the disk has to outlive its first claim")
+
+		Eventually(func() bool {
+			f.serveStorage()
+			f.backUp()
+			return f.hasClaim()
+		}).Should(BeTrue())
+		Expect(f.leftovers()).To(BeEmpty())
+		claim := f.claim()
+		Expect(claim.Spec.VolumeName).To(Equal(disk.Name))
+		Expect(metav1.IsControlledBy(claim, f.app)).To(BeTrue())
+		f.backUp()
+		Expect(f.app.Restoring()).To(BeTrue(), "the claim does not have the disk yet")
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
+		Expect(disk.Spec.ClaimRef.UID).To(Equal(claim.UID))
+
+		f.bind(testGrownSize)
+		f.reach("")
+		Expect(f.app.Restoring()).To(BeFalse())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
+		Expect(disk.Spec.PersistentVolumeReclaimPolicy).To(Equal(corev1.PersistentVolumeReclaimDelete))
+		f.reconcile()
+		f.expectReady(true)
+		// It gets daily copies of its own.
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+	})
+
+	It("says so when the chosen copy is gone, and when the region has no backups", func() {
+		f := newRestoreFixture(cached, "missing-copy")
+		f.finishJob(volumecopy.Result{Failure: volumecopy.FailureMissing})
+		f.reach("")
+		f.reconcile()
+		f.expectReady(false)
+		f.expectProblem(reasonRestoreMissing)
+		Expect(f.leftovers()).To(BeEmpty())
+		f.expectRetryAtNextSlot()
+
+		small := newRestoreFixture(cached, "small-disk")
+		small.finishJob(volumecopy.Result{Failure: volumecopy.FailureDiskFull})
+		small.reach("")
+		small.reconcile()
+		small.expectProblem(reasonRestoreDiskFull)
+		small.expectRetryAtNextSlot()
+
+		off := newRestoreFixture(cached, "restore-off")
+		off.config = VolumeBackupConfig{}
+		off.clock.SetTime(off.app.CreationTimestamp.Add(time.Minute))
+		off.backUp()
+		off.reconcile()
+		off.expectProblem(reasonBackupSetup)
+	})
+
+	It("starts a restore again when its disk is lost on the way to the volume", func() {
+		f := newRestoreFixture(cached, "lost-disk")
+		disk := f.fillDisk()
+		Expect(k8sClient.Delete(ctx, disk)).To(Succeed())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
+		disk.Finalizers = nil
+		Expect(k8sClient.Update(ctx, disk)).To(Succeed())
+		f.backUp()
+		Expect(f.backups().Failure.Reason).To(Equal(reasonRestoreUnfinished))
+		f.reach("")
+		f.removeClaim()
+		f.clock.SetTime(f.clock.Now().Add(volumeCopyRetry))
+		f.reach(locov1alpha1.VolumeCopyRestore)
+	})
+
+	It("says so when a restored disk cannot be attached, and ends once it can", func() {
+		f := newRestoreFixture(cached, "stuck-move")
+		f.fillDisk()
+		f.clock.SetTime(f.clock.Now().Add(volumeHoldTimeout + time.Minute))
+		f.backUp()
+		f.reconcile()
+		f.expectProblem(reasonRestoreMove)
+		f.bind(testVolumeSize)
+		f.reach("")
+		f.reconcile()
+		f.expectReady(true)
+	})
+
+	It("does not take another disk for the restored one", func() {
+		f := newRestoreFixture(cached, "other-disk")
+		f.reach(locov1alpha1.VolumeCopyRestore)
+		f.awaitJob()
+		disk := f.restoreDisk()
+		f.finishJob(volumecopy.Result{})
+		f.addClaim("another-disk")
+		Eventually(func() []string {
+			f.backUp()
+			f.serveStorage()
+			return f.leftovers()
+		}).Should(BeEmpty())
+		f.backUp()
+		Expect(f.app.Restoring()).To(BeTrue())
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
+		Expect(disk.Spec.PersistentVolumeReclaimPolicy).To(Equal(corev1.PersistentVolumeReclaimRetain))
+		f.clock.SetTime(f.clock.Now().Add(volumeHoldTimeout + time.Minute))
+		f.backUp()
+		f.reconcile()
+		f.expectProblem(reasonRestoreMove)
+	})
+
+	It("drops the disk of a volume deleted during its restore, and none of the source's copies", func() {
+		f := newRestoreFixture(cached, "restore-deleted")
+		f.reach(locov1alpha1.VolumeCopyRestore)
+		f.awaitJob()
+		disk := f.restoreDisk()
+		f.finishJob(volumecopy.Result{})
+		f.backUp()
+		f.backUp()
+		f.deleteForGood()
+		f.reach(locov1alpha1.VolumeCopyPurge)
+		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
+		Expect(disk.Spec.PersistentVolumeReclaimPolicy).To(Equal(corev1.PersistentVolumeReclaimDelete))
+		Expect(jobEnv(f.awaitJob(), volumecopy.EnvRepository)).
+			To(Equal(f.app.Spec.EnvironmentID + "/" + f.app.Spec.ResourceID))
+		f.finishJob(volumecopy.Result{})
+		f.expectGone()
+	})
+
+	It("keeps a volume's copies while another volume is restored from them", func() {
+		source := newBackupFixture(cached, "restore-source", func(app *locov1alpha1.Placement) {
+			app.Spec.ResourceID = testSourceVolume
+		})
+		restored := newRestoreFixture(cached, "restore-reader", func(app *locov1alpha1.Placement) {
+			app.Namespace, app.Spec.EnvironmentID = source.app.Namespace, source.app.Spec.EnvironmentID
+		})
+		restored.awaitCache()
+		source.reach(locov1alpha1.VolumeCopyUpload)
+		source.finishJob(volumecopy.Result{
+			Copies: []locov1alpha1.VolumeCopy{{ID: testNewestCopy, Time: runningCopy(source.app).StartedAt}},
+			Remove: []string{testChosenCopy},
+		})
+		source.reach(locov1alpha1.VolumeCopyCleanup)
+		source.reach("")
+
+		source.deleteForGood()
+		Consistently(func() locov1alpha1.VolumeCopyPhase {
+			source.backUp()
+			return source.phase()
+		}).WithTimeout(300 * time.Millisecond).Should(BeEmpty())
+		restored.finishJob(volumecopy.Result{Failure: volumecopy.FailureMissing})
+		restored.reach("")
+		source.reach(locov1alpha1.VolumeCopyPurge)
+	})
+
+	It("starts no service on a volume until its files are restored", func() {
+		f := newRestoreFixture(cached, "attached", func(app *locov1alpha1.Placement) {
+			app.Name = locov1alpha1.PlacementName(app.Spec.ResourceID)
+		})
+		service := volumeApp("restore-user")
+		service.Namespace, service.Spec.EnvironmentID = f.app.Namespace, f.app.Spec.EnvironmentID
+		service.Spec.ServiceSpec.Volume.VolumeID = f.app.Spec.ResourceID
+		Expect(k8sClient.Create(ctx, service)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, service))).To(Succeed()) })
+		reconcile := func() error {
+			_, err := f.r.Reconcile(ctx, ctrl.Request{NamespacedName: client.ObjectKeyFromObject(service)})
+			Expect(err).NotTo(HaveOccurred())
+			Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(service), service)).To(Succeed())
+			return k8sClient.Get(ctx, client.ObjectKeyFromObject(service), &appsv1.Deployment{})
+		}
+		Expect(apierrors.IsNotFound(reconcile())).To(BeTrue())
+		Expect(service.Status.ObservedPlacementRevision).To(BeZero(), "the deploy timeout has not begun")
+		waiting := f.app.DeepCopy()
+		f.finishRestore()
+		Expect(restoreMoved(event.UpdateEvent{ObjectOld: waiting, ObjectNew: f.app})).To(BeTrue())
+		Expect(restoreMoved(event.UpdateEvent{ObjectOld: f.app, ObjectNew: f.app})).To(BeFalse())
+		Expect(f.r.placementsForVolume(ctx, f.app)).To(ConsistOf(
+			ctrl.Request{NamespacedName: client.ObjectKeyFromObject(service)},
+		))
+		Expect(reconcile()).To(Succeed())
+	})
+
+	It("waits a moment for a volume that is not on the cluster yet", func() {
+		createStorageClass(
+			"late-volume", storagev1.VolumeBindingWaitForFirstConsumer, corev1.PersistentVolumeReclaimDelete, true,
+		)
+		f := newVolumeFixture("late-volume")
+		f.reconcile()
+		service := volumeApp("early-service")
+		service.Namespace, service.Spec.EnvironmentID = f.app.Namespace, f.app.Spec.EnvironmentID
+		service.Spec.ServiceSpec.Volume.VolumeID = "01a2d08e-9ca5-7bfc-a4ce-0d2cbc39cdb5"
+		Expect(k8sClient.Create(ctx, service)).To(Succeed())
+		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, service))).To(Succeed()) })
+		Expect(f.r.awaitVolume(ctx, service)).To(MatchError(errVolumeExpected))
+		clock := f.r.Clock
+		f.r.Clock = testingclock.NewFakePassiveClock(time.Now().Add(volumeArrival + time.Second))
+		Expect(f.r.awaitVolume(ctx, service)).To(Succeed())
+		f.r.Clock = clock
+
+		claim := &corev1.PersistentVolumeClaim{
+			Name: locov1alpha1.VolumeClaimName(service.Spec.ServiceSpec.Volume.VolumeID), Namespace: service.Namespace,
+			Spec: f.claim().Spec,
+		}
+		Expect(k8sClient.Create(ctx, claim)).To(Succeed())
+		Expect(f.r.awaitVolume(ctx, service)).To(Succeed(), "the volume's disk is there")
+	})
+
+	It("grows a volume after its restore when its size changed meanwhile", func() {
+		f := newRestoreFixture(cached, "grown-restore")
+		f.reach(locov1alpha1.VolumeCopyRestore)
+		f.awaitJob()
+		f.grow()
+		f.finishRestore()
+		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testVolumeSize))
+		f.reconcile()
+		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testGrownSize))
+
+		f.removeClaim()
+		f.reconcile()
+		f.expectProblem("gone from the cluster with its data")
+		Expect(f.hasClaim()).To(BeFalse(), "a restored disk that is lost is not replaced")
+	})
+
+	It("keeps the copy a volume started with", func() {
+		f := newRestoreFixture(cached, "fixed-copy")
+		f.app.Spec.VolumeSpec.RestoreFrom.BackupID = strings.Repeat("b", 64)
+		Expect(k8sClient.Update(ctx, f.app)).To(MatchError(ContainSubstring("cannot change")))
+		f.app.Spec.VolumeSpec.RestoreFrom = nil
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed(), "the API drops it once the volume has its files")
+		f.app.Spec.VolumeSpec.RestoreFrom = &locov1alpha1.VolumeRestoreSource{
+			VolumeID: testSourceVolume, BackupID: testChosenCopy, Platform: "linux/arm64",
+		}
+		Expect(k8sClient.Update(ctx, f.app)).To(MatchError(ContainSubstring("cannot change")))
+	})
 })
 
 func awaitNode(cached client.Client, holds func(*corev1.Node) bool) {
@@ -885,4 +1260,109 @@ func awaitNode(cached client.Client, holds func(*corev1.Node) bool) {
 		node := &corev1.Node{}
 		return cached.Get(ctx, client.ObjectKey{Name: testBackupNode}, node) == nil && holds(node)
 	}).Should(BeTrue())
+}
+
+const testSourceVolume = "0e8f3a52-6a0f-4b8e-9d57-3f1f0c7f2a11"
+
+var testChosenCopy = strings.Repeat("a", 64)
+
+// newRestoreFixture is a new volume that starts with a copy of testSourceVolume.
+func newRestoreFixture(
+	cached client.Client, name string, changes ...func(*locov1alpha1.Placement),
+) *backupFixture {
+	GinkgoHelper()
+	return newDisklessFixture(cached, name, append(changes, func(app *locov1alpha1.Placement) {
+		app.Spec.VolumeSpec.RestoreFrom = &locov1alpha1.VolumeRestoreSource{
+			VolumeID: testSourceVolume, BackupID: testChosenCopy, Platform: "linux/arm64",
+		}
+	})...)
+}
+
+// restoreDisk stands in for the storage driver: the restore's claim gets its disk.
+func (f *backupFixture) restoreDisk() *corev1.PersistentVolume {
+	GinkgoHelper()
+	claim := &corev1.PersistentVolumeClaim{}
+	Expect(k8sClient.Get(ctx, f.copyKey(), claim)).To(Succeed())
+	disk := &corev1.PersistentVolume{
+		Name: "restored-" + f.app.Name,
+		Spec: corev1.PersistentVolumeSpec{
+			Capacity:    corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(testVolumeSize)},
+			AccessModes: claim.Spec.AccessModes, StorageClassName: *claim.Spec.StorageClassName,
+			PersistentVolumeReclaimPolicy: corev1.PersistentVolumeReclaimDelete,
+			PersistentVolumeSource: corev1.PersistentVolumeSource{
+				CSI: &corev1.CSIPersistentVolumeSource{Driver: testProvisioner, VolumeHandle: claim.Name},
+			},
+			ClaimRef: &corev1.ObjectReference{Namespace: claim.Namespace, Name: claim.Name, UID: claim.UID},
+		},
+	}
+	Expect(k8sClient.Create(ctx, disk)).To(Succeed())
+	DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, disk))).To(Succeed()) })
+	claim.Spec.VolumeName = disk.Name
+	Expect(k8sClient.Update(ctx, claim)).To(Succeed())
+	return disk
+}
+
+// fillDisk runs a restore until the volume's claim names the filled disk.
+func (f *backupFixture) fillDisk() *corev1.PersistentVolume {
+	GinkgoHelper()
+	f.reach(locov1alpha1.VolumeCopyRestore)
+	f.awaitJob()
+	disk := f.restoreDisk()
+	f.finishJob(volumecopy.Result{})
+	Eventually(func() bool {
+		f.backUp()
+		f.serveStorage()
+		return f.hasClaim()
+	}).Should(BeTrue())
+	return disk
+}
+
+// finishRestore runs a restore to its end.
+func (f *backupFixture) finishRestore() {
+	GinkgoHelper()
+	f.fillDisk()
+	f.bind(testVolumeSize)
+	f.reach("")
+	Expect(f.app.Restoring()).To(BeFalse())
+}
+
+// addClaim gives the volume a claim that has the disk.
+func (f *backupFixture) addClaim(disk string) {
+	GinkgoHelper()
+	claim := newClaim(volumeClaimKey(f.app), f.r.VolumeStorageClass, resource.MustParse(testVolumeSize))
+	claim.Spec.VolumeName = disk
+	Expect(k8sClient.Create(ctx, claim)).To(Succeed())
+	f.bind(testVolumeSize)
+}
+
+// placesInUse waits until the cache has every running copy and counts the ones that hold a place.
+func placesInUse(cached client.Client) int {
+	GinkgoHelper()
+	var used int
+	Eventually(func() bool {
+		var live, seen locov1alpha1.PlacementList
+		Expect(k8sClient.List(ctx, &live)).To(Succeed())
+		Expect(cached.List(ctx, &seen, client.MatchingFields{runningCopiesIndex: runningCopiesValue})).To(Succeed())
+		running := 0
+		used = 0
+		for i := range live.Items {
+			held := runningCopy(&live.Items[i])
+			if held == nil {
+				continue
+			}
+			running++
+			if held.Phase != locov1alpha1.VolumeCopyCleanup {
+				used++
+			}
+		}
+		return running == len(seen.Items)
+	}).Should(BeTrue())
+	return used
+}
+
+func (f *backupFixture) hasClaim() bool {
+	GinkgoHelper()
+	err := k8sClient.Get(ctx, volumeClaimKey(f.app), &corev1.PersistentVolumeClaim{})
+	Expect(client.IgnoreNotFound(err)).To(Succeed())
+	return err == nil
 }

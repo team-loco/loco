@@ -1,0 +1,195 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"connectrpc.com/connect/v2"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protojson"
+
+	"github.com/team-loco/loco/api/authz/actions"
+	genDb "github.com/team-loco/loco/api/gen/db"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
+	"github.com/team-loco/loco/internal/rpcerr"
+)
+
+var (
+	errRestoreSource = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "the volume the backup was made from does not exist in this environment",
+	)
+	errRestoreMissing = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "the chosen backup no longer exists; choose another one",
+	)
+	errRestoreRegion = rpcerr.NewCoded(
+		connect.CodeInvalidArgument, "a backup is restored in the region of the volume it was made from",
+	)
+	errRestoreSize = rpcerr.NewCoded(
+		connect.CodeInvalidArgument, "the new volume must be at least as large as the one the backup was made from",
+	)
+	errRestoredFrom = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"a backup of this volume is still being restored; wait until it is, or delete the new volume for good first",
+	)
+	errRestoreOff = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the region has no backup storage to restore from")
+)
+
+// ListVolumeBackups returns the backups of a volume as its region last reported them.
+func (s *ResourceServer) ListVolumeBackups(
+	ctx context.Context,
+	req *resourcev1.ListVolumeBackupsRequest,
+) (*resourcev1.ListVolumeBackupsResponse, error) {
+	target, err := s.volumeTarget(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.GetResource)
+	if err != nil {
+		return nil, err
+	}
+	row, err := s.queries.GetVolumeBackups(ctx, genDb.GetVolumeBackupsParams{
+		VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errVolumeMissing
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get volume backups: %w", err)
+	}
+	backups, err := decodeVolumeBackups(row.Report)
+	if err != nil {
+		return nil, err
+	}
+	// A report that changes nothing is not stored, and a cluster that is gone has no heartbeat.
+	reportedAt := row.LastHeartbeat
+	switch {
+	case reportedAt == nil:
+		reportedAt = row.ReportedAt
+	case row.ReportedAt != nil && row.ReportedAt.After(*reportedAt):
+		reportedAt = row.ReportedAt
+	}
+	return &resourcev1.ListVolumeBackupsResponse{
+		Enabled: row.Enabled, Backups: backups, RegionReportedAt: optionalTimestamp(reportedAt),
+	}, nil
+}
+
+// decodeVolumeBackups returns nil for a volume whose region has never reported.
+func decodeVolumeBackups(report []byte) (*deploymentv1.VolumeBackups, error) {
+	if report == nil {
+		return nil, nil //nolint:nilnil // The response leaves it unset.
+	}
+	backups := &deploymentv1.VolumeBackups{}
+	if err := protojson.Unmarshal(report, backups); err != nil {
+		return nil, fmt.Errorf("decode volume backups: %w", err)
+	}
+	return backups, nil
+}
+
+// saveVolumeBackups stores what a region reports about the copies of one volume, nil when it reports nothing.
+func saveVolumeBackups(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	placement genDb.UpdatePlacementStatusRow,
+	backups *deploymentv1.VolumeBackups,
+) error {
+	if backups == nil {
+		return nil
+	}
+	report, err := protojson.Marshal(backups)
+	if err != nil {
+		return fmt.Errorf("encode volume backups: %w", err)
+	}
+	if err = qtx.SaveVolumeBackups(ctx, genDb.SaveVolumeBackupsParams{
+		Report: report, ResourceID: placement.ResourceID, EnvironmentID: placement.EnvironmentID,
+	}); err != nil {
+		return fmt.Errorf("save volume backups: %w", err)
+	}
+	return nil
+}
+
+// checkVolumeRestore refuses a copy the region cannot restore to the new volume. Whoever may create a volume in the
+// environment may change every volume it has, so the copied one needs no check of its own. It locks the copied
+// volume, which orders the restore with the volume's deletion.
+func (p *StoragePlacer) checkVolumeRestore(
+	ctx context.Context,
+	qtx *genDb.Queries,
+	environmentID uuid.UUID,
+	cluster genDb.ListEligibleClustersRow,
+	spec *deploymentv1.VolumeSpec,
+) error {
+	sourceID := uuid.MustParse(spec.GetRestoreFrom().GetVolumeId())
+	source, err := lockVolume(ctx, qtx, sourceID, environmentID, p.clusterSilentAfter)
+	if errors.Is(err, errVolumeMissing) {
+		return errRestoreSource
+	}
+	if err != nil {
+		return err
+	}
+	switch {
+	case source.spec.GetRegion() != cluster.Region:
+		return errRestoreRegion.Detail("%s is in %s", source.Slug, source.spec.GetRegion())
+	case spec.GetSizeGib() < source.spec.GetSizeGib():
+		return errRestoreSize.Detail("%s is %d GiB", source.Slug, source.spec.GetSizeGib())
+	case !cluster.VolumeBackups:
+		return errRestoreOff.Detail("%s", cluster.Region)
+	}
+	row, err := qtx.GetVolumeBackups(
+		ctx,
+		genDb.GetVolumeBackupsParams{VolumeID: sourceID, EnvironmentID: environmentID},
+	)
+	if err != nil {
+		return fmt.Errorf("get volume backups: %w", err)
+	}
+	backups, err := decodeVolumeBackups(row.Report)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(backups.GetBackups(), func(backup *deploymentv1.VolumeBackup) bool {
+		return backup.GetId() == spec.GetRestoreFrom().GetBackupId()
+	}) {
+		return errRestoreMissing
+	}
+	return nil
+}
+
+// checkNotRestoredFrom keeps a volume and its backups until every volume that starts with one of them has its files.
+// The cluster can learn of the deletion before it learns of the new volume. The caller holds the volume's lock.
+func checkNotRestoredFrom(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
+	waiting, err := qtx.GetVolumeRestoredFrom(ctx, genDb.GetVolumeRestoredFromParams{
+		EnvironmentID: target.env.ID, VolumeID: target.resource.ID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("find a volume restored from this one: %w", err)
+	}
+	return errRestoredFrom.Detail("%s waits for a backup of %s", waiting, target.resource.Slug)
+}
+
+// volumeStates is what volumes show besides their settings.
+type volumeStates struct {
+	users map[resourceEnvironmentKey]*resourcev1.VolumeUser
+	// reported is the volumes whose region has reported their copies.
+	reported map[resourceEnvironmentKey]bool
+}
+
+func readVolumeStates(ctx context.Context, q genDb.Querier, resources []genDb.Resource) (volumeStates, error) {
+	volumeIDs := volumeResourceIDs(resources)
+	if len(volumeIDs) == 0 {
+		return volumeStates{}, nil
+	}
+	users, err := volumeUsers(ctx, q, volumeIDs)
+	if err != nil {
+		return volumeStates{}, err
+	}
+	rows, err := q.ListReportedVolumes(ctx, volumeIDs)
+	if err != nil {
+		return volumeStates{}, fmt.Errorf("list reported volumes: %w", err)
+	}
+	reported := make(map[resourceEnvironmentKey]bool, len(rows))
+	for _, row := range rows {
+		reported[resourceEnvironmentKey{row.ResourceID, row.EnvironmentID}] = true
+	}
+	return volumeStates{users: users, reported: reported}, nil
+}

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
@@ -95,6 +96,11 @@ func (p *StoragePlacer) createVolume(
 	if !found {
 		return uuid.Nil, errNoActiveCluster.Detail("%s", spec.GetRegion())
 	}
+	if spec.GetRestoreFrom() != nil {
+		if err = p.checkVolumeRestore(ctx, qtx, environmentID, cluster, spec); err != nil {
+			return uuid.Nil, err
+		}
+	}
 	if err = configplan.CheckVolumeRoom(
 		cluster.Region, cluster.Volumes, cluster.VolumeLargestFreeBytes, spec.GetSizeGib(),
 	); err != nil {
@@ -132,7 +138,9 @@ func (p *StoragePlacer) growVolume(
 	); err != nil {
 		return uuid.Nil, err
 	}
-	specJSON, err := deploymentSpecJSON(&deploymentv1.VolumeSpec{Region: volume.spec.GetRegion(), SizeGib: sizeGiB})
+	spec := proto.CloneOf(volume.spec)
+	spec.SizeGib = sizeGiB
+	specJSON, err := deploymentSpecJSON(spec)
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -397,10 +405,23 @@ func scheduleVolumeDelete(
 func removeUnusedVolume(
 	ctx context.Context, tx pgx.Tx, qtx *genDb.Queries, purges *purge.Queue, target volumeTarget,
 ) error {
-	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
+	if err := checkVolumeRemovable(ctx, qtx, target); err != nil {
 		return err
 	}
 	return removeVolume(ctx, tx, qtx, purges, target, audit.Record)
+}
+
+// checkVolumeRemovable refuses a volume that something uses, or that another one is being restored from.
+func checkVolumeRemovable(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
+	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
+		return err
+	}
+	return checkNotRestoredFrom(ctx, qtx, target)
+}
+
+// removableLater is whether what checkVolumeRemovable refused ends by itself.
+func removableLater(err error) bool {
+	return errors.Is(err, errVolumeHeld) || errors.Is(err, errRestoredFrom)
 }
 
 // checkVolumeUnused refuses a volume a service or job has with errVolumeInUse, and one an older version still
@@ -555,8 +576,8 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 		if volume.VolumeDeleteAfter == nil || volume.VolumeDeleteAfter.After(now) {
 			return nil
 		}
-		// A version that still runs with the volume keeps its files until a sweep after it has stopped.
-		if err = checkVolumeUnused(ctx, qtx, target); errors.Is(err, errVolumeHeld) {
+		// A version that still runs with the volume, or a restore from it, keeps it until a later sweep.
+		if err = checkVolumeRemovable(ctx, qtx, target); removableLater(err) {
 			return nil
 		}
 		if err != nil {
@@ -566,19 +587,10 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 	})
 }
 
-// volumeUsers returns the service or job each volume among resources is attached to, by environment.
+// volumeUsers returns the service or job each volume is attached to, by environment.
 func volumeUsers(
-	ctx context.Context, q genDb.Querier, resources []genDb.Resource,
+	ctx context.Context, q genDb.Querier, volumeIDs []uuid.UUID,
 ) (map[resourceEnvironmentKey]*resourcev1.VolumeUser, error) {
-	var volumeIDs []uuid.UUID
-	for _, resource := range resources {
-		if resource.Type == genDb.ResourceTypeVolume {
-			volumeIDs = append(volumeIDs, resource.ID)
-		}
-	}
-	if len(volumeIDs) == 0 {
-		return nil, nil
-	}
 	rows, err := q.ListVolumeUsers(ctx, volumeIDs)
 	if err != nil {
 		return nil, fmt.Errorf("list volume users: %w", err)
@@ -600,6 +612,16 @@ func volumeUsers(
 		}
 	}
 	return users, nil
+}
+
+func volumeResourceIDs(resources []genDb.Resource) []uuid.UUID {
+	var ids []uuid.UUID
+	for _, resource := range resources {
+		if resource.Type == genDb.ResourceTypeVolume {
+			ids = append(ids, resource.ID)
+		}
+	}
+	return ids
 }
 
 // resourceEnvironmentKey names one resource in one environment.

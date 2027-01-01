@@ -97,7 +97,7 @@ func (a *Applier) prunePlacements(
 	deleted, held := 0, 0
 	for idx := range apps {
 		app := &apps[idx]
-		placementID, _, placed := app.Placement()
+		placementID, revision, placed := app.Placement()
 		byAPI, named := deletedByAPI[placementID]
 		if !placed || !named || !app.DeletionTimestamp.IsZero() {
 			continue
@@ -109,6 +109,12 @@ func (a *Applier) prunePlacements(
 		if deleted == maxPruneDeletes {
 			held++
 			continue
+		}
+		if byAPI {
+			if err := a.markDeleted(ctx, app, revision); err != nil {
+				errs = append(errs, err)
+				continue
+			}
 		}
 		precondition := client.Preconditions{UID: &app.UID, ResourceVersion: &app.ResourceVersion}
 		err := a.client.Delete(ctx, app, precondition, client.PropagationPolicy(metav1.DeletePropagationForeground))

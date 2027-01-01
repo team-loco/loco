@@ -123,7 +123,7 @@ export type RegisterRequest = Message<"loco.agent.v1.RegisterRequest"> & {
   volumeLargestFreeBytes?: bigint | undefined;
 
   /**
-   * the worker chart sets volumes.backups: the region copies its volumes every day.
+   * the worker chart sets volumes.backups: the region backs up its volumes every day.
    *
    * @generated from field: bool volume_backups = 16;
    */
@@ -230,7 +230,7 @@ export type RegisterRequestJson = {
   volumeLargestFreeBytes?: string;
 
   /**
-   * the worker chart sets volumes.backups: the region copies its volumes every day.
+   * the worker chart sets volumes.backups: the region backs up its volumes every day.
    *
    * @generated from field: bool volume_backups = 16;
    */
@@ -861,7 +861,7 @@ export type PlacementStatus = Message<"loco.agent.v1.PlacementStatus"> & {
   job?: JobPlacementStatus | undefined;
 
   /**
-   * Set for a volume once its first copy started or failed.
+   * Set for a volume once its first backup started or failed.
    *
    * @generated from field: loco.deployment.v1.VolumeBackups volume_backups = 22;
    */
@@ -951,7 +951,7 @@ export type PlacementStatusJson = {
   job?: JobPlacementStatusJson;
 
   /**
-   * Set for a volume once its first copy started or failed.
+   * Set for a volume once its first backup started or failed.
    *
    * @generated from field: loco.deployment.v1.VolumeBackups volume_backups = 22;
    */

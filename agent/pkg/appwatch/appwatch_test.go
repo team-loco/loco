@@ -83,6 +83,7 @@ func TestStatusReportsAVolumesBackups(t *testing.T) {
 	w := newWatcher(nil, testAgentNamespace)
 	at := metav1.NewTime(time.Date(2027, time.January, 4, 3, 30, 0, 0, time.UTC))
 	volume := app("resource-v", "p1", "1")
+	volume.Spec.Type = locoControllerV1.ResourceTypeVolume
 	volume.Status.Backups = &locoControllerV1.VolumeBackupStatus{
 		Copies: []locoControllerV1.VolumeCopy{
 			{ID: "older", Time: at, SizeBytes: 1},
@@ -109,6 +110,32 @@ func TestStatusReportsAVolumesBackups(t *testing.T) {
 	w.observe(volume)
 	if len(got) != 2 || got[1].GetVolumeBackups().GetRunningSince() != nil {
 		t.Fatalf("statuses = %v, want no running copy once it is in the list", got)
+	}
+}
+
+func TestAVolumeWithoutCopiesReportsWhatIsKnown(t *testing.T) {
+	restore := &locoControllerV1.VolumeSpec{RestoreFrom: &locoControllerV1.VolumeRestoreSource{}}
+	for name, test := range map[string]struct {
+		backups bool
+		spec    *locoControllerV1.VolumeSpec
+		status  *locoControllerV1.VolumeBackupStatus
+		want    *deploymentv1.VolumeBackups
+	}{
+		"a region without backups": {false, &locoControllerV1.VolumeSpec{}, nil, nil},
+		"a new volume":             {true, &locoControllerV1.VolumeSpec{}, nil, &deploymentv1.VolumeBackups{}},
+		"a running restore":        {true, restore, &locoControllerV1.VolumeBackupStatus{}, nil},
+		"a finished restore": {
+			true, restore, &locoControllerV1.VolumeBackupStatus{Restored: true}, &deploymentv1.VolumeBackups{},
+		},
+	} {
+		w := newWatcher(nil, testAgentNamespace)
+		w.backups = test.backups
+		volume := app("resource-v", "p1", "1")
+		volume.Spec.Type, volume.Spec.VolumeSpec = locoControllerV1.ResourceTypeVolume, test.spec
+		volume.Status.Backups = test.status
+		if got := w.volumeBackups(volume); (got == nil) != (test.want == nil) || !proto.Equal(got, test.want) {
+			t.Errorf("%s reports %v, want %v", name, got, test.want)
+		}
 	}
 }
 

@@ -25,9 +25,15 @@ const (
 	runningCopiesValue = "true"
 )
 
-// nextVolumeCopy is when the volume's next copy is due, in the past for one that is late.
+// nextVolumeCopy is when the volume's next copy, or its restore, is due, in the past for one that is late.
 func nextVolumeCopy(app *locov1alpha1.Placement) time.Time {
 	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
+	if app.Restoring() {
+		if backups.Failure != nil {
+			return backups.Failure.RetryAt.Time
+		}
+		return app.CreationTimestamp.Time
+	}
 	last := app.CreationTimestamp.Time
 	if count := len(backups.Copies); count > 0 {
 		last = backups.Copies[count-1].Time.Time
@@ -53,8 +59,13 @@ func (r *VolumeBackupReconciler) overdue(app *locov1alpha1.Placement, now time.T
 
 // saysItWaits is whether the volume already tells its owner that its copy waits for a free place.
 func saysItWaits(app *locov1alpha1.Placement) bool {
+	return waitsForPlace(backupFailure(app).Reason)
+}
+
+// backupFailure is why the volume's last copy or restore failed, the zero value when it did not.
+func backupFailure(app *locov1alpha1.Placement) locov1alpha1.VolumeBackupFailure {
 	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
-	return backups.Failure != nil && waitsForPlace(backups.Failure.Reason)
+	return ptr.Deref(backups.Failure, locov1alpha1.VolumeBackupFailure{})
 }
 
 func waitsForPlace(reason string) bool {
@@ -85,10 +96,21 @@ type copyRequest struct {
 	// due is when the copy should have started; the one that is due longest goes first.
 	due time.Time
 	at  time.Time
+	// restores is whether someone waits for the files, which goes before every daily copy.
+	restores bool
+}
+
+func (c copyRequest) before(other copyRequest) bool {
+	if c.restores != other.restores {
+		return c.restores
+	}
+	return c.due.Before(other.due)
 }
 
 func requestCopy(app *locov1alpha1.Placement, node string, now time.Time) copyRequest {
-	return copyRequest{key: client.ObjectKeyFromObject(app), node: node, due: nextVolumeCopy(app), at: now}
+	return copyRequest{
+		key: client.ObjectKeyFromObject(app), node: node, due: nextVolumeCopy(app), at: now, restores: app.Restoring(),
+	}
 }
 
 // admit records the copy with start when it has a place, and otherwise returns why it has none.
@@ -152,7 +174,7 @@ func (a *copyAdmissions) refuse(
 	limit int,
 	request copyRequest,
 ) (string, error) {
-	copies, err := a.running(ctx, reader)
+	copies, err := a.running(ctx, reader, request.key)
 	if err != nil {
 		return "", err
 	}
@@ -194,7 +216,7 @@ func (a *copyAdmissions) refusal(
 			delete(a.waiting, key)
 			continue
 		}
-		if busy[other.node] || !other.due.Before(request.due) {
+		if busy[other.node] || !other.before(request) {
 			continue
 		}
 		if other.node != "" && other.node == request.node {
@@ -209,10 +231,12 @@ func (a *copyAdmissions) refusal(
 	return ""
 }
 
-// running lists the copies between their start and the end of their cleanup.
+// running lists the copies between their start and the end of their cleanup, without the one that asks: the place of
+// a deleted volume's copy passes to the deletion of its copies.
 func (a *copyAdmissions) running(
 	ctx context.Context,
 	reader client.Reader,
+	asks types.NamespacedName,
 ) ([]*locov1alpha1.RunningVolumeCopy, error) {
 	var placements locov1alpha1.PlacementList
 	err := reader.List(ctx, &placements,
@@ -222,11 +246,16 @@ func (a *copyAdmissions) running(
 	}
 	copies := make([]*locov1alpha1.RunningVolumeCopy, 0, len(placements.Items)+len(a.admitted))
 	for i := range placements.Items {
-		copies = append(copies, runningCopy(&placements.Items[i]))
-		delete(a.admitted, client.ObjectKeyFromObject(&placements.Items[i]))
+		key := client.ObjectKeyFromObject(&placements.Items[i])
+		delete(a.admitted, key)
+		if key != asks {
+			copies = append(copies, runningCopy(&placements.Items[i]))
+		}
 	}
-	for _, admitted := range a.admitted {
-		copies = append(copies, admitted)
+	for key, admitted := range a.admitted {
+		if key != asks {
+			copies = append(copies, admitted)
+		}
 	}
 	return copies, nil
 }

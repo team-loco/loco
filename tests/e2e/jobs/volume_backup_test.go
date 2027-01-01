@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
+
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -25,7 +27,7 @@ const (
 	// copyNamespace is where the worker chart lets copies run.
 	copyNamespace = "loco-volume-copies"
 	// madeUpCopy is the ID of a copy the store does not hold.
-	madeUpCopy     = "old"
+	madeUpCopy     = "0000000000000000000000000000000000000000000000000000000000000000"
 	volumeTestName = "files"
 	// volumeTestUser owns the written files, which the copy's container has to read all the same.
 	volumeTestUser = 999
@@ -82,7 +84,7 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(backups.Failure.Reason, "backup storage refused the copy") {
+	if !strings.Contains(backups.Failure.Reason, "backup storage refused the backup") {
 		t.Fatalf("reason = %q", backups.Failure.Reason)
 	}
 
@@ -107,6 +109,9 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 		t.Fatal("the keys of the backup storage are in the customer's namespace")
 	}
 	v.deleteForGood(t)
+	if left := v.storedCopies(t); left != "" {
+		t.Errorf("the store still holds the deleted volume's copies %q", left)
+	}
 }
 
 // expectFiles restores a copy, compares it with the volume and returns the IDs of the copies in the store.
@@ -145,8 +150,14 @@ func (v *backedUpVolume) deleteForGood(t *testing.T) {
 	t.Helper()
 	p.MustKubectl(t, "-n", v.w.Namespace, "delete", "pod", "writer")
 	v.w.DeleteVolume(t, v.id, volumeTestName)
+	awaitNoVolumes(t, v.w)
+}
+
+// awaitNoVolumes waits until the region has let go of every volume and disk of the workspace.
+func awaitNoVolumes(t *testing.T, w *platform.Workspace) {
+	t.Helper()
 	platform.Eventually(t, volumeCopyTimeout, "the volume to go", func(ctx context.Context) error {
-		left, err := p.Kubectl(ctx, "-n", v.w.Namespace, "get", "placement,pvc", "-o", "name", "--ignore-not-found")
+		left, err := p.Kubectl(ctx, "-n", w.Namespace, "get", "placement,pvc", "-o", "name", "--ignore-not-found")
 		if err != nil {
 			return err
 		}
@@ -300,17 +311,67 @@ func (v *backedUpVolume) awaitCleanup(t *testing.T) {
 	})
 }
 
-// restore gets a copy back with restic and the password an operator can derive from the installation's encryption
-// key. It returns the rows and the log, the checksum of the blob and the IDs of the copies in the store.
-func (v *backedUpVolume) restore(t *testing.T, id string) map[string]string {
+// storedCopies is the IDs of the copies in the store.
+func (v *backedUpVolume) storedCopies(t *testing.T) string {
+	t.Helper()
+	name := "copies-" + v.id[:8]
+	p.DeleteOnCleanup(t, "-n", copyNamespace, "pod", name)
+	p.MustApply(t, fmt.Sprintf(`
+apiVersion: v1
+kind: Pod
+metadata: {name: %s, namespace: %s}
+spec:
+  restartPolicy: Never
+  containers:
+    - name: restic
+      image: %s
+      imagePullPolicy: Never
+      command: [restic, --no-cache, list, snapshots]
+      env: %s
+`, name, copyNamespace, controllerImage(t), v.resticEnv(t)))
+	p.MustKubectl(
+		t,
+		"-n",
+		copyNamespace,
+		"wait",
+		"pod/"+name,
+		"--for=jsonpath={.status.phase}=Succeeded",
+		"--timeout=3m",
+	)
+	return strings.TrimSpace(p.MustKubectl(t, "-n", copyNamespace, "logs", name))
+}
+
+func controllerImage(t *testing.T) string {
+	t.Helper()
+	return strings.TrimSpace(p.MustKubectl(t, "-n", p.Namespace, "get", "deployment", "loco-controller",
+		"-o", "jsonpath={.spec.template.spec.containers[0].image}"))
+}
+
+// resticEnv opens the volume's copies with the password an operator can derive from the installation's encryption key.
+func (v *backedUpVolume) resticEnv(t *testing.T) string {
 	t.Helper()
 	repository := v.w.EnvironmentID + "/" + v.id
 	key, err := hkdf.Key(sha256.New, []byte(encryptionKey), nil, repository, sha256.Size)
 	if err != nil {
 		t.Fatal(err)
 	}
-	image := strings.TrimSpace(p.MustKubectl(t, "-n", p.Namespace, "get", "deployment", "loco-controller",
-		"-o", "jsonpath={.spec.template.spec.containers[0].image}"))
+	env, err := json.Marshal([]corev1.EnvVar{
+		{Name: "RESTIC_REPOSITORY", Value: "s3:" + p.S3Endpoint + "/volume-copies/" + repository},
+		{Name: "RESTIC_PASSWORD", Value: hex.EncodeToString(key)},
+		{Name: "AWS_ACCESS_KEY_ID", Value: platform.BackupAccessKey},
+		{Name: "AWS_SECRET_ACCESS_KEY", Value: platform.BackupSecretKey},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(env)
+}
+
+// restore gets a copy back with restic and the password an operator can derive from the installation's encryption
+// key. It returns the rows and the log, the checksum of the blob and the IDs of the copies in the store.
+func (v *backedUpVolume) restore(t *testing.T, id string) map[string]string {
+	t.Helper()
+	image, env := controllerImage(t), v.resticEnv(t)
 	name := "restore-" + id[:8]
 	p.DeleteOnCleanup(t, "-n", copyNamespace, "pod", name)
 	p.MustApply(t, fmt.Sprintf(`
@@ -325,25 +386,20 @@ spec:
       image: %s
       imagePullPolicy: Never
       command: [restic, --no-cache, restore, %q, --target, /restored]
-      env: &env
-        - {name: RESTIC_REPOSITORY, value: %q}
-        - {name: RESTIC_PASSWORD, value: %q}
-        - {name: AWS_ACCESS_KEY_ID, value: %q}
-        - {name: AWS_SECRET_ACCESS_KEY, value: %q}
+      env: %s
       volumeMounts: [{name: restored, mountPath: /restored}]
     - name: copies
       image: %s
       imagePullPolicy: Never
       command: [restic, --no-cache, list, snapshots]
-      env: *env
+      env: %s
   containers:
     - name: files
       image: %s
       command: [sleep, "600"]
       volumeMounts: [{name: restored, mountPath: /restored}]
   volumes: [{name: restored, emptyDir: {}}]
-`, name, copyNamespace, image, id, "s3:"+p.S3Endpoint+"/volume-copies/"+repository, hex.EncodeToString(key),
-		platform.BackupAccessKey, platform.BackupSecretKey, image, p.PublicImage))
+`, name, copyNamespace, image, id, env, image, env, p.PublicImage))
 	p.MustKubectl(t, "-n", copyNamespace, "wait", "pod/"+name, "--for=condition=Ready", "--timeout=3m")
 	files := map[string]string{
 		"copies": strings.TrimSpace(p.MustKubectl(t, "-n", copyNamespace, "logs", name, "-c", "copies")),

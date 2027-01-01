@@ -30,7 +30,10 @@ type VolumeSpec struct {
 	// The one region the volume stores its files in, fixed once the volume exists.
 	Region string `protobuf:"bytes,1,opt,name=region,proto3" json:"region,omitempty"`
 	// The disk's size in gibibytes. It only grows.
-	SizeGib       int32 `protobuf:"varint,2,opt,name=size_gib,json=sizeGib,proto3" json:"size_gib,omitempty"`
+	SizeGib int32 `protobuf:"varint,2,opt,name=size_gib,json=sizeGib,proto3" json:"size_gib,omitempty"`
+	// The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
+	// exists. The region must be that of the volume it was made from and the size at least that volume's.
+	RestoreFrom   *VolumeRestoreSource `protobuf:"bytes,3,opt,name=restore_from,json=restoreFrom,proto3" json:"restore_from,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -79,6 +82,68 @@ func (x *VolumeSpec) GetSizeGib() int32 {
 	return 0
 }
 
+func (x *VolumeSpec) GetRestoreFrom() *VolumeRestoreSource {
+	if x != nil {
+		return x.RestoreFrom
+	}
+	return nil
+}
+
+// VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists.
+type VolumeRestoreSource struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The resource ID of the volume the backup was made from. It can be one that is being deleted.
+	VolumeId string `protobuf:"bytes,1,opt,name=volume_id,json=volumeId,proto3" json:"volume_id,omitempty"`
+	// The backup's id in VolumeBackup.
+	BackupId      string `protobuf:"bytes,2,opt,name=backup_id,json=backupId,proto3" json:"backup_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VolumeRestoreSource) Reset() {
+	*x = VolumeRestoreSource{}
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VolumeRestoreSource) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VolumeRestoreSource) ProtoMessage() {}
+
+func (x *VolumeRestoreSource) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VolumeRestoreSource.ProtoReflect.Descriptor instead.
+func (*VolumeRestoreSource) Descriptor() ([]byte, []int) {
+	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *VolumeRestoreSource) GetVolumeId() string {
+	if x != nil {
+		return x.VolumeId
+	}
+	return ""
+}
+
+func (x *VolumeRestoreSource) GetBackupId() string {
+	if x != nil {
+		return x.BackupId
+	}
+	return ""
+}
+
 // VolumeMount is the volume a service or job reads and writes, and where its container sees it. The
 // resource runs one replica in the volume's region, and a deploy stops the running replica before
 // it starts the new one.
@@ -97,7 +162,7 @@ type VolumeMount struct {
 
 func (x *VolumeMount) Reset() {
 	*x = VolumeMount{}
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[1]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -109,7 +174,7 @@ func (x *VolumeMount) String() string {
 func (*VolumeMount) ProtoMessage() {}
 
 func (x *VolumeMount) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[1]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -122,7 +187,7 @@ func (x *VolumeMount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeMount.ProtoReflect.Descriptor instead.
 func (*VolumeMount) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{1}
+	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *VolumeMount) GetVolumeId() string {
@@ -146,14 +211,14 @@ func (x *VolumeMount) GetUser() int64 {
 	return 0
 }
 
-// VolumeBackups is the daily copies of a volume in its region's backup storage.
+// VolumeBackups is the daily backups of a volume in its region's backup storage.
 type VolumeBackups struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The copies that can be restored, oldest first. Loco keeps the last 7.
+	// The backups that can be restored, oldest first. Loco keeps the last 7.
 	Backups []*VolumeBackup `protobuf:"bytes,1,rep,name=backups,proto3" json:"backups,omitempty"`
-	// The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
+	// The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
 	Failure *VolumeBackupFailure `protobuf:"bytes,2,opt,name=failure,proto3" json:"failure,omitempty"`
-	// When the copy being made started; unset while none is.
+	// When the backup being made started; unset while none is.
 	RunningSince  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=running_since,json=runningSince,proto3" json:"running_since,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -161,7 +226,7 @@ type VolumeBackups struct {
 
 func (x *VolumeBackups) Reset() {
 	*x = VolumeBackups{}
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[2]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -173,7 +238,7 @@ func (x *VolumeBackups) String() string {
 func (*VolumeBackups) ProtoMessage() {}
 
 func (x *VolumeBackups) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[2]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -186,7 +251,7 @@ func (x *VolumeBackups) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeBackups.ProtoReflect.Descriptor instead.
 func (*VolumeBackups) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{2}
+	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *VolumeBackups) GetBackups() []*VolumeBackup {
@@ -210,13 +275,13 @@ func (x *VolumeBackups) GetRunningSince() *timestamppb.Timestamp {
 	return nil
 }
 
-// VolumeBackup is one copy of a volume's files.
+// VolumeBackup is one backup of a volume's files.
 type VolumeBackup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The moment the files were copied as they were.
+	// The moment whose files the backup holds.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
-	// The size of the files in the copy.
+	// The size of the files in the backup.
 	SizeBytes     int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -224,7 +289,7 @@ type VolumeBackup struct {
 
 func (x *VolumeBackup) Reset() {
 	*x = VolumeBackup{}
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[3]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -236,7 +301,7 @@ func (x *VolumeBackup) String() string {
 func (*VolumeBackup) ProtoMessage() {}
 
 func (x *VolumeBackup) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[3]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -249,7 +314,7 @@ func (x *VolumeBackup) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeBackup.ProtoReflect.Descriptor instead.
 func (*VolumeBackup) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{3}
+	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *VolumeBackup) GetId() string {
@@ -273,7 +338,7 @@ func (x *VolumeBackup) GetSizeBytes() int64 {
 	return 0
 }
 
-// VolumeBackupFailure is why the last copy failed.
+// VolumeBackupFailure is why the last backup failed.
 type VolumeBackupFailure struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	FailedAt      *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=failed_at,json=failedAt,proto3" json:"failed_at,omitempty"`
@@ -284,7 +349,7 @@ type VolumeBackupFailure struct {
 
 func (x *VolumeBackupFailure) Reset() {
 	*x = VolumeBackupFailure{}
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[4]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -296,7 +361,7 @@ func (x *VolumeBackupFailure) String() string {
 func (*VolumeBackupFailure) ProtoMessage() {}
 
 func (x *VolumeBackupFailure) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_volume_proto_msgTypes[4]
+	mi := &file_loco_deployment_v1_volume_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -309,7 +374,7 @@ func (x *VolumeBackupFailure) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use VolumeBackupFailure.ProtoReflect.Descriptor instead.
 func (*VolumeBackupFailure) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{4}
+	return file_loco_deployment_v1_volume_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *VolumeBackupFailure) GetFailedAt() *timestamppb.Timestamp {
@@ -330,11 +395,15 @@ var File_loco_deployment_v1_volume_proto protoreflect.FileDescriptor
 
 const file_loco_deployment_v1_volume_proto_rawDesc = "" +
 	"\n" +
-	"\x1floco/deployment/v1/volume.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"S\n" +
+	"\x1floco/deployment/v1/volume.proto\x12\x12loco.deployment.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9f\x01\n" +
 	"\n" +
 	"VolumeSpec\x12!\n" +
 	"\x06region\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18?R\x06region\x12\"\n" +
-	"\bsize_gib\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\asizeGib\"\xb7\x02\n" +
+	"\bsize_gib\x18\x02 \x01(\x05B\a\xbaH\x04\x1a\x02(\x01R\asizeGib\x12J\n" +
+	"\frestore_from\x18\x03 \x01(\v2'.loco.deployment.v1.VolumeRestoreSourceR\vrestoreFrom\"p\n" +
+	"\x13VolumeRestoreSource\x12%\n" +
+	"\tvolume_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\bvolumeId\x122\n" +
+	"\tbackup_id\x18\x02 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-f]{64}$R\bbackupId\"\xb7\x02\n" +
 	"\vVolumeMount\x12%\n" +
 	"\tvolume_id\x18\x01 \x01(\tB\b\xbaH\x05r\x03\xb0\x01\x01R\bvolumeId\x12\xd1\x01\n" +
 	"\x04path\x18\x02 \x01(\tB\xbc\x01\xbaH\xb8\x01\xba\x01\xaf\x01\n" +
@@ -344,9 +413,9 @@ const file_loco_deployment_v1_volume_proto_rawDesc = "" +
 	"\rVolumeBackups\x12D\n" +
 	"\abackups\x18\x01 \x03(\v2 .loco.deployment.v1.VolumeBackupB\b\xbaH\x05\x92\x01\x02\x10\aR\abackups\x12A\n" +
 	"\afailure\x18\x02 \x01(\v2'.loco.deployment.v1.VolumeBackupFailureR\afailure\x12?\n" +
-	"\rrunning_since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\frunningSince\"\x94\x01\n" +
-	"\fVolumeBackup\x12\x19\n" +
-	"\x02id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x02id\x12A\n" +
+	"\rrunning_since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\frunningSince\"\xa0\x01\n" +
+	"\fVolumeBackup\x12%\n" +
+	"\x02id\x18\x01 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-f]{64}$R\x02id\x12A\n" +
 	"\n" +
 	"created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tcreatedAt\x12&\n" +
 	"\n" +
@@ -367,26 +436,28 @@ func file_loco_deployment_v1_volume_proto_rawDescGZIP() []byte {
 	return file_loco_deployment_v1_volume_proto_rawDescData
 }
 
-var file_loco_deployment_v1_volume_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_loco_deployment_v1_volume_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_loco_deployment_v1_volume_proto_goTypes = []any{
 	(*VolumeSpec)(nil),            // 0: loco.deployment.v1.VolumeSpec
-	(*VolumeMount)(nil),           // 1: loco.deployment.v1.VolumeMount
-	(*VolumeBackups)(nil),         // 2: loco.deployment.v1.VolumeBackups
-	(*VolumeBackup)(nil),          // 3: loco.deployment.v1.VolumeBackup
-	(*VolumeBackupFailure)(nil),   // 4: loco.deployment.v1.VolumeBackupFailure
-	(*timestamppb.Timestamp)(nil), // 5: google.protobuf.Timestamp
+	(*VolumeRestoreSource)(nil),   // 1: loco.deployment.v1.VolumeRestoreSource
+	(*VolumeMount)(nil),           // 2: loco.deployment.v1.VolumeMount
+	(*VolumeBackups)(nil),         // 3: loco.deployment.v1.VolumeBackups
+	(*VolumeBackup)(nil),          // 4: loco.deployment.v1.VolumeBackup
+	(*VolumeBackupFailure)(nil),   // 5: loco.deployment.v1.VolumeBackupFailure
+	(*timestamppb.Timestamp)(nil), // 6: google.protobuf.Timestamp
 }
 var file_loco_deployment_v1_volume_proto_depIdxs = []int32{
-	3, // 0: loco.deployment.v1.VolumeBackups.backups:type_name -> loco.deployment.v1.VolumeBackup
-	4, // 1: loco.deployment.v1.VolumeBackups.failure:type_name -> loco.deployment.v1.VolumeBackupFailure
-	5, // 2: loco.deployment.v1.VolumeBackups.running_since:type_name -> google.protobuf.Timestamp
-	5, // 3: loco.deployment.v1.VolumeBackup.created_at:type_name -> google.protobuf.Timestamp
-	5, // 4: loco.deployment.v1.VolumeBackupFailure.failed_at:type_name -> google.protobuf.Timestamp
-	5, // [5:5] is the sub-list for method output_type
-	5, // [5:5] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	1, // 0: loco.deployment.v1.VolumeSpec.restore_from:type_name -> loco.deployment.v1.VolumeRestoreSource
+	4, // 1: loco.deployment.v1.VolumeBackups.backups:type_name -> loco.deployment.v1.VolumeBackup
+	5, // 2: loco.deployment.v1.VolumeBackups.failure:type_name -> loco.deployment.v1.VolumeBackupFailure
+	6, // 3: loco.deployment.v1.VolumeBackups.running_since:type_name -> google.protobuf.Timestamp
+	6, // 4: loco.deployment.v1.VolumeBackup.created_at:type_name -> google.protobuf.Timestamp
+	6, // 5: loco.deployment.v1.VolumeBackupFailure.failed_at:type_name -> google.protobuf.Timestamp
+	6, // [6:6] is the sub-list for method output_type
+	6, // [6:6] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_loco_deployment_v1_volume_proto_init() }
@@ -394,14 +465,14 @@ func file_loco_deployment_v1_volume_proto_init() {
 	if File_loco_deployment_v1_volume_proto != nil {
 		return
 	}
-	file_loco_deployment_v1_volume_proto_msgTypes[1].OneofWrappers = []any{}
+	file_loco_deployment_v1_volume_proto_msgTypes[2].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_deployment_v1_volume_proto_rawDesc), len(file_loco_deployment_v1_volume_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

@@ -108,6 +108,7 @@ func (s *ResourceServer) updateRun(
 		return nil, err
 	}
 	run := proto.CloneOf(req.GetRun())
+	lowerVolumeID(run.GetVolume())
 	run.Build = before.GetBuild()
 	if req.GetRun().GetBuild() != nil {
 		run.Build = storedBuild(rollout.pinned)

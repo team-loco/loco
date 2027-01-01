@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/deployment/v1/volume.proto.
  */
 export const file_loco_deployment_v1_volume: GenFile = /*@__PURE__*/
-  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvdm9sdW1lLnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEiQgoKVm9sdW1lU3BlYxIZCgZyZWdpb24YASABKAlCCbpIBnIEEAEYPxIZCghzaXplX2dpYhgCIAEoBUIHukgEGgIoASKhAgoLVm9sdW1lTW91bnQSGwoJdm9sdW1lX2lkGAEgASgJQgi6SAVyA7ABARLLAQoEcGF0aBgCIAEoCUK8AbpIuAG6Aa8BChF2b2x1bWVfbW91bnQucGF0aBJZcGF0aCBtdXN0IGJlIGFuIGFic29sdXRlIHBhdGggYmVsb3cgLywgc3VjaCBhcyAvZGF0YSwgd2l0aG91dCAiOiIsICIuLiIgb3IgYSB0cmFpbGluZyAiLyIaP3RoaXMubWF0Y2hlcygnXigvW14vOl0rKSskJykgJiYgIXRoaXMubWF0Y2hlcygnL1suXXsxLDJ9KC98JCknKXIDGIAIEh4KBHVzZXIYAyABKANCC7pICCIGGP//AygBSACIAQFCBwoFX3VzZXIiuQEKDVZvbHVtZUJhY2t1cHMSOwoHYmFja3VwcxgBIAMoCzIgLmxvY28uZGVwbG95bWVudC52MS5Wb2x1bWVCYWNrdXBCCLpIBZIBAhAHEjgKB2ZhaWx1cmUYAiABKAsyJy5sb2NvLmRlcGxveW1lbnQudjEuVm9sdW1lQmFja3VwRmFpbHVyZRIxCg1ydW5uaW5nX3NpbmNlGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJ6CgxWb2x1bWVCYWNrdXASFQoCaWQYASABKAlCCbpIBnIEEAEYQBI2CgpjcmVhdGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEhsKCnNpemVfYnl0ZXMYAyABKANCB7pIBCICKAAiZgoTVm9sdW1lQmFja3VwRmFpbHVyZRI1CglmYWlsZWRfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESGAoGcmVhc29uGAIgASgJQgi6SAVyAxiACEJCWkBnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2RlcGxveW1lbnQvdjE7ZGVwbG95bWVudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvdm9sdW1lLnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEigQEKClZvbHVtZVNwZWMSGQoGcmVnaW9uGAEgASgJQgm6SAZyBBABGD8SGQoIc2l6ZV9naWIYAiABKAVCB7pIBBoCKAESPQoMcmVzdG9yZV9mcm9tGAMgASgLMicubG9jby5kZXBsb3ltZW50LnYxLlZvbHVtZVJlc3RvcmVTb3VyY2UiXAoTVm9sdW1lUmVzdG9yZVNvdXJjZRIbCgl2b2x1bWVfaWQYASABKAlCCLpIBXIDsAEBEigKCWJhY2t1cF9pZBgCIAEoCUIVukgSchAyDl5bMC05YS1mXXs2NH0kIqECCgtWb2x1bWVNb3VudBIbCgl2b2x1bWVfaWQYASABKAlCCLpIBXIDsAEBEssBCgRwYXRoGAIgASgJQrwBuki4AboBrwEKEXZvbHVtZV9tb3VudC5wYXRoEllwYXRoIG11c3QgYmUgYW4gYWJzb2x1dGUgcGF0aCBiZWxvdyAvLCBzdWNoIGFzIC9kYXRhLCB3aXRob3V0ICI6IiwgIi4uIiBvciBhIHRyYWlsaW5nICIvIho/dGhpcy5tYXRjaGVzKCdeKC9bXi86XSspKyQnKSAmJiAhdGhpcy5tYXRjaGVzKCcvWy5dezEsMn0oL3wkKScpcgMYgAgSHgoEdXNlchgDIAEoA0ILukgIIgYY//8DKAFIAIgBAUIHCgVfdXNlciK5AQoNVm9sdW1lQmFja3VwcxI7CgdiYWNrdXBzGAEgAygLMiAubG9jby5kZXBsb3ltZW50LnYxLlZvbHVtZUJhY2t1cEIIukgFkgECEAcSOAoHZmFpbHVyZRgCIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5Wb2x1bWVCYWNrdXBGYWlsdXJlEjEKDXJ1bm5pbmdfc2luY2UYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoYBCgxWb2x1bWVCYWNrdXASIQoCaWQYASABKAlCFbpIEnIQMg5eWzAtOWEtZl17NjR9JBI2CgpjcmVhdGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEhsKCnNpemVfYnl0ZXMYAyABKANCB7pIBCICKAAiZgoTVm9sdW1lQmFja3VwRmFpbHVyZRI1CglmYWlsZWRfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESGAoGcmVhc29uGAIgASgJQgi6SAVyAxiACEJCWkBnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2RlcGxveW1lbnQvdjE7ZGVwbG95bWVudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * VolumeSpec is a volume's configuration in one environment: its desired configuration and the
@@ -35,6 +35,14 @@ export type VolumeSpec = Message<"loco.deployment.v1.VolumeSpec"> & {
    * @generated from field: int32 size_gib = 2;
    */
   sizeGib: number;
+
+  /**
+   * The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
+   * exists. The region must be that of the volume it was made from and the size at least that volume's.
+   *
+   * @generated from field: loco.deployment.v1.VolumeRestoreSource restore_from = 3;
+   */
+  restoreFrom?: VolumeRestoreSource | undefined;
 };
 
 /**
@@ -57,6 +65,14 @@ export type VolumeSpecJson = {
    * @generated from field: int32 size_gib = 2;
    */
   sizeGib?: number;
+
+  /**
+   * The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
+   * exists. The region must be that of the volume it was made from and the size at least that volume's.
+   *
+   * @generated from field: loco.deployment.v1.VolumeRestoreSource restore_from = 3;
+   */
+  restoreFrom?: VolumeRestoreSourceJson;
 };
 
 /**
@@ -65,6 +81,55 @@ export type VolumeSpecJson = {
  */
 export const VolumeSpecSchema: GenMessage<VolumeSpec, {jsonType: VolumeSpecJson}> = /*@__PURE__*/
   messageDesc(file_loco_deployment_v1_volume, 0);
+
+/**
+ * VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists.
+ *
+ * @generated from message loco.deployment.v1.VolumeRestoreSource
+ */
+export type VolumeRestoreSource = Message<"loco.deployment.v1.VolumeRestoreSource"> & {
+  /**
+   * The resource ID of the volume the backup was made from. It can be one that is being deleted.
+   *
+   * @generated from field: string volume_id = 1;
+   */
+  volumeId: string;
+
+  /**
+   * The backup's id in VolumeBackup.
+   *
+   * @generated from field: string backup_id = 2;
+   */
+  backupId: string;
+};
+
+/**
+ * VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists.
+ *
+ * @generated from message loco.deployment.v1.VolumeRestoreSource
+ */
+export type VolumeRestoreSourceJson = {
+  /**
+   * The resource ID of the volume the backup was made from. It can be one that is being deleted.
+   *
+   * @generated from field: string volume_id = 1;
+   */
+  volumeId?: string;
+
+  /**
+   * The backup's id in VolumeBackup.
+   *
+   * @generated from field: string backup_id = 2;
+   */
+  backupId?: string;
+};
+
+/**
+ * Describes the message loco.deployment.v1.VolumeRestoreSource.
+ * Use `create(VolumeRestoreSourceSchema)` to create a new message.
+ */
+export const VolumeRestoreSourceSchema: GenMessage<VolumeRestoreSource, {jsonType: VolumeRestoreSourceJson}> = /*@__PURE__*/
+  messageDesc(file_loco_deployment_v1_volume, 1);
 
 /**
  * VolumeMount is the volume a service or job reads and writes, and where its container sees it. The
@@ -133,30 +198,30 @@ export type VolumeMountJson = {
  * Use `create(VolumeMountSchema)` to create a new message.
  */
 export const VolumeMountSchema: GenMessage<VolumeMount, {jsonType: VolumeMountJson}> = /*@__PURE__*/
-  messageDesc(file_loco_deployment_v1_volume, 1);
+  messageDesc(file_loco_deployment_v1_volume, 2);
 
 /**
- * VolumeBackups is the daily copies of a volume in its region's backup storage.
+ * VolumeBackups is the daily backups of a volume in its region's backup storage.
  *
  * @generated from message loco.deployment.v1.VolumeBackups
  */
 export type VolumeBackups = Message<"loco.deployment.v1.VolumeBackups"> & {
   /**
-   * The copies that can be restored, oldest first. Loco keeps the last 7.
+   * The backups that can be restored, oldest first. Loco keeps the last 7.
    *
    * @generated from field: repeated loco.deployment.v1.VolumeBackup backups = 1;
    */
   backups: VolumeBackup[];
 
   /**
-   * The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
+   * The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */
   failure?: VolumeBackupFailure | undefined;
 
   /**
-   * When the copy being made started; unset while none is.
+   * When the backup being made started; unset while none is.
    *
    * @generated from field: google.protobuf.Timestamp running_since = 3;
    */
@@ -164,27 +229,27 @@ export type VolumeBackups = Message<"loco.deployment.v1.VolumeBackups"> & {
 };
 
 /**
- * VolumeBackups is the daily copies of a volume in its region's backup storage.
+ * VolumeBackups is the daily backups of a volume in its region's backup storage.
  *
  * @generated from message loco.deployment.v1.VolumeBackups
  */
 export type VolumeBackupsJson = {
   /**
-   * The copies that can be restored, oldest first. Loco keeps the last 7.
+   * The backups that can be restored, oldest first. Loco keeps the last 7.
    *
    * @generated from field: repeated loco.deployment.v1.VolumeBackup backups = 1;
    */
   backups?: VolumeBackupJson[];
 
   /**
-   * The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
+   * The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */
   failure?: VolumeBackupFailureJson;
 
   /**
-   * When the copy being made started; unset while none is.
+   * When the backup being made started; unset while none is.
    *
    * @generated from field: google.protobuf.Timestamp running_since = 3;
    */
@@ -196,10 +261,10 @@ export type VolumeBackupsJson = {
  * Use `create(VolumeBackupsSchema)` to create a new message.
  */
 export const VolumeBackupsSchema: GenMessage<VolumeBackups, {jsonType: VolumeBackupsJson}> = /*@__PURE__*/
-  messageDesc(file_loco_deployment_v1_volume, 2);
+  messageDesc(file_loco_deployment_v1_volume, 3);
 
 /**
- * VolumeBackup is one copy of a volume's files.
+ * VolumeBackup is one backup of a volume's files.
  *
  * @generated from message loco.deployment.v1.VolumeBackup
  */
@@ -210,14 +275,14 @@ export type VolumeBackup = Message<"loco.deployment.v1.VolumeBackup"> & {
   id: string;
 
   /**
-   * The moment the files were copied as they were.
+   * The moment whose files the backup holds.
    *
    * @generated from field: google.protobuf.Timestamp created_at = 2;
    */
   createdAt?: Timestamp | undefined;
 
   /**
-   * The size of the files in the copy.
+   * The size of the files in the backup.
    *
    * @generated from field: int64 size_bytes = 3;
    */
@@ -225,7 +290,7 @@ export type VolumeBackup = Message<"loco.deployment.v1.VolumeBackup"> & {
 };
 
 /**
- * VolumeBackup is one copy of a volume's files.
+ * VolumeBackup is one backup of a volume's files.
  *
  * @generated from message loco.deployment.v1.VolumeBackup
  */
@@ -236,14 +301,14 @@ export type VolumeBackupJson = {
   id?: string;
 
   /**
-   * The moment the files were copied as they were.
+   * The moment whose files the backup holds.
    *
    * @generated from field: google.protobuf.Timestamp created_at = 2;
    */
   createdAt?: TimestampJson;
 
   /**
-   * The size of the files in the copy.
+   * The size of the files in the backup.
    *
    * @generated from field: int64 size_bytes = 3;
    */
@@ -255,10 +320,10 @@ export type VolumeBackupJson = {
  * Use `create(VolumeBackupSchema)` to create a new message.
  */
 export const VolumeBackupSchema: GenMessage<VolumeBackup, {jsonType: VolumeBackupJson}> = /*@__PURE__*/
-  messageDesc(file_loco_deployment_v1_volume, 3);
+  messageDesc(file_loco_deployment_v1_volume, 4);
 
 /**
- * VolumeBackupFailure is why the last copy failed.
+ * VolumeBackupFailure is why the last backup failed.
  *
  * @generated from message loco.deployment.v1.VolumeBackupFailure
  */
@@ -275,7 +340,7 @@ export type VolumeBackupFailure = Message<"loco.deployment.v1.VolumeBackupFailur
 };
 
 /**
- * VolumeBackupFailure is why the last copy failed.
+ * VolumeBackupFailure is why the last backup failed.
  *
  * @generated from message loco.deployment.v1.VolumeBackupFailure
  */
@@ -296,5 +361,5 @@ export type VolumeBackupFailureJson = {
  * Use `create(VolumeBackupFailureSchema)` to create a new message.
  */
 export const VolumeBackupFailureSchema: GenMessage<VolumeBackupFailure, {jsonType: VolumeBackupFailureJson}> = /*@__PURE__*/
-  messageDesc(file_loco_deployment_v1_volume, 4);
+  messageDesc(file_loco_deployment_v1_volume, 5);
 

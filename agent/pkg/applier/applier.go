@@ -428,6 +428,9 @@ func (a *Applier) DeletePlacement(ctx context.Context, placement Placement) erro
 			return fmt.Errorf("%w: have %d, got %d", ErrStaleRevision, storedRevision, placement.Revision)
 		}
 
+		if err := a.markDeleted(ctx, live, placement.Revision); err != nil {
+			return err
+		}
 		if !live.DeletionTimestamp.IsZero() {
 			pending = true
 			return nil
@@ -463,6 +466,19 @@ func (a *Applier) DeletePlacement(ctx context.Context, placement Placement) erro
 	}
 	if pending {
 		return placementDeletionPending(name)
+	}
+	return nil
+}
+
+// markDeleted records on a volume that the API deleted it for good at the revision. Its backups are deleted only then.
+func (a *Applier) markDeleted(ctx context.Context, app *locoControllerV1.Placement, revision int64) error {
+	if app.Spec.Type != locoControllerV1.ResourceTypeVolume || app.DeletedForGood() {
+		return nil
+	}
+	unmarked := client.MergeFromWithOptions(app.DeepCopy(), client.MergeFromWithOptimisticLock{})
+	app.Annotations[locoControllerV1.KeyDeletedRevision] = strconv.FormatInt(revision, 10)
+	if err := a.client.Patch(ctx, app, unmarked); err != nil {
+		return fmt.Errorf("mark volume %s as deleted: %w", app.Name, err)
 	}
 	return nil
 }

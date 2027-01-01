@@ -172,7 +172,7 @@ type RegisterRequest struct {
 	// the size of the largest volume that fits on one node right now. Unset when the cluster's storage
 	// driver does not publish its free space.
 	VolumeLargestFreeBytes *int64 `protobuf:"varint,15,opt,name=volume_largest_free_bytes,json=volumeLargestFreeBytes,proto3,oneof" json:"volume_largest_free_bytes,omitempty"`
-	// the worker chart sets volumes.backups: the region copies its volumes every day.
+	// the worker chart sets volumes.backups: the region backs up its volumes every day.
 	VolumeBackups bool `protobuf:"varint,16,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -983,7 +983,7 @@ type PlacementStatus struct {
 	Deployed bool `protobuf:"varint,20,opt,name=deployed,proto3" json:"deployed,omitempty"`
 	// Set for a job.
 	Job *JobPlacementStatus `protobuf:"bytes,21,opt,name=job,proto3" json:"job,omitempty"`
-	// Set for a volume once its first copy started or failed.
+	// Set for a volume once its first backup started or failed.
 	VolumeBackups *v11.VolumeBackups `protobuf:"bytes,22,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache

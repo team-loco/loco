@@ -23,9 +23,11 @@ type Watcher struct {
 	feed      *kube.Feed[*agentv1.PlacementStatus]
 	missed    *kube.Feed[*agentv1.JobMissedReport]
 	cache     *kube.Cache
+	// backups is whether the cluster copies its volumes.
+	backups bool
 }
 
-func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, error) {
+func Start(ctx context.Context, cfg *rest.Config, namespace string, backups bool) (*Watcher, error) {
 	scheme, err := kube.NewScheme()
 	if err != nil {
 		return nil, err
@@ -35,6 +37,7 @@ func Start(ctx context.Context, cfg *rest.Config, namespace string) (*Watcher, e
 		return nil, fmt.Errorf("failed to create Kubernetes client: %w", err)
 	}
 	w := newWatcher(reader, namespace)
+	w.backups = backups
 	c, err := kube.StartCache(
 		ctx,
 		cfg,
@@ -154,7 +157,19 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	return &agentv1.Inventory{Entries: entries}, nil
 }
 
-func volumeBackups(backups *locoControllerV1.VolumeBackupStatus) *deploymentv1.VolumeBackups {
+// volumeBackups is nil for a volume that a cluster without backups never copied, and for one whose files are still
+// being restored: the first report tells the API that they are there.
+func (w *Watcher) volumeBackups(app *locoControllerV1.Placement) *deploymentv1.VolumeBackups {
+	if app.Spec.Type != locoControllerV1.ResourceTypeVolume || app.Restoring() {
+		return nil
+	}
+	backups := app.Status.Backups
+	if backups == nil {
+		if !w.backups {
+			return nil
+		}
+		backups = &locoControllerV1.VolumeBackupStatus{}
+	}
 	report := &deploymentv1.VolumeBackups{}
 	for _, stored := range backups.Copies {
 		report.Backups = append(report.Backups, &deploymentv1.VolumeBackup{
@@ -203,9 +218,7 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 		}
 		w.observeMissed(app)
 	}
-	if backups := app.Status.Backups; backups != nil {
-		status.VolumeBackups = volumeBackups(backups)
-	}
+	status.VolumeBackups = w.volumeBackups(app)
 	if rollout := app.Status.Rollout; rollout != nil {
 		status.DesiredReplicas = rollout.DesiredReplicas
 		status.Available = rollout.Available

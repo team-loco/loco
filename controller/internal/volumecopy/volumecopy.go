@@ -38,9 +38,13 @@ const (
 	EnvPassword   = "LOCO_BACKUP_PASSWORD"
 	// EnvRemove and EnvKeep are the IDs of the copies TaskPrune deletes and of the ones the volume lists, separated by
 	// commas.
-	EnvRemove  = "LOCO_BACKUP_REMOVE"
-	EnvKeep    = "LOCO_BACKUP_KEEP"
-	EnvTime    = "LOCO_BACKUP_TIME"
+	EnvRemove = "LOCO_BACKUP_REMOVE"
+	EnvKeep   = "LOCO_BACKUP_KEEP"
+	// EnvCopy is the ID of the copy TaskRestore writes.
+	EnvCopy = "LOCO_BACKUP_COPY"
+	EnvTime = "LOCO_BACKUP_TIME"
+	// EnvSince is when the volume's disk was new.
+	EnvSince   = "LOCO_BACKUP_SINCE"
 	EnvSource  = "LOCO_BACKUP_SOURCE"
 	EnvScratch = "LOCO_BACKUP_SCRATCH"
 
@@ -50,6 +54,11 @@ const (
 	// stopTimeout is how long an interrupted restic may take to remove its lock from the repository.
 	stopTimeout = 20 * time.Second
 	passwordLen = 32
+	// lockWait is how long a restore waits for the removal of old copies, which has the repository to itself.
+	lockWait = "30m"
+	// readerWait is how long a copy waits for a restore of the same volume's older copy. The time limit of its Job
+	// ends it earlier.
+	readerWait = "12h"
 	// messageLen is the most the kubelet keeps of a termination message.
 	messageLen = 4096
 	resultMode = 0o600
@@ -72,6 +81,10 @@ const (
 	TaskCopy Task = "copy"
 	// TaskPrune deletes the copies it is given.
 	TaskPrune Task = "prune"
+	// TaskRestore writes one copy's files to the disk.
+	TaskRestore Task = "restore"
+	// TaskPurge deletes every copy.
+	TaskPurge Task = "purge"
 )
 
 // Failure is why a copy failed.
@@ -84,7 +97,11 @@ const (
 	FailureUnreadable  Failure = "unreadable"
 	FailureWrongKey    Failure = "wrong_key"
 	FailureLocked      Failure = "locked"
-	FailureOther       Failure = "other"
+	// FailureMissing is a copy that is not in the store.
+	FailureMissing Failure = "missing"
+	// FailureDiskFull is a disk that has no room for the copy's files.
+	FailureDiskFull Failure = "disk-full"
+	FailureOther    Failure = "other"
 )
 
 // Result is what one run answers.
@@ -109,8 +126,12 @@ type Runner struct {
 	Password string
 	// Time is when the copied disk was frozen.
 	Time time.Time
+	// Since is when the volume's disk was new. Older copies are of a disk that is gone.
+	Since time.Time
 	// Remove and Keep are the IDs of the copies that Prune deletes and of the ones it must not.
 	Remove, Keep []string
+	// Copy is the ID of the copy that Restore writes.
+	Copy string
 	// Source is the folder the volume's disk is mounted at.
 	Source string
 	// Scratch is a writable folder for restic's temporary files.
@@ -135,6 +156,7 @@ var (
 	errNoEncryptionKey = errors.New("the encryption key is empty")
 	errRemoveListed    = errors.New("refused to remove a copy that the volume lists")
 	errNotListed       = errors.New("the store does not list the new copy as complete")
+	errDiskFull        = errors.New("the files do not fit on the disk")
 	errTask            = errors.New("unknown task")
 )
 
@@ -161,16 +183,17 @@ func Main(ctx context.Context, task Task, terminationLog string) int {
 	var result Result
 	switch task {
 	case TaskCopy:
-		frozen, err := time.Parse(time.RFC3339, os.Getenv(EnvTime))
-		if err != nil {
-			panic(fmt.Errorf("%s: %w", EnvTime, err))
-		}
-		runner.Time = frozen
+		runner.Time, runner.Since = mustTime(EnvTime), mustTime(EnvSince)
 		result = runner.Run(ctx)
 	case TaskPrune:
 		runner.Remove = strings.Split(os.Getenv(EnvRemove), ",")
 		runner.Keep = strings.Split(os.Getenv(EnvKeep), ",")
 		result = resultOf(ctx, runner.Prune(ctx))
+	case TaskRestore:
+		runner.Copy = os.Getenv(EnvCopy)
+		result = resultOf(ctx, runner.Restore(ctx))
+	case TaskPurge:
+		result = resultOf(ctx, runner.Purge(ctx))
 	default:
 		panic(fmt.Errorf("%w %q", errTask, task))
 	}
@@ -182,6 +205,14 @@ func Main(ctx context.Context, task Task, terminationLog string) int {
 		return 1
 	}
 	return 0
+}
+
+func mustTime(variable string) time.Time {
+	value, err := time.Parse(time.RFC3339, os.Getenv(variable))
+	if err != nil {
+		panic(fmt.Errorf("%s: %w", variable, err))
+	}
+	return value
 }
 
 // encode fits the result into a termination message. Only the detail gives way, from its start: restic's last
@@ -207,7 +238,7 @@ func (r *Runner) Run(ctx context.Context) Result {
 	if err != nil {
 		return resultOf(ctx, err)
 	}
-	result := Result{Copies: lastOfEachDay(stored)}
+	result := Result{Copies: lastOfEachDay(stored, r.Since)}
 	for _, old := range stored {
 		listed := slices.ContainsFunc(result.Copies, func(c locov1alpha1.VolumeCopy) bool { return c.ID == old.ID })
 		if !listed && len(result.Remove) < MaxRemoved {
@@ -246,7 +277,7 @@ func (r *Runner) copy(ctx context.Context) ([]snapshot, error) {
 		return nil, fmt.Errorf("read the new copy's ID: %w", err)
 	}
 	// The tag gives the copy another ID.
-	if _, err = r.restic(ctx, "tag", "--add", completeTag, made.ID); err != nil {
+	if _, err = r.restic(ctx, "tag", "--add", completeTag, made.ID, "--retry-lock", readerWait); err != nil {
 		return nil, err
 	}
 	stored, err := r.snapshots(ctx)
@@ -259,19 +290,24 @@ func (r *Runner) copy(ctx context.Context) ([]snapshot, error) {
 	return stored, nil
 }
 
-// lastOfEachDay is the last complete copy of each of the newest Kept days. Both lists are oldest first.
-func lastOfEachDay(stored []snapshot) []locov1alpha1.VolumeCopy {
+// lastOfEachDay is the last complete copy of each of the newest Kept days. A day on which the volume got a new disk has
+// two: the last one of the old disk and the last one of the new. Both lists are oldest first.
+func lastOfEachDay(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy {
+	type slot struct {
+		date    string
+		oldDisk bool
+	}
 	var copies []locov1alpha1.VolumeCopy
-	day := ""
+	var last slot
 	for _, next := range stored {
 		if !next.complete() {
 			continue
 		}
-		if date := next.Time.UTC().Format(time.DateOnly); date == day {
+		in := slot{date: next.Time.UTC().Format(time.DateOnly), oldDisk: next.Time.Before(since)}
+		if in == last {
 			copies = copies[:len(copies)-1]
-		} else {
-			day = date
 		}
+		last = in
 		copies = append(copies, locov1alpha1.VolumeCopy{
 			ID: next.ID, Time: metav1.NewTime(next.Time), SizeBytes: next.Summary.Size,
 		})
@@ -306,6 +342,45 @@ func (r *Runner) Prune(ctx context.Context) error {
 			return err
 		}
 	}
+	_, err = r.restic(ctx, "prune")
+	return err
+}
+
+// Restore writes the copy's files to the disk, with the owner and mode of each one and of the disk's root.
+func (r *Runner) Restore(ctx context.Context) error {
+	if r.Password == "" {
+		return errNoPassword
+	}
+	if err := r.unlock(ctx); err != nil {
+		return err
+	}
+	// A copy has the path its disk was mounted at. Only the whole path restores the root's own owner and mode, which
+	// the kubelet compares before it changes those of every file.
+	// Sparse files take the space they took on the copied disk.
+	_, err := r.restic(ctx, "restore", r.Copy, "--target", "/", "--include", r.Source, "--sparse", "--quiet",
+		"--retry-lock", lockWait)
+	if err != nil && strings.Contains(err.Error(), "no space left on device") {
+		return fmt.Errorf("%w: %w", errDiskFull, err)
+	}
+	return err
+}
+
+// Purge deletes every copy. A few small files of the empty repository stay.
+func (r *Runner) Purge(ctx context.Context) error {
+	if r.Password == "" {
+		return errNoPassword
+	}
+	err := r.unlock(ctx)
+	if exitCode(err) == exitNoRepository {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err = r.restic(ctx, "forget", "--host", host, "--unsafe-allow-remove-all"); err != nil {
+		return err
+	}
+	// forget can prune by itself, but only what the same run forgot.
 	_, err = r.restic(ctx, "prune")
 	return err
 }
@@ -397,6 +472,7 @@ var phrases = []struct {
 	failure Failure
 	words   []string
 }{
+	{FailureMissing, []string{"failed to find snapshot"}},
 	{FailureFull, []string{"QuotaExceeded", "quota exceeded", "InsufficientStorage", "StorageFull"}},
 	{FailureRefused, []string{
 		"Access Denied", "AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "NoSuchBucket",
@@ -413,9 +489,14 @@ func failureOf(err error) Failure {
 	if errors.Is(err, context.DeadlineExceeded) {
 		return FailureUnreachable
 	}
+	if errors.Is(err, errDiskFull) {
+		return FailureDiskFull
+	}
 	switch exitCode(err) {
 	case exitIncomplete:
 		return FailureUnreadable
+	case exitNoRepository:
+		return FailureMissing
 	case exitLocked:
 		return FailureLocked
 	case exitWrongPassword:

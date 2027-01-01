@@ -157,6 +157,82 @@ func TestDeletePlacementKeepsAReplacementCreatedAfterItsRead(t *testing.T) {
 	}
 }
 
+func placedVolume() *loco.Placement {
+	volume := appliedApplication(1, false)
+	volume.Spec.Type, volume.Spec.ServiceSpec = loco.ResourceTypeVolume, nil
+	volume.Spec.VolumeSpec = &loco.VolumeSpec{}
+	volume.Finalizers = []string{loco.FinalizerVolumeBackups}
+	return volume
+}
+
+func TestADeletedVolumeIsMarkedBeforeItsDeletion(t *testing.T) {
+	a := newTestApplier(t, placedVolume())
+	base, ok := a.client.(client.WithWatch)
+	if !ok {
+		t.Fatal("fake client cannot watch")
+	}
+	errStopped := errors.New("the agent stopped")
+	a.client = interceptor.NewClient(base, interceptor.Funcs{
+		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error {
+			return errStopped
+		},
+	})
+	deletion := placement(t, testPlacementID, 2)
+	if err := a.DeletePlacement(t.Context(), deletion); !errors.Is(err, errStopped) {
+		t.Fatalf("delete = %v, want it stopped", err)
+	}
+	volume, err := a.live(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !volume.DeletionTimestamp.IsZero() || !volume.DeletedForGood() {
+		t.Fatalf("volume after the stop = %+v, want it marked and not deleted", volume.ObjectMeta)
+	}
+
+	a.client = base
+	if err = a.DeletePlacement(t.Context(), deletion); !errors.Is(err, ErrPlacementDeleting) {
+		t.Fatalf("delete after the stop = %v, want cleanup pending", err)
+	}
+	if volume, err = a.live(t); err != nil {
+		t.Fatal(err)
+	}
+	if volume.DeletionTimestamp.IsZero() || !volume.DeletedForGood() {
+		t.Fatalf("volume after the deletion = %+v, want it marked and deleted", volume.ObjectMeta)
+	}
+}
+
+func TestAVolumeWantedAgainIsNotDeletedForGood(t *testing.T) {
+	marked := placedVolume()
+	marked.Annotations[loco.KeyDeletedRevision] = "2"
+	a := newTestApplier(t, marked)
+	if err := a.ApplyPlacement(t.Context(), placement(t, testPlacementID, 3)); err != nil {
+		t.Fatal(err)
+	}
+	volume, err := a.live(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if volume.DeletedForGood() {
+		t.Fatalf("annotations = %v, want the deletion undone", volume.Annotations)
+	}
+}
+
+func TestAVolumeThatIsAlreadyBeingDeletedIsMarked(t *testing.T) {
+	deleting := placedVolume()
+	deleting.DeletionTimestamp = new(metav1.Now())
+	a := newTestApplier(t, deleting)
+	if err := a.DeletePlacement(t.Context(), placement(t, testPlacementID, 2)); !errors.Is(err, ErrPlacementDeleting) {
+		t.Fatalf("delete = %v, want cleanup pending", err)
+	}
+	volume, err := a.live(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !volume.DeletedForGood() {
+		t.Fatalf("annotations = %v, want the volume marked", volume.Annotations)
+	}
+}
+
 func TestDeletingPlacementIsReadOnce(t *testing.T) {
 	app := appliedApplication(1, true)
 	app.Finalizers = []string{metav1.FinalizerDeleteDependents}

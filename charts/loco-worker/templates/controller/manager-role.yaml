@@ -42,6 +42,7 @@ rules:
         - persistentvolumes
       verbs:
         - get
+        - patch
     - apiGroups:
         - ""
       resources:

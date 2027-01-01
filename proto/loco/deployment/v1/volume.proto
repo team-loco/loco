@@ -17,6 +17,17 @@ message VolumeSpec {
   }];
   // The disk's size in gibibytes. It only grows.
   int32 size_gib = 2 [(buf.validate.field).int32.gte = 1];
+  // The backup Loco fills the new disk with before a service or job can use it, fixed once the volume
+  // exists. The region must be that of the volume it was made from and the size at least that volume's.
+  VolumeRestoreSource restore_from = 3;
+}
+
+// VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists.
+message VolumeRestoreSource {
+  // The resource ID of the volume the backup was made from. It can be one that is being deleted.
+  string volume_id = 1 [(buf.validate.field).string.uuid = true];
+  // The backup's id in VolumeBackup.
+  string backup_id = 2 [(buf.validate.field).string.pattern = "^[0-9a-f]{64}$"];
 }
 
 // VolumeMount is the volume a service or job reads and writes, and where its container sees it. The
@@ -42,29 +53,26 @@ message VolumeMount {
   }];
 }
 
-// VolumeBackups is the daily copies of a volume in its region's backup storage.
+// VolumeBackups is the daily backups of a volume in its region's backup storage.
 message VolumeBackups {
-  // The copies that can be restored, oldest first. Loco keeps the last 7.
+  // The backups that can be restored, oldest first. Loco keeps the last 7.
   repeated VolumeBackup backups = 1 [(buf.validate.field).repeated.max_items = 7];
-  // The last failure since the newest copy. Loco tries again after an hour or at the next daily time.
+  // The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
   VolumeBackupFailure failure = 2;
-  // When the copy being made started; unset while none is.
+  // When the backup being made started; unset while none is.
   google.protobuf.Timestamp running_since = 3;
 }
 
-// VolumeBackup is one copy of a volume's files.
+// VolumeBackup is one backup of a volume's files.
 message VolumeBackup {
-  string id = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 64
-  }];
-  // The moment the files were copied as they were.
+  string id = 1 [(buf.validate.field).string.pattern = "^[0-9a-f]{64}$"];
+  // The moment whose files the backup holds.
   google.protobuf.Timestamp created_at = 2 [(buf.validate.field).required = true];
-  // The size of the files in the copy.
+  // The size of the files in the backup.
   int64 size_bytes = 3 [(buf.validate.field).int64.gte = 0];
 }
 
-// VolumeBackupFailure is why the last copy failed.
+// VolumeBackupFailure is why the last backup failed.
 message VolumeBackupFailure {
   google.protobuf.Timestamp failed_at = 1 [(buf.validate.field).required = true];
   string reason = 2 [(buf.validate.field).string.max_len = 1024];

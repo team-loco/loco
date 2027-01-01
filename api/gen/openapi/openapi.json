@@ -9717,6 +9717,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/ListVolumeBackups": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "ListVolumeBackups",
+        "description": "ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They\n stay listed while the region is silent and after the disk is lost, until the volume is deleted\n for good, which also deletes the backups. To restore one, create a volume whose spec names it in\n restore_from; that needs write access to the volume it was made from.",
+        "operationId": "loco.resource.v1.ResourceService.ListVolumeBackups",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.ListVolumeBackupsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.ListVolumeBackupsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/ListVolumeUsage": {
       "post": {
         "tags": [
@@ -14825,7 +14887,7 @@
           },
           "volumeBackups": {
             "title": "volume_backups",
-            "description": "Set for a volume once its first copy started or failed.",
+            "description": "Set for a volume once its first backup started or failed.",
             "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackups"
           }
         },
@@ -14957,7 +15019,7 @@
           "volumeBackups": {
             "type": "boolean",
             "title": "volume_backups",
-            "description": "the worker chart sets volumes.backups: the region copies its volumes every day."
+            "description": "the worker chart sets volumes.backups: the region backs up its volumes every day."
           }
         },
         "title": "RegisterRequest",
@@ -20276,19 +20338,18 @@
           "id": {
             "type": "string",
             "title": "id",
-            "maxLength": 64,
-            "minLength": 1
+            "pattern": "^[0-9a-f]{64}$"
           },
           "createdAt": {
             "title": "created_at",
-            "description": "The moment the files were copied as they were.",
+            "description": "The moment whose files the backup holds.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           },
           "sizeBytes": {
             "type": "string",
             "title": "size_bytes",
             "format": "int64",
-            "description": "The size of the files in the copy.\nint64.gte = 0\n"
+            "description": "The size of the files in the backup.\nint64.gte = 0\n"
           }
         },
         "title": "VolumeBackup",
@@ -20296,7 +20357,7 @@
           "createdAt"
         ],
         "additionalProperties": false,
-        "description": "VolumeBackup is one copy of a volume's files."
+        "description": "VolumeBackup is one backup of a volume's files."
       },
       "loco.deployment.v1.VolumeBackupFailure": {
         "type": "object",
@@ -20316,7 +20377,7 @@
           "failedAt"
         ],
         "additionalProperties": false,
-        "description": "VolumeBackupFailure is why the last copy failed."
+        "description": "VolumeBackupFailure is why the last backup failed."
       },
       "loco.deployment.v1.VolumeBackups": {
         "type": "object",
@@ -20328,22 +20389,22 @@
             },
             "title": "backups",
             "maxItems": 7,
-            "description": "The copies that can be restored, oldest first. Loco keeps the last 7."
+            "description": "The backups that can be restored, oldest first. Loco keeps the last 7."
           },
           "failure": {
             "title": "failure",
-            "description": "The last failure since the newest copy. Loco tries again after an hour or at the next daily time.",
+            "description": "The last failure since the newest backup. Loco tries again after an hour or at the next daily time.",
             "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackupFailure"
           },
           "runningSince": {
             "title": "running_since",
-            "description": "When the copy being made started; unset while none is.",
+            "description": "When the backup being made started; unset while none is.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "VolumeBackups",
         "additionalProperties": false,
-        "description": "VolumeBackups is the daily copies of a volume in its region's backup storage."
+        "description": "VolumeBackups is the daily backups of a volume in its region's backup storage."
       },
       "loco.deployment.v1.VolumeMount": {
         "type": "object",
@@ -20374,6 +20435,26 @@
         "additionalProperties": false,
         "description": "VolumeMount is the volume a service or job reads and writes, and where its container sees it. The\n resource runs one replica in the volume's region, and a deploy stops the running replica before\n it starts the new one."
       },
+      "loco.deployment.v1.VolumeRestoreSource": {
+        "type": "object",
+        "properties": {
+          "volumeId": {
+            "type": "string",
+            "title": "volume_id",
+            "format": "uuid",
+            "description": "The resource ID of the volume the backup was made from. It can be one that is being deleted."
+          },
+          "backupId": {
+            "type": "string",
+            "title": "backup_id",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The backup's id in VolumeBackup."
+          }
+        },
+        "title": "VolumeRestoreSource",
+        "additionalProperties": false,
+        "description": "VolumeRestoreSource is one backup of a volume of the same environment, which ListVolumeBackups lists."
+      },
       "loco.deployment.v1.VolumeSpec": {
         "type": "object",
         "properties": {
@@ -20390,6 +20471,11 @@
             "minimum": 1,
             "format": "int32",
             "description": "The disk's size in gibibytes. It only grows."
+          },
+          "restoreFrom": {
+            "title": "restore_from",
+            "description": "The backup Loco fills the new disk with before a service or job can use it, fixed once the volume\n exists. The region must be that of the volume it was made from and the size at least that volume's.",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeRestoreSource"
           }
         },
         "title": "VolumeSpec",
@@ -26699,6 +26785,46 @@
         "additionalProperties": false,
         "description": "ListResourceOutputsResponse lists the services and buckets of the workspace by slug, or only the\n one resource_id names. A bucket with no address in the environment is left out."
       },
+      "loco.resource.v1.ListVolumeBackupsRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "ListVolumeBackupsRequest",
+        "additionalProperties": false,
+        "description": "ListVolumeBackupsRequest names the volume and its environment."
+      },
+      "loco.resource.v1.ListVolumeBackupsResponse": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "enabled",
+            "description": "Whether the volume's region backs up its volumes every day."
+          },
+          "backups": {
+            "title": "backups",
+            "description": "What the region last reported. Unset when it never reported, in which case it is not known\n whether the volume has backups.",
+            "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackups"
+          },
+          "regionReportedAt": {
+            "title": "region_reported_at",
+            "description": "When Loco last heard from the region: the list can lack newer backups.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "ListVolumeBackupsResponse",
+        "additionalProperties": false
+      },
       "loco.resource.v1.ListVolumeUsageRequest": {
         "type": "object",
         "properties": {
@@ -28391,6 +28517,11 @@
             "title": "delete_after",
             "description": "When Loco deletes the volume's disk. Set from the delete until RestoreVolume or that time.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "restoring": {
+            "type": "boolean",
+            "title": "restoring",
+            "description": "restoring is true while Loco fills the volume with the backup its spec names. A service or job\n attached meanwhile starts once the files are there. A restore that fails is the region's problem\n volume_not_ready, and Loco tries again unless the problem says otherwise."
           }
         },
         "title": "VolumeState",

@@ -1,5 +1,5 @@
 # csi-driver-host-path with the sidecars that make, grow and snapshot disks, and the snapshot controller. Every
-# disk is a folder on the run's one node.
+# disk is a folder on the run's one node, in a filesystem that setupVolumeDriver makes.
 apiVersion: v1
 kind: Namespace
 metadata:
@@ -49,6 +49,30 @@ metadata:
 driver: hostpath.csi.k8s.io
 deletionPolicy: Delete
 ---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: snapshot
+  namespace: e2e-volumes
+data:
+  tar: |
+    #!/bin/sh
+    # The driver makes a snapshot with tar. No file can change while the disks' filesystem is frozen, so the snapshot
+    # holds one moment, like that of a real storage system.
+    case "$1" in c*) ;; *) exec /bin/tar "$@" ;; esac
+    file=$2
+    shift 2
+    case "$(findmnt -no SOURCE --target /csi-data-dir)" in
+      /dev/loop*) ;;
+      *) echo "/csi-data-dir is not a filesystem of its own" >&2; exit 1 ;;
+    esac
+    fsfreeze --freeze /csi-data-dir
+    /bin/tar czf /tmp/snapshot "$@"
+    code=$?
+    fsfreeze --unfreeze /csi-data-dir
+    mv /tmp/snapshot "$file"
+    exit $code
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -87,6 +111,7 @@ spec:
             - {name: pods, mountPath: /var/lib/kubelet/pods, mountPropagation: Bidirectional}
             - {name: plugins, mountPath: /var/lib/kubelet/plugins, mountPropagation: Bidirectional}
             - {name: data, mountPath: /csi-data-dir}
+            - {name: snapshot, mountPath: /usr/local/bin/tar, subPath: tar}
             - {name: dev, mountPath: /dev}
         - name: registrar
           image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0@sha256:b7fefd08651f00ac4df1a196ed4c621c2451fbb899297fe9fad9e36c667af0c0
@@ -122,5 +147,6 @@ spec:
         - {name: pods, hostPath: {path: /var/lib/kubelet/pods, type: Directory}}
         - {name: plugins, hostPath: {path: /var/lib/kubelet/plugins, type: Directory}}
         - {name: registration, hostPath: {path: /var/lib/kubelet/plugins_registry, type: Directory}}
-        - {name: data, hostPath: {path: /var/lib/csi-hostpath-data, type: DirectoryOrCreate}}
+        - {name: data, hostPath: {path: /var/lib/csi-hostpath-data, type: Directory}}
+        - {name: snapshot, configMap: {name: snapshot, defaultMode: 0755}}
         - {name: dev, hostPath: {path: /dev, type: Directory}}

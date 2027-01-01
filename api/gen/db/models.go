@@ -1218,6 +1218,7 @@ type Cluster struct {
 	ObjectStoreHostname    string      `json:"objectStoreHostname"`
 	Volumes                bool        `json:"volumes"`
 	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
+	VolumeBackups          bool        `json:"volumeBackups"`
 }
 
 type ClusterAssertion struct {
@@ -1786,6 +1787,13 @@ type UserScope struct {
 	WorkspaceRef    *uuid.UUID `json:"workspaceRef"`
 	ResourceRef     *uuid.UUID `json:"resourceRef"`
 	CreatedAt       time.Time  `json:"createdAt"`
+}
+
+type VolumeBackup struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Report        []byte    `json:"report"`
+	ReportedAt    time.Time `json:"reportedAt"`
 }
 
 type VolumeMount struct {

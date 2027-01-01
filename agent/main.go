@@ -160,7 +160,7 @@ func main() {
 		go serve(ctx, "capacity metrics", cfg.CapacityMetricsAddress, capacity)
 	}
 
-	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace)
+	watcher, err := appwatch.Start(ctx, restConfig, cfg.Namespace, cfg.VolumeBackups)
 	if err != nil {
 		slog.Error("failed to watch Placements", "error", err)
 		os.Exit(1)

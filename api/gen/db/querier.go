@@ -301,6 +301,11 @@ type Querier interface {
 	GetUserWithActivity(ctx context.Context, id uuid.UUID) (GetUserWithActivityRow, error)
 	// what users have scope z on entity y?
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
+	// report is NULL while the region has never reported. The cluster that holds the volume can be gone.
+	GetVolumeBackups(ctx context.Context, arg GetVolumeBackupsParams) (GetVolumeBackupsRow, error)
+	// A volume of the environment that waits for a backup of the given one: its region has not reported its backups yet,
+	// which it does once the files are there.
+	GetVolumeRestoredFrom(ctx context.Context, arg GetVolumeRestoredFromParams) (string, error)
 	GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook, error)
 	// The delivery's event with its producer and, for a build or deployment, the principal that requested
 	// it; or its audit record with the principal, the target as subject and its changes. Principals carry
@@ -490,6 +495,8 @@ type Querier interface {
 	ListReferenceCandidates(ctx context.Context, resourceID uuid.UUID) ([]ListReferenceCandidatesRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)
+	// The volumes whose region has reported their backups, which a restored one does once its files are there.
+	ListReportedVolumes(ctx context.Context, volumeIds []uuid.UUID) ([]ListReportedVolumesRow, error)
 	ListResourceBucketNames(ctx context.Context, resourceIds []uuid.UUID) ([]string, error)
 	ListResourceDeployments(ctx context.Context, arg ListResourceDeploymentsParams) ([]ListResourceDeploymentsRow, error)
 	ListResourceDomains(ctx context.Context, resourceID uuid.UUID) ([]ResourceDomain, error)
@@ -706,6 +713,9 @@ type Querier interface {
 	// SaveServiceMapInternet places the Internet's box. An unplaced one takes the position only when none is stored.
 	// It runs after SaveServiceMapBoxes in a save, which keeps overlapping saves from deadlocking.
 	SaveServiceMapInternet(ctx context.Context, arg SaveServiceMapInternetParams) error
+	// An unchanged report writes nothing. A volume that lost its disk reports no copies until the next one, and keeps the
+	// ones it had. Stores nothing for a volume that has been deleted.
+	SaveVolumeBackups(ctx context.Context, arg SaveVolumeBackupsParams) error
 	// Entries sharing a started_at belong to one started sign-in.
 	SetAuthState(ctx context.Context, arg SetAuthStateParams) error
 	SetClusterJoinToken(ctx context.Context, arg SetClusterJoinTokenParams) (uuid.UUID, error)

@@ -614,6 +614,31 @@ spec:
                 description: VolumeSpec is one disk that outlives the service or job
                   that mounts it.
                 properties:
+                  restoreFrom:
+                    description: RestoreFrom is the backup the new disk is filled
+                      with before anything can mount it.
+                    properties:
+                      backupId:
+                        description: BackupID is the backup's ID.
+                        pattern: ^[0-9a-f]{64}$
+                        type: string
+                      platform:
+                        description: Platform is what the region's services and jobs
+                          run on. The new disk can stay on the server that fills it.
+                        enum:
+                        - linux/amd64
+                        - linux/arm64
+                        type: string
+                      volumeId:
+                        description: VolumeID is the resource ID of the volume the
+                          backup was made from.
+                        pattern: ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$
+                        type: string
+                    required:
+                    - backupId
+                    - platform
+                    - volumeId
+                    type: object
                   size:
                     description: Size is the disk's size as a Kubernetes quantity.
                       It only grows.
@@ -626,6 +651,10 @@ spec:
                 required:
                 - size
                 type: object
+                x-kubernetes-validations:
+                - message: the backup a volume starts with cannot change
+                  rule: '!has(self.restoreFrom) || (has(oldSelf.restoreFrom) && self.restoreFrom
+                    == oldSelf.restoreFrom)'
               workspaceId:
                 type: string
             required:
@@ -649,17 +678,17 @@ spec:
                 description: Backups is set for a volume.
                 properties:
                   copies:
-                    description: Copies are the copies that can be restored, oldest
+                    description: Copies are the backups that can be restored, oldest
                       first.
                     items:
-                      description: VolumeCopy is one copy of a volume.
+                      description: VolumeCopy is one backup of a volume.
                       properties:
                         id:
                           maxLength: 64
                           minLength: 1
                           type: string
                         sizeBytes:
-                          description: SizeBytes is the size of the files in the copy.
+                          description: SizeBytes is the size of the files in the backup.
                           format: int64
                           minimum: 0
                           type: integer
@@ -674,13 +703,13 @@ spec:
                     maxItems: 7
                     type: array
                   failure:
-                    description: Failure is the last failure since the newest copy.
+                    description: Failure is the last failure since the newest backup.
                     properties:
                       reason:
                         maxLength: 1024
                         type: string
                       retryAt:
-                        description: RetryAt is the earliest time of the next copy.
+                        description: RetryAt is the earliest time of the next backup.
                         format: date-time
                         type: string
                       time:
@@ -691,30 +720,48 @@ spec:
                     - retryAt
                     - time
                     type: object
+                  restored:
+                    description: Restored is whether the disk holds the files of the
+                      spec's RestoreFrom.
+                    type: boolean
                   running:
-                    description: Running is the copy being made or cleaned up after.
+                    description: Running is the backup being made, restored, deleted
+                      or cleaned up after.
                     properties:
+                      disk:
+                        description: Disk is the PersistentVolume that Move hands
+                          to the volume.
+                        type: string
+                      failingAt:
+                        description: FailingAt is when the region's storage began
+                          to fail at the snapshot, unset while it works on it.
+                        format: date-time
+                        type: string
                       node:
                         description: Node is the one node that reaches the volume's
-                          disk, empty when several do and once the copy is off the
+                          disk, empty when several do and once the backup is off the
                           node.
                         type: string
                       phase:
                         description: |-
-                          VolumeCopyPhase is how far a running copy is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
-                          it has old copies to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile.
+                          VolumeCopyPhase is how far a running backup is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
+                          it has old backups to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile. A
+                          new volume that starts with a backup goes through Restore and Move, and a deleted one through Purge.
                         enum:
                         - Snapshot
                         - Upload
                         - Cleanup
                         - Prune
+                        - Restore
+                        - Move
+                        - Purge
                         type: string
                       phaseAt:
                         description: PhaseAt is when the phase began.
                         format: date-time
                         type: string
                       remove:
-                        description: Remove is the IDs of the old copies in the backup
+                        description: Remove is the IDs of the old backups in the backup
                           storage that Prune removes. None of them is in Copies.
                         items:
                           type: string
