@@ -80,6 +80,12 @@ func repositoryWorker(extra string) string {
 	return strings.Replace(volumeService(applyWorker, extra), "image: nginx:1.27", "repo: "+acmeRepo, 1)
 }
 
+// repositoryJob is a loco.yaml with the worker as a job that builds from the repository.
+func repositoryJob(mount string) string {
+	return strings.TrimSuffix(planFileHeader, "services:\n") + "jobs:\n  " + applyWorker + ":\n    repo: " + acmeRepo +
+		"\n    schedule: \"0 3 * * *\"\n" + mount + "    regions: { us-ca-1: { cpu: 100m, memory: 64Mi } }\n"
+}
+
 // start applies the file with a new build of the worker and returns the build's ID.
 func (f *repositoryVolumeFixture) start(t *testing.T, file string) string {
 	t.Helper()
@@ -113,6 +119,10 @@ func TestABuiltVersionDoesNotRunAfterItsVolumeChanged(t *testing.T) {
 		},
 		"deleted":  {volumeFile(testVolumeSize, with), volumeFile(0, without)},
 		"attached": {volumeFile(testVolumeSize, without), volumeFile(testVolumeSize, with)},
+		"deleted under a job": {
+			repositoryJob("    "+fileMount+"\n") + "volumes:\n  pgdata: { region: us-ca-1, size: 10Gi }\n",
+			repositoryJob(""),
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
