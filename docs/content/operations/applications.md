@@ -12,7 +12,7 @@ loco resource events --help
 loco event list --help
 ```
 
-`loco resource list` (alias `loco r list`) lists the workspace's resources with their type, status, the time they entered that status and their regions in one environment, and narrows them with `--query`, `--type` and `--status`. `loco deployment list [name]` lists a resource's or the environment's deployments, newest first, and `loco deployment get <id> --follow` prints each status change until the deployment finishes. `loco environment list` shows the workspace's environments. `loco environment create <name>` adds one, with `--slug` and `--description`; `loco environment delete <name>` removes an environment with its secrets, domains and per-environment settings after a confirmation (`--yes` skips it), and refuses while any resource has a deployment there. These list commands take `-o json` to print the API's response.
+`loco resource list` (alias `loco r list`) lists the workspace's resources with their type, status, the time they entered that status and their regions in one environment, and narrows them with `--query`, `--type` and `--status`. `loco deployment list [name]` lists a resource's or the environment's deployments, newest first, and `loco deployment get <id> --follow` prints each status change until the deployment finishes, and fails when it cannot reconnect for 5 minutes. `loco environment list` shows the workspace's environments. `loco environment create <name>` adds one, with `--slug` and `--description`; `loco environment delete <name>` removes an environment with its secrets, domains and per-environment settings after a confirmation (`--yes` skips it), and refuses while any resource has a deployment there. These list commands take `-o json` to print the API's response.
 
 `loco resource` also includes `scale`, `restart`, `cancel`, `outputs` and `destroy`, `runs`, `run`, `pause` and `resume` for [jobs](#jobs); `loco bucket` works with [buckets](buckets.md) and their objects; `loco secret` manages an environment's secrets. Inspect an operation's help before changing resources or removing an application.
 
@@ -74,7 +74,7 @@ loco deployment redeploy 0199b6c4-5d1e-7f00-8000-000000000001 --wait
 loco deployment rollback 0199b6c4-5d1e-7f00-8000-000000000002 --yes -o json
 ```
 
-Both ask for confirmation unless you pass `--yes`, and print the new deployment's ID. `--wait` follows the new deployment like `loco deployment get --follow` and fails if it does not run. With `-o json` the command prints the API's `CreateDeploymentResponse`, followed by one status event per line with `--wait`. The history records the new deployment with the trigger `redeploy` or `rollback`. The dashboard offers the same actions.
+Both ask for confirmation unless you pass `--yes`, and print the new deployment's ID. `--wait` follows the new deployment like `loco deployment get --follow` and fails if it does not run or the command cannot reconnect for 5 minutes. With `-o json` the command prints the API's `CreateDeploymentResponse`, followed by one status event per line with `--wait`. The history records the new deployment with the trigger `redeploy` or `rollback`. The dashboard offers the same actions.
 
 ## Restart
 
