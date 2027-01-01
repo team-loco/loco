@@ -136,7 +136,8 @@ function baseline(
 		command: container?.command ?? [],
 		args: container?.args ?? [],
 		retries: (config?.retries ?? version?.retries ?? 0).toString(),
-		timeoutSeconds: (config?.timeoutSeconds ?? version?.timeoutSeconds ?? 0).toString(),
+		// Empty is unset: the installation's default applies.
+		timeoutSeconds: (config ?? version)?.timeoutSeconds?.toString() ?? "",
 		vars: varRows(container?.env ?? {}),
 	};
 }
@@ -246,7 +247,9 @@ export function JobSettingsView({
 		...(varsChanged ? ["variables"] : []),
 	];
 	const jobDefaults = configQuery.data?.jobDefaults;
-	const errors = jobDefaults === undefined ? {} : jobSettingsErrors(form, jobDefaults);
+	// An empty time limit passes as the default it stands for.
+	const timeoutSeconds = form.timeoutSeconds || (jobDefaults?.timeoutSeconds.toString() ?? "");
+	const errors = jobDefaults === undefined ? {} : jobSettingsErrors({ ...form, timeoutSeconds }, jobDefaults);
 	const nameProblem = nameEdited
 		? (nameError(form.name.trim(), taken.names) ?? derivedSlugError(form.name.trim(), taken.slugs))
 		: null;
@@ -347,7 +350,7 @@ export function JobSettingsView({
 									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
 									schedule: form.schedule.trim(),
 									timeZone: form.timeZone.trim() === "" ? "UTC" : form.timeZone.trim(),
-									timeoutSeconds: Number(form.timeoutSeconds),
+									...(form.timeoutSeconds === "" ? {} : { timeoutSeconds: Number(form.timeoutSeconds) }),
 									retries: Number(form.retries),
 									regions: Object.fromEntries(
 										Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
@@ -592,7 +595,13 @@ export function JobSettingsView({
 						/>
 					</SettingsBlock>
 					<SettingsBlock id="set-limits" title="Retries and time limit" hint="How a run that fails or hangs ends.">
-						<LimitFields value={form} errors={errors} disabled={disabled} onChange={patch} />
+						<LimitFields
+							value={form}
+							errors={errors}
+							defaultTimeout={jobDefaults?.timeoutSeconds}
+							disabled={disabled}
+							onChange={patch}
+						/>
 					</SettingsBlock>
 					<SettingsBlock id="set-general" title="General">
 						<div className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-[18px] gap-y-3.5">

@@ -40,6 +40,8 @@ interface JobFixture {
 	regions?: string[];
 	disabled?: string[];
 	schedule?: string;
+	/** Stores no time limit, as a job created without one does. */
+	noTimeLimit?: boolean;
 	/** The stored run settings. */
 	run?: { args?: string[]; env?: Record<string, string>; volume?: { volumeId: string; path: string } };
 }
@@ -65,7 +67,7 @@ function jobResource(job: JobFixture): Resource {
 							timeZone: job.timeZone ?? "",
 							paused: true,
 							retries: 0,
-							timeoutSeconds: 3600,
+							...(job.noTimeLimit === true ? {} : { timeoutSeconds: 3600 }),
 							regions: {
 								...Object.fromEntries((job.regions ?? [WEST]).map((region) => [region, target(true)])),
 								...Object.fromEntries((job.disabled ?? []).map((region) => [region, target(false)])),
@@ -136,7 +138,7 @@ async function renderJobSettings(
 		})
 		.on(ConfigService, {
 			getConfig: () => ({
-				jobDefaults: { maxRetries: 5, maxTimeoutSeconds: 86400 },
+				jobDefaults: { timeoutSeconds: 1800, maxRetries: 5, maxTimeoutSeconds: 86400 },
 				sizeLimits: {
 					minReplicas: 1,
 					maxReplicas: 10,
@@ -227,6 +229,7 @@ async function renderJobSettings(
 		regions: Object.fromEntries(
 			Object.keys(configured.value.regions).map((region) => [region, { cpu: "100m", memory: "128Mi" }]),
 		),
+		timeoutSeconds: 1800,
 	});
 	let takeOver = () => {};
 	function Page() {
@@ -307,6 +310,32 @@ const deployedJob = (api: FakeApi, index = 0) => {
 	if (spec?.case !== "job") throw new Error("not a job deployment");
 	return spec.value;
 };
+
+test("an unset time limit shows empty and stays unset when another setting is saved", async () => {
+	const { api } = await renderJobSettings(jobResource({ noTimeLimit: true }));
+	const limit = page.getByRole("textbox", { name: "Time limit (seconds)", exact: true });
+	await expect.element(limit).toHaveValue("");
+	await expect.element(limit).not.toHaveAttribute("aria-invalid", "true");
+	await expect.element(page.getByText("Empty uses the default of 1800 seconds.", { exact: false })).toBeVisible();
+	await zone().fill("Europe/Berlin");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(update?.job?.timeZone).toBe("Europe/Berlin");
+	expect(update?.job?.timeoutSeconds).toBeUndefined();
+});
+
+test("clearing a set time limit saves the job without one", async () => {
+	const { api } = await renderJobSettings(jobResource({}));
+	const limit = page.getByRole("textbox", { name: "Time limit (seconds)", exact: true });
+	await expect.element(limit).toHaveValue("3600");
+	await limit.fill("");
+	await saveAndSettle(api);
+	await expect.poll(() => api.requests(ResourceService, "updateResource")).toHaveLength(1);
+	const [update] = api.requests(ResourceService, "updateResource");
+	expect(update?.job?.schedule).toBe("0 9 * * *");
+	expect(update?.job?.timeoutSeconds).toBeUndefined();
+});
 
 test("clearing the time zone saves the job in UTC and the deployment sends no zone", async () => {
 	const { api, state } = await renderJobSettings(jobResource({ timeZone: "Europe/Berlin" }));

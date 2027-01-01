@@ -105,7 +105,17 @@ export function SizeFields({
 	);
 }
 
-export function LimitFields({ value, errors, disabled = false, onChange }: FieldsProps) {
+export function LimitFields({
+	value,
+	errors,
+	disabled = false,
+	onChange,
+	defaultTimeout,
+}: FieldsProps & {
+	/** The time limit an empty field stands for, where it can be empty. */
+	defaultTimeout?: number | undefined;
+}) {
+	const timeoutHint = "For a run with its retries.";
 	return (
 		<div className="grid grid-cols-2 gap-x-[18px] gap-y-3.5 max-sm:grid-cols-1">
 			<Field label="Retries" hint="How many times a failed run starts again." error={errors.retries}>
@@ -120,7 +130,15 @@ export function LimitFields({ value, errors, disabled = false, onChange }: Field
 					}}
 				/>
 			</Field>
-			<Field label="Time limit (seconds)" hint="For a run with its retries." error={errors.timeoutSeconds}>
+			<Field
+				label="Time limit (seconds)"
+				hint={
+					defaultTimeout === undefined
+						? timeoutHint
+						: `${timeoutHint} Empty uses the default of ${defaultTimeout.toString()} seconds.`
+				}
+				error={errors.timeoutSeconds}
+			>
 				<Input
 					value={value.timeoutSeconds}
 					inputMode="numeric"
