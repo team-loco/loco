@@ -413,9 +413,9 @@ const file_loco_deployment_v1_volume_proto_rawDesc = "" +
 	"\rVolumeBackups\x12D\n" +
 	"\abackups\x18\x01 \x03(\v2 .loco.deployment.v1.VolumeBackupB\b\xbaH\x05\x92\x01\x02\x10\aR\abackups\x12A\n" +
 	"\afailure\x18\x02 \x01(\v2'.loco.deployment.v1.VolumeBackupFailureR\afailure\x12?\n" +
-	"\rrunning_since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\frunningSince\"\x94\x01\n" +
-	"\fVolumeBackup\x12\x19\n" +
-	"\x02id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x02id\x12A\n" +
+	"\rrunning_since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\frunningSince\"\xa0\x01\n" +
+	"\fVolumeBackup\x12%\n" +
+	"\x02id\x18\x01 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-f]{64}$R\x02id\x12A\n" +
 	"\n" +
 	"created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tcreatedAt\x12&\n" +
 	"\n" +

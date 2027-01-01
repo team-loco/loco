@@ -25,6 +25,7 @@ import (
 
 const (
 	componentVolumeCopy = "volume-copy"
+	labelVolumeTask     = "loco.io/volume-task"
 	volumeCopyPrefix    = "volume-copy-"
 	// volumeCopyNamespace holds the temporary disks and the Jobs. charts/loco-worker makes it.
 	volumeCopyNamespace  = "loco-volume-copies"
@@ -311,7 +312,7 @@ func (r *VolumeBackupReconciler) runTask(
 		if buildErr != nil {
 			return copyRun{}, buildErr
 		}
-		if err = r.ensureKeys(ctx, app); err != nil {
+		if err = r.ensureKeys(ctx, app, task); err != nil {
 			return copyRun{}, err
 		}
 		if err = r.Create(ctx, built); err != nil {
@@ -353,13 +354,17 @@ func (r *VolumeBackupReconciler) runTask(
 
 // ensureKeys gives the copy's pod the storage keys and the password of its own repository. The installation's
 // encryption key, which opens every volume's copies, stays in Loco's namespace.
-func (r *VolumeBackupReconciler) ensureKeys(ctx context.Context, app *locov1alpha1.Placement) error {
+func (r *VolumeBackupReconciler) ensureKeys(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	task volumecopy.Task,
+) error {
 	installation := &corev1.Secret{}
 	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: r.Config.SecretName}
 	if err := r.APIReader.Get(ctx, key, installation); err != nil {
 		return fmt.Errorf("get secret %s: %w", key, err)
 	}
-	password, err := volumecopy.Password(string(installation.Data[backupEncryptionKey]), volumeRepository(app))
+	password, err := volumecopy.Password(string(installation.Data[backupEncryptionKey]), volumeRepository(app, task))
 	if err != nil {
 		return fmt.Errorf("make the password of a volume's copies: %w", err)
 	}
@@ -406,7 +411,13 @@ func (r *VolumeBackupReconciler) taskJob(
 	task volumecopy.Task,
 ) (*batchv1.Job, error) {
 	job := r.repositoryJob(app, task)
-	if task == volumecopy.TaskPrune {
+	switch task {
+	case volumecopy.TaskPurge:
+		return job, nil
+	case volumecopy.TaskRestore:
+		writeDisk(app, &job.Spec.Template.Spec)
+		return job, nil
+	case volumecopy.TaskPrune:
 		listed := make([]string, 0, len(app.Status.Backups.Copies))
 		for _, stored := range app.Status.Backups.Copies {
 			listed = append(listed, stored.ID)
@@ -417,6 +428,7 @@ func (r *VolumeBackupReconciler) taskJob(
 			corev1.EnvVar{Name: volumecopy.EnvKeep, Value: strings.Join(listed, ",")},
 		)
 		return job, nil
+	case volumecopy.TaskCopy:
 	}
 	source, err := r.sourceDisk(ctx, app)
 	if err != nil {
@@ -433,29 +445,49 @@ func (r *VolumeBackupReconciler) taskJob(
 
 // readDisk gives the pod the temporary disk and the time of its content.
 func readDisk(app *locov1alpha1.Placement, pod *corev1.PodSpec) {
-	container := &pod.Containers[0]
+	// Reads files of any user. Pod Security's baseline level allows it; the mount is read-only.
+	container := mountDisk(app, pod, "DAC_OVERRIDE")
 	container.Env = append(container.Env,
-		corev1.EnvVar{Name: volumecopy.EnvSource, Value: volumeCopySource},
 		corev1.EnvVar{Name: volumecopy.EnvTime, Value: runningCopy(app).StartedAt.UTC().Format(time.RFC3339)},
 	)
-	// Reads files of any user. Pod Security's baseline level allows it; the mount is read-only.
-	container.SecurityContext.Capabilities.Add = []corev1.Capability{"DAC_OVERRIDE"}
 	// The node mounts the disk writable, which ext4 and XFS need to replay their journals.
+	container.VolumeMounts[len(container.VolumeMounts)-1].ReadOnly = true
+	// Admission keeps copies apart only for disks that one node reaches.
+	pod.Affinity = &corev1.Affinity{
+		PodAntiAffinity: &corev1.PodAntiAffinity{
+			RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{{
+				LabelSelector: &metav1.LabelSelector{MatchLabels: taskLabels(volumecopy.TaskCopy)},
+				TopologyKey:   corev1.LabelHostname,
+			}},
+		},
+	}
+}
+
+// writeDisk gives the pod the disk to restore to and the copy to write.
+func writeDisk(app *locov1alpha1.Placement, pod *corev1.PodSpec) {
+	// Writes files of any user with their owners, modes and capabilities. Pod Security's baseline level allows it.
+	container := mountDisk(app, pod, "DAC_OVERRIDE", "CHOWN", "FOWNER", "FSETID", "SETFCAP")
+	container.Env = append(container.Env,
+		corev1.EnvVar{Name: volumecopy.EnvCopy, Value: app.Spec.VolumeSpec.RestoreFrom.BackupID},
+	)
+}
+
+func mountDisk(
+	app *locov1alpha1.Placement,
+	pod *corev1.PodSpec,
+	capabilities ...corev1.Capability,
+) *corev1.Container {
+	container := &pod.Containers[0]
+	container.SecurityContext.Capabilities.Add = capabilities
+	container.Env = append(container.Env, corev1.EnvVar{Name: volumecopy.EnvSource, Value: volumeCopySource})
 	container.VolumeMounts = append(container.VolumeMounts, corev1.VolumeMount{
-		Name: volumeName, MountPath: volumeCopySource, ReadOnly: true,
+		Name: volumeName, MountPath: volumeCopySource,
 	})
 	pod.Volumes = append(pod.Volumes, corev1.Volume{
 		Name:                  volumeName,
 		PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{ClaimName: volumeCopyName(app)},
 	})
-	// Admission keeps copies apart only for disks that one node reaches.
-	pod.Affinity = &corev1.Affinity{
-		PodAntiAffinity: &corev1.PodAntiAffinity{
-			RequiredDuringSchedulingIgnoredDuringExecution: []corev1.PodAffinityTerm{{
-				LabelSelector: &metav1.LabelSelector{MatchLabels: copyLabels()}, TopologyKey: corev1.LabelHostname,
-			}},
-		},
-	}
+	return container
 }
 
 // repositoryJob runs the task with nothing but the volume's repository.
@@ -472,7 +504,7 @@ func (r *VolumeBackupReconciler) repositoryJob(app *locov1alpha1.Placement, task
 		Resources: r.Config.Resources,
 		Env: []corev1.EnvVar{
 			{Name: volumecopy.EnvStore, Value: store},
-			{Name: volumecopy.EnvRepository, Value: volumeRepository(app)},
+			{Name: volumecopy.EnvRepository, Value: volumeRepository(app, task)},
 			{Name: volumecopy.EnvScratch, Value: volumeCopyScratch},
 			{Name: "AWS_DEFAULT_REGION", Value: r.Config.Region},
 			fromSecret("AWS_ACCESS_KEY_ID", backupAccessKey),
@@ -508,20 +540,31 @@ func (r *VolumeBackupReconciler) repositoryJob(app *locov1alpha1.Placement, task
 	job := &batchv1.Job{}
 	job.Namespace, job.Name, job.Labels = volumeCopyNamespace, volumeCopyName(app), copyLabels()
 	job.Spec.BackoffLimit = new(int32(0))
-	job.Spec.Template.Labels = copyLabels()
+	job.Spec.Template.Labels = taskLabels(task)
 	job.Spec.Template.Spec = pod
 	return job
 }
 
-// volumeRepository is where the volume's copies live in the store. One resource can have a volume in each
-// environment.
-func volumeRepository(app *locov1alpha1.Placement) string {
-	return app.Spec.EnvironmentID + "/" + app.Spec.ResourceID
+// volumeRepository is where the copies that the task works on live in the store: another volume's for a restore, and
+// the volume's own for everything else. One resource can have a volume in each environment.
+func volumeRepository(app *locov1alpha1.Placement, task volumecopy.Task) string {
+	volumeID := app.Spec.ResourceID
+	if task == volumecopy.TaskRestore {
+		volumeID = app.Spec.VolumeSpec.RestoreFrom.VolumeID
+	}
+	return app.Spec.EnvironmentID + "/" + volumeID
 }
 
 // copyLabels leave out the managed-by label: a temporary disk is none of the disks Loco plans node space with.
 func copyLabels() map[string]string {
 	return map[string]string{managed.LabelComponent: componentVolumeCopy}
+}
+
+// taskLabels also name what the pod does.
+func taskLabels(task volumecopy.Task) map[string]string {
+	labels := copyLabels()
+	labels[labelVolumeTask] = string(task)
+	return labels
 }
 
 // snapshotObjects are the snapshots of a copy.

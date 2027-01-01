@@ -147,14 +147,17 @@ func ParseVolumeBackupConfig(raw string) (VolumeBackupConfig, error) {
 // Enabled is whether the region makes copies.
 func (c *VolumeBackupConfig) Enabled() bool { return c.Endpoint != "" }
 
-// VolumeBackupReconciler copies each volume to the region's backup storage once a day. The phase in the
+// VolumeBackupReconciler copies each volume to the region's backup storage once a day, fills new volumes from these
+// copies, and deletes the copies of deleted volumes. The phase in the
 // Placement's status is the only record of a running copy, so any controller can carry it on.
 type VolumeBackupReconciler struct {
 	client.Client
 	APIReader     client.Reader
 	LocoNamespace string
-	Config        VolumeBackupConfig
-	Clock         clock.PassiveClock
+	// VolumeStorageClass is the class restored disks come from, the same as for empty ones.
+	VolumeStorageClass string
+	Config             VolumeBackupConfig
+	Clock              clock.PassiveClock
 
 	admissions copyAdmissions
 	// began is when this controller started, zero in tests that leave it out.
@@ -198,7 +201,7 @@ func (r *VolumeBackupReconciler) Reconcile(ctx context.Context, req ctrl.Request
 	}
 	if app.DeletionTimestamp.IsZero() && runningCopy(app) == nil {
 		// Most volumes wait for their turn, which the cache alone decides.
-		if !r.Config.Enabled() {
+		if !r.Config.Enabled() && !app.Restoring() {
 			return ctrl.Result{}, nil
 		}
 		wait, err := r.untilStart(ctx, app)
@@ -245,10 +248,14 @@ func (r *VolumeBackupReconciler) advance(ctx context.Context, req ctrl.Request) 
 	}
 	running := runningCopy(app)
 	switch {
+	case running == nil && app.Restoring():
+		return r.startRestore(ctx, app)
 	case running == nil && !r.Config.Enabled():
 		return ctrl.Result{}, nil
 	case running == nil:
 		return r.start(ctx, app)
+	case running.Phase == locov1alpha1.VolumeCopyMove:
+		return r.move(ctx, app)
 	case running.Phase == locov1alpha1.VolumeCopyCleanup:
 		return r.cleanUp(ctx, app)
 	case !r.Config.Enabled():
@@ -269,6 +276,8 @@ func (r *VolumeBackupReconciler) advance(ctx context.Context, req ctrl.Request) 
 		return r.snapshot(ctx, app)
 	case locov1alpha1.VolumeCopyPrune:
 		return r.prune(ctx, app)
+	case locov1alpha1.VolumeCopyRestore:
+		return r.restore(ctx, app)
 	default:
 		return r.upload(ctx, app)
 	}
@@ -330,20 +339,11 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 	if size := source.claim.Status.Capacity.Storage(); free != nil && free.Cmp(*size) < 0 {
 		return r.fail(ctx, app, reasonBackupNoSpace, fmt.Sprintf("a copy needs %s and %s is free", size, free))
 	}
-	original := app.DeepCopy()
-	if controllerutil.AddFinalizer(app, locov1alpha1.FinalizerVolumeBackups) {
-		if err = r.patchFinalizers(ctx, original, app); err != nil {
-			return ctrl.Result{}, err
-		}
-	}
-	running := &locov1alpha1.RunningVolumeCopy{
-		Phase: locov1alpha1.VolumeCopySnapshot, PhaseAt: metav1.Time{Time: now},
-		StartedAt: metav1.Time{Time: now}, Node: node,
+	if err = r.hold(ctx, app); err != nil {
+		return ctrl.Result{}, err
 	}
 	request := requestCopy(app, node, now)
-	refusal, err = r.admissions.admit(ctx, r.Client, r.Config.MaxConcurrent, request, running, func() error {
-		return r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) { backups.Running = running })
-	})
+	refusal, err = r.begin(ctx, app, request, locov1alpha1.VolumeCopySnapshot)
 	if err != nil {
 		return ctrl.Result{}, err
 	}
@@ -355,6 +355,15 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 	default:
 		return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
 	}
+}
+
+// hold keeps the Placement until what this controller makes for it is gone.
+func (r *VolumeBackupReconciler) hold(ctx context.Context, app *locov1alpha1.Placement) error {
+	original := app.DeepCopy()
+	if !controllerutil.AddFinalizer(app, locov1alpha1.FinalizerVolumeBackups) {
+		return nil
+	}
+	return r.patchFinalizers(ctx, original, app)
 }
 
 // growing is whether the cluster is making the claim's disk larger. A grow that failed or waits for the next mount
@@ -432,9 +441,15 @@ func (r *VolumeBackupReconciler) checkSetup(ctx context.Context, source *sourceD
 		return fmt.Errorf("%w: VolumeSnapshotClass %q is for the driver %s and the disk uses %s",
 			errBackupSetup, class.Name, class.Driver, source.driver)
 	}
+	return r.checkSecret(ctx)
+}
+
+// checkSecret finds what is missing of the keys of the backup storage.
+func (r *VolumeBackupReconciler) checkSecret(ctx context.Context) error {
 	secret := &corev1.Secret{}
 	key := client.ObjectKey{Namespace: r.LocoNamespace, Name: r.Config.SecretName}
-	if err = r.APIReader.Get(ctx, key, secret); apierrors.IsNotFound(err) {
+	err := r.APIReader.Get(ctx, key, secret)
+	if apierrors.IsNotFound(err) {
 		return fmt.Errorf("%w: Secret %s is missing", errBackupSetup, key)
 	}
 	if err != nil {
@@ -539,14 +554,15 @@ func retryVolumeCopy(app *locov1alpha1.Placement, reason string, now time.Time) 
 	case reasonBackupWaited, reasonBackupNodeBusy:
 		// It keeps its turn.
 		return nextVolumeCopy(app)
-	case reasonBackupTooLong, reasonBackupSnapshot:
+	case reasonBackupTooLong, reasonBackupSnapshot, reasonRestoreMissing:
 		return volumeCopySlot(app, now).Add(volumeCopyPeriod)
 	default:
 		return now.Add(volumeCopyRetry)
 	}
 }
 
-// fail records why the copy failed, and has a copy that started cleaned up. The detail is for the operator only.
+// fail records why the copy or restore failed, and has a copy that started cleaned up. The detail is for the
+// operator only.
 func (r *VolumeBackupReconciler) fail(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
@@ -592,6 +608,14 @@ func (r *VolumeBackupReconciler) cleanUp(ctx context.Context, app *locov1alpha1.
 		return ctrl.Result{RequeueAfter: wait}, err
 	}
 	prunes := len(runningCopy(app).Remove) > 0 && r.Config.Enabled()
+	if prunes {
+		// The next copy names the same old copies again.
+		read, readErr := r.restoredFrom(ctx, app)
+		if readErr != nil {
+			return ctrl.Result{}, readErr
+		}
+		prunes = !read
+	}
 	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		if prunes {
 			backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyPrune, metav1.Time{Time: now}
@@ -611,21 +635,6 @@ func (r *VolumeBackupReconciler) cleanUp(ctx context.Context, app *locov1alpha1.
 	}
 	r.admissions.forget(client.ObjectKeyFromObject(app))
 	return ctrl.Result{RequeueAfter: max(volumeCopyStep, nextVolumeCopy(app).Sub(now))}, nil
-}
-
-// release lets a deleted volume go once nothing of a copy is left on the cluster.
-func (r *VolumeBackupReconciler) release(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
-	if !controllerutil.ContainsFinalizer(app, locov1alpha1.FinalizerVolumeBackups) {
-		return ctrl.Result{}, nil
-	}
-	wait, _, err := r.removeCopyObjects(ctx, app, app.DeletionTimestamp.Time)
-	if err != nil || wait > 0 {
-		return ctrl.Result{RequeueAfter: wait}, err
-	}
-	r.admissions.forget(client.ObjectKeyFromObject(app))
-	original := app.DeepCopy()
-	controllerutil.RemoveFinalizer(app, locov1alpha1.FinalizerVolumeBackups)
-	return ctrl.Result{}, r.patchFinalizers(ctx, original, app)
 }
 
 // removeCopyObjects deletes what the copy made. Until all of it is gone, wait is when to look again, and late is

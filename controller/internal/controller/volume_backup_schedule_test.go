@@ -102,6 +102,24 @@ func mustAdmit(t *testing.T, a *copyAdmissions, reader client.Reader, limit int,
 	return refusal
 }
 
+func TestARestoreGoesBeforeEveryDailyCopy(t *testing.T) {
+	reader := placementReader()
+	var admissions copyAdmissions
+	daily, restore := askFor("daily", "", 0), askFor("restore", "", 50)
+	restore.restores = true
+	for _, request := range []copyRequest{daily, restore} {
+		if refusal := mustAdmit(t, &admissions, reader, 0, request); refusal != reasonBackupWaited {
+			t.Fatalf("%s got a place of none: %q", request.key.Name, refusal)
+		}
+	}
+	if refusal := mustAdmit(t, &admissions, reader, 1, daily); refusal != reasonBackupWaited {
+		t.Fatalf("the daily copy went first: %q", refusal)
+	}
+	if refusal := mustAdmit(t, &admissions, reader, 1, restore); refusal != "" {
+		t.Fatalf("the restore was refused: %q", refusal)
+	}
+}
+
 // The cached read alone has to hold back a volume whose node is busy.
 func TestFullCountsTheNodeACopyWaitsFor(t *testing.T) {
 	running := backedUpVolume(locov1alpha1.VolumeBackupStatus{Running: copyOn("a", locov1alpha1.VolumeCopyUpload)})

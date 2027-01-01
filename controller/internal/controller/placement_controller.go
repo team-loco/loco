@@ -254,6 +254,8 @@ func waitFor(err error) time.Duration {
 		return registryPullSecretRequeue
 	case errors.Is(err, errEnvSecretPending):
 		return envSecretRequeue
+	case errors.Is(err, errVolumeRestoring):
+		return volumeRestorePoll
 	default:
 		return 0
 	}
@@ -342,6 +344,10 @@ func (r *PlacementReconciler) preparePods(
 	app *locov1alpha1.Placement,
 ) (envSecretMount, error) {
 	if err := r.ensureEnvironment(ctx, app); err != nil {
+		return envSecretMount{}, err
+	}
+
+	if err := r.awaitVolume(ctx, app); err != nil {
 		return envSecretMount{}, err
 	}
 

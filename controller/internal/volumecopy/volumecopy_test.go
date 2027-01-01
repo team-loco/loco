@@ -105,6 +105,71 @@ func TestACopyRestoresTheFilesWithoutLostAndFound(t *testing.T) {
 	}
 }
 
+func TestRestoreBringsBackTheDisksFilesAndItsRootsMode(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	rows := filepath.Join(r.Source, "rows")
+	write(t, rows, "chosen")
+	if err := os.Chmod(r.Source, 0o710); err != nil { //nolint:gosec // The mode of a disk that a group uses.
+		t.Fatal(err)
+	}
+	r.Copy = mustCopy(t, r)[0].ID
+	write(t, rows, "newer")
+	r.Time = testTime.AddDate(0, 0, 1)
+	mustCopy(t, r)
+
+	if err := os.Remove(rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(r.Source, 0o755); err != nil { //nolint:gosec // The mode of a new disk.
+		t.Fatal(err)
+	}
+	if err := r.Restore(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(rows); err != nil || string(got) != "chosen" {
+		t.Fatalf("restored %q, %v, want the chosen copy", got, err)
+	}
+	if info, err := os.Stat(r.Source); err != nil || info.Mode().Perm() != 0o710 {
+		t.Fatalf("the root has %v, %v, want the copy's mode", info, err)
+	}
+
+	r.Copy = strings.Repeat("0", 64)
+	if got := resultOf(t.Context(), r.Restore(t.Context())); got.Failure != FailureMissing {
+		t.Fatalf("result = %+v, want %s", got, FailureMissing)
+	}
+	r.Repository = "environment/deleted"
+	if got := resultOf(t.Context(), r.Restore(t.Context())); got.Failure != FailureMissing {
+		t.Fatalf("result without a repository = %+v, want %s", got, FailureMissing)
+	}
+}
+
+func TestPurgeDeletesEveryCopyAndItsFiles(t *testing.T) {
+	store := t.TempDir()
+	r := testRunner(t, store)
+	for day := range 2 {
+		write(t, filepath.Join(r.Source, "rows"), strings.Repeat("x", day+1))
+		r.Time = testTime.AddDate(0, 0, day)
+		mustCopy(t, r)
+	}
+	for range 2 {
+		if err := r.Purge(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored, err := r.snapshots(t.Context())
+	if err != nil || len(stored) != 0 {
+		t.Fatalf("the store still lists %v, %v", stored, err)
+	}
+	packs, err := filepath.Glob(filepath.Join(store, testRepository, "data", "*", "*"))
+	if err != nil || len(packs) != 0 {
+		t.Fatalf("the store still holds %v, %v", packs, err)
+	}
+	r.Repository = "environment/never-copied"
+	if err = r.Purge(t.Context()); err != nil {
+		t.Fatalf("purge of a volume without copies: %v", err)
+	}
+}
+
 // A first copy can be killed between the two files that make a repository.
 func TestAHalfMadeRepositoryIsNoWrongKey(t *testing.T) {
 	store := t.TempDir()

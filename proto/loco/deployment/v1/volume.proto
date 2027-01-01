@@ -65,10 +65,7 @@ message VolumeBackups {
 
 // VolumeBackup is one copy of a volume's files.
 message VolumeBackup {
-  string id = 1 [(buf.validate.field).string = {
-    min_len: 1
-    max_len: 64
-  }];
+  string id = 1 [(buf.validate.field).string.pattern = "^[0-9a-f]{64}$"];
   // The moment the files were copied as they were.
   google.protobuf.Timestamp created_at = 2 [(buf.validate.field).required = true];
   // The size of the files in the copy.

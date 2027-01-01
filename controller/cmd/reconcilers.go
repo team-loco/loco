@@ -111,7 +111,8 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 		}
 		backups := &controller.VolumeBackupReconciler{
 			Client: mgr.GetClient(), APIReader: mgr.GetAPIReader(),
-			LocoNamespace: operator.LocoNamespace, Config: operator.VolumeBackups,
+			LocoNamespace: operator.LocoNamespace, VolumeStorageClass: operator.VolumeStorageClass,
+			Config: operator.VolumeBackups,
 		}
 		return backups.SetupWithManager(mgr)
 	}

@@ -25,9 +25,15 @@ const (
 	runningCopiesValue = "true"
 )
 
-// nextVolumeCopy is when the volume's next copy is due, in the past for one that is late.
+// nextVolumeCopy is when the volume's next copy, or its restore, is due, in the past for one that is late.
 func nextVolumeCopy(app *locov1alpha1.Placement) time.Time {
 	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
+	if app.Restoring() {
+		if backups.Failure != nil {
+			return backups.Failure.RetryAt.Time
+		}
+		return app.CreationTimestamp.Time
+	}
 	last := app.CreationTimestamp.Time
 	if count := len(backups.Copies); count > 0 {
 		last = backups.Copies[count-1].Time.Time
@@ -85,10 +91,21 @@ type copyRequest struct {
 	// due is when the copy should have started; the one that is due longest goes first.
 	due time.Time
 	at  time.Time
+	// restores is whether someone waits for the files, which goes before every daily copy.
+	restores bool
+}
+
+func (c copyRequest) before(other copyRequest) bool {
+	if c.restores != other.restores {
+		return c.restores
+	}
+	return c.due.Before(other.due)
 }
 
 func requestCopy(app *locov1alpha1.Placement, node string, now time.Time) copyRequest {
-	return copyRequest{key: client.ObjectKeyFromObject(app), node: node, due: nextVolumeCopy(app), at: now}
+	return copyRequest{
+		key: client.ObjectKeyFromObject(app), node: node, due: nextVolumeCopy(app), at: now, restores: app.Restoring(),
+	}
 }
 
 // admit records the copy with start when it has a place, and otherwise returns why it has none.
@@ -194,7 +211,7 @@ func (a *copyAdmissions) refusal(
 			delete(a.waiting, key)
 			continue
 		}
-		if busy[other.node] || !other.due.Before(request.due) {
+		if busy[other.node] || !other.before(request) {
 			continue
 		}
 		if other.node != "" && other.node == request.node {

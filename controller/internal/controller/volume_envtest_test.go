@@ -56,7 +56,7 @@ func createStorageClass(
 }
 
 // newVolumeFixture is a volume Placement on a cluster whose volumes come from the class called name.
-func newVolumeFixture(name string) *volumeFixture {
+func newVolumeFixture(name string, changes ...func(*locov1alpha1.Placement)) *volumeFixture {
 	GinkgoHelper()
 	placementID := "p-volume-" + name
 	app := &locov1alpha1.Placement{
@@ -70,6 +70,9 @@ func newVolumeFixture(name string) *volumeFixture {
 			EnvironmentID: "env-volume-" + name, EnvironmentName: testEnvironmentName, DeploymentID: "d-" + name,
 			VolumeSpec: &locov1alpha1.VolumeSpec{Size: testVolumeSize},
 		},
+	}
+	for _, change := range changes {
+		change(app)
 	}
 	Expect(ensureTestNamespace(ctx, k8sClient, app)).To(Succeed())
 	Expect(k8sClient.Create(ctx, app)).To(Succeed())

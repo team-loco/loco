@@ -38,8 +38,10 @@ const (
 	EnvPassword   = "LOCO_BACKUP_PASSWORD"
 	// EnvRemove and EnvKeep are the IDs of the copies TaskPrune deletes and of the ones the volume lists, separated by
 	// commas.
-	EnvRemove  = "LOCO_BACKUP_REMOVE"
-	EnvKeep    = "LOCO_BACKUP_KEEP"
+	EnvRemove = "LOCO_BACKUP_REMOVE"
+	EnvKeep   = "LOCO_BACKUP_KEEP"
+	// EnvCopy is the ID of the copy TaskRestore writes.
+	EnvCopy    = "LOCO_BACKUP_COPY"
 	EnvTime    = "LOCO_BACKUP_TIME"
 	EnvSource  = "LOCO_BACKUP_SOURCE"
 	EnvScratch = "LOCO_BACKUP_SCRATCH"
@@ -50,6 +52,8 @@ const (
 	// stopTimeout is how long an interrupted restic may take to remove its lock from the repository.
 	stopTimeout = 20 * time.Second
 	passwordLen = 32
+	// lockWait is how long a restore waits for the removal of old copies, which has the repository to itself.
+	lockWait = "30m"
 	// messageLen is the most the kubelet keeps of a termination message.
 	messageLen = 4096
 	resultMode = 0o600
@@ -72,6 +76,10 @@ const (
 	TaskCopy Task = "copy"
 	// TaskPrune deletes the copies it is given.
 	TaskPrune Task = "prune"
+	// TaskRestore writes one copy's files to the disk.
+	TaskRestore Task = "restore"
+	// TaskPurge deletes every copy.
+	TaskPurge Task = "purge"
 )
 
 // Failure is why a copy failed.
@@ -84,7 +92,9 @@ const (
 	FailureUnreadable  Failure = "unreadable"
 	FailureWrongKey    Failure = "wrong_key"
 	FailureLocked      Failure = "locked"
-	FailureOther       Failure = "other"
+	// FailureMissing is a copy that is not in the store.
+	FailureMissing Failure = "missing"
+	FailureOther   Failure = "other"
 )
 
 // Result is what one run answers.
@@ -111,6 +121,8 @@ type Runner struct {
 	Time time.Time
 	// Remove and Keep are the IDs of the copies that Prune deletes and of the ones it must not.
 	Remove, Keep []string
+	// Copy is the ID of the copy that Restore writes.
+	Copy string
 	// Source is the folder the volume's disk is mounted at.
 	Source string
 	// Scratch is a writable folder for restic's temporary files.
@@ -171,6 +183,11 @@ func Main(ctx context.Context, task Task, terminationLog string) int {
 		runner.Remove = strings.Split(os.Getenv(EnvRemove), ",")
 		runner.Keep = strings.Split(os.Getenv(EnvKeep), ",")
 		result = resultOf(ctx, runner.Prune(ctx))
+	case TaskRestore:
+		runner.Copy = os.Getenv(EnvCopy)
+		result = resultOf(ctx, runner.Restore(ctx))
+	case TaskPurge:
+		result = resultOf(ctx, runner.Purge(ctx))
 	default:
 		panic(fmt.Errorf("%w %q", errTask, task))
 	}
@@ -310,6 +327,47 @@ func (r *Runner) Prune(ctx context.Context) error {
 	return err
 }
 
+// Restore writes the copy's files to the disk, with the owner and mode of each one and of the disk's root.
+func (r *Runner) Restore(ctx context.Context) error {
+	if r.Password == "" {
+		return errNoPassword
+	}
+	if err := r.unlock(ctx); err != nil {
+		return err
+	}
+	// A copy has the path its disk was mounted at. Only the whole path restores the root's own owner and mode, which
+	// the kubelet compares before it changes those of every file.
+	_, err := r.restic(
+		ctx,
+		"restore",
+		r.Copy,
+		"--target",
+		"/",
+		"--include",
+		r.Source,
+		"--retry-lock",
+		lockWait,
+		"--quiet",
+	)
+	return err
+}
+
+// Purge deletes every copy. A few small files of the empty repository stay.
+func (r *Runner) Purge(ctx context.Context) error {
+	if r.Password == "" {
+		return errNoPassword
+	}
+	err := r.unlock(ctx)
+	if exitCode(err) == exitNoRepository {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	_, err = r.restic(ctx, "forget", "--host", host, "--unsafe-allow-remove-all", "--prune")
+	return err
+}
+
 // open makes sure the volume's repository exists and has no leftover locks.
 func (r *Runner) open(ctx context.Context) error {
 	err := r.unlock(ctx)
@@ -397,6 +455,7 @@ var phrases = []struct {
 	failure Failure
 	words   []string
 }{
+	{FailureMissing, []string{"failed to find snapshot"}},
 	{FailureFull, []string{"QuotaExceeded", "quota exceeded", "InsufficientStorage", "StorageFull"}},
 	{FailureRefused, []string{
 		"Access Denied", "AccessDenied", "InvalidAccessKeyId", "SignatureDoesNotMatch", "NoSuchBucket",
@@ -416,6 +475,8 @@ func failureOf(err error) Failure {
 	switch exitCode(err) {
 	case exitIncomplete:
 		return FailureUnreadable
+	case exitNoRepository:
+		return FailureMissing
 	case exitLocked:
 		return FailureLocked
 	case exitWrongPassword:

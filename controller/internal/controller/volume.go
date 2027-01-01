@@ -81,6 +81,9 @@ func (r *PlacementReconciler) reconcileVolume(ctx context.Context, app *locov1al
 }
 
 func (r *PlacementReconciler) ensureVolume(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
+	if app.Restoring() {
+		return awaitRestore(app), nil
+	}
 	claim := &corev1.PersistentVolumeClaim{}
 	key := client.ObjectKey{Namespace: app.Namespace, Name: locov1alpha1.VolumeClaimName(app.Spec.ResourceID)}
 	// The cache can miss a claim made moments ago, which would read as a lost disk.
@@ -143,6 +146,9 @@ func recordVolumeData(app *locov1alpha1.Placement) {
 
 // volumeHeldData is whether the volume ever had a disk, which a replacement would silently start empty.
 func volumeHeldData(app *locov1alpha1.Placement) bool {
+	if app.Status.Backups != nil && app.Status.Backups.Restored {
+		return true
+	}
 	return app.Status.Rollout != nil && app.Status.Rollout.ProvenRevision > 0
 }
 

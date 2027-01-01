@@ -5,10 +5,12 @@ import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 // ResourceTypeVolume is the Type of a Placement that holds one disk.
 const ResourceTypeVolume = "VOLUME"
 
-// FinalizerVolumeBackups holds a volume Placement until nothing of a running copy is left on the cluster.
+// FinalizerVolumeBackups holds a volume Placement until nothing of a running copy is left on the cluster and its
+// copies are deleted from the backup storage.
 const FinalizerVolumeBackups = "loco.io/volume-backups"
 
 // VolumeSpec is one disk that outlives the service or job that mounts it.
+// +kubebuilder:validation:XValidation:rule="has(self.restoreFrom) == has(oldSelf.restoreFrom) && (!has(self.restoreFrom) || self.restoreFrom == oldSelf.restoreFrom)",message="the copy a volume starts with cannot change"
 type VolumeSpec struct {
 	// Size is the disk's size as a Kubernetes quantity. It only grows.
 	// +required
@@ -16,6 +18,31 @@ type VolumeSpec struct {
 	// +kubebuilder:validation:MaxLength=32
 	// +kubebuilder:validation:XValidation:rule="quantity(self).compareTo(quantity(oldSelf)) >= 0",message="a volume's size can only grow"
 	Size string `json:"size"`
+
+	// RestoreFrom is the copy the new disk is filled with before anything can mount it.
+	// +optional
+	RestoreFrom *VolumeRestoreSource `json:"restoreFrom,omitempty"`
+}
+
+// VolumeRestoreSource is one copy of a volume of the same environment.
+type VolumeRestoreSource struct {
+	// VolumeID is the resource ID of the copied volume.
+	// +required
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`
+	VolumeID string `json:"volumeId"`
+
+	// BackupID is the copy's ID.
+	// +required
+	// +kubebuilder:validation:Pattern=`^[0-9a-f]{64}$`
+	BackupID string `json:"backupId"`
+}
+
+// Restoring is whether the volume still waits for the files of the copy it starts with.
+func (app *Placement) Restoring() bool {
+	if app.Spec.VolumeSpec == nil || app.Spec.VolumeSpec.RestoreFrom == nil {
+		return false
+	}
+	return app.Status.Backups == nil || !app.Status.Backups.Restored
 }
 
 // VolumeMount mounts a volume of the same environment into a service's or job's container.
@@ -63,9 +90,13 @@ type VolumeBackupStatus struct {
 	// +optional
 	Failure *VolumeBackupFailure `json:"failure,omitempty"`
 
-	// Running is the copy being made or cleaned up after.
+	// Running is the copy being made, restored, deleted or cleaned up after.
 	// +optional
 	Running *RunningVolumeCopy `json:"running,omitempty"`
+
+	// Restored is whether the disk holds the files of the spec's RestoreFrom.
+	// +optional
+	Restored bool `json:"restored,omitempty"`
 }
 
 // VolumeCopy is one copy of a volume.
@@ -95,8 +126,9 @@ type VolumeBackupFailure struct {
 }
 
 // VolumeCopyPhase is how far a running copy is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
-// it has old copies to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile.
-// +kubebuilder:validation:Enum=Snapshot;Upload;Cleanup;Prune
+// it has old copies to remove. The disk can have a snapshot in Snapshot and Cleanup, and does not grow meanwhile. A
+// new volume that starts with a copy goes through Restore and Move, and a deleted one through Purge.
+// +kubebuilder:validation:Enum=Snapshot;Upload;Cleanup;Prune;Restore;Move;Purge
 type VolumeCopyPhase string
 
 const (
@@ -108,6 +140,12 @@ const (
 	VolumeCopyCleanup VolumeCopyPhase = "Cleanup"
 	// VolumeCopyPrune removes old copies from the backup storage.
 	VolumeCopyPrune VolumeCopyPhase = "Prune"
+	// VolumeCopyRestore writes the chosen copy to a disk no app can reach.
+	VolumeCopyRestore VolumeCopyPhase = "Restore"
+	// VolumeCopyMove hands that disk to the volume.
+	VolumeCopyMove VolumeCopyPhase = "Move"
+	// VolumeCopyPurge deletes every copy of a deleted volume from the backup storage.
+	VolumeCopyPurge VolumeCopyPhase = "Purge"
 )
 
 // RunningVolumeCopy is a copy between its start and the removal of everything it made on the cluster.
@@ -126,4 +164,7 @@ type RunningVolumeCopy struct {
 	// +optional
 	// +kubebuilder:validation:MaxItems=20
 	Remove []string `json:"remove,omitempty"`
+	// Disk is the PersistentVolume that Move hands to the volume.
+	// +optional
+	Disk string `json:"disk,omitempty"`
 }
