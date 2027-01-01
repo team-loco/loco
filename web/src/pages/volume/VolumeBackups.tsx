@@ -37,16 +37,14 @@ function listNote(response: ListVolumeBackupsResponse, offline: boolean): string
 	const { enabled, backups: report } = response;
 	const noneMade = "This region makes no backups.";
 	if (report === undefined) {
-		return reportsNoBackups(response)
-			? noneMade
-			: "The region hasn't reported yet, so this volume's backups aren't known.";
+		return reportsNoBackups(response) ? noneMade : "The region hasn't reported this volume's backups yet.";
 	}
 	const empty = report.backups.length === 0;
 	if (!enabled) return empty ? noneMade : "This region makes no new backups.";
 	if (offline) return null;
 	if (report.runningSince !== undefined) return "A backup is being made.";
 	return empty && report.failure === undefined
-		? "No backups yet. Loco makes the first one within a day after a service or job first uses the volume."
+		? "No backups yet. Loco makes the first one within a day after the volume gets its first files."
 		: null;
 }
 
