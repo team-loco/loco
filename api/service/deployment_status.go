@@ -23,14 +23,15 @@ var placementLiveStatuses = []genDb.PlacementStatus{
 // nextPlacementStatus is where a report of the placement's current revision moves it. A revision
 // the controller stopped fails, as does one that used up its restarts before it ever ran. One that
 // ran and used up its restarts keeps running and is degraded until the replica recovers, as is one
-// whose replica restarted or stopped being ready, until the controller reports it healthy again.
+// whose replica restarted or stopped being ready, until the controller reports it healthy again. A volume
+// whose disk could not be made or grown is degraded at once.
 func nextPlacementStatus(previous genDb.PlacementStatus, report *agentv1.PlacementStatus) genDb.PlacementStatus {
 	ran := previous == genDb.PlacementStatusRunning || previous == genDb.PlacementStatusDegraded
 	exhausted := report.GetProblem().GetReason() == string(loco.ProblemRestartsExhausted)
 	switch {
 	case report.GetStopped() != nil, exhausted && !ran:
 		return genDb.PlacementStatusFailed
-	case exhausted:
+	case exhausted, report.GetProblem().GetReason() == string(loco.ProblemVolumeNotReady):
 		return genDb.PlacementStatusDegraded
 	case report.GetHealthy():
 		return genDb.PlacementStatusRunning

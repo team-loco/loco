@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -244,10 +245,57 @@ func TestGrowingAVolumeStaysOnTheClusterThatHoldsIt(t *testing.T) {
 	}
 }
 
-func TestAUsableVolumeSaysWhyItsDiskCannotGrow(t *testing.T) {
+func TestAVolumeSaysWhatIsWrongWithItsDisk(t *testing.T) {
 	t.Parallel()
-	f := newVolumeFixture(t)
-	const detail = "the region's storage could not grow the disk to 20Gi; it keeps its current size"
+	const (
+		degraded    = resourcev1.ResourceStatus_RESOURCE_STATUS_DEGRADED
+		unavailable = resourcev1.ResourceStatus_RESOURCE_STATUS_UNAVAILABLE
+		nodeGone    = "the node that holds the disk is gone, so the disk cannot grow to 20Gi"
+		keeps       = "; it keeps its current size and its data, and Loco keeps trying"
+	)
+	for name, test := range map[string]struct {
+		grows  bool
+		detail string
+		want   resourcev1.ResourceStatus
+	}{
+		"grow refused":      {true, "the region's storage could not grow the disk to 20Gi" + keeps, degraded},
+		"no room to grow":   {true, "the node that holds the disk has no room to grow it to 20Gi" + keeps, degraded},
+		"node gone":         {true, nodeGone + keeps, degraded},
+		"disk not created":  {false, "the region's storage could not create the disk; Loco keeps trying", unavailable},
+		"no room to create": {false, "no node in this region has room for a 10Gi disk", unavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			f.markClustersHealthy(t)
+			if test.grows {
+				f.reportDisk(
+					t,
+					&agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1},
+				)
+				if err := f.grow(t, 20, f.environment(t).GetRevision()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			report := &agentv1.PlacementStatus{
+				Problem: &agentv1.ProblemReport{
+					Reason: string(locoControllerV1.ProblemVolumeNotReady), Detail: test.detail,
+				},
+			}
+			if test.grows {
+				report.Available, report.ReadyReplicas = true, 1
+			}
+			f.reportDisk(t, report)
+			f.wantVolumeStatus(t, test.want, test.detail)
+			f.reportDisk(t, &agentv1.PlacementStatus{Available: true, Healthy: true, Deployed: true, ReadyReplicas: 1})
+			f.wantVolumeStatus(t, resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY, "")
+		})
+	}
+}
+
+// reportDisk records what the cluster says about the volume's disk.
+func (f *volumeFixture) reportDisk(t *testing.T, report *agentv1.PlacementStatus) {
+	t.Helper()
 	placement, err := f.queries.GetResourceEnvironmentPlacement(
 		t.Context(),
 		genDb.GetResourceEnvironmentPlacementParams{
@@ -257,20 +305,46 @@ func TestAUsableVolumeSaysWhyItsDiskCannotGrow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, &agentv1.PlacementStatus{
-		PlacementId: placement.ID.String(), DeploymentId: placement.DeploymentID.String(),
-		ObservedRevision: placement.DesiredRevision, Available: true, ReadyReplicas: 1, DesiredReplicas: 1,
-		Problem: &agentv1.ProblemReport{Reason: string(locoControllerV1.ProblemVolumeNotReady), Detail: detail},
-	})
+	report.PlacementId, report.DeploymentId = placement.ID.String(), placement.DeploymentID.String()
+	report.ObservedRevision, report.DesiredReplicas = placement.DesiredRevision, 1
+	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)
+}
+
+// wantVolumeStatus checks the status of the volume and what its region says, on its page and in the list.
+func (f *volumeFixture) wantVolumeStatus(t *testing.T, want resourcev1.ResourceStatus, detail string) {
+	t.Helper()
 	got, err := f.resources.GetResource(f.as(t, genDb.ScopeRead), &resourcev1.GetResourceRequest{
 		Key: &resourcev1.GetResourceRequest_ResourceId{ResourceId: f.volumeID.String()},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	region := got.GetResource().GetEnvironmentStatuses()[0].GetRegions()[0]
-	if region.GetStatus() != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY || region.GetDetail() != detail {
-		t.Errorf("volume is %v with detail %q, want it healthy with %q", region.GetStatus(), region.GetDetail(), detail)
+	listed, err := f.resources.ListWorkspaceResources(
+		f.as(t, genDb.ScopeRead),
+		&resourcev1.ListWorkspaceResourcesRequest{
+			WorkspaceId: f.workspaceID(t).String(), EnvironmentId: f.envID.String(),
+			Status: want,
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inList := slices.IndexFunc(listed.GetResources(), func(r *resourcev1.Resource) bool {
+		return r.GetId() == f.volumeID.String()
+	})
+	if inList < 0 {
+		t.Fatalf("the list filtered by %v leaves the volume out", want)
+	}
+	for place, resource := range map[string]*resourcev1.Resource{
+		"on its page": got.GetResource(), "in the list": listed.GetResources()[inList],
+	} {
+		status := resource.GetEnvironmentStatuses()[0]
+		region := status.GetRegions()[0]
+		if status.GetStatus() != want || region.GetStatus() != want || region.GetDetail() != detail ||
+			(region.GetMessage() != "") != (detail != "") {
+			t.Errorf("%s: volume is %v, its region %v: %q %q, want %v and %q",
+				place, status.GetStatus(), region.GetStatus(), region.GetMessage(), region.GetDetail(), want, detail)
+		}
 	}
 }
 
