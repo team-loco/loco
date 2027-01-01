@@ -226,8 +226,8 @@ func TestARestoredVolumeIsNotRestoredTwice(t *testing.T) {
 		t.Fatal("the region does not learn which backup to restore")
 	}
 	f.reportDisk(t, &agentv1.PlacementStatus{VolumeBackups: &deploymentv1.VolumeBackups{}})
-	if got := sent(); got.RestoreFrom != nil || got.Size == "" {
-		t.Fatalf("sent = %+v, want the size alone", got)
+	if got := sent(); got.RestoreFrom != nil || !got.HadDisk || got.Size == "" {
+		t.Fatalf("sent = %+v, want the size and that the volume had a disk", got)
 	}
 }
 

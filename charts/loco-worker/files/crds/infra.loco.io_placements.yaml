@@ -614,6 +614,10 @@ spec:
                 description: VolumeSpec is one disk that outlives the service or job
                   that mounts it.
                 properties:
+                  hadDisk:
+                    description: HadDisk is whether the volume ever had a disk. A
+                      missing one is then lost, and no empty one is made.
+                    type: boolean
                   restoreFrom:
                     description: RestoreFrom is the backup the new disk is filled
                       with before anything can mount it.

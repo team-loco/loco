@@ -1566,6 +1566,7 @@ type Placement struct {
 	CreatedAt            time.Time         `json:"createdAt"`
 	UpdatedAt            time.Time         `json:"updatedAt"`
 	VolumeSizeGib        *int32            `json:"volumeSizeGib"`
+	VolumeHadDisk        bool              `json:"volumeHadDisk"`
 }
 
 type PlacementObservation struct {

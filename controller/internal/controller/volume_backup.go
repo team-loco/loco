@@ -316,6 +316,12 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 		return ctrl.Result{}, err
 	}
 	if source == nil {
+		if app.Spec.VolumeSpec.HadDisk {
+			// The copies of a lost volume are deleted with it, though it makes no more.
+			if err = r.hold(ctx, app); err != nil {
+				return ctrl.Result{}, err
+			}
+		}
 		next := latestSlot(app.UID, volumeCopyPeriod, now).Add(volumeCopyPeriod)
 		return ctrl.Result{RequeueAfter: next.Sub(now)}, nil
 	}

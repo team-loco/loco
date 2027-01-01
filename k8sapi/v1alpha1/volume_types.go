@@ -22,6 +22,10 @@ type VolumeSpec struct {
 	// RestoreFrom is the backup the new disk is filled with before anything can mount it.
 	// +optional
 	RestoreFrom *VolumeRestoreSource `json:"restoreFrom,omitempty"`
+
+	// HadDisk is whether the volume ever had a disk. A missing one is then lost, and no empty one is made.
+	// +optional
+	HadDisk bool `json:"hadDisk,omitempty"`
 }
 
 // VolumeRestoreSource is one backup of a volume of the same environment.

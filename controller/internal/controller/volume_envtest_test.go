@@ -548,6 +548,29 @@ var _ = Describe("Volume placements", func() {
 		f.expectProblem("gone from the cluster with its data")
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, f.key(), &corev1.PersistentVolumeClaim{}))).To(BeTrue())
 	})
+	It("makes no empty disk on a cluster that lost the volume with its Placement", func() {
+		createStorageClass("rebuilt", waits, deletes, true)
+		f := newVolumeFixture("rebuilt")
+		f.reconcile()
+		claim := f.claim()
+		f.removeClaim()
+		f.app.Spec.VolumeSpec.HadDisk = true
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		f.reconcile()
+		Expect(f.app.Status.VolumeSize).To(BeEmpty())
+		f.expectReady(false)
+		f.expectProblem("gone from the cluster with its data")
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, f.key(), &corev1.PersistentVolumeClaim{}))).To(BeTrue())
+
+		By("using a claim that the cluster's operator puts back")
+		restored := &corev1.PersistentVolumeClaim{Name: claim.Name, Namespace: claim.Namespace, Labels: claim.Labels}
+		restored.Spec = claim.Spec
+		Expect(k8sClient.Create(ctx, restored)).To(Succeed())
+		f.bind(testVolumeSize)
+		f.reconcile()
+		f.expectReady(true)
+		Expect(f.app.Status.VolumeSize).To(Equal(testVolumeSize))
+	})
 	It("reports a disk lost before the controller ever saw it ready", func() {
 		createStorageClass("unseen", waits, deletes, true)
 		f := newVolumeFixture("unseen")
