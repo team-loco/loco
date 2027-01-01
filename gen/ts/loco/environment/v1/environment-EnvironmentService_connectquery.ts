@@ -55,18 +55,20 @@ export const addResource = EnvironmentService.method.addResource;
 
 /**
  * ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
- * map. A caller who cannot list the workspace gets the boxes of the resources of it that
- * GetResource would return; for one who can read none of them the environment is not found.
+ * map, and the saved place of its Internet box. A caller who cannot list the workspace gets the
+ * boxes of the resources of it that GetResource would return, and the Internet's; for one who can
+ * read none of them the environment is not found.
  *
  * @generated from rpc loco.environment.v1.EnvironmentService.ListServiceMapBoxes
  */
 export const listServiceMapBoxes = EnvironmentService.method.listServiceMapBoxes;
 
 /**
- * SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
- * everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
- * The first save that moves a box also carries the automatic places of the boxes around it, named
- * in unplaced_ids, and the map stays as it was seen when resources are added.
+ * SaveServiceMapBoxes places boxes, the Internet's included, on the environment's service map and
+ * picks the icons of resources, for everyone who sees it. A box, and a field of a box, that the
+ * request leaves out stays as it is.
+ * The first save that moves a box also carries the automatic places of the boxes around it, marked
+ * by unplaced_ids and internet_unplaced, and the map stays as it was seen when resources are added.
  * It needs write on the workspace and read on each resource, and saves every box or none.
  *
  * @generated from rpc loco.environment.v1.EnvironmentService.SaveServiceMapBoxes
@@ -74,8 +76,8 @@ export const listServiceMapBoxes = EnvironmentService.method.listServiceMapBoxes
 export const saveServiceMapBoxes = EnvironmentService.method.saveServiceMapBoxes;
 
 /**
- * ClearServiceMapPositions forgets where every box of the environment's service map was placed and
- * keeps the icons. It needs write on the workspace.
+ * ClearServiceMapPositions forgets where every box of the environment's service map, the
+ * Internet's included, was placed and keeps the icons. It needs write on the workspace.
  *
  * @generated from rpc loco.environment.v1.EnvironmentService.ClearServiceMapPositions
  */

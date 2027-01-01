@@ -24,7 +24,7 @@ import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useWidth } from "@/hooks/useWidth";
 import { lineKindParser, type LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
-import { align, arrange, drop } from "@/pages/map/arrange";
+import { align, drop } from "@/pages/map/arrange";
 import {
 	changesFrom,
 	NO_BOXES,
@@ -38,6 +38,7 @@ import {
 } from "@/pages/map/boxes";
 import { dragBox } from "@/pages/map/drag-box";
 import {
+	boxNames,
 	isBad,
 	matchesFilter,
 	publicIds,
@@ -47,7 +48,7 @@ import {
 	type VariableEdge,
 } from "@/pages/map/graph";
 import { CARD_SIZE, fitZoom, join, type Area, type MapLayout, type Point } from "@/pages/map/geometry";
-import { drawnMap, withInternet } from "@/pages/map/lines";
+import { arrangedMap, drawnMap } from "@/pages/map/lines";
 import { LineToggle } from "@/pages/map/LineToggle";
 import { createDetailsHandle } from "@/pages/map/details-handle";
 import { boxAt } from "@/pages/map/MapBox";
@@ -319,8 +320,8 @@ function MapView({
 				{status}
 				{arranging !== undefined && (
 					<>
-						<span className="hidden pointer-fine:inline">Drag a resource to move it.</span>
-						<span className="pointer-fine:hidden">Press and hold a resource to move it.</span>
+						<span className="hidden pointer-fine:inline">Drag a box to move it.</span>
+						<span className="pointer-fine:hidden">Press and hold a box to move it.</span>
 					</>
 				)}
 				<FactChips
@@ -388,13 +389,12 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				/>
 			</Section>
 		);
-	const names = new Map(graph.nodes.map(({ id, resource }) => [id, resource.name]));
-	// A resource deleted since it was moved has nothing to save.
+	const names = boxNames(graph.nodes, scope.environmentId);
+	// A box that left the map since it was moved has nothing to save.
 	const changes: Boxes = new Map([...changesFrom(saved, draft)].filter(([id]) => names.has(id)));
 	const boxes = withChanges(saved, changes);
-	const placed = positionsOf(boxes, graph.nodes);
-	const arranged = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges);
-	const layout = withInternet(arranged, automatic, publicIds(graph.nodes, scope.environmentId));
+	const placed = positionsOf(boxes, names.keys());
+	const layout = arrangedMap(automatic, placed, publicIds(graph.nodes, scope.environmentId), graph.edges);
 	// The layout can still hold a resource deleted since it was worked out.
 	const onMap = new Map([...layout.positions].filter(([id]) => names.has(id)));
 	const arranging = {
@@ -491,8 +491,8 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				title="Go back to the automatic layout?"
 				description={
 					<>
-						Every resource in <InlineCode>{envName}</InlineCode> goes back to its automatic place, for everyone. Unsaved
-						moves are discarded. Icons stay.
+						Every box on the map of <InlineCode>{envName}</InlineCode> goes back to its automatic place, for everyone.
+						Unsaved moves are discarded. Icons stay.
 					</>
 				}
 				confirmLabel="Auto layout"

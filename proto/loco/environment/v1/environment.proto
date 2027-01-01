@@ -30,17 +30,19 @@ service EnvironmentService {
   rpc AddResource(AddResourceRequest) returns (AddResourceResponse);
 
   // ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service
-  // map. A caller who cannot list the workspace gets the boxes of the resources of it that
-  // GetResource would return; for one who can read none of them the environment is not found.
+  // map, and the saved place of its Internet box. A caller who cannot list the workspace gets the
+  // boxes of the resources of it that GetResource would return, and the Internet's; for one who can
+  // read none of them the environment is not found.
   rpc ListServiceMapBoxes(ListServiceMapBoxesRequest) returns (ListServiceMapBoxesResponse);
-  // SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for
-  // everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.
-  // The first save that moves a box also carries the automatic places of the boxes around it, named
-  // in unplaced_ids, and the map stays as it was seen when resources are added.
+  // SaveServiceMapBoxes places boxes, the Internet's included, on the environment's service map and
+  // picks the icons of resources, for everyone who sees it. A box, and a field of a box, that the
+  // request leaves out stays as it is.
+  // The first save that moves a box also carries the automatic places of the boxes around it, marked
+  // by unplaced_ids and internet_unplaced, and the map stays as it was seen when resources are added.
   // It needs write on the workspace and read on each resource, and saves every box or none.
   rpc SaveServiceMapBoxes(SaveServiceMapBoxesRequest) returns (SaveServiceMapBoxesResponse);
-  // ClearServiceMapPositions forgets where every box of the environment's service map was placed and
-  // keeps the icons. It needs write on the workspace.
+  // ClearServiceMapPositions forgets where every box of the environment's service map, the
+  // Internet's included, was placed and keeps the icons. It needs write on the workspace.
   rpc ClearServiceMapPositions(ClearServiceMapPositionsRequest) returns (ClearServiceMapPositionsResponse);
 }
 
@@ -190,16 +192,20 @@ message ListServiceMapBoxesRequest {
 // ListServiceMapBoxesResponse leaves out the resources with neither a saved place nor an icon.
 message ListServiceMapBoxesResponse {
   repeated ServiceMapBox boxes = 1;
+  // Unset while the Internet's box has no saved place. It is set whether or not a service is public.
+  ServiceMapPosition internet = 2;
 }
 
 // SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet.
 message SaveServiceMapBoxesRequest {
+  option (buf.validate.message).cel = {
+    id: "service_map.not_empty"
+    message: "a save needs a box or a place for the Internet"
+    expression: "this.boxes.size() > 0 || has(this.internet)"
+  };
   string environment_id = 1 [(buf.validate.field).string.uuid = true];
   repeated ServiceMapBox boxes = 2 [
-    (buf.validate.field).repeated = {
-      min_items: 1
-      max_items: 500
-    },
+    (buf.validate.field).repeated = {max_items: 500},
     (buf.validate.field).cel = {
       id: "service_map.resource_ids"
       message: "each resource may have one box"
@@ -219,6 +225,11 @@ message SaveServiceMapBoxesRequest {
       string: {uuid: true}
     }
   }];
+  // internet is the place of the Internet's box. Unset leaves it as it is.
+  ServiceMapPosition internet = 4;
+  // internet_unplaced is whether nobody moved the Internet's box. Its position is then saved only
+  // while the environment has none for it.
+  bool internet_unplaced = 5;
 }
 
 // SaveServiceMapBoxesResponse is the response after saving boxes.

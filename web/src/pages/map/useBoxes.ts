@@ -11,11 +11,9 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useHeldError } from "@/hooks/useHeldError";
 import { toastConnectError } from "@/lib/error-handler";
 
-import { NO_BOXES, readBoxes, withSent, withoutPositions, type Boxes, type Sent } from "./boxes";
+import { INTERNET, NO_BOXES, readBoxes, withSent, withoutPositions, writeBoxes, type Boxes, type Sent } from "./boxes";
 
 const POLL_MS = 60_000;
-
-const request = (boxes: Boxes) => [...boxes].map(([resourceId, box]) => ({ resourceId, ...box }));
 
 /** The boxes people arranged in an environment; undefined until they are read. A failed read leaves none. */
 export function useBoxes(environmentId: string) {
@@ -26,7 +24,7 @@ export function useBoxes(environmentId: string) {
 	);
 	const held = useHeldError(error, isFetching);
 	const failed = data === undefined && errorUpdateCount > 0;
-	const read = data === undefined ? undefined : readBoxes(data.boxes);
+	const read = data === undefined ? undefined : readBoxes(data);
 	return { saved: read ?? (failed ? NO_BOXES : undefined), error: failed ? held : null, refetch };
 }
 
@@ -44,7 +42,7 @@ export function useSaveBoxes(environmentId: string) {
 		// A read that started before the save would put the old boxes back.
 		await queryClient.cancelQueries({ queryKey });
 		queryClient.setQueryData(queryKey, (current) =>
-			create(ListServiceMapBoxesResponseSchema, { boxes: request(change(readBoxes(current?.boxes ?? []))) }),
+			create(ListServiceMapBoxesResponseSchema, writeBoxes(change(readBoxes(current ?? { boxes: [] })))),
 		);
 		void queryClient.invalidateQueries({ queryKey });
 	};
@@ -52,8 +50,9 @@ export function useSaveBoxes(environmentId: string) {
 		mutationFn: async ({ boxes, unplaced }: Sent) =>
 			await callUnaryMethod(transport, saveServiceMapBoxes, {
 				environmentId,
-				boxes: request(boxes),
-				unplacedIds: [...unplaced],
+				...writeBoxes(boxes),
+				unplacedIds: unplaced.filter((id) => id !== INTERNET),
+				internetUnplaced: unplaced.includes(INTERNET),
 			}),
 		onSuccess: async (_, sent) => {
 			await show((boxes) => withSent(boxes, sent));

@@ -8,7 +8,8 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { maybeTsMs, msToTimestamp } from "@/lib/time";
 import type { TrafficWindow } from "@/lib/traffic";
 
-import { INTERNET, publicIds, type MapNode, type TrafficEdge } from "./graph";
+import { INTERNET } from "./boxes";
+import { publicIds, type MapNode, type TrafficEdge } from "./graph";
 import type { MapScope } from "./useServiceMap";
 
 /** How far back traffic is asked for; a busy environment is read only over the newest part of it. */

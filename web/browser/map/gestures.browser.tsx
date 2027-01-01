@@ -6,13 +6,16 @@ import { page } from "vitest/browser";
 import { desktop, setup } from "../dashboard/dashboard-fixture";
 import {
 	API,
+	TRAFFIC,
 	VARIABLES,
 	WEB,
 	asReader,
 	box,
 	chainApi,
+	internet,
 	mapApi,
 	middleOf,
+	publicService,
 	scroller,
 	service,
 	swipe,
@@ -167,6 +170,19 @@ test("a held box follows the finger and stays where it is let go", async () => {
 	await expect.element(unsaved()).toBeVisible();
 	expect(near(placeOf("web"), { x: before.x + 100, y: before.y + 100 })).toBeLessThan(8);
 	expect(page.getByRole("dialog").elements()).toHaveLength(0);
+});
+
+test("a held Internet box follows the finger", async () => {
+	await touchScreen();
+	await setup("map", desktop, placeable(mapApi("PUBLIC_URL", [publicService("web"), API])), TRAFFIC);
+	await expect.element(internet()).toBeVisible();
+	const at = middleOf(internet().element());
+	await touch("touchStart", [at]);
+	await new Promise((resolve) => setTimeout(resolve, 500));
+	for (let step = 1; step <= 5; step++) await touch("touchMove", [{ x: at.x, y: at.y + 20 * step }]);
+	await touch("touchEnd");
+	await expect.element(unsaved()).toBeVisible();
+	expect(near(middleOf(internet().element()), { x: at.x, y: at.y + 100 })).toBeLessThan(8);
 });
 
 test("a swipe that starts on a box scrolls the map", async () => {

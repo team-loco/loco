@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { arrange, drop, shrink } from "./arrange";
+import { drop, overlap, shrink } from "./arrange";
+import { INTERNET } from "./boxes";
 import { CARD_SIZE, PILL_SIZE, lineKey, type MapSize, type Point } from "./geometry";
-import { INTERNET } from "./graph";
 import { layoutMap } from "./layout";
-import { drawnMap, withInternet } from "./lines";
+import { arrangedMap, drawnMap } from "./lines";
 import { crosses } from "./route";
 
 // Seven boxes: a chain of references, and three with none, which stand in a grid.
@@ -38,7 +38,7 @@ const drawn = ({
 	kind: "traffic" | "variables";
 }> = {}) =>
 	drawnMap({
-		resting: withInternet(laidOut(size), laidOut(size), publicIds),
+		resting: arrangedMap(laidOut(size), new Map(), publicIds, references),
 		held: held ?? null,
 		references,
 		traffic: publicIds.length > 0 ? traffic : traffic.filter(({ from }) => from !== INTERNET),
@@ -88,10 +88,64 @@ describe("drawnMap", () => {
 		const before = drawn();
 		const { positions } = drop(before, "z", { x: before.positions.get(INTERNET)!.x - 400, y: 700 }, references);
 		const placed = new Map([...positions].filter(([id]) => id !== INTERNET));
-		const layout = withInternet(arrange(automatic, placed, references), automatic, ["c", "z"]);
+		const layout = arrangedMap(automatic, placed, ["c", "z"], references);
 		const after = drawnMap({ resting: layout, held: null, references, traffic, kind: "traffic" });
 		expect(after.positions.get("z")!.x).toBeLessThan(after.positions.get(INTERNET)!.x);
 		expect(after.positions.get(INTERNET)).toEqual(before.positions.get(INTERNET));
 		expect(after.lines.get(lineKey("a", "d"))!).toEqual(before.lines.get(lineKey("a", "d"))!);
 	});
+});
+
+describe("arrangedMap", () => {
+	const automatic = laidOut(CARD_SIZE);
+	const arranged = (placed: Record<string, Point>, publicIds = ["c", "z"]) =>
+		arrangedMap(automatic, new Map(Object.entries(placed)), publicIds, references);
+	const at = (layout: ReturnType<typeof arranged>, id: string) => layout.positions.get(id)!;
+	const apart = ({ positions }: ReturnType<typeof arranged>) => {
+		const places = [...positions.values()];
+		return places.every((a, i) => places.slice(i + 1).every((b) => !overlap(a, b)));
+	};
+
+	test("keeps the Internet where it was placed when another service becomes public", () => {
+		const place = { x: 300, y: -500 };
+		expect(at(arranged({ [INTERNET]: place }), INTERNET)).toEqual(place);
+		expect(at(arranged({ [INTERNET]: place }, ["a", "c", "z"]), INTERNET)).toEqual(place);
+	});
+
+	test("moves a box with no place out of the way of the placed Internet", () => {
+		const place = at(automatic, "b");
+		const layout = arranged({ [INTERNET]: place });
+		expect(at(layout, INTERNET)).toEqual(place);
+		expect(at(layout, "b")).not.toEqual(place);
+		expect(apart(layout)).toBe(true);
+	});
+
+	test("moves the Internet out of the way of a placed resource, whether or not it is placed too", () => {
+		const place = { x: 300, y: -500 };
+		const both = arranged({ b: place, [INTERNET]: place });
+		const automaticPlace = at(arranged({}), INTERNET);
+		for (const layout of [both, arranged({ b: automaticPlace })]) expect(apart(layout)).toBe(true);
+		expect(at(both, "b")).toEqual(place);
+		expect(at(arranged({ b: automaticPlace }), "b")).toEqual(automaticPlace);
+	});
+
+	test("has no Internet without a public service, whatever is stored for it", () => {
+		expect(arranged({ [INTERNET]: { x: 300, y: -500 } }, []).positions).toEqual(new Map(automatic.positions));
+	});
+
+	test("draws the variables' lines as they are without the Internet, even through its box", () => {
+		const ends = { a: { x: 0, y: -2000 }, b: { x: 2000, y: -2000 } };
+		const between = { x: 1000, y: -2000 };
+		const { lines } = arranged(ends, []);
+		const withInternet = arranged({ ...ends, [INTERNET]: between });
+		expect(withInternet.positions.get(INTERNET)).toEqual(between);
+		expect(crosses(lines.get(lineKey("a", "b"))!, between, CARD_SIZE)).toBe(true);
+		expect(withInternet.lines).toEqual(lines);
+	});
+});
+
+test("a held box that left the map is not drawn", () => {
+	const held = { id: INTERNET, at: { x: 0, y: 0 } };
+	expect(drawn({ publicIds: [], held }).positions.has(INTERNET)).toBe(false);
+	expect(drawn({ held, kind: "variables" }).positions.has(INTERNET)).toBe(false);
 });

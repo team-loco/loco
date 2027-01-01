@@ -4,7 +4,8 @@ import { formatClock, formatDateTime, formatHourMinute, formatMonthDay } from "@
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import type { TrafficWindow } from "@/lib/traffic";
 
-import { INTERNET, type TrafficEdge } from "./graph";
+import { INTERNET } from "./boxes";
+import type { TrafficEdge } from "./graph";
 import type { Traffic } from "./useTraffic";
 
 /** Periods shorter than this are told to the second. */

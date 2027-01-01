@@ -4868,7 +4868,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "ClearServiceMapPositions",
-        "description": "ClearServiceMapPositions forgets where every box of the environment's service map was placed and\n keeps the icons. It needs write on the workspace.",
+        "description": "ClearServiceMapPositions forgets where every box of the environment's service map, the\n Internet's included, was placed and keeps the icons. It needs write on the workspace.",
         "operationId": "loco.environment.v1.EnvironmentService.ClearServiceMapPositions",
         "parameters": [
           {
@@ -5178,7 +5178,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "ListServiceMapBoxes",
-        "description": "ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service\n map. A caller who cannot list the workspace gets the boxes of the resources of it that\n GetResource would return; for one who can read none of them the environment is not found.",
+        "description": "ListServiceMapBoxes lists the resources with a saved place or icon on the environment's service\n map, and the saved place of its Internet box. A caller who cannot list the workspace gets the\n boxes of the resources of it that GetResource would return, and the Internet's; for one who can\n read none of them the environment is not found.",
         "operationId": "loco.environment.v1.EnvironmentService.ListServiceMapBoxes",
         "parameters": [
           {
@@ -5240,7 +5240,7 @@
           "loco.environment.v1.EnvironmentService"
         ],
         "summary": "SaveServiceMapBoxes",
-        "description": "SaveServiceMapBoxes places boxes on the environment's service map and picks their icons, for\n everyone who sees it. A box, and a field of a box, that the request leaves out stays as it is.\n The first save that moves a box also carries the automatic places of the boxes around it, named\n in unplaced_ids, and the map stays as it was seen when resources are added.\n It needs write on the workspace and read on each resource, and saves every box or none.",
+        "description": "SaveServiceMapBoxes places boxes, the Internet's included, on the environment's service map and\n picks the icons of resources, for everyone who sees it. A box, and a field of a box, that the\n request leaves out stays as it is.\n The first save that moves a box also carries the automatic places of the boxes around it, marked\n by unplaced_ids and internet_unplaced, and the map stays as it was seen when resources are added.\n It needs write on the workspace and read on each resource, and saves every box or none.",
         "operationId": "loco.environment.v1.EnvironmentService.SaveServiceMapBoxes",
         "parameters": [
           {
@@ -20547,6 +20547,11 @@
               "$ref": "#/components/schemas/loco.environment.v1.ServiceMapBox"
             },
             "title": "boxes"
+          },
+          "internet": {
+            "title": "internet",
+            "description": "Unset while the Internet's box has no saved place. It is set whether or not a service is public.",
+            "$ref": "#/components/schemas/loco.environment.v1.ServiceMapPosition"
           }
         },
         "title": "ListServiceMapBoxesResponse",
@@ -20568,7 +20573,6 @@
             },
             "title": "boxes",
             "maxItems": 500,
-            "minItems": 1,
             "description": "each box needs a position or an icon\neach resource may have one box\n"
           },
           "unplacedIds": {
@@ -20580,11 +20584,21 @@
             "title": "unplaced_ids",
             "maxItems": 500,
             "description": "unplaced_ids names the resources in boxes that nobody moved. Their position is saved only while\n the environment has none for them, which keeps the place someone else gave one meanwhile."
+          },
+          "internet": {
+            "title": "internet",
+            "description": "internet is the place of the Internet's box. Unset leaves it as it is.",
+            "$ref": "#/components/schemas/loco.environment.v1.ServiceMapPosition"
+          },
+          "internetUnplaced": {
+            "type": "boolean",
+            "title": "internet_unplaced",
+            "description": "internet_unplaced is whether nobody moved the Internet's box. Its position is then saved only\n while the environment has none for it."
           }
         },
         "title": "SaveServiceMapBoxesRequest",
         "additionalProperties": false,
-        "description": "SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet."
+        "description": "SaveServiceMapBoxesRequest carries the boxes that changed and those with no saved place yet.\na save needs a box or a place for the Internet\n"
       },
       "loco.environment.v1.SaveServiceMapBoxesResponse": {
         "type": "object",

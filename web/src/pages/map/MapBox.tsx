@@ -64,6 +64,9 @@ function PillBody({ node, statusId }: { node: MapNode; statusId: string }) {
 	);
 }
 
+/** A box being dragged. */
+export const HELD_BOX = "z-10 scale-102 shadow-pop";
+
 /** The ID of the box an element is part of. */
 export const boxAt = (element: Element) => element.closest("[data-box]")?.getAttribute("data-box") ?? undefined;
 
@@ -105,7 +108,7 @@ export const MapBox = memo(function MapBox({
 				"absolute block overflow-hidden bg-raise transition-[scale,box-shadow,opacity] duration-150 motion-reduce:transition-none text-left shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:shadow-[0_0_0_2px_var(--fg)]",
 				"rounded-control",
 				faded && "opacity-30",
-				held && "z-10 scale-102 shadow-pop",
+				held && HELD_BOX,
 			)}
 			style={{ left: at.x, top: at.y, width: size.width, height: size.height }}
 		>

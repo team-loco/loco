@@ -56,7 +56,16 @@ func (s *EnvironmentServer) ListServiceMapBoxes(
 			boxes[i].Icon = environmentv1.ServiceMapIcon(environmentv1.ServiceMapIcon_value[name])
 		}
 	}
-	return &environmentv1.ListServiceMapBoxesResponse{Boxes: boxes}, nil
+	res := &environmentv1.ListServiceMapBoxesResponse{Boxes: boxes}
+	internet, err := s.queries.GetServiceMapInternet(ctx, envID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return res, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get the Internet's place on the service map: %w", err)
+	}
+	res.Internet = &environmentv1.ServiceMapPosition{X: internet.X, Y: internet.Y}
+	return res, nil
 }
 
 // SaveServiceMapBoxes stores the changed boxes of an environment's service map, all of them or none.
@@ -100,6 +109,19 @@ func (s *EnvironmentServer) SaveServiceMapBoxes(
 		// The statement skips a resource that is missing, in another workspace or hidden from the caller.
 		if saved != int64(len(req.GetBoxes())) {
 			return ErrResourceNotFound
+		}
+		if req.GetInternet() == nil {
+			return nil
+		}
+		saveErr = qtx.SaveServiceMapInternet(ctx, genDb.SaveServiceMapInternetParams{
+			EnvironmentID: envID, X: req.GetInternet().GetX(), Y: req.GetInternet().GetY(),
+			Unplaced: req.GetInternetUnplaced(),
+		})
+		if pgForeignKeyConstraint(saveErr) != "" {
+			return ErrEnvironmentNotFound
+		}
+		if saveErr != nil {
+			return fmt.Errorf("save the Internet's place on the service map: %w", saveErr)
 		}
 		return nil
 	})

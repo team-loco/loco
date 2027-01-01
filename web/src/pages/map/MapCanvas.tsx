@@ -7,12 +7,13 @@ import { Skeleton } from "@/components/design/Skeleton";
 import type { LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
+import { INTERNET } from "./boxes";
 import type { DetailsHandle } from "./details-handle";
 import { lineKey, pathOf, type MapLayout } from "./geometry";
-import { INTERNET, isBad, type Graph, type MapEdge, type MapNode } from "./graph";
+import { isBad, type Graph, type MapEdge, type MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
 import { Guides } from "./Guides";
-import { MapBox } from "./MapBox";
+import { HELD_BOX, MapBox } from "./MapBox";
 import { MapLine } from "./MapLine";
 import { pointing } from "./pointing";
 import type { MapScope } from "./useServiceMap";
@@ -222,10 +223,12 @@ export function MapCanvas({
 						<div
 							role="group"
 							aria-label="Internet"
+							data-box={INTERNET}
 							{...pointing(INTERNET, setActive)}
 							className={cn(
-								"absolute block overflow-hidden rounded-control bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed",
+								"absolute block overflow-hidden rounded-control bg-panel outline-1 outline-fg4 -outline-offset-1 outline-dashed transition-[scale,box-shadow,opacity] duration-150 motion-reduce:transition-none",
 								pointed !== null && !near.has(INTERNET) && "opacity-30",
+								held === INTERNET && HELD_BOX,
 							)}
 							style={{ left: internet.x, top: internet.y, width: size.width, height: size.height }}
 						>
