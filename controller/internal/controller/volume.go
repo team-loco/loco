@@ -534,9 +534,11 @@ const (
 )
 
 const (
-	detailVolumeMissing   = "the volume's disk does not exist"
-	detailVolumePending   = "the volume's disk is still being created"
-	detailVolumeInUse     = "waiting for the previous replica to release the volume"
+	detailVolumeMissing = "the volume's disk does not exist"
+	detailVolumePending = "the volume's disk is still being created"
+	detailVolumeInUse   = "waiting for the previous replica to release the volume"
+	// detailNodeDown follows detailVolumeInUse once the wait is a problem.
+	detailNodeDown        = "; if that replica's node is down, the new one starts once the node is back"
 	detailVolumeNodeRoom  = "no node in this region has room for the volume's disk"
 	detailVolumeNodeSlots = "the nodes that can run the replica already have as many disks as they can take; " +
 		"the region's operator must free one or add a node"

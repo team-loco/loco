@@ -31,7 +31,7 @@ func replicaProblemReason(
 			best = reason
 		}
 	}
-	if at, unschedulable := unschedulableAt(pod); unschedulable && !now.Before(at) {
+	if slices.ContainsFunc(pod.Status.Conditions, refusedByScheduler) && !now.Before(volumeReleaseDeadline(replica)) {
 		found(loco.ProblemUnschedulable)
 	}
 	if restartedWithin(replica, healthyAfter, now) {
@@ -63,19 +63,13 @@ func replicaProblemReason(
 	return best
 }
 
-// unschedulableAt is when a pod without a node is a problem: at once, or after volumeReleaseTime while the
-// previous replica releases the volume. It is false for a pod the scheduler did not refuse.
-func unschedulableAt(pod corev1.Pod) (time.Time, bool) {
-	index := slices.IndexFunc(pod.Status.Conditions, refusedByScheduler)
-	if index < 0 {
-		return time.Time{}, false
+// volumeReleaseDeadline is when a replica that waits for the previous one to release the volume has waited too
+// long. It is zero for every other replica.
+func volumeReleaseDeadline(replica loco.ReplicaStatus) time.Time {
+	if replica.Detail != detailVolumeInUse || replica.StateSince == nil {
+		return time.Time{}
 	}
-	condition := pod.Status.Conditions[index]
-	at := condition.LastTransitionTime.Time
-	if schedulingDetail(condition.Message) == detailVolumeInUse {
-		at = at.Add(volumeReleaseTime)
-	}
-	return at, true
+	return replica.StateSince.Add(volumeReleaseTime)
 }
 
 func refusedByScheduler(condition corev1.PodCondition) bool {

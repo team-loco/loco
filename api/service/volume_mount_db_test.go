@@ -251,9 +251,6 @@ func TestDeployingWithAVolumeNeedsItsRegionOn(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
 	seedDeployment(t, f.deployFixture, sameRegionSpec)
-	if err := f.saveVolume(t, f.mount()); err != nil {
-		t.Fatal(err)
-	}
 	f.exec(t, `UPDATE resource_environments SET spec = jsonb_set(spec, '{regions}', '{}') WHERE resource_id = $1`,
 		f.resourceID)
 	if _, err := f.deployMount(t, f.mount()); !errors.Is(err, errVolumeNoRegion) {

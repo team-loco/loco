@@ -54,15 +54,17 @@ func TestWaitingForThePreviousReplicaIsAProblemOnceItsShutdownTimePassed(t *test
 		t.Fatal(err)
 	}
 	problem := app.Status.Rollout.Problem
-	if problem == nil || problem.Reason != loco.ProblemUnschedulable || problem.Detail != detailVolumeInUse {
+	want := detailVolumeInUse + detailNodeDown
+	if problem == nil || problem.Reason != loco.ProblemUnschedulable || problem.Detail != want {
 		t.Fatalf("a replica that still waits for the volume has the problem %+v", problem)
 	}
 }
 
 func TestAStoppedVersionSaysThatNothingServes(t *testing.T) {
 	for cause, want := range map[string]string{
-		"":                          detailNothingServes,
-		"not healthy within 10 min": "not healthy within 10 min; " + detailNothingServes,
+		"": "nothing is serving, because a version with a volume starts only after the previous version stopped",
+		"not healthy within 10 min": "not healthy within 10 min; nothing is serving, because a version with a volume " +
+			"starts only after the previous version stopped",
 	} {
 		rollout := &loco.RolloutStatus{Stopped: &loco.StoppedRevision{Detail: cause}}
 		noteNothingServes(rollout, &loco.RolloutStatus{DeployedRevision: 1}, 2)

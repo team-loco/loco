@@ -45,8 +45,8 @@ var (
 	)
 	errVolumeHeld = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
-		"an older version of a service or job still runs with the volume, which is free once that version stops; "+
-			"if the new version cannot start, stop or delete the service or job",
+		"an older version of a service or job still uses the volume; to free it, deploy a version that starts, "+
+			"cancel the job's run, or delete the service or job",
 	)
 	errVolumeDeleting = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,

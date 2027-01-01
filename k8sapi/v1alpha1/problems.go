@@ -39,7 +39,7 @@ var problems = []struct {
 	{ProblemOutOfMemory, "The service ran out of memory. Increase its memory limit or reduce memory usage."},
 	{ProblemRestarting, "A replica keeps restarting. Check its logs."},
 	{ProblemUnschedulable, "The service cannot be scheduled. " +
-		"Check the region's capacity and the service's resource requests."},
+		"It needs a node with room for its resource requests, and its volume if it has one."},
 	{ProblemHealthCheckFailing, "The service is failing its health check, " +
 		"or without one is not accepting connections on its port. " +
 		"Check its port, health check settings and logs."},

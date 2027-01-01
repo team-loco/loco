@@ -202,8 +202,8 @@ func (r *PlacementReconciler) observeReplicas(
 	return r.nextObservation(app, current, now), nil
 }
 
-// noteNothingServes says what a stopped version of a service with a volume leaves behind: its old replica
-// stopped first, to release the volume.
+// noteNothingServes says what a stopped version of a service with a volume leaves behind: the previous version's
+// replica stopped before the new one started.
 func noteNothingServes(rollout, previous *locov1alpha1.RolloutStatus, revision int64) {
 	replaced := previous.DeployedRevision != 0 && previous.DeployedRevision != revision
 	stoppedNow := rollout.Stopped != nil && previous.Stopped == nil
@@ -390,7 +390,11 @@ func replicaProblemCause(
 	if reason == locov1alpha1.ProblemUnschedulable {
 		for _, condition := range pod.Status.Conditions {
 			if condition.Type == corev1.PodScheduled {
-				return schedulingDetail(condition.Message), locov1alpha1.ProblemFacts{}
+				detail := schedulingDetail(condition.Message)
+				if detail == detailVolumeInUse {
+					detail += detailNodeDown
+				}
+				return detail, locov1alpha1.ProblemFacts{}
 			}
 		}
 	}
@@ -467,9 +471,7 @@ func (r *PlacementReconciler) nextObservation(
 	revision, _ := app.PlacementRevision()
 	proving := rollout.ProvenRevision != revision
 	for _, replica := range current {
-		if at, unschedulable := unschedulableAt(replica.pod); unschedulable {
-			consider(at, "volume release")
-		}
+		consider(volumeReleaseDeadline(replica.status), "volume release")
 		if proving && replica.status.State == locov1alpha1.ReplicaServing {
 			if since := replica.status.StateSince; since != nil {
 				consider(since.Add(r.HealthyAfter), "stability qualification")
