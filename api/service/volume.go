@@ -157,7 +157,7 @@ func (p *StoragePlacer) checkVolumeStorage(
 	if err != nil {
 		return err
 	}
-	if err = qtx.LockOrgVolumeStorage(ctx, genDb.LockOrgVolumeStorageParams{
+	if err = qtx.LockOrg(ctx, genDb.LockOrgParams{
 		Class: advisorylock.OrgVolumes, OrgID: organizationID,
 	}); err != nil {
 		return fmt.Errorf("lock volume storage: %w", err)
@@ -395,14 +395,12 @@ func removeUnusedVolume(
 }
 
 func checkVolumeUnused(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
-	user, err := qtx.GetVolumeUser(ctx, genDb.GetVolumeUserParams{
-		VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
-	})
-	if err == nil {
-		return errVolumeInUse.Detail("%s uses %s", user.Slug, target.resource.Slug)
+	users, err := volumeUsers(ctx, qtx, []genDb.Resource{target.resource})
+	if err != nil {
+		return err
 	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return fmt.Errorf("get volume user: %w", err)
+	if user := users[resourceEnvironmentKey{target.resource.ID, target.env.ID}]; user != nil {
+		return errVolumeInUse.Detail("%s uses %s", user.GetResourceSlug(), target.resource.Slug)
 	}
 	return nil
 }
@@ -553,10 +551,16 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 	})
 }
 
-// volumeUsers returns the service or job each volume among volumeIDs is attached to, by environment.
+// volumeUsers returns the service or job each volume among resources is attached to, by environment.
 func volumeUsers(
-	ctx context.Context, q genDb.Querier, volumeIDs []uuid.UUID,
+	ctx context.Context, q genDb.Querier, resources []genDb.Resource,
 ) (map[resourceEnvironmentKey]*resourcev1.VolumeUser, error) {
+	var volumeIDs []uuid.UUID
+	for _, resource := range resources {
+		if resource.Type == genDb.ResourceTypeVolume {
+			volumeIDs = append(volumeIDs, resource.ID)
+		}
+	}
 	if len(volumeIDs) == 0 {
 		return nil, nil
 	}

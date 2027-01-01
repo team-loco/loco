@@ -44,66 +44,6 @@ func (q *Queries) DeleteResourceEnvironmentDeployments(ctx context.Context, arg 
 	return err
 }
 
-const detachVolume = `-- name: DetachVolume :exec
-DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2
-`
-
-type DetachVolumeParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-func (q *Queries) DetachVolume(ctx context.Context, arg DetachVolumeParams) error {
-	_, err := q.db.Exec(ctx, detachVolume, arg.ResourceID, arg.EnvironmentID)
-	return err
-}
-
-const getAttachedVolumeID = `-- name: GetAttachedVolumeID :one
-SELECT volume_id FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2
-`
-
-type GetAttachedVolumeIDParams struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-func (q *Queries) GetAttachedVolumeID(ctx context.Context, arg GetAttachedVolumeIDParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, getAttachedVolumeID, arg.ResourceID, arg.EnvironmentID)
-	var volume_id uuid.UUID
-	err := row.Scan(&volume_id)
-	return volume_id, err
-}
-
-const getVolumeUser = `-- name: GetVolumeUser :one
-SELECT r.id, r.slug, r.name, r.type FROM volume_mounts m
-JOIN resources r ON r.id = m.resource_id
-WHERE m.volume_id = $1 AND m.environment_id = $2
-`
-
-type GetVolumeUserParams struct {
-	VolumeID      uuid.UUID `json:"volumeId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-}
-
-type GetVolumeUserRow struct {
-	ID   uuid.UUID    `json:"id"`
-	Slug string       `json:"slug"`
-	Name string       `json:"name"`
-	Type ResourceType `json:"type"`
-}
-
-func (q *Queries) GetVolumeUser(ctx context.Context, arg GetVolumeUserParams) (GetVolumeUserRow, error) {
-	row := q.db.QueryRow(ctx, getVolumeUser, arg.VolumeID, arg.EnvironmentID)
-	var i GetVolumeUserRow
-	err := row.Scan(
-		&i.ID,
-		&i.Slug,
-		&i.Name,
-		&i.Type,
-	)
-	return i, err
-}
-
 const listDueVolumes = `-- name: ListDueVolumes :many
 SELECT resource_id, environment_id, volume_delete_after::timestamptz AS delete_after FROM resource_environments
 WHERE volume_delete_after <= $1::timestamptz
@@ -295,21 +235,6 @@ func (q *Queries) ListVolumeUsers(ctx context.Context, volumeIds []uuid.UUID) ([
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockOrgVolumeStorage = `-- name: LockOrgVolumeStorage :exec
-SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
-`
-
-type LockOrgVolumeStorageParams struct {
-	Class int32     `json:"class"`
-	OrgID uuid.UUID `json:"orgId"`
-}
-
-// Orders the transactions that create or grow an organization's volumes.
-func (q *Queries) LockOrgVolumeStorage(ctx context.Context, arg LockOrgVolumeStorageParams) error {
-	_, err := q.db.Exec(ctx, lockOrgVolumeStorage, arg.Class, arg.OrgID)
-	return err
 }
 
 const lockVolume = `-- name: LockVolume :one

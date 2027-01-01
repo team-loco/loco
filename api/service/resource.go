@@ -431,11 +431,7 @@ func (s *ResourceServer) GetResource(
 	if err != nil {
 		return nil, fmt.Errorf("list resource environments: %w", err)
 	}
-	var volumeIDs []uuid.UUID
-	if res.Type == genDb.ResourceTypeVolume {
-		volumeIDs = []uuid.UUID{res.ID}
-	}
-	users, err := volumeUsers(ctx, s.queries, volumeIDs)
+	users, err := volumeUsers(ctx, s.queries, []genDb.Resource{res})
 	if err != nil {
 		return nil, err
 	}

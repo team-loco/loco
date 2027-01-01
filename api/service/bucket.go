@@ -484,7 +484,7 @@ func (p *StoragePlacer) placeStorage(
 	if err != nil {
 		return uuid.Nil, err
 	}
-	spec, err := converter.DeserializeResourceSpec(config.Spec, resource.Type)
+	storage, err := converter.DeserializeDeploymentSpec(config.Spec, resource.Type)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("decode %s configuration: %w", resource.Type, err)
 	}
@@ -497,11 +497,7 @@ func (p *StoragePlacer) placeStorage(
 		return uuid.Nil, err
 	}
 	resolved := varref.Resolved{Plain: map[string]string{}, Secret: map[string]string{}}
-	storage := &deploymentv1.DeploymentSpec{}
-	if volume := spec.GetVolume(); volume != nil {
-		storage.Spec = &deploymentv1.DeploymentSpec_Volume{Volume: volume}
-	} else {
-		storage.Spec = &deploymentv1.DeploymentSpec_Bucket{Bucket: spec.GetBucket()}
+	if resource.Type == genDb.ResourceTypeBucket {
 		resolved.Secret = bucketSecretEnv(resource.ID, render.bucket, time.Now())
 	}
 	requested := uuid.Must(uuid.NewV7())

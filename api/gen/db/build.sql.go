@@ -1524,18 +1524,18 @@ func (q *Queries) LockBuildResource(ctx context.Context, id uuid.UUID) error {
 	return err
 }
 
-const lockOrgBuilds = `-- name: LockOrgBuilds :exec
+const lockOrg = `-- name: LockOrg :exec
 SELECT pg_advisory_xact_lock($1::int, hashtext($2::uuid::text))
 `
 
-type LockOrgBuildsParams struct {
+type LockOrgParams struct {
 	Class int32     `json:"class"`
 	OrgID uuid.UUID `json:"orgId"`
 }
 
 // Orders the transactions that start an organization's builds.
-func (q *Queries) LockOrgBuilds(ctx context.Context, arg LockOrgBuildsParams) error {
-	_, err := q.db.Exec(ctx, lockOrgBuilds, arg.Class, arg.OrgID)
+func (q *Queries) LockOrg(ctx context.Context, arg LockOrgParams) error {
+	_, err := q.db.Exec(ctx, lockOrg, arg.Class, arg.OrgID)
 	return err
 }
 

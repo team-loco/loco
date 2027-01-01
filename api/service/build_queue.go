@@ -85,7 +85,7 @@ func (s *WaitingBuildStarter) startOrgBuilds(ctx context.Context, orgID uuid.UUI
 
 // lockOrgBuilds orders the transactions that start the organization's builds.
 func lockOrgBuilds(ctx context.Context, qtx *genDb.Queries, orgID uuid.UUID) error {
-	if err := qtx.LockOrgBuilds(ctx, genDb.LockOrgBuildsParams{
+	if err := qtx.LockOrg(ctx, genDb.LockOrgParams{
 		Class: advisorylock.OrgBuilds, OrgID: orgID,
 	}); err != nil {
 		return fmt.Errorf("lock organization builds: %w", err)

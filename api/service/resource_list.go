@@ -389,13 +389,7 @@ func (s *ResourceServer) listedResources(ctx context.Context, keys []resourceKey
 		resourceID := domain.ResourceDomain.ResourceID
 		domainsByResource[resourceID] = append(domainsByResource[resourceID], domain)
 	}
-	var volumeIDs []uuid.UUID
-	for _, dbResource := range dbResources {
-		if dbResource.Type == genDb.ResourceTypeVolume {
-			volumeIDs = append(volumeIDs, dbResource.ID)
-		}
-	}
-	users, err := volumeUsers(ctx, s.queries, volumeIDs)
+	users, err := volumeUsers(ctx, s.queries, dbResources)
 	if err != nil {
 		return nil, err
 	}

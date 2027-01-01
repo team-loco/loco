@@ -178,7 +178,6 @@ type Querier interface {
 	DeleteWebhook(ctx context.Context, arg DeleteWebhookParams) (int64, error)
 	DeleteWebhookDeliveriesBefore(ctx context.Context, arg DeleteWebhookDeliveriesBeforeParams) (int64, error)
 	DeleteWorkspace(ctx context.Context, id uuid.UUID) error
-	DetachVolume(ctx context.Context, arg DetachVolumeParams) error
 	EndSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
 	EnrollCluster(ctx context.Context, arg EnrollClusterParams) (EnrollClusterRow, error)
 	// Returns the last seq examined and the number of records deleted.
@@ -208,7 +207,6 @@ type Querier interface {
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
 	GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error)
 	GetActiveSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
-	GetAttachedVolumeID(ctx context.Context, arg GetAttachedVolumeIDParams) (uuid.UUID, error)
 	// The current name of an action's target, or '' when it has none or no longer exists.
 	GetAuditTargetName(ctx context.Context, arg GetAuditTargetNameParams) (string, error)
 	GetAuditTokenName(ctx context.Context, id uuid.UUID) (string, error)
@@ -292,7 +290,6 @@ type Querier interface {
 	GetUserWithActivity(ctx context.Context, id uuid.UUID) (GetUserWithActivityRow, error)
 	// what users have scope z on entity y?
 	GetUsersWithScopeOnEntity(ctx context.Context, arg GetUsersWithScopeOnEntityParams) ([]uuid.UUID, error)
-	GetVolumeUser(ctx context.Context, arg GetVolumeUserParams) (GetVolumeUserRow, error)
 	GetWebhook(ctx context.Context, arg GetWebhookParams) (Webhook, error)
 	// The delivery's event with its producer and, for a build or deployment, the principal that requested
 	// it; or its audit record with the principal, the target as subject and its changes. Principals carry
@@ -548,15 +545,13 @@ type Querier interface {
 	LockJobRun(ctx context.Context, id uuid.UUID) (JobRun, error)
 	LockManualJobRun(ctx context.Context, arg LockManualJobRunParams) (LockManualJobRunRow, error)
 	// Orders the transactions that start an organization's builds.
-	LockOrgBuilds(ctx context.Context, arg LockOrgBuildsParams) error
+	LockOrg(ctx context.Context, arg LockOrgParams) error
 	LockOrgForCreate(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockOrgForDeletion(ctx context.Context, id uuid.UUID) error
 	LockOrgForMembership(ctx context.Context, id uuid.UUID) (uuid.UUID, error)
 	LockOrgForSuspension(ctx context.Context, id uuid.UUID) (Organization, error)
 	LockOrgForUpdate(ctx context.Context, id uuid.UUID) (Organization, error)
 	LockOrgResources(ctx context.Context, orgID uuid.UUID) error
-	// Orders the transactions that create or grow an organization's volumes.
-	LockOrgVolumeStorage(ctx context.Context, arg LockOrgVolumeStorageParams) error
 	LockOrgWorkspacesForDeletion(ctx context.Context, orgID uuid.UUID) error
 	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error)
 	// Held for the session: a pull request's preview update spans transactions and GitHub calls.
