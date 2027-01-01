@@ -1,0 +1,126 @@
+# csi-driver-host-path with the sidecars that make, grow and snapshot disks, and the snapshot controller. Every
+# disk is a folder on the run's one node.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: e2e-volumes
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: driver
+  namespace: e2e-volumes
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: e2e-volumes-driver
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+  - kind: ServiceAccount
+    name: driver
+    namespace: e2e-volumes
+---
+apiVersion: storage.k8s.io/v1
+kind: CSIDriver
+metadata:
+  name: hostpath.csi.k8s.io
+spec:
+  attachRequired: false
+  podInfoOnMount: true
+  fsGroupPolicy: File
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: e2e-volumes
+provisioner: hostpath.csi.k8s.io
+reclaimPolicy: Delete
+allowVolumeExpansion: true
+volumeBindingMode: WaitForFirstConsumer
+---
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: e2e-volumes
+driver: hostpath.csi.k8s.io
+deletionPolicy: Delete
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: driver
+  namespace: e2e-volumes
+  labels:
+    app.kubernetes.io/name: driver
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: driver
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: driver
+    spec:
+      serviceAccountName: driver
+      containers:
+        - name: hostpath
+          image: registry.k8s.io/sig-storage/hostpathplugin:v1.19.0@sha256:3af7d1b51d7af6e1858fcb0f08d87c89b4cc64cc709adfa9d75320da8f2f175c
+          args:
+            - --drivername=hostpath.csi.k8s.io
+            - --endpoint=unix:///csi/csi.sock
+            - --nodeid=$(NODE_NAME)
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+            - {name: pods, mountPath: /var/lib/kubelet/pods, mountPropagation: Bidirectional}
+            - {name: plugins, mountPath: /var/lib/kubelet/plugins, mountPropagation: Bidirectional}
+            - {name: data, mountPath: /csi-data-dir}
+            - {name: dev, mountPath: /dev}
+        - name: registrar
+          image: registry.k8s.io/sig-storage/csi-node-driver-registrar:v2.18.0@sha256:b7fefd08651f00ac4df1a196ed4c621c2451fbb899297fe9fad9e36c667af0c0
+          args:
+            - --csi-address=/csi/csi.sock
+            - --kubelet-registration-path=/var/lib/kubelet/plugins/csi-hostpath/csi.sock
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+            - {name: registration, mountPath: /registration}
+        - name: provisioner
+          image: registry.k8s.io/sig-storage/csi-provisioner:v6.4.0@sha256:6ebe60fd8ed67a7f8a90d34402e9e706b274e53612d6fa5fbb8285728db622e2
+          args:
+            - --csi-address=/csi/csi.sock
+            - --feature-gates=Topology=true
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+        - name: resizer
+          image: registry.k8s.io/sig-storage/csi-resizer:v2.3.0@sha256:48fb3deb93cd848e3c8998b6368f4322c93bb5ce4a90d1307b6dda0dbefb9a0e
+          args:
+            - --csi-address=/csi/csi.sock
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+        - name: snapshotter
+          image: registry.k8s.io/sig-storage/csi-snapshotter:v8.7.1@sha256:b534b99edb61a5f95e297da8e2a133d36e27ad098e2f643393986e86f093d425
+          args:
+            - --csi-address=/csi/csi.sock
+          volumeMounts:
+            - {name: socket, mountPath: /csi}
+        - name: snapshot-controller
+          image: registry.k8s.io/sig-storage/snapshot-controller:v8.7.1@sha256:d3c3893704c86f0fe428a6429c705b7103a653bea151db0fc5ab0fdb25bb2290
+      volumes:
+        - {name: socket, hostPath: {path: /var/lib/kubelet/plugins/csi-hostpath, type: DirectoryOrCreate}}
+        - {name: pods, hostPath: {path: /var/lib/kubelet/pods, type: Directory}}
+        - {name: plugins, hostPath: {path: /var/lib/kubelet/plugins, type: Directory}}
+        - {name: registration, hostPath: {path: /var/lib/kubelet/plugins_registry, type: Directory}}
+        - {name: data, hostPath: {path: /var/lib/csi-hostpath-data, type: DirectoryOrCreate}}
+        - {name: dev, hostPath: {path: /dev, type: Directory}}

@@ -193,6 +193,11 @@ func (p *Platform) setupClusterSide(ctx context.Context) error {
 	if _, err := p.mise(ctx, []string{"KIND_CLUSTER=" + p.cluster}, "crds:apply"); err != nil {
 		return err
 	}
+	if p.Volumes {
+		if err := p.setupVolumeDriver(ctx); err != nil {
+			return err
+		}
+	}
 	if err := p.pullComposeImages(ctx, "registry", "s3"); err != nil {
 		return err
 	}

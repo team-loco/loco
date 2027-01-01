@@ -1,0 +1,8 @@
+# Volumes on the driver of tests/e2e/fixtures/volumes, copied to the run's S3 store outside the cluster.
+volumes:
+  storageClassName: e2e-volumes
+  backups:
+    bucket: volume-copies
+    region: us-east-1
+    secretName: e2e-volume-backups
+    snapshotClassName: e2e-volumes

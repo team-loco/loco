@@ -16,6 +16,10 @@
   dockerfile: {
     ignorePaths: ["**/node_modules/**", "gen/ts/node_modules/**"],
   },
+  // The manager reads no file by default.
+  kubernetes: {
+    managerFilePatterns: ["/^tests/e2e/fixtures/volumes/.+\\.yaml$/"],
+  },
   // The other modules reach the root module and k8sapi through replace directives; gomodTidyAll also tidies them.
   postUpdateOptions: ["gomodTidyAll", "gomodUpdateImportPaths"],
   bumpVersions: [
