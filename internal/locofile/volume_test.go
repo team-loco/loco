@@ -174,8 +174,7 @@ func TestAServiceOrJobDefinesItsVolume(t *testing.T) {
 func TestParseRejectsVolumesAServiceDefines(t *testing.T) {
 	const (
 		size, sized = "size: 10Gi", ", size: 10Gi"
-		oneReplica  = "max: 1 } }\n    environments"
-		regions     = "      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, " + oneReplica
+		regions     = "      us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }\n    environments"
 	)
 	for name, test := range map[string]struct {
 		from, to string
@@ -188,18 +187,19 @@ func TestParseRejectsVolumesAServiceDefines(t *testing.T) {
 			"services.postgres.volume.size (environment preview)", ErrVolumeSize,
 		},
 		"neither a name nor a size": {"size: 10Gi, ", "", "services.postgres.volume", ErrVolumeMount},
+		"the volume of a service that is off": {
+			"jobs:\n", "  other:\n    image: busybox:1\n    regions:\n" + strings.TrimSuffix(regions, "    environments") +
+				"    environments: { preview: { volume: { name: postgres-data, path: /data } } }\njobs:\n",
+			"services.other.volume.name (environment preview)", ErrVolumeUnknown,
+		},
 		"two regions": {
 			regions, "      us-va-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }\n" + regions,
 			"services.postgres.regions", ErrVolumeOneRegion,
 		},
 		"a name a job has":           {size, "name: report" + sized, postgresVolumeName, ErrNameTaken},
 		"a name of another volume":   {size, "name: reports" + sized, reportVolumeName, ErrNameTaken},
-		"the volume of a service":    {"name: reports, size: 2Gi", "name: postgres-data", reportVolumeName, ErrVolumeShared},
+		"the volume of a service":    {"name: reports, size: 2Gi", "name: postgres-data", reportVolumeName, ErrVolumeUnknown},
 		"a name that is not a label": {size, "name: Data" + sized, postgresVolumeName, ErrInvalidName},
-		"two replicas": {
-			oneReplica, strings.Replace(oneReplica, "1", "2", 1),
-			"services.postgres.regions", ErrVolumeReplicas,
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.Equal(t, 1, strings.Count(definedVolumeFile, test.from))

@@ -56,9 +56,14 @@ type VolumeMount struct {
 	User *int64 `json:"user,omitempty"`
 }
 
+// Defines reports whether the mount defines its volume; a nil one does not.
+func (m *VolumeMount) Defines() bool {
+	return m != nil && m.Size != ""
+}
+
 // named returns the mount with the name of the volume it defines filled in: <owner>-data by default.
 func (m *VolumeMount) named(owner string) *VolumeMount {
-	if m == nil || m.Size == "" || m.Name != "" {
+	if !m.Defines() || m.Name != "" {
 		return m
 	}
 	mount := *m
@@ -122,7 +127,7 @@ func definedVolumes(file *File, env string) (map[string]Volume, error) {
 				return nil, err
 			}
 			mount := entry.Volume
-			if mount == nil || mount.Size == "" {
+			if !mount.Defines() {
 				continue
 			}
 			if checkErrs := checkDefinedVolume(mount, entry.Regions, taken); len(checkErrs) > 0 {
@@ -191,8 +196,8 @@ func validateVolume(path string, volume Volume) []error {
 	return errs
 }
 
-// validateMounts checks the volumes the services and jobs of one environment use, where suffix
-// names the environment in an error's path.
+// validateMounts checks the volumes the services and jobs of one environment use, where volumes are the ones
+// under volumes and suffix names the environment in an error's path.
 func validateMounts(
 	services map[string]Service,
 	jobs map[string]Job,
@@ -204,12 +209,10 @@ func validateMounts(
 	fail := func(path string, err error) {
 		errs = append(errs, &FieldError{Path: path + suffix, Err: err})
 	}
-	check := func(section, owner string, mount *VolumeMount, regions []string) {
-		path := entryPath(section, owner)
-		if mount == nil {
+	check := func(path string, mount *VolumeMount, regions []string) {
+		if mount == nil || mount.Defines() {
 			return
 		}
-		mount = mount.named(owner)
 		volume, declared := volumes[mount.Name]
 		if !declared {
 			fail(path+".volume.name", fmt.Errorf("%w: %s", ErrVolumeUnknown, mount.Name))
@@ -225,14 +228,14 @@ func validateMounts(
 	}
 	for _, name := range sortedKeys(services) {
 		service := services[name]
-		check(keyServices, name, service.Volume, sortedKeys(service.Regions))
+		check(servicePath(name), service.Volume, sortedKeys(service.Regions))
 		scales := slices.ContainsFunc(slices.Collect(maps.Values(service.Regions)), Region.scales)
 		if service.Volume != nil && scales {
 			fail(servicePath(name)+".regions", ErrVolumeReplicas)
 		}
 	}
 	for _, name := range sortedKeys(jobs) {
-		check(keyJobs, name, jobs[name].Volume, sortedKeys(jobs[name].Regions))
+		check(entryPath(keyJobs, name), jobs[name].Volume, sortedKeys(jobs[name].Regions))
 	}
 	return errs
 }
@@ -257,7 +260,8 @@ func validateMount(path string, mount *VolumeMount) []error {
 	if mount == nil {
 		return nil
 	}
-	if mount.Path == "" || mount.Name == "" && mount.Size == "" {
+	hasVolume := mount.Name != "" || mount.Defines()
+	if mount.Path == "" || !hasVolume {
 		return []error{&FieldError{Path: path + ".volume", Err: ErrVolumeMount}}
 	}
 	return nil

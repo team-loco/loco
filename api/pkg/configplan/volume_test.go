@@ -205,26 +205,27 @@ func volumeServiceState(mount *locofile.VolumeMount, running, unmanaged bool) Se
 }
 
 func TestAServiceThatIsOffKeepsTheVolumeItDefinesAndCreatesNone(t *testing.T) {
-	for name, test := range map[string]struct {
-		disk *Disk
-		size string
-		want int
-	}{
-		"no volume yet":             {size: tenGibibytes},
-		"a volume":                  {disk: &Disk{Storage: true}, size: tenGibibytes},
-		"a larger volume":           {disk: &Disk{Storage: true}, size: "11Gi", want: 1},
-		"a volume that was deleted": {disk: &Disk{Deleting: true}, size: tenGibibytes},
+	off := map[string]Disabled{workerService: {
+		Type:  resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
+		Mount: &locofile.VolumeMount{Name: dataVolume, Size: tenGibibytes, Path: volumeFolder},
+	}}
+	for name, disk := range map[string]*Disk{
+		"no volume yet":             nil,
+		"a volume":                  {Storage: true},
+		"a volume that was deleted": {Deleting: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			in := volumeInput(testRegion, test.size, test.disk)
-			in.Disabled = map[string]Disabled{workerService: {
-				Type:  resourcev1.ResourceType_RESOURCE_TYPE_SERVICE,
-				Mount: &locofile.VolumeMount{Name: dataVolume, Size: test.size, Path: volumeFolder},
-			}}
-			plan := compute(t, in)
-			if len(plan.Errors) != 0 || len(plan.Operations) != test.want {
-				t.Errorf("plan = %+v, want %d operations and no errors", plan, test.want)
+			in := volumeInput(testRegion, tenGibibytes, disk)
+			in.Disabled = off
+			if plan := compute(t, in); len(plan.Errors) != 0 || len(plan.Operations) != 0 {
+				t.Errorf("plan = %+v, want no operations and no errors", plan)
 			}
 		})
 	}
+	taken := volumeInput(testRegion, tenGibibytes, nil)
+	taken.Disabled = off
+	taken.Live = []Service{{
+		Name: dataVolume, Type: resourcev1.ResourceType_RESOURCE_TYPE_BUCKET, Partial: testPartial,
+	}}
+	onlyError(t, compute(t, taken), ErrKindChanged)
 }

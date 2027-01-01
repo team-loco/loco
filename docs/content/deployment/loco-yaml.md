@@ -359,6 +359,8 @@ Move a service to another partial, so that the file declaring that partial owns 
 loco infra transfer api --to platform
 ```
 
+A volume that the service defines does not move with it: transfer the volume too, with `loco infra transfer api-data --to platform`.
+
 ## Plan, apply and deploy
 
 ```sh

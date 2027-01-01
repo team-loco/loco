@@ -133,8 +133,9 @@ func volumeErrors(name string, current Service, desired *Volume, clusters []appd
 // and that the environment does not hold: turning the service or job on creates it.
 func waitsForItsService(name string, current Service, disabled map[string]Disabled) bool {
 	for _, service := range disabled {
-		if mount := service.Mount; mount != nil && mount.Size != "" && mount.Name == name {
-			return current.State.Volume == nil || current.Disk.Deleting
+		if service.Mount.Defines() && service.Mount.Name == name {
+			isVolume := current.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME
+			return current.Name == "" || isVolume && !current.here()
 		}
 	}
 	return false

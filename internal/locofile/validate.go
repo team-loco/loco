@@ -3,7 +3,6 @@ package locofile
 import (
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -83,12 +82,10 @@ func validate(file *File) error {
 		errs = append(errs, validateVolume(path, file.Volumes[name])...)
 	}
 	errs = append(errs, validateNames(file)...)
-	if volumes, err := definedVolumes(file, ""); err != nil {
+	if _, err := definedVolumes(file, ""); err != nil {
 		errs = append(errs, err)
-	} else {
-		maps.Copy(volumes, file.Volumes)
-		errs = append(errs, validateMounts(file.Services, file.Jobs, volumes, "")...)
 	}
+	errs = append(errs, validateMounts(file.Services, file.Jobs, file.Volumes, "")...)
 	errs = append(errs, validatePreviews(file.Previews)...)
 	if len(errs) > 0 {
 		return errors.Join(errs...)
@@ -97,8 +94,9 @@ func validate(file *File) error {
 	for _, env := range EnvironmentNames(file) {
 		services, servicesErr := Resolve(file, env)
 		jobs, jobsErr := ResolveJobs(file, env)
-		volumes, volumesErr := ResolveVolumes(file, env)
-		if err := errors.Join(servicesErr, jobsErr, volumesErr); err != nil {
+		volumes, volumesErr := resolve(file, env, keyVolumes, validateVolume)
+		_, definedErr := definedVolumes(file, env)
+		if err := errors.Join(servicesErr, jobsErr, volumesErr, definedErr); err != nil {
 			errs = append(errs, err)
 		} else {
 			errs = append(errs, validateMounts(services, jobs, volumes, " (environment "+env+")")...)
