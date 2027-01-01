@@ -39,6 +39,9 @@ const (
 	maxReasonLength    = 256
 )
 
+// firstRetryDelay is the wait before the first retry of an ack the cluster could not take yet.
+const firstRetryDelay = time.Second
+
 var errUnknownOutcome = errors.New("unknown job outcome")
 
 // Watcher reports the run Jobs holding the run-report finalizer and applies the control plane's acks.
@@ -148,20 +151,34 @@ func (w *Watcher) Acknowledge(ack *agentv1.JobRunAck) {
 	w.notify()
 }
 
-// Run applies acks as they arrive and retries the ones not yet applied every interval, until ctx ends.
-func (w *Watcher) Run(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+// Run applies acks as they arrive until ctx ends. It retries the ones it could not apply, doubling the
+// delay from firstRetryDelay up to maxRetryDelay; a new ack starts the delays over.
+func (w *Watcher) Run(ctx context.Context, maxRetryDelay time.Duration) {
+	delay := firstRetryDelay
+	var retry <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-w.wake:
-		case <-ticker.C:
+			delay = firstRetryDelay
+		case <-retry:
 		}
 		w.releaseAcked(ctx)
 		w.clearMissed(ctx)
+		retry = nil
+		if w.pending() {
+			retry = time.After(delay)
+			delay = min(2*delay, maxRetryDelay)
+		}
 	}
+}
+
+// pending reports whether an ack is not applied yet.
+func (w *Watcher) pending() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return len(w.acked) > 0 || len(w.missed) > 0
 }
 
 func (w *Watcher) notify() {

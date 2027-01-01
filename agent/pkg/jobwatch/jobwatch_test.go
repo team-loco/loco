@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	batchv1 "k8s.io/api/batch/v1"
@@ -314,6 +315,40 @@ func TestFinalizerWaitsForTheControllerToMovePastTheClaim(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRunReleasesAnAckedJobSoonAfterItsClaimPasses(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		job := runJob(locoControllerV1.JobTriggerSchedule, locoControllerV1.JobSucceeded)
+		app := jobApp(testTick.Add(-time.Hour))
+		w, c := newTestWatcher(t, job, app)
+		w.observe(job)
+		ctx, cancel := context.WithCancel(t.Context())
+		stopped := make(chan struct{})
+		go func() {
+			defer close(stopped)
+			w.Run(ctx, 10*time.Minute)
+		}()
+		defer func() { cancel(); <-stopped }()
+
+		w.Acknowledge(ack(deploymentv1.JobRunOutcome_JOB_RUN_OUTCOME_SUCCEEDED))
+		synctest.Wait()
+		if !holdsFinalizer(t, c, job) {
+			t.Fatal("released a Job the controller could create again")
+		}
+		if err := c.Get(t.Context(), client.ObjectKeyFromObject(app), app); err != nil {
+			t.Fatal(err)
+		}
+		app.Status.Job.LastTick = &metav1.Time{Time: testTick}
+		if err := c.Update(t.Context(), app); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(5 * time.Second)
+		synctest.Wait()
+		if holdsFinalizer(t, c, job) {
+			t.Fatal("the Job kept its finalizer 5 seconds after its claim passed")
+		}
+	})
 }
 
 func TestFinalizerComesOffWhenTheApplicationIsGone(t *testing.T) {
