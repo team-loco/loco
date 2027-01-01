@@ -69,6 +69,23 @@ test("a service not in the environment adds itself from the one environment that
 	expect(fixture.api.requests(DeploymentService, "createDeployment")).toHaveLength(0);
 });
 
+const ownVolume = "Production gets its own empty volume of the same size, or the one it still has";
+
+test("a service with a volume in the source says what volume the environment gets", async () => {
+	const fixture = notInProduction([STAGING.id]);
+	fixture.state.resource.environments[0]!.run = create(RunSettingsSchema, {
+		volume: { volumeId: "res-vol", path: "/data" },
+	});
+	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
+	await expect.element(page.getByText(ownVolume, { exact: false })).toBeVisible();
+});
+
+test("a service without a volume says nothing about one", async () => {
+	await renderResource(notInProduction([STAGING.id]), { route: OVERVIEW, environments: [PRODUCTION, STAGING] });
+	await expect.element(page.getByText("copied from Staging", { exact: false })).toBeVisible();
+	await expect.element(page.getByText(ownVolume, { exact: false })).not.toBeInTheDocument();
+});
+
 test("with several environments to copy from, the picked one is the source", async () => {
 	const fixture = notInProduction([STAGING.id, PREVIEW.id]);
 	await renderResource(fixture, { route: OVERVIEW, environments: [PRODUCTION, STAGING, PREVIEW] });
