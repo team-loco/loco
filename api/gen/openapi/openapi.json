@@ -20332,7 +20332,7 @@
           },
           "failure": {
             "title": "failure",
-            "description": "The last failure since the newest copy. Loco tries a failed copy again after an hour.",
+            "description": "The last failure since the newest copy. Loco tries again after an hour or at the next daily time.",
             "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackupFailure"
           },
           "runningSince": {
