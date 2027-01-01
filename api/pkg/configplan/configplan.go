@@ -56,12 +56,16 @@ func (s Service) Running() bool {
 	return len(s.RunningRegions) > 0
 }
 
-// here reports whether the environment has anything of the service to delete.
+// here reports whether the environment has anything of the service to delete. A stopped service that another
+// environment has too keeps its domains and its volume here.
 func (s Service) here() bool {
 	if s.Type == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME {
 		return s.State.Volume != nil && !s.Disk.Deleting
 	}
-	return !s.Elsewhere || s.Running() || len(s.State.Domains) != 0
+	if !s.Elsewhere || s.Running() {
+		return true
+	}
+	return len(s.State.Domains) != 0 || s.State.Mount != nil
 }
 
 // ImageResult is the outcome of resolving one image reference from the file to a digest.

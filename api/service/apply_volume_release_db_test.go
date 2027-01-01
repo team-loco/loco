@@ -183,6 +183,33 @@ func TestAnImportThatWaitsForABuildStoresTheVolumeOfTheFile(t *testing.T) {
 	}
 }
 
+func TestApplyDropsAStoppedServiceThatAnotherEnvironmentHas(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	staging := f.addStagingEnvironment(t)
+	rest := volumeService("other", "")
+	on := volumeFile(testVolumeSize, volumeService(fileDatabase, fileMount), rest)
+	off := strings.Replace(on, "    port", "    environments: { staging: { enabled: false } }\n    port", 1)
+	f.apply(t, on)
+	for _, file := range []string{on, off, volumeFile(0, rest)} {
+		if _, err := f.tryApply(t, file, staging); err != nil {
+			t.Fatalf("apply in staging: %v\n%s", err, file)
+		}
+	}
+	f.useFileService(t, fileDatabase)
+	var kept bool
+	if err := f.pool.QueryRow(t.Context(), "SELECT EXISTS (SELECT 1 FROM resource_environments "+
+		"WHERE resource_id = $1 AND environment_id = $2)", f.resourceID, staging).Scan(&kept); err != nil {
+		t.Fatal(err)
+	}
+	if kept {
+		t.Error("staging keeps the settings of the service that the file dropped")
+	}
+	if user := f.attachedTo(t); user != fileDatabase {
+		t.Errorf("the volume of the other environment is attached to %q, want %s", user, fileDatabase)
+	}
+}
+
 func TestAVolumeLeftByAServiceThatWaitsForABuildKeepsItsFiles(t *testing.T) {
 	t.Parallel()
 	for name, test := range map[string]struct {
