@@ -22,6 +22,11 @@ export function volumeState(resource: Resource, environmentId: string): VolumeSt
 	return resourceConfiguration(resource, environmentId)?.volume;
 }
 
+/** What the API says of files the volume in an environment does not keep. */
+export function volumeWarnings(resource: Resource, environmentId: string): readonly string[] {
+	return resource.environments.find((e) => e.environmentId === environmentId)?.volumeWarnings ?? [];
+}
+
 /** The volume a service or job mounts in an environment, as its stored run settings say. */
 export function mountedVolume(resource: Resource, environmentId: string): VolumeMount | undefined {
 	return resourceConfiguration(resource, environmentId)?.run?.volume;

@@ -21,6 +21,7 @@ import { REFRESH_MS } from "@/pages/resource/model";
 
 import { AttachVolumeForm } from "./AttachVolumeForm";
 import { useAttachVolume } from "./useAttachVolume";
+import { VolumeWarnings } from "./VolumeWarnings";
 
 /**
  * The volume a service or job reads and writes in one environment. It saves on its own, apart from the
@@ -115,6 +116,7 @@ export function VolumeAttachment({
 				</>
 			)}
 			{mount === undefined && !editing && <p className="m-0 text-[13px] text-fg3">No volume.</p>}
+			<VolumeWarnings resource={resource} environmentId={env.id} />
 			{!readOnly && !editing && (
 				<div className="flex flex-wrap gap-2">
 					<Button

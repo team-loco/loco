@@ -25,8 +25,9 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { servedDomains } from "@/lib/new-resource";
 import { isWorker, resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
-import { mountedVolume } from "@/lib/volume";
+import { mountedVolume, volumeWarnings } from "@/lib/volume";
 import { VolumeAttachment } from "@/pages/volume/VolumeAttachment";
+import { VolumeWarnings } from "@/pages/volume/VolumeWarnings";
 
 import { ServingBanner } from "./Banners";
 import { MANAGED_NOTICE_ID, ManagedNotice } from "./ManagedNotice";
@@ -146,7 +147,12 @@ export function SettingsView({
 	const scope = `${group}:${linked?.only ?? ""}`;
 	const [toggles, setToggles] = useState<RowToggles>({ scope, open: {} });
 	const toggled = toggles.scope === scope ? toggles.open : {};
-	const rowOpen = (row: RowId) => toggled[row] ?? (linked?.only === undefined || linked.only === row);
+	const warned = volumeWarnings(resource, environmentId).length > 0;
+	const rowOpen = (row: RowId) => {
+		const linkedElsewhere = linked?.only !== undefined && linked.only !== row;
+		// A volume that loses files shows itself.
+		return toggled[row] ?? (!linkedElsewhere || (row === "volume" && warned));
+	};
 	const [query, setQuery] = useState("");
 	// A link to one row brings it into view, when the page opens and when a later link names another row.
 	const linkedId = linked?.only === undefined ? null : sectionId(linked.only);
@@ -344,6 +350,7 @@ export function SettingsView({
 					<Notice tone="info">Your image change won't be saved, because this service builds from a repository.</Notice>
 				)}
 				{imageEditable && <ImageSection {...props} />}
+				<VolumeWarnings resource={resource} environmentId={environmentId} />
 			</>
 		),
 		command: <CommandSection {...props} workspaceId={resource.workspaceId} railpack={railpack} />,
