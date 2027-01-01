@@ -79,7 +79,9 @@ export function VolumeSizeInput({
 				onChange={onChange}
 			/>
 			{largest !== undefined && (
-				<span className="text-[12.5px] text-fg3">{`The largest volume with room here is ${sizeLabel(largest)}.`}</span>
+				<span className="text-[12.5px] text-fg3">
+					The largest volume with room here is <span className="whitespace-nowrap">{sizeLabel(largest)}</span>.
+				</span>
 			)}
 		</div>
 	);

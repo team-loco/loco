@@ -72,6 +72,12 @@ export function volumeRegionNote(region: RegionInfo | undefined): string | undef
 	return free !== undefined && free < GIB ? "No room for volumes" : undefined;
 }
 
+/** `wanted` where the region list holds it and it can take a new volume, else none. */
+export function suggestedVolumeRegion(regions: readonly RegionInfo[], wanted: string): string {
+	const info = regions.find((region) => region.region === wanted);
+	return info !== undefined && volumeRegionNote(info) === undefined ? wanted : "";
+}
+
 /** The largest volume a region has room for, when it says. */
 export function largestVolumeGib(region: RegionInfo | undefined): number | undefined {
 	const free = region?.volumeLargestFreeBytes;

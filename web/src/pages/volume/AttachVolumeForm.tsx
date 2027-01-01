@@ -31,7 +31,7 @@ import {
 	mountUserError,
 	sizeError,
 	USER_HINT,
-	volumeRegionNote,
+	suggestedVolumeRegion,
 	volumeState,
 } from "@/lib/volume";
 
@@ -145,14 +145,15 @@ export function AttachVolumeForm({
 	const regions = regionsQuery.data?.regions ?? [];
 	const runsIn = configuredRegions(resource, env.id);
 	const onlyRegion = runsIn.length === 1 ? (runsIn[0] ?? "") : "";
-	const onlyInfo = regions.find((info) => info.region === onlyRegion);
-	const suggested = volumeRegionNote(onlyInfo) === undefined ? onlyRegion : "";
-	const newRegion = form.region ?? suggested;
+	const newRegion = form.region ?? suggestedVolumeRegion(regions, onlyRegion);
 	const picked = free.find((volume) => volume.id === volumeId);
 	const targetRegion =
 		source === "new" ? newRegion : picked === undefined ? "" : (configuredVolume(picked, env.id)?.region ?? "");
 	const moves = targetRegion !== "" && !fitsVolume(configuration?.spec, targetRegion, defaults);
 	const leaves = runsIn.filter((region) => region !== targetRegion);
+	/** The service already runs in the volume's region only, so the save changes its replicas. */
+	const staysPut = onlyRegion === targetRegion;
+	const confirmStaying = mount === undefined ? "Attach volume" : "Save volume";
 
 	const nameProblem = nameError(name, taken.names) ?? derivedSlugError(name, taken.slugs);
 	const newProblem = nameProblem ?? sizeError(size) ?? (newRegion === "" ? "Pick a region." : null);
@@ -341,17 +342,27 @@ export function AttachVolumeForm({
 			<ConfirmDialog
 				open={confirming}
 				title={
-					<>
-						Move <InlineCode>{resource.name}</InlineCode> to {targetRegion}?
-					</>
+					staysPut ? (
+						<>
+							Run <InlineCode>{resource.name}</InlineCode> as one replica?
+						</>
+					) : (
+						<>
+							Move <InlineCode>{resource.name}</InlineCode> to {targetRegion}?
+						</>
+					)
 				}
-				description={[
-					resource.type === ResourceType.JOB
-						? `A job with a volume runs in the volume's region only. Saving moves it to ${targetRegion}.`
-						: `A service with a volume runs as one replica in the volume's region. Saving moves it to one replica in ${targetRegion} and turns autoscaling off.`,
-					...(leaves.length === 0 ? [] : [`It stops running in ${REGION_LIST.format(leaves)}.`]),
-				].join(" ")}
-				confirmLabel="Move and attach"
+				description={
+					staysPut
+						? `A service with a volume runs as one replica. Saving keeps it in ${targetRegion} and sets it to one replica with autoscaling off.`
+						: [
+								resource.type === ResourceType.JOB
+									? `A job with a volume runs in the volume's region only. Saving moves it to ${targetRegion}.`
+									: `A service with a volume runs as one replica in the volume's region. Saving moves it to one replica in ${targetRegion} and turns autoscaling off.`,
+								...(leaves.length === 0 ? [] : [`It stops running in ${REGION_LIST.format(leaves)}.`]),
+							].join(" ")
+				}
+				confirmLabel={staysPut ? confirmStaying : "Move and attach"}
 				onConfirm={() => void save()}
 				onClose={() => {
 					setConfirming(false);

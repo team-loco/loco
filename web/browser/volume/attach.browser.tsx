@@ -183,7 +183,7 @@ test("a refused attach of a new volume says it was created and offers it", async
 		.toHaveAttribute("aria-pressed", "true");
 });
 
-test("changing to a volume in another region says the files stay and moves in the same request", async () => {
+test("changing to a volume in another region says the files stay and scales in the same request", async () => {
 	const fixture = attachFixture();
 	fixture.state.resource.environments[0]!.run!.volume = create(RunSettingsSchema, {
 		volume: { volumeId: "res-vol", path: "/data" },
@@ -202,9 +202,10 @@ test("changing to a volume in another region says the files stay and moves in th
 	await page.getByRole("option", { name: /far/ }).click();
 	await expect.element(form.getByText("Nothing is copied to the other volume.", { exact: false })).toBeVisible();
 	await page.getByRole("button", { name: "Save volume", exact: true }).click();
-	await confirmMove();
+	await page.getByRole("alertdialog").getByRole("button", { name: "Save volume", exact: true }).click();
 	await expect.poll(() => updates(fixture)).toHaveLength(1);
 	expect(updates(fixture)[0]?.run?.volume?.volumeId).toBe("far");
+	expect(updates(fixture)[0]?.regions?.targets).toMatchObject({ [WEST]: { minReplicas: 1, maxReplicas: 1 } });
 	expect(fixture.api.requests(ResourceService, "listWorkspaceResources").map((r) => r.type)).toContain(
 		ResourceType.VOLUME,
 	);
@@ -243,6 +244,33 @@ test("changing the folder of a service that already fits its volume sends no reg
 	await expect.poll(() => updates(fixture)).toHaveLength(1);
 	expect(updates(fixture)[0]?.regions).toBeUndefined();
 	expect(updates(fixture)[0]?.run?.volume?.path).toBe("/srv/data");
+});
+
+test("a service already in the volume's region only is asked about its replicas, not a move", async () => {
+	const fixture = attachFixture();
+	place(fixture, { [VOLUME_REGION]: target({ minReplicas: 3, maxReplicas: 3 }) });
+	await renderSettings(fixture, "compute");
+	await fillAttach();
+	const dialog = page.getByRole("alertdialog");
+	await expect.element(dialog.getByRole("heading", { name: /^Run .+ as one replica\?$/ })).toBeVisible();
+	await expect.element(dialog.getByText(`Saving keeps it in ${VOLUME_REGION}`, { exact: false })).toBeVisible();
+	await dialog.getByRole("button", { name: "Attach volume", exact: true }).click();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	expect(updates(fixture)[0]?.regions?.targets).toMatchObject({
+		[VOLUME_REGION]: { minReplicas: 1, maxReplicas: 1 },
+	});
+});
+
+test("a new volume is not offered a region the region list doesn't hold", async () => {
+	const fixture = attachFixture();
+	fixture.api.on(ResourceService, { listRegions: healthy(VOLUME_REGION) });
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await expect
+		.element(page.getByRole("button", { name: `Store in ${VOLUME_REGION}` }))
+		.toHaveAttribute("aria-pressed", "false");
+	await expect.element(page.getByRole("button", { name: `Store in ${WEST}` })).not.toBeInTheDocument();
 });
 
 test("attaching to a stopped service leaves it stopped", async () => {
