@@ -236,15 +236,18 @@ Restores and daily backups share `maxConcurrent`. At the default of 10, filling 
 
 A cluster that is set up again after it lost everything gets empty disks, also for a volume that once started with a backup. Restore each volume's last backup to a new volume.
 
+A volume whose Placement or namespace is deleted by hand gets a new, empty disk, and its backups stay in the bucket. Loco still lists them, and the new disk's own backups join them. Each of those pushes out the oldest one, so restore the last good backup to a new volume within 7 days.
+
 #### Deletion
 
-When a volume is deleted for good, a Job deletes its backups, and the volume's Placement stays until that has succeeded. It is tried again every hour. A few small files of the empty repository stay under `<environment ID>/<volume ID>/`.
+When a volume is deleted for good in Loco, a Job deletes its backups, and the volume's Placement stays until that has succeeded. It is tried again every hour. A few small files of the empty repository stay under `<environment ID>/<volume ID>/`.
 
 The deletion fails for good when `encryptionKey` was changed or the bucket is gone. The volume's Placement and its namespace then stay in the cluster. Put the old key or the bucket back, and the next try succeeds. When the backups are lost anyway, run `kubectl edit placements.infra.loco.io <name> --namespace <namespace>` and delete the line `loco.io/volume-backups` from `finalizers`.
 
 Loco cannot delete backups in these cases. Delete everything under `<environment ID>/<volume ID>/` in the bucket by hand:
 
 - The volume was deleted while its cluster was gone for good.
+- The volume's Placement or namespace was deleted by hand, and the volume was then deleted in Loco before its next backup.
 - The volume was deleted while `endpoint` was empty. Turning backups off also lets go of the volumes that wait for the deletion of their backups.
 - The volume was set up again in a rebuilt cluster, and was deleted before its first backup there.
 
@@ -260,7 +263,7 @@ The volume's status has a reason without your storage's details. The controller'
 | `a volume's old backups could not be removed` | The new backup is good, and the next one tries again. `copies` is how many old ones are in the bucket. When it grows day after day, the bucket grows too, and `detail` says what to fix. |
 | `a restored disk cannot be handed to its volume` | The files are there, but the cluster has not given the disk to the volume's claim within its time. Look at the events of the claim and of the `PersistentVolume` that `disk` names. Loco keeps trying. |
 | `the backups of a deleted volume could not be deleted` | The volume is gone for its owner, and its Placement waits for the next try an hour later. `detail` says what to fix. |
-| `the backups of a deleted volume stay in the backup storage, because backups are off` | Delete everything under `<environment>/<resource>/` of the line in the bucket by hand. |
+| `the backups of a deleted volume stay in the backup storage` | `reason` says why. With `backups are off`, delete everything under `<environment>/<resource>/` of the line in the bucket by hand. With `the control plane did not delete the volume`, its Placement or namespace was deleted in the cluster: keep the backups while Loco still lists the volume. |
 | `what a volume's backup left behind cannot be removed` | The listed objects are still there 30 minutes after the backup. Until they are gone the disk cannot grow and its node makes no other backup. Loco keeps trying. |
 
 A volume whose very first backup is killed at the wrong moment can be left with half a repository. Every backup then fails with "the backup stopped before it was finished", and the log line's `detail` has `repository already contains keys`. Look at `<environment ID>/<volume ID>/` in the bucket. Only when `snapshots/` under it is empty or missing, delete everything under that path, and the next backup starts over. When `snapshots/` has objects, delete nothing: they are backups.

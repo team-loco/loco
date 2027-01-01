@@ -385,8 +385,8 @@ func (r *VolumeBackupReconciler) restoredFrom(ctx context.Context, app *locov1al
 	return false, nil
 }
 
-// release lets a deleted volume go once nothing of a copy or restore is left on the cluster and its copies are
-// deleted from the backup storage.
+// release lets a deleted volume go once nothing of a copy or restore is left on the cluster. The backups of a volume
+// that the API deleted for good are deleted first; those of any other stay.
 func (r *VolumeBackupReconciler) release(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	if !controllerutil.ContainsFinalizer(app, locov1alpha1.FinalizerVolumeBackups) {
 		return ctrl.Result{}, nil
@@ -401,8 +401,11 @@ func (r *VolumeBackupReconciler) release(ctx context.Context, app *locov1alpha1.
 	if err != nil || wait > 0 {
 		return ctrl.Result{RequeueAfter: wait}, err
 	}
+	if !app.DeletedForGood() {
+		return r.abandon(ctx, app, "the control plane did not delete the volume")
+	}
 	if !r.Config.Enabled() {
-		return r.abandon(ctx, app)
+		return r.abandon(ctx, app, keptBackupsOff)
 	}
 	now := r.Clock.Now()
 	if failure := backupFailure(app); failure.Reason == reasonPurge && failure.RetryAt.After(now) {
@@ -429,7 +432,7 @@ const reasonPurge = "the backups could not be deleted"
 // purge runs the Job that deletes the volume's copies. It is tried every hour until it succeeds.
 func (r *VolumeBackupReconciler) purge(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	if !r.Config.Enabled() {
-		return r.abandon(ctx, app)
+		return r.abandon(ctx, app, keptBackupsOff)
 	}
 	result := &volumecopy.Result{Failure: volumecopy.FailureOther, Detail: "the deletion reached its time limit"}
 	if r.Clock.Since(runningCopy(app).PhaseAt.Time) <= volumePruneTimeout {
@@ -458,9 +461,13 @@ func (r *VolumeBackupReconciler) purge(ctx context.Context, app *locov1alpha1.Pl
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, err
 }
 
-// abandon lets a deleted volume go in a region whose backups were turned off, which leaves its copies in the store.
-func (r *VolumeBackupReconciler) abandon(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
-	slog.WarnContext(ctx, "the backups of a deleted volume stay in the backup storage, because backups are off",
+const keptBackupsOff = "backups are off"
+
+// abandon lets a deleted volume go and leaves its backups in the store.
+func (r *VolumeBackupReconciler) abandon(
+	ctx context.Context, app *locov1alpha1.Placement, reason string,
+) (ctrl.Result, error) {
+	slog.WarnContext(ctx, "the backups of a deleted volume stay in the backup storage", "reason", reason,
 		"resource", app.Spec.ResourceID, "environment", app.Spec.EnvironmentID)
 	return r.letGo(ctx, app)
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
@@ -363,6 +364,15 @@ func (f *backupFixture) endJob(message string, succeeded bool) {
 		{Type: ended, Status: corev1.ConditionTrue, LastTransitionTime: now},
 	}
 	Expect(k8sClient.Status().Update(ctx, job)).To(Succeed())
+}
+
+// deleteForGood deletes the volume the way the agent does when the API says so.
+func (f *backupFixture) deleteForGood() {
+	GinkgoHelper()
+	Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)).To(Succeed())
+	f.app.Annotations[locov1alpha1.KeyDeletedRevision] = f.app.Annotations[locov1alpha1.KeyPlacementRevision]
+	Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+	Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
 }
 
 func (f *backupFixture) expectGone() {
@@ -913,7 +923,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		// Its own copy is all that runs in a region that allows one.
 		f.config.MaxConcurrent = placesInUse(cached)
 		generation := f.app.Generation
-		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		f.deleteForGood()
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(f.app), f.app)).To(Succeed())
 		Expect(f.app.Generation).To(BeNumerically(">", generation), "the deletion has to reach the controller")
 		Eventually(func() []string {
@@ -940,11 +950,33 @@ var _ = Describe("Volume backups", Ordered, func() {
 		f.expectGone()
 	})
 
+	DescribeTable("leaves the backups of a volume that the API still has",
+		func(name string, annotations map[string]string) {
+			f := newBackupFixture(cached, name)
+			f.reach(locov1alpha1.VolumeCopyUpload)
+			maps.Copy(f.app.Annotations, annotations)
+			Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+			Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+			f.expectGone()
+		},
+		Entry("when it is deleted by hand", "by-hand", nil),
+		Entry("when the API wanted it again after a deletion", "wanted-again", map[string]string{
+			locov1alpha1.KeyDeletedRevision: "2", locov1alpha1.KeyPlacementRevision: "3",
+		}),
+	)
+
+	It("tells the backup Job when the volume's disk was new", func() {
+		f := newBackupFixture(cached, "since")
+		f.reach(locov1alpha1.VolumeCopyUpload)
+		Expect(jobEnv(f.awaitJob(), "LOCO_BACKUP_SINCE")).
+			To(Equal(f.app.CreationTimestamp.UTC().Format(time.RFC3339)))
+	})
+
 	It("lets a deleted volume go without its copies once backups are turned off", func() {
 		f := newBackupFixture(cached, "deleted-off")
 		f.reach(locov1alpha1.VolumeCopySnapshot)
 		f.config = VolumeBackupConfig{}
-		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		f.deleteForGood()
 		f.expectGone()
 	})
 
@@ -1099,7 +1131,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		f.finishJob(volumecopy.Result{})
 		f.backUp()
 		f.backUp()
-		Expect(k8sClient.Delete(ctx, f.app)).To(Succeed())
+		f.deleteForGood()
 		f.reach(locov1alpha1.VolumeCopyPurge)
 		Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(disk), disk)).To(Succeed())
 		Expect(disk.Spec.PersistentVolumeReclaimPolicy).To(Equal(corev1.PersistentVolumeReclaimDelete))
@@ -1125,7 +1157,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		source.reach(locov1alpha1.VolumeCopyCleanup)
 		source.reach("")
 
-		Expect(k8sClient.Delete(ctx, source.app)).To(Succeed())
+		source.deleteForGood()
 		Consistently(func() locov1alpha1.VolumeCopyPhase {
 			source.backUp()
 			return source.phase()

@@ -122,6 +122,22 @@ func TestKeepWorkspacesDeletesABucketOnlyWhenTheControlPlaneDeletedIt(t *testing
 	}
 }
 
+func TestKeepWorkspacesMarksAVolumeTheControlPlaneDeleted(t *testing.T) {
+	a := newTestApplier(t, placedVolume())
+	if err := a.KeepWorkspaces(
+		t.Context(), &agentv1.KeepWorkspaces{FailedDeletePlacementIds: []string{testPlacementID}},
+	); err != nil {
+		t.Fatal(err)
+	}
+	volume, err := a.live(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if volume.DeletionTimestamp.IsZero() || !volume.DeletedForGood() {
+		t.Fatalf("volume = %+v, want it marked and deleted", volume.ObjectMeta)
+	}
+}
+
 func TestKeepWorkspacesDeletesANamespaceOnlyAfterItsOrphanPlacements(t *testing.T) {
 	ctx := t.Context()
 	namespace := workspaceNamespace("dropped", droppedWorkspace)
