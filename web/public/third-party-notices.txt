@@ -1,0 +1,12 @@
+Third-party software in the Loco web console
+
+elkjs, which contains the Eclipse Layout Kernel (ELK), draws the service map.
+It is distributed under the Eclipse Public License 2.0:
+https://www.eclipse.org/legal/epl-2.0/
+
+Its source code:
+  elkjs  https://github.com/kieler/elkjs
+  ELK    https://github.com/eclipse-elk/elk
+
+The version Loco is built with is recorded in
+https://github.com/team-loco/loco/blob/main/bun.lock
