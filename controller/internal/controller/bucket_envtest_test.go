@@ -157,13 +157,15 @@ var _ = Describe("Bucket placements", func() {
 
 	It("leaves the pool alone until the spec changes or a repair falls due", func() {
 		f := newBucketFixture("quiet")
+		repaired := latestSlot(f.app.UID, bucketRepairPeriod, bucketStart)
+		f.clock.SetTime(repaired)
 		_, err := f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
 		f.fake.takeCalls()
 
 		secretReads := &secretReadCounter{Reader: k8sClient}
 		f.r.APIReader = secretReads
-		f.clock.SetTime(bucketStart.Add(time.Minute))
+		f.clock.SetTime(repaired.Add(time.Minute))
 		_, err = f.reconcile()
 		Expect(err).NotTo(HaveOccurred())
 		Expect(f.fake.takeCalls()).To(BeEmpty())
