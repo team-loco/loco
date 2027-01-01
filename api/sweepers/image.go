@@ -27,6 +27,7 @@ import (
 const (
 	uuidVersionTimeOrdered = 7
 	manifestDeleteTimeout  = 5 * time.Second
+	maxRegistryFailures    = 10
 
 	imageSweepSpan         = "image.sweep"
 	imagesDeletedAttr      = "loco.sweep.images_deleted"
@@ -107,16 +108,29 @@ func (s *ImageSweeper) Run(ctx context.Context) error {
 
 func (s *ImageSweeper) Sweep(ctx context.Context) (ImageSweepResult, error) {
 	var result ImageSweepResult
-	deleted, err := s.deleteExpiredImages(ctx)
+	var failures registryFailures
+	deleted, err := s.deleteExpiredImages(ctx, &failures)
 	result.ImagesDeleted = deleted
 	if err != nil {
 		return result, err
 	}
-	err = s.sweepRepositories(ctx, &result)
+	err = s.sweepRepositories(ctx, &failures, &result)
 	return result, err
 }
 
-func (s *ImageSweeper) deleteExpiredImages(ctx context.Context) (int, error) {
+// registryFailures counts the images, tags and repositories that failed in a row.
+type registryFailures int
+
+// add returns an error once maxRegistryFailures is reached.
+func (f *registryFailures) add(err error) error {
+	*f++
+	if *f < maxRegistryFailures {
+		return nil
+	}
+	return fmt.Errorf("image sweep stopped after %d failures in a row: %w", *f, err)
+}
+
+func (s *ImageSweeper) deleteExpiredImages(ctx context.Context, failures *registryFailures) (int, error) {
 	rows, err := s.queries.ListDeletableBuildImages(ctx, genDb.ListDeletableBuildImagesParams{
 		Keep:      s.config.Retention,
 		MaxBuilds: s.config.BuildBatch,
@@ -132,9 +146,13 @@ func (s *ImageSweeper) deleteExpiredImages(ctx context.Context) (int, error) {
 		}
 		if deleteErr != nil {
 			slog.WarnContext(ctx, "failed to delete build image", "buildId", row.ID, "error", deleteErr)
+			if stopErr := failures.add(deleteErr); stopErr != nil {
+				return deleted, stopErr
+			}
 			continue
 		}
 		if removed {
+			*failures = 0
 			deleted++
 		}
 	}
@@ -219,8 +237,8 @@ const (
 	manifestDeferred
 )
 
-// deleteUnusedManifest deletes the manifest unless a build of the resource uses its digest or could push it
-// again. An unfinished build defers the delete, so a build that succeeds after the check started after it.
+// deleteUnusedManifest deletes the manifest if no build of the resource uses it.
+// While the resource has an unfinished build, nothing is deleted, because that build may need the manifest.
 func (s *ImageSweeper) deleteUnusedManifest(
 	ctx context.Context,
 	resourceID uuid.UUID,
@@ -236,7 +254,7 @@ func (s *ImageSweeper) deleteUnusedManifest(
 	if live.InUse {
 		return manifestKept, nil
 	}
-	// A short deadline keeps a build that starts after the check from pushing the digest before the delete.
+	// A build that starts after the check can push the same manifest. The deadline keeps that gap short.
 	deleteCtx, cancel := contextcause.WithTimeout(ctx, manifestDeleteTimeout, "registry manifest deletion")
 	defer cancel()
 	if err := s.registry.DeleteManifest(deleteCtx, path, digest); err != nil {
@@ -246,7 +264,11 @@ func (s *ImageSweeper) deleteUnusedManifest(
 }
 
 // sweepRepositories purges the repositories of deleted resources and deletes stale tags, a page at a time.
-func (s *ImageSweeper) sweepRepositories(ctx context.Context, result *ImageSweepResult) error {
+func (s *ImageSweeper) sweepRepositories(
+	ctx context.Context,
+	failures *registryFailures,
+	result *ImageSweepResult,
+) error {
 	tagBudget := s.config.TagBatch
 	after := ""
 	for {
@@ -254,7 +276,7 @@ func (s *ImageSweeper) sweepRepositories(ctx context.Context, result *ImageSweep
 		if err != nil {
 			return fmt.Errorf("list repositories: %w", err)
 		}
-		if err := s.sweepRepositoryPage(ctx, repos, &tagBudget, result); err != nil {
+		if err := s.sweepRepositoryPage(ctx, repos, &tagBudget, failures, result); err != nil {
 			return err
 		}
 		if len(repos) < s.config.RepositoryBatch {
@@ -268,6 +290,7 @@ func (s *ImageSweeper) sweepRepositoryPage(
 	ctx context.Context,
 	repos []string,
 	tagBudget *int,
+	failures *registryFailures,
 	result *ImageSweepResult,
 ) error {
 	byResource := map[uuid.UUID][]string{}
@@ -301,15 +324,19 @@ func (s *ImageSweeper) sweepRepositoryPage(
 			result.OrphanManifests += n
 			if purgeErr != nil {
 				slog.WarnContext(ctx, "failed to purge orphaned repository", "repository", path, "error", purgeErr)
+				if stopErr := failures.add(purgeErr); stopErr != nil {
+					return stopErr
+				}
 				continue
 			}
+			*failures = 0
 			if n > 0 {
 				result.OrphanRepositories++
 			}
 		}
 	}
 
-	stale, err := s.deleteStaleTags(ctx, live, tagBudget)
+	stale, err := s.deleteStaleTags(ctx, live, tagBudget, failures)
 	result.StaleTags += stale
 	return err
 }
@@ -361,15 +388,23 @@ func parseBuildTag(tag string) (uuid.UUID, bool) {
 	return id, true
 }
 
-func (s *ImageSweeper) listBuildTags(ctx context.Context, live map[uuid.UUID][]string) []buildTag {
+func (s *ImageSweeper) listBuildTags(
+	ctx context.Context,
+	live map[uuid.UUID][]string,
+	failures *registryFailures,
+) ([]buildTag, error) {
 	var tags []buildTag
 	for resourceID, paths := range live {
 		for _, path := range paths {
 			names, err := s.registry.Tags(ctx, path)
 			if err != nil {
 				slog.WarnContext(ctx, "failed to list build tags", "repository", path, "error", err)
+				if stopErr := failures.add(err); stopErr != nil {
+					return nil, stopErr
+				}
 				continue
 			}
+			*failures = 0
 			for _, name := range names {
 				buildID, ok := parseBuildTag(name)
 				if !ok {
@@ -379,20 +414,21 @@ func (s *ImageSweeper) listBuildTags(ctx context.Context, live map[uuid.UUID][]s
 			}
 		}
 	}
-	return tags
+	return tags, nil
 }
 
 func (s *ImageSweeper) deleteStaleTags(
 	ctx context.Context,
 	live map[uuid.UUID][]string,
 	budget *int,
+	failures *registryFailures,
 ) (int, error) {
 	if *budget == 0 {
 		return 0, nil
 	}
-	tags := s.listBuildTags(ctx, live)
-	if len(tags) == 0 {
-		return 0, nil
+	tags, err := s.listBuildTags(ctx, live, failures)
+	if err != nil || len(tags) == 0 {
+		return 0, err
 	}
 	buildIDs := make([]uuid.UUID, 0, len(tags))
 	for _, tag := range tags {
@@ -429,9 +465,13 @@ func (s *ImageSweeper) deleteStaleTags(
 				"tag", tag.tag,
 				"error", deleteErr,
 			)
+			if stopErr := failures.add(deleteErr); stopErr != nil {
+				return deleted, stopErr
+			}
 			continue
 		}
 		if removed {
+			*failures = 0
 			deleted++
 		}
 	}

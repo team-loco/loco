@@ -446,13 +446,12 @@ WHERE c.status = 'succeeded'
       -- The newest keep builds of the resource keep their digests.
       NOT EXISTS (
         SELECT 1 FROM (
-          SELECT k.id, k.image_digest, k.cache_digest FROM builds k
+          SELECT k.image_digest, k.cache_digest FROM builds k
           WHERE k.resource_id = c.resource_id AND k.status = 'succeeded'
           ORDER BY k.finished_at DESC, k.id DESC
           LIMIT sqlc.arg(keep)::int
         ) kept
-        WHERE kept.id = c.id
-           OR kept.image_digest IN (c.image_digest, c.cache_digest)
+        WHERE kept.image_digest IN (c.image_digest, c.cache_digest)
            OR kept.cache_digest IN (c.image_digest, c.cache_digest)
       )
       AND NOT EXISTS (
