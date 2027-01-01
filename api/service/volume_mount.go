@@ -263,7 +263,8 @@ func checkTakeover(ctx context.Context, q genDb.Querier, resourceID uuid.UUID) e
 }
 
 // checkVolumeVersion refuses a version that would run without the volume attached to its resource,
-// with another one, anywhere but on the volume's cluster, or as more than one replica.
+// with another one, anywhere but on the volume's cluster, as more than one replica, or with an image that
+// keeps files outside the volume.
 func checkVolumeVersion(
 	ctx context.Context,
 	q genDb.Querier,
@@ -292,7 +293,7 @@ func checkVolumeVersion(
 	if target != nil && !oneReplica(target.GetMinReplicas(), target.GetMaxReplicas(), target.GetScalers()) {
 		return errVolumeReplicas
 	}
-	return nil
+	return checkImageVolumes(ctx, q, deploymentBuild(spec), deploymentVolume(spec))
 }
 
 // checkVolumeSettings refuses stored region settings that a service or job with a volume cannot

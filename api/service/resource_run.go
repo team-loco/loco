@@ -122,6 +122,9 @@ func (s *ResourceServer) updateRun(
 	if err = authorizeAttach(ctx, s.authz, before.GetVolume(), run.GetVolume()); err != nil {
 		return nil, err
 	}
+	if err = checkImageVolumes(ctx, qtx, rollout.pinned, run.GetVolume()); err != nil {
+		return nil, err
+	}
 	detached, err := attachedVolume(ctx, qtx, res.ID, environmentID)
 	if err != nil {
 		return nil, err

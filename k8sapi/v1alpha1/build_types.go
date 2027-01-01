@@ -76,6 +76,12 @@ type BuildSpec struct {
 	CacheRef string `json:"cacheRef,omitempty"`
 }
 
+// ImageVolumes are the folders an image declares with VOLUME.
+type ImageVolumes struct {
+	// +optional
+	Paths []string `json:"paths,omitempty"`
+}
+
 type BuildStatus struct {
 	// +optional
 	// +kubebuilder:validation:Enum=Pending;Running;Succeeded;Failed;Canceled
@@ -97,6 +103,10 @@ type BuildStatus struct {
 	// +optional
 	// +kubebuilder:validation:MaxLength=4096
 	StartCommand *string `json:"startCommand,omitempty"`
+
+	// ImageVolumes are the folders the image declares with VOLUME; nil when the builder did not report them.
+	// +optional
+	ImageVolumes *ImageVolumes `json:"imageVolumes,omitempty"`
 
 	// +optional
 	Message string `json:"message,omitempty"`

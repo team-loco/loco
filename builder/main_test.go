@@ -9,12 +9,19 @@ import (
 
 func TestResultFitsTheTerminationMessage(t *testing.T) {
 	const digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	const dataFolder = "/data"
 	long := strings.Repeat("&", maxTerminationMessage/2)
-	for name, tt := range map[string]struct{ cmd, want []string }{
-		"short CMD":                       {cmd: []string{"npm start && true"}, want: []string{"npm start && true"}},
-		"CMD that escapes past the limit": {cmd: []string{long}},
+	for name, tt := range map[string]struct{ cmd, want, volumes, wantVolumes []string }{
+		"short CMD": {
+			cmd: []string{"npm start && true"}, want: []string{"npm start && true"},
+			volumes: []string{}, wantVolumes: []string{},
+		},
+		"CMD that escapes past the limit": {
+			cmd: []string{long}, volumes: []string{dataFolder}, wantVolumes: []string{dataFolder},
+		},
+		"volumes that escape past the limit": {cmd: []string{"npm start"}, volumes: []string{dataFolder, long}},
 	} {
-		encoded, err := encodeResult(t.Context(), result{ImageDigest: digest, Cmd: tt.cmd})
+		encoded, err := encodeResult(t.Context(), result{ImageDigest: digest, Cmd: tt.cmd, Volumes: tt.volumes})
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -27,6 +34,9 @@ func TestResultFitsTheTerminationMessage(t *testing.T) {
 		}
 		if got.ImageDigest != digest || !slices.Equal(got.Cmd, tt.want) {
 			t.Errorf("%s: result = %+v, want CMD %q", name, got, tt.want)
+		}
+		if (got.Volumes == nil) != (tt.wantVolumes == nil) || !slices.Equal(got.Volumes, tt.wantVolumes) {
+			t.Errorf("%s: volumes = %#v, want %#v", name, got.Volumes, tt.wantVolumes)
 		}
 	}
 }

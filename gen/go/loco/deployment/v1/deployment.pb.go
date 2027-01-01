@@ -102,7 +102,7 @@ const (
 	// Serves this version with a problem, such as a replica that restarted.
 	PlacementStatus_PLACEMENT_STATUS_DEGRADED PlacementStatus = 4
 	// Runs nothing of this version: its build or apply failed, or the controller stopped it. The
-	// placement's problem reason says why: build_failed, apply_failed, image_pull_failed,
+	// placement's problem reason says why: build_failed, apply_failed, image_pull_failed, config_error,
 	// restarts_exhausted or deploy_timeout.
 	PlacementStatus_PLACEMENT_STATUS_FAILED     PlacementStatus = 6
 	PlacementStatus_PLACEMENT_STATUS_CANCELED   PlacementStatus = 7
@@ -466,7 +466,10 @@ type BuildSource struct {
 	// The API sets this from the image config.
 	Entrypoint []string `protobuf:"bytes,4,rep,name=entrypoint,proto3" json:"entrypoint,omitempty"`
 	// The API sets this from the image config.
-	Cmd           []string `protobuf:"bytes,5,rep,name=cmd,proto3" json:"cmd,omitempty"`
+	Cmd []string `protobuf:"bytes,5,rep,name=cmd,proto3" json:"cmd,omitempty"`
+	// The API sets this from the image config of a public image. Unset for a built image, whose build
+	// records it.
+	Volumes       *ImageVolumes `protobuf:"bytes,6,opt,name=volumes,proto3,oneof" json:"volumes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -536,6 +539,60 @@ func (x *BuildSource) GetCmd() []string {
 	return nil
 }
 
+func (x *BuildSource) GetVolumes() *ImageVolumes {
+	if x != nil {
+		return x.Volumes
+	}
+	return nil
+}
+
+// ImageVolumes are the folders an image declares with VOLUME. Each gets a disk that goes with the
+// replica, also inside the folder of a mounted volume. An unset message means they are not recorded; an
+// empty one that the image declares none.
+type ImageVolumes struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Paths         []string               `protobuf:"bytes,1,rep,name=paths,proto3" json:"paths,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ImageVolumes) Reset() {
+	*x = ImageVolumes{}
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ImageVolumes) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ImageVolumes) ProtoMessage() {}
+
+func (x *ImageVolumes) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ImageVolumes.ProtoReflect.Descriptor instead.
+func (*ImageVolumes) Descriptor() ([]byte, []int) {
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ImageVolumes) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
 // ObservabilityConfig controls automatic application SDK environment configuration and trace sampling.
 // Omitted inject_otel defaults to true and omitted trace_sampling to 100.
 type ObservabilityConfig struct {
@@ -549,7 +606,7 @@ type ObservabilityConfig struct {
 
 func (x *ObservabilityConfig) Reset() {
 	*x = ObservabilityConfig{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[3]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -561,7 +618,7 @@ func (x *ObservabilityConfig) String() string {
 func (*ObservabilityConfig) ProtoMessage() {}
 
 func (x *ObservabilityConfig) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[3]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -574,7 +631,7 @@ func (x *ObservabilityConfig) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ObservabilityConfig.ProtoReflect.Descriptor instead.
 func (*ObservabilityConfig) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{3}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ObservabilityConfig) GetInjectOtel() bool {
@@ -630,7 +687,7 @@ type ServiceDeploymentSpec struct {
 
 func (x *ServiceDeploymentSpec) Reset() {
 	*x = ServiceDeploymentSpec{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[4]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -642,7 +699,7 @@ func (x *ServiceDeploymentSpec) String() string {
 func (*ServiceDeploymentSpec) ProtoMessage() {}
 
 func (x *ServiceDeploymentSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[4]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -655,7 +712,7 @@ func (x *ServiceDeploymentSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceDeploymentSpec.ProtoReflect.Descriptor instead.
 func (*ServiceDeploymentSpec) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{4}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ServiceDeploymentSpec) GetBuild() *BuildSource {
@@ -757,7 +814,7 @@ type RegionDeploymentTarget struct {
 
 func (x *RegionDeploymentTarget) Reset() {
 	*x = RegionDeploymentTarget{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[5]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -769,7 +826,7 @@ func (x *RegionDeploymentTarget) String() string {
 func (*RegionDeploymentTarget) ProtoMessage() {}
 
 func (x *RegionDeploymentTarget) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[5]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -782,7 +839,7 @@ func (x *RegionDeploymentTarget) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegionDeploymentTarget.ProtoReflect.Descriptor instead.
 func (*RegionDeploymentTarget) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{5}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *RegionDeploymentTarget) GetCpu() string {
@@ -831,7 +888,7 @@ type ServiceRouting struct {
 
 func (x *ServiceRouting) Reset() {
 	*x = ServiceRouting{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[6]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -843,7 +900,7 @@ func (x *ServiceRouting) String() string {
 func (*ServiceRouting) ProtoMessage() {}
 
 func (x *ServiceRouting) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[6]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -856,7 +913,7 @@ func (x *ServiceRouting) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ServiceRouting.ProtoReflect.Descriptor instead.
 func (*ServiceRouting) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{6}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ServiceRouting) GetPathPrefix() string {
@@ -911,7 +968,7 @@ type JobDeploymentSpec struct {
 
 func (x *JobDeploymentSpec) Reset() {
 	*x = JobDeploymentSpec{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[7]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -923,7 +980,7 @@ func (x *JobDeploymentSpec) String() string {
 func (*JobDeploymentSpec) ProtoMessage() {}
 
 func (x *JobDeploymentSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[7]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -936,7 +993,7 @@ func (x *JobDeploymentSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobDeploymentSpec.ProtoReflect.Descriptor instead.
 func (*JobDeploymentSpec) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{7}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *JobDeploymentSpec) GetBuild() *BuildSource {
@@ -1040,7 +1097,7 @@ type DeploymentSpec struct {
 
 func (x *DeploymentSpec) Reset() {
 	*x = DeploymentSpec{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[8]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1109,7 @@ func (x *DeploymentSpec) String() string {
 func (*DeploymentSpec) ProtoMessage() {}
 
 func (x *DeploymentSpec) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[8]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1122,7 @@ func (x *DeploymentSpec) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentSpec.ProtoReflect.Descriptor instead.
 func (*DeploymentSpec) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{8}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *DeploymentSpec) GetSpec() isDeploymentSpec_Spec {
@@ -1173,7 +1230,7 @@ type Deployment struct {
 
 func (x *Deployment) Reset() {
 	*x = Deployment{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[9]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1185,7 +1242,7 @@ func (x *Deployment) String() string {
 func (*Deployment) ProtoMessage() {}
 
 func (x *Deployment) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[9]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1198,7 +1255,7 @@ func (x *Deployment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Deployment.ProtoReflect.Descriptor instead.
 func (*Deployment) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{9}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *Deployment) GetId() string {
@@ -1356,7 +1413,7 @@ type DeploymentPlacement struct {
 
 func (x *DeploymentPlacement) Reset() {
 	*x = DeploymentPlacement{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[10]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1368,7 +1425,7 @@ func (x *DeploymentPlacement) String() string {
 func (*DeploymentPlacement) ProtoMessage() {}
 
 func (x *DeploymentPlacement) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[10]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1381,7 +1438,7 @@ func (x *DeploymentPlacement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentPlacement.ProtoReflect.Descriptor instead.
 func (*DeploymentPlacement) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{10}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *DeploymentPlacement) GetClusterId() string {
@@ -1513,7 +1570,7 @@ type CreateDeploymentRequest struct {
 
 func (x *CreateDeploymentRequest) Reset() {
 	*x = CreateDeploymentRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[11]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1525,7 +1582,7 @@ func (x *CreateDeploymentRequest) String() string {
 func (*CreateDeploymentRequest) ProtoMessage() {}
 
 func (x *CreateDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[11]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1538,7 +1595,7 @@ func (x *CreateDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*CreateDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{11}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *CreateDeploymentRequest) GetResourceId() string {
@@ -1629,7 +1686,7 @@ type CreateDeploymentResponse struct {
 
 func (x *CreateDeploymentResponse) Reset() {
 	*x = CreateDeploymentResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[12]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1641,7 +1698,7 @@ func (x *CreateDeploymentResponse) String() string {
 func (*CreateDeploymentResponse) ProtoMessage() {}
 
 func (x *CreateDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[12]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1654,7 +1711,7 @@ func (x *CreateDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*CreateDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{12}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *CreateDeploymentResponse) GetDeploymentId() string {
@@ -1681,7 +1738,7 @@ type GetDeploymentRequest struct {
 
 func (x *GetDeploymentRequest) Reset() {
 	*x = GetDeploymentRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[13]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1693,7 +1750,7 @@ func (x *GetDeploymentRequest) String() string {
 func (*GetDeploymentRequest) ProtoMessage() {}
 
 func (x *GetDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[13]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1706,7 +1763,7 @@ func (x *GetDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*GetDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{13}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetDeploymentRequest) GetDeploymentId() string {
@@ -1726,7 +1783,7 @@ type GetDeploymentResponse struct {
 
 func (x *GetDeploymentResponse) Reset() {
 	*x = GetDeploymentResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[14]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1738,7 +1795,7 @@ func (x *GetDeploymentResponse) String() string {
 func (*GetDeploymentResponse) ProtoMessage() {}
 
 func (x *GetDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[14]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1751,7 +1808,7 @@ func (x *GetDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*GetDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{14}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *GetDeploymentResponse) GetDeployment() *Deployment {
@@ -1786,7 +1843,7 @@ type ListDeploymentsRequest struct {
 
 func (x *ListDeploymentsRequest) Reset() {
 	*x = ListDeploymentsRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[15]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1798,7 +1855,7 @@ func (x *ListDeploymentsRequest) String() string {
 func (*ListDeploymentsRequest) ProtoMessage() {}
 
 func (x *ListDeploymentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[15]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1811,7 +1868,7 @@ func (x *ListDeploymentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeploymentsRequest.ProtoReflect.Descriptor instead.
 func (*ListDeploymentsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{15}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListDeploymentsRequest) GetResourceId() string {
@@ -1905,7 +1962,7 @@ type ListDeploymentsResponse struct {
 
 func (x *ListDeploymentsResponse) Reset() {
 	*x = ListDeploymentsResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[16]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1917,7 +1974,7 @@ func (x *ListDeploymentsResponse) String() string {
 func (*ListDeploymentsResponse) ProtoMessage() {}
 
 func (x *ListDeploymentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[16]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1930,7 +1987,7 @@ func (x *ListDeploymentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDeploymentsResponse.ProtoReflect.Descriptor instead.
 func (*ListDeploymentsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{16}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListDeploymentsResponse) GetDeployments() []*Deployment {
@@ -1975,7 +2032,7 @@ type QueryDeploymentBucketsRequest struct {
 
 func (x *QueryDeploymentBucketsRequest) Reset() {
 	*x = QueryDeploymentBucketsRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[17]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1987,7 +2044,7 @@ func (x *QueryDeploymentBucketsRequest) String() string {
 func (*QueryDeploymentBucketsRequest) ProtoMessage() {}
 
 func (x *QueryDeploymentBucketsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[17]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2000,7 +2057,7 @@ func (x *QueryDeploymentBucketsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryDeploymentBucketsRequest.ProtoReflect.Descriptor instead.
 func (*QueryDeploymentBucketsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{17}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *QueryDeploymentBucketsRequest) GetWorkspaceId() string {
@@ -2069,7 +2126,7 @@ type QueryDeploymentBucketsResponse struct {
 
 func (x *QueryDeploymentBucketsResponse) Reset() {
 	*x = QueryDeploymentBucketsResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[18]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2081,7 +2138,7 @@ func (x *QueryDeploymentBucketsResponse) String() string {
 func (*QueryDeploymentBucketsResponse) ProtoMessage() {}
 
 func (x *QueryDeploymentBucketsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[18]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2094,7 +2151,7 @@ func (x *QueryDeploymentBucketsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryDeploymentBucketsResponse.ProtoReflect.Descriptor instead.
 func (*QueryDeploymentBucketsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{18}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *QueryDeploymentBucketsResponse) GetBuckets() []*DeploymentBucket {
@@ -2124,7 +2181,7 @@ type DeploymentBucket struct {
 
 func (x *DeploymentBucket) Reset() {
 	*x = DeploymentBucket{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[19]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2136,7 +2193,7 @@ func (x *DeploymentBucket) String() string {
 func (*DeploymentBucket) ProtoMessage() {}
 
 func (x *DeploymentBucket) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[19]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2149,7 +2206,7 @@ func (x *DeploymentBucket) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentBucket.ProtoReflect.Descriptor instead.
 func (*DeploymentBucket) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{19}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *DeploymentBucket) GetIndex() int32 {
@@ -2204,7 +2261,7 @@ type DeploymentStatusCount struct {
 
 func (x *DeploymentStatusCount) Reset() {
 	*x = DeploymentStatusCount{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[20]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2216,7 +2273,7 @@ func (x *DeploymentStatusCount) String() string {
 func (*DeploymentStatusCount) ProtoMessage() {}
 
 func (x *DeploymentStatusCount) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[20]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2229,7 +2286,7 @@ func (x *DeploymentStatusCount) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentStatusCount.ProtoReflect.Descriptor instead.
 func (*DeploymentStatusCount) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{20}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *DeploymentStatusCount) GetStatus() DeploymentStatus {
@@ -2261,7 +2318,7 @@ type DeploymentBucketEntry struct {
 
 func (x *DeploymentBucketEntry) Reset() {
 	*x = DeploymentBucketEntry{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[21]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2273,7 +2330,7 @@ func (x *DeploymentBucketEntry) String() string {
 func (*DeploymentBucketEntry) ProtoMessage() {}
 
 func (x *DeploymentBucketEntry) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[21]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2286,7 +2343,7 @@ func (x *DeploymentBucketEntry) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeploymentBucketEntry.ProtoReflect.Descriptor instead.
 func (*DeploymentBucketEntry) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{21}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *DeploymentBucketEntry) GetId() string {
@@ -2363,7 +2420,7 @@ type Replica struct {
 
 func (x *Replica) Reset() {
 	*x = Replica{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[22]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2375,7 +2432,7 @@ func (x *Replica) String() string {
 func (*Replica) ProtoMessage() {}
 
 func (x *Replica) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[22]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2388,7 +2445,7 @@ func (x *Replica) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Replica.ProtoReflect.Descriptor instead.
 func (*Replica) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{22}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *Replica) GetUid() string {
@@ -2518,7 +2575,7 @@ type FailurePolicy struct {
 
 func (x *FailurePolicy) Reset() {
 	*x = FailurePolicy{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[23]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2530,7 +2587,7 @@ func (x *FailurePolicy) String() string {
 func (*FailurePolicy) ProtoMessage() {}
 
 func (x *FailurePolicy) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[23]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2543,7 +2600,7 @@ func (x *FailurePolicy) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FailurePolicy.ProtoReflect.Descriptor instead.
 func (*FailurePolicy) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{23}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *FailurePolicy) GetRestartPolicy() RestartPolicy {
@@ -2580,7 +2637,7 @@ type ReplicaRestart struct {
 
 func (x *ReplicaRestart) Reset() {
 	*x = ReplicaRestart{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[24]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2592,7 +2649,7 @@ func (x *ReplicaRestart) String() string {
 func (*ReplicaRestart) ProtoMessage() {}
 
 func (x *ReplicaRestart) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[24]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2605,7 +2662,7 @@ func (x *ReplicaRestart) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplicaRestart.ProtoReflect.Descriptor instead.
 func (*ReplicaRestart) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{24}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *ReplicaRestart) GetAt() *timestamppb.Timestamp {
@@ -2642,7 +2699,7 @@ type ReplicaExit struct {
 
 func (x *ReplicaExit) Reset() {
 	*x = ReplicaExit{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[25]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2654,7 +2711,7 @@ func (x *ReplicaExit) String() string {
 func (*ReplicaExit) ProtoMessage() {}
 
 func (x *ReplicaExit) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[25]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2667,7 +2724,7 @@ func (x *ReplicaExit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReplicaExit.ProtoReflect.Descriptor instead.
 func (*ReplicaExit) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{25}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ReplicaExit) GetReason() string {
@@ -2706,7 +2763,7 @@ type ProblemFacts struct {
 
 func (x *ProblemFacts) Reset() {
 	*x = ProblemFacts{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[26]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2718,7 +2775,7 @@ func (x *ProblemFacts) String() string {
 func (*ProblemFacts) ProtoMessage() {}
 
 func (x *ProblemFacts) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[26]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2731,7 +2788,7 @@ func (x *ProblemFacts) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProblemFacts.ProtoReflect.Descriptor instead.
 func (*ProblemFacts) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{26}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *ProblemFacts) GetExitCode() int32 {
@@ -2774,7 +2831,7 @@ type Problem struct {
 
 func (x *Problem) Reset() {
 	*x = Problem{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[27]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2786,7 +2843,7 @@ func (x *Problem) String() string {
 func (*Problem) ProtoMessage() {}
 
 func (x *Problem) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[27]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2799,7 +2856,7 @@ func (x *Problem) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Problem.ProtoReflect.Descriptor instead.
 func (*Problem) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{27}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *Problem) GetReason() string {
@@ -2870,7 +2927,7 @@ type Activity struct {
 
 func (x *Activity) Reset() {
 	*x = Activity{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[28]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2882,7 +2939,7 @@ func (x *Activity) String() string {
 func (*Activity) ProtoMessage() {}
 
 func (x *Activity) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[28]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2895,7 +2952,7 @@ func (x *Activity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Activity.ProtoReflect.Descriptor instead.
 func (*Activity) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{28}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *Activity) GetSeq() int64 {
@@ -2971,7 +3028,7 @@ type WatchDeploymentRequest struct {
 
 func (x *WatchDeploymentRequest) Reset() {
 	*x = WatchDeploymentRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[29]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2983,7 +3040,7 @@ func (x *WatchDeploymentRequest) String() string {
 func (*WatchDeploymentRequest) ProtoMessage() {}
 
 func (x *WatchDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[29]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2996,7 +3053,7 @@ func (x *WatchDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*WatchDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{29}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *WatchDeploymentRequest) GetDeploymentId() string {
@@ -3024,7 +3081,7 @@ type WatchDeploymentResponse struct {
 
 func (x *WatchDeploymentResponse) Reset() {
 	*x = WatchDeploymentResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[30]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3036,7 +3093,7 @@ func (x *WatchDeploymentResponse) String() string {
 func (*WatchDeploymentResponse) ProtoMessage() {}
 
 func (x *WatchDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[30]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3049,7 +3106,7 @@ func (x *WatchDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*WatchDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{30}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *WatchDeploymentResponse) GetDeployment() *Deployment {
@@ -3083,7 +3140,7 @@ type DeleteDeploymentRequest struct {
 
 func (x *DeleteDeploymentRequest) Reset() {
 	*x = DeleteDeploymentRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[31]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3095,7 +3152,7 @@ func (x *DeleteDeploymentRequest) String() string {
 func (*DeleteDeploymentRequest) ProtoMessage() {}
 
 func (x *DeleteDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[31]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3108,7 +3165,7 @@ func (x *DeleteDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*DeleteDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{31}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *DeleteDeploymentRequest) GetDeploymentId() string {
@@ -3127,7 +3184,7 @@ type DeleteDeploymentResponse struct {
 
 func (x *DeleteDeploymentResponse) Reset() {
 	*x = DeleteDeploymentResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[32]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3139,7 +3196,7 @@ func (x *DeleteDeploymentResponse) String() string {
 func (*DeleteDeploymentResponse) ProtoMessage() {}
 
 func (x *DeleteDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[32]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3152,7 +3209,7 @@ func (x *DeleteDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*DeleteDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{32}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{33}
 }
 
 type CancelDeploymentRequest struct {
@@ -3166,7 +3223,7 @@ type CancelDeploymentRequest struct {
 
 func (x *CancelDeploymentRequest) Reset() {
 	*x = CancelDeploymentRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[33]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3178,7 +3235,7 @@ func (x *CancelDeploymentRequest) String() string {
 func (*CancelDeploymentRequest) ProtoMessage() {}
 
 func (x *CancelDeploymentRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[33]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3191,7 +3248,7 @@ func (x *CancelDeploymentRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelDeploymentRequest.ProtoReflect.Descriptor instead.
 func (*CancelDeploymentRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{33}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *CancelDeploymentRequest) GetDeploymentId() string {
@@ -3218,7 +3275,7 @@ type CancelDeploymentResponse struct {
 
 func (x *CancelDeploymentResponse) Reset() {
 	*x = CancelDeploymentResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[34]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3230,7 +3287,7 @@ func (x *CancelDeploymentResponse) String() string {
 func (*CancelDeploymentResponse) ProtoMessage() {}
 
 func (x *CancelDeploymentResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[34]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3243,7 +3300,7 @@ func (x *CancelDeploymentResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelDeploymentResponse.ProtoReflect.Descriptor instead.
 func (*CancelDeploymentResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{34}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *CancelDeploymentResponse) GetRollbackDeploymentIds() []string {
@@ -3262,7 +3319,7 @@ type GetDeploymentCancelImpactRequest struct {
 
 func (x *GetDeploymentCancelImpactRequest) Reset() {
 	*x = GetDeploymentCancelImpactRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[35]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3274,7 +3331,7 @@ func (x *GetDeploymentCancelImpactRequest) String() string {
 func (*GetDeploymentCancelImpactRequest) ProtoMessage() {}
 
 func (x *GetDeploymentCancelImpactRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[35]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3287,7 +3344,7 @@ func (x *GetDeploymentCancelImpactRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDeploymentCancelImpactRequest.ProtoReflect.Descriptor instead.
 func (*GetDeploymentCancelImpactRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{35}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetDeploymentCancelImpactRequest) GetDeploymentId() string {
@@ -3307,7 +3364,7 @@ type GetDeploymentCancelImpactResponse struct {
 
 func (x *GetDeploymentCancelImpactResponse) Reset() {
 	*x = GetDeploymentCancelImpactResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[36]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3319,7 +3376,7 @@ func (x *GetDeploymentCancelImpactResponse) String() string {
 func (*GetDeploymentCancelImpactResponse) ProtoMessage() {}
 
 func (x *GetDeploymentCancelImpactResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[36]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3332,7 +3389,7 @@ func (x *GetDeploymentCancelImpactResponse) ProtoReflect() protoreflect.Message 
 
 // Deprecated: Use GetDeploymentCancelImpactResponse.ProtoReflect.Descriptor instead.
 func (*GetDeploymentCancelImpactResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{36}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetDeploymentCancelImpactResponse) GetFinishedRegions() []*FinishedRegion {
@@ -3354,7 +3411,7 @@ type FinishedRegion struct {
 
 func (x *FinishedRegion) Reset() {
 	*x = FinishedRegion{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[37]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3366,7 +3423,7 @@ func (x *FinishedRegion) String() string {
 func (*FinishedRegion) ProtoMessage() {}
 
 func (x *FinishedRegion) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[37]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3379,7 +3436,7 @@ func (x *FinishedRegion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FinishedRegion.ProtoReflect.Descriptor instead.
 func (*FinishedRegion) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{37}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *FinishedRegion) GetRegion() string {
@@ -3406,7 +3463,7 @@ type ResolveImageRequest struct {
 
 func (x *ResolveImageRequest) Reset() {
 	*x = ResolveImageRequest{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[38]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3418,7 +3475,7 @@ func (x *ResolveImageRequest) String() string {
 func (*ResolveImageRequest) ProtoMessage() {}
 
 func (x *ResolveImageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[38]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3431,7 +3488,7 @@ func (x *ResolveImageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveImageRequest.ProtoReflect.Descriptor instead.
 func (*ResolveImageRequest) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{38}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ResolveImageRequest) GetWorkspaceId() string {
@@ -3463,7 +3520,7 @@ type ResolveImageResponse struct {
 
 func (x *ResolveImageResponse) Reset() {
 	*x = ResolveImageResponse{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[39]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3475,7 +3532,7 @@ func (x *ResolveImageResponse) String() string {
 func (*ResolveImageResponse) ProtoMessage() {}
 
 func (x *ResolveImageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[39]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3488,7 +3545,7 @@ func (x *ResolveImageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveImageResponse.ProtoReflect.Descriptor instead.
 func (*ResolveImageResponse) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{39}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *ResolveImageResponse) GetImage() string {
@@ -3532,7 +3589,7 @@ type SourceCommit struct {
 
 func (x *SourceCommit) Reset() {
 	*x = SourceCommit{}
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[40]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3544,7 +3601,7 @@ func (x *SourceCommit) String() string {
 func (*SourceCommit) ProtoMessage() {}
 
 func (x *SourceCommit) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[40]
+	mi := &file_loco_deployment_v1_deployment_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3557,7 +3614,7 @@ func (x *SourceCommit) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SourceCommit.ProtoReflect.Descriptor instead.
 func (*SourceCommit) Descriptor() ([]byte, []int) {
-	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{40}
+	return file_loco_deployment_v1_deployment_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *SourceCommit) GetSha() string {
@@ -3597,7 +3654,7 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\n" +
 	"cpu_target\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18d(\x00H\x00R\tcpuTarget\x88\x01\x01:\x9a\x01\xbaH\x96\x01\x1a\x93\x01\n" +
 	"\x17scalers.target_required\x128enabled autoscaling needs a CPU target between 1 and 100\x1a>!this.enabled || (has(this.cpu_target) && this.cpu_target > 0)B\r\n" +
-	"\v_cpu_target\"\x89\x02\n" +
+	"\v_cpu_target\"\xd6\x02\n" +
 	"\vBuildSource\x12\x1b\n" +
 	"\x04type\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04type\x12t\n" +
 	"\x05image\x18\x02 \x01(\tB^\xbaH[\xd8\x01\x01rV2T^([a-z0-9\\-._]+(:[0-9]+)?(/[a-z0-9\\-._]+)*)(:[a-z0-9\\-._]+)?(@sha256:[a-f0-9]{64})?$R\x05image\x12(\n" +
@@ -3605,8 +3662,13 @@ const file_loco_deployment_v1_deployment_proto_rawDesc = "" +
 	"\n" +
 	"entrypoint\x18\x04 \x03(\tR\n" +
 	"entrypoint\x12\x10\n" +
-	"\x03cmd\x18\x05 \x03(\tR\x03cmdB\v\n" +
-	"\t_build_id\"\x95\x01\n" +
+	"\x03cmd\x18\x05 \x03(\tR\x03cmd\x12?\n" +
+	"\avolumes\x18\x06 \x01(\v2 .loco.deployment.v1.ImageVolumesH\x01R\avolumes\x88\x01\x01B\v\n" +
+	"\t_build_idB\n" +
+	"\n" +
+	"\b_volumes\"$\n" +
+	"\fImageVolumes\x12\x14\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\"\x95\x01\n" +
 	"\x13ObservabilityConfig\x12$\n" +
 	"\vinject_otel\x18\x01 \x01(\bH\x00R\n" +
 	"injectOtel\x88\x01\x01\x125\n" +
@@ -3978,7 +4040,7 @@ func file_loco_deployment_v1_deployment_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_deployment_v1_deployment_proto_enumTypes = make([]protoimpl.EnumInfo, 5)
-var file_loco_deployment_v1_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
+var file_loco_deployment_v1_deployment_proto_msgTypes = make([]protoimpl.MessageInfo, 46)
 var file_loco_deployment_v1_deployment_proto_goTypes = []any{
 	(DeploymentStatus)(0),                     // 0: loco.deployment.v1.DeploymentStatus
 	(PlacementStatus)(0),                      // 1: loco.deployment.v1.PlacementStatus
@@ -3988,154 +4050,156 @@ var file_loco_deployment_v1_deployment_proto_goTypes = []any{
 	(*HealthCheckConfig)(nil),                 // 5: loco.deployment.v1.HealthCheckConfig
 	(*Scalers)(nil),                           // 6: loco.deployment.v1.Scalers
 	(*BuildSource)(nil),                       // 7: loco.deployment.v1.BuildSource
-	(*ObservabilityConfig)(nil),               // 8: loco.deployment.v1.ObservabilityConfig
-	(*ServiceDeploymentSpec)(nil),             // 9: loco.deployment.v1.ServiceDeploymentSpec
-	(*RegionDeploymentTarget)(nil),            // 10: loco.deployment.v1.RegionDeploymentTarget
-	(*ServiceRouting)(nil),                    // 11: loco.deployment.v1.ServiceRouting
-	(*JobDeploymentSpec)(nil),                 // 12: loco.deployment.v1.JobDeploymentSpec
-	(*DeploymentSpec)(nil),                    // 13: loco.deployment.v1.DeploymentSpec
-	(*Deployment)(nil),                        // 14: loco.deployment.v1.Deployment
-	(*DeploymentPlacement)(nil),               // 15: loco.deployment.v1.DeploymentPlacement
-	(*CreateDeploymentRequest)(nil),           // 16: loco.deployment.v1.CreateDeploymentRequest
-	(*CreateDeploymentResponse)(nil),          // 17: loco.deployment.v1.CreateDeploymentResponse
-	(*GetDeploymentRequest)(nil),              // 18: loco.deployment.v1.GetDeploymentRequest
-	(*GetDeploymentResponse)(nil),             // 19: loco.deployment.v1.GetDeploymentResponse
-	(*ListDeploymentsRequest)(nil),            // 20: loco.deployment.v1.ListDeploymentsRequest
-	(*ListDeploymentsResponse)(nil),           // 21: loco.deployment.v1.ListDeploymentsResponse
-	(*QueryDeploymentBucketsRequest)(nil),     // 22: loco.deployment.v1.QueryDeploymentBucketsRequest
-	(*QueryDeploymentBucketsResponse)(nil),    // 23: loco.deployment.v1.QueryDeploymentBucketsResponse
-	(*DeploymentBucket)(nil),                  // 24: loco.deployment.v1.DeploymentBucket
-	(*DeploymentStatusCount)(nil),             // 25: loco.deployment.v1.DeploymentStatusCount
-	(*DeploymentBucketEntry)(nil),             // 26: loco.deployment.v1.DeploymentBucketEntry
-	(*Replica)(nil),                           // 27: loco.deployment.v1.Replica
-	(*FailurePolicy)(nil),                     // 28: loco.deployment.v1.FailurePolicy
-	(*ReplicaRestart)(nil),                    // 29: loco.deployment.v1.ReplicaRestart
-	(*ReplicaExit)(nil),                       // 30: loco.deployment.v1.ReplicaExit
-	(*ProblemFacts)(nil),                      // 31: loco.deployment.v1.ProblemFacts
-	(*Problem)(nil),                           // 32: loco.deployment.v1.Problem
-	(*Activity)(nil),                          // 33: loco.deployment.v1.Activity
-	(*WatchDeploymentRequest)(nil),            // 34: loco.deployment.v1.WatchDeploymentRequest
-	(*WatchDeploymentResponse)(nil),           // 35: loco.deployment.v1.WatchDeploymentResponse
-	(*DeleteDeploymentRequest)(nil),           // 36: loco.deployment.v1.DeleteDeploymentRequest
-	(*DeleteDeploymentResponse)(nil),          // 37: loco.deployment.v1.DeleteDeploymentResponse
-	(*CancelDeploymentRequest)(nil),           // 38: loco.deployment.v1.CancelDeploymentRequest
-	(*CancelDeploymentResponse)(nil),          // 39: loco.deployment.v1.CancelDeploymentResponse
-	(*GetDeploymentCancelImpactRequest)(nil),  // 40: loco.deployment.v1.GetDeploymentCancelImpactRequest
-	(*GetDeploymentCancelImpactResponse)(nil), // 41: loco.deployment.v1.GetDeploymentCancelImpactResponse
-	(*FinishedRegion)(nil),                    // 42: loco.deployment.v1.FinishedRegion
-	(*ResolveImageRequest)(nil),               // 43: loco.deployment.v1.ResolveImageRequest
-	(*ResolveImageResponse)(nil),              // 44: loco.deployment.v1.ResolveImageResponse
-	(*SourceCommit)(nil),                      // 45: loco.deployment.v1.SourceCommit
-	nil,                                       // 46: loco.deployment.v1.ServiceDeploymentSpec.EnvEntry
-	nil,                                       // 47: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
-	nil,                                       // 48: loco.deployment.v1.JobDeploymentSpec.EnvEntry
-	nil,                                       // 49: loco.deployment.v1.JobDeploymentSpec.RegionsEntry
-	(*VolumeMount)(nil),                       // 50: loco.deployment.v1.VolumeMount
-	(*BucketSpec)(nil),                        // 51: loco.deployment.v1.BucketSpec
-	(*VolumeSpec)(nil),                        // 52: loco.deployment.v1.VolumeSpec
-	(*timestamppb.Timestamp)(nil),             // 53: google.protobuf.Timestamp
-	(*v1.PrincipalSnapshot)(nil),              // 54: loco.audit.v1.PrincipalSnapshot
-	(*fieldmaskpb.FieldMask)(nil),             // 55: google.protobuf.FieldMask
+	(*ImageVolumes)(nil),                      // 8: loco.deployment.v1.ImageVolumes
+	(*ObservabilityConfig)(nil),               // 9: loco.deployment.v1.ObservabilityConfig
+	(*ServiceDeploymentSpec)(nil),             // 10: loco.deployment.v1.ServiceDeploymentSpec
+	(*RegionDeploymentTarget)(nil),            // 11: loco.deployment.v1.RegionDeploymentTarget
+	(*ServiceRouting)(nil),                    // 12: loco.deployment.v1.ServiceRouting
+	(*JobDeploymentSpec)(nil),                 // 13: loco.deployment.v1.JobDeploymentSpec
+	(*DeploymentSpec)(nil),                    // 14: loco.deployment.v1.DeploymentSpec
+	(*Deployment)(nil),                        // 15: loco.deployment.v1.Deployment
+	(*DeploymentPlacement)(nil),               // 16: loco.deployment.v1.DeploymentPlacement
+	(*CreateDeploymentRequest)(nil),           // 17: loco.deployment.v1.CreateDeploymentRequest
+	(*CreateDeploymentResponse)(nil),          // 18: loco.deployment.v1.CreateDeploymentResponse
+	(*GetDeploymentRequest)(nil),              // 19: loco.deployment.v1.GetDeploymentRequest
+	(*GetDeploymentResponse)(nil),             // 20: loco.deployment.v1.GetDeploymentResponse
+	(*ListDeploymentsRequest)(nil),            // 21: loco.deployment.v1.ListDeploymentsRequest
+	(*ListDeploymentsResponse)(nil),           // 22: loco.deployment.v1.ListDeploymentsResponse
+	(*QueryDeploymentBucketsRequest)(nil),     // 23: loco.deployment.v1.QueryDeploymentBucketsRequest
+	(*QueryDeploymentBucketsResponse)(nil),    // 24: loco.deployment.v1.QueryDeploymentBucketsResponse
+	(*DeploymentBucket)(nil),                  // 25: loco.deployment.v1.DeploymentBucket
+	(*DeploymentStatusCount)(nil),             // 26: loco.deployment.v1.DeploymentStatusCount
+	(*DeploymentBucketEntry)(nil),             // 27: loco.deployment.v1.DeploymentBucketEntry
+	(*Replica)(nil),                           // 28: loco.deployment.v1.Replica
+	(*FailurePolicy)(nil),                     // 29: loco.deployment.v1.FailurePolicy
+	(*ReplicaRestart)(nil),                    // 30: loco.deployment.v1.ReplicaRestart
+	(*ReplicaExit)(nil),                       // 31: loco.deployment.v1.ReplicaExit
+	(*ProblemFacts)(nil),                      // 32: loco.deployment.v1.ProblemFacts
+	(*Problem)(nil),                           // 33: loco.deployment.v1.Problem
+	(*Activity)(nil),                          // 34: loco.deployment.v1.Activity
+	(*WatchDeploymentRequest)(nil),            // 35: loco.deployment.v1.WatchDeploymentRequest
+	(*WatchDeploymentResponse)(nil),           // 36: loco.deployment.v1.WatchDeploymentResponse
+	(*DeleteDeploymentRequest)(nil),           // 37: loco.deployment.v1.DeleteDeploymentRequest
+	(*DeleteDeploymentResponse)(nil),          // 38: loco.deployment.v1.DeleteDeploymentResponse
+	(*CancelDeploymentRequest)(nil),           // 39: loco.deployment.v1.CancelDeploymentRequest
+	(*CancelDeploymentResponse)(nil),          // 40: loco.deployment.v1.CancelDeploymentResponse
+	(*GetDeploymentCancelImpactRequest)(nil),  // 41: loco.deployment.v1.GetDeploymentCancelImpactRequest
+	(*GetDeploymentCancelImpactResponse)(nil), // 42: loco.deployment.v1.GetDeploymentCancelImpactResponse
+	(*FinishedRegion)(nil),                    // 43: loco.deployment.v1.FinishedRegion
+	(*ResolveImageRequest)(nil),               // 44: loco.deployment.v1.ResolveImageRequest
+	(*ResolveImageResponse)(nil),              // 45: loco.deployment.v1.ResolveImageResponse
+	(*SourceCommit)(nil),                      // 46: loco.deployment.v1.SourceCommit
+	nil,                                       // 47: loco.deployment.v1.ServiceDeploymentSpec.EnvEntry
+	nil,                                       // 48: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
+	nil,                                       // 49: loco.deployment.v1.JobDeploymentSpec.EnvEntry
+	nil,                                       // 50: loco.deployment.v1.JobDeploymentSpec.RegionsEntry
+	(*VolumeMount)(nil),                       // 51: loco.deployment.v1.VolumeMount
+	(*BucketSpec)(nil),                        // 52: loco.deployment.v1.BucketSpec
+	(*VolumeSpec)(nil),                        // 53: loco.deployment.v1.VolumeSpec
+	(*timestamppb.Timestamp)(nil),             // 54: google.protobuf.Timestamp
+	(*v1.PrincipalSnapshot)(nil),              // 55: loco.audit.v1.PrincipalSnapshot
+	(*fieldmaskpb.FieldMask)(nil),             // 56: google.protobuf.FieldMask
 }
 var file_loco_deployment_v1_deployment_proto_depIdxs = []int32{
-	7,  // 0: loco.deployment.v1.ServiceDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
-	5,  // 1: loco.deployment.v1.ServiceDeploymentSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
-	46, // 2: loco.deployment.v1.ServiceDeploymentSpec.env:type_name -> loco.deployment.v1.ServiceDeploymentSpec.EnvEntry
-	11, // 3: loco.deployment.v1.ServiceDeploymentSpec.routing:type_name -> loco.deployment.v1.ServiceRouting
-	8,  // 4: loco.deployment.v1.ServiceDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	47, // 5: loco.deployment.v1.ServiceDeploymentSpec.regions:type_name -> loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
-	28, // 6: loco.deployment.v1.ServiceDeploymentSpec.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	50, // 7: loco.deployment.v1.ServiceDeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeMount
-	6,  // 8: loco.deployment.v1.RegionDeploymentTarget.scalers:type_name -> loco.deployment.v1.Scalers
-	7,  // 9: loco.deployment.v1.JobDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
-	48, // 10: loco.deployment.v1.JobDeploymentSpec.env:type_name -> loco.deployment.v1.JobDeploymentSpec.EnvEntry
-	8,  // 11: loco.deployment.v1.JobDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
-	49, // 12: loco.deployment.v1.JobDeploymentSpec.regions:type_name -> loco.deployment.v1.JobDeploymentSpec.RegionsEntry
-	50, // 13: loco.deployment.v1.JobDeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeMount
-	9,  // 14: loco.deployment.v1.DeploymentSpec.service:type_name -> loco.deployment.v1.ServiceDeploymentSpec
-	12, // 15: loco.deployment.v1.DeploymentSpec.job:type_name -> loco.deployment.v1.JobDeploymentSpec
-	51, // 16: loco.deployment.v1.DeploymentSpec.bucket:type_name -> loco.deployment.v1.BucketSpec
-	52, // 17: loco.deployment.v1.DeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeSpec
-	0,  // 18: loco.deployment.v1.Deployment.status:type_name -> loco.deployment.v1.DeploymentStatus
-	53, // 19: loco.deployment.v1.Deployment.created_at:type_name -> google.protobuf.Timestamp
-	53, // 20: loco.deployment.v1.Deployment.started_at:type_name -> google.protobuf.Timestamp
-	53, // 21: loco.deployment.v1.Deployment.completed_at:type_name -> google.protobuf.Timestamp
-	53, // 22: loco.deployment.v1.Deployment.updated_at:type_name -> google.protobuf.Timestamp
-	13, // 23: loco.deployment.v1.Deployment.spec:type_name -> loco.deployment.v1.DeploymentSpec
-	45, // 24: loco.deployment.v1.Deployment.commit:type_name -> loco.deployment.v1.SourceCommit
-	15, // 25: loco.deployment.v1.Deployment.placements:type_name -> loco.deployment.v1.DeploymentPlacement
-	2,  // 26: loco.deployment.v1.Deployment.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
-	7,  // 27: loco.deployment.v1.Deployment.build:type_name -> loco.deployment.v1.BuildSource
-	54, // 28: loco.deployment.v1.Deployment.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	54, // 29: loco.deployment.v1.Deployment.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
-	1,  // 30: loco.deployment.v1.DeploymentPlacement.status:type_name -> loco.deployment.v1.PlacementStatus
-	53, // 31: loco.deployment.v1.DeploymentPlacement.started_at:type_name -> google.protobuf.Timestamp
-	53, // 32: loco.deployment.v1.DeploymentPlacement.completed_at:type_name -> google.protobuf.Timestamp
-	32, // 33: loco.deployment.v1.DeploymentPlacement.problem:type_name -> loco.deployment.v1.Problem
-	27, // 34: loco.deployment.v1.DeploymentPlacement.replicas:type_name -> loco.deployment.v1.Replica
-	13, // 35: loco.deployment.v1.CreateDeploymentRequest.spec:type_name -> loco.deployment.v1.DeploymentSpec
-	45, // 36: loco.deployment.v1.CreateDeploymentRequest.commit:type_name -> loco.deployment.v1.SourceCommit
-	2,  // 37: loco.deployment.v1.CreateDeploymentRequest.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
-	55, // 38: loco.deployment.v1.CreateDeploymentRequest.save_mask:type_name -> google.protobuf.FieldMask
-	7,  // 39: loco.deployment.v1.CreateDeploymentResponse.build:type_name -> loco.deployment.v1.BuildSource
-	14, // 40: loco.deployment.v1.GetDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
-	53, // 41: loco.deployment.v1.ListDeploymentsRequest.start_time:type_name -> google.protobuf.Timestamp
-	53, // 42: loco.deployment.v1.ListDeploymentsRequest.end_time:type_name -> google.protobuf.Timestamp
-	0,  // 43: loco.deployment.v1.ListDeploymentsRequest.statuses:type_name -> loco.deployment.v1.DeploymentStatus
-	3,  // 44: loco.deployment.v1.ListDeploymentsRequest.view:type_name -> loco.deployment.v1.DeploymentListView
-	14, // 45: loco.deployment.v1.ListDeploymentsResponse.deployments:type_name -> loco.deployment.v1.Deployment
-	53, // 46: loco.deployment.v1.QueryDeploymentBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
-	53, // 47: loco.deployment.v1.QueryDeploymentBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
-	24, // 48: loco.deployment.v1.QueryDeploymentBucketsResponse.buckets:type_name -> loco.deployment.v1.DeploymentBucket
-	53, // 49: loco.deployment.v1.DeploymentBucket.mean_created_at:type_name -> google.protobuf.Timestamp
-	25, // 50: loco.deployment.v1.DeploymentBucket.status_counts:type_name -> loco.deployment.v1.DeploymentStatusCount
-	26, // 51: loco.deployment.v1.DeploymentBucket.deployments:type_name -> loco.deployment.v1.DeploymentBucketEntry
-	0,  // 52: loco.deployment.v1.DeploymentStatusCount.status:type_name -> loco.deployment.v1.DeploymentStatus
-	0,  // 53: loco.deployment.v1.DeploymentBucketEntry.status:type_name -> loco.deployment.v1.DeploymentStatus
-	53, // 54: loco.deployment.v1.DeploymentBucketEntry.created_at:type_name -> google.protobuf.Timestamp
-	53, // 55: loco.deployment.v1.Replica.state_since:type_name -> google.protobuf.Timestamp
-	53, // 56: loco.deployment.v1.Replica.state_deadline:type_name -> google.protobuf.Timestamp
-	53, // 57: loco.deployment.v1.Replica.started_at:type_name -> google.protobuf.Timestamp
-	30, // 58: loco.deployment.v1.Replica.last_exit:type_name -> loco.deployment.v1.ReplicaExit
-	53, // 59: loco.deployment.v1.Replica.restarts_at:type_name -> google.protobuf.Timestamp
-	29, // 60: loco.deployment.v1.Replica.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
-	28, // 61: loco.deployment.v1.Replica.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
-	4,  // 62: loco.deployment.v1.FailurePolicy.restart_policy:type_name -> loco.deployment.v1.RestartPolicy
-	53, // 63: loco.deployment.v1.ReplicaRestart.at:type_name -> google.protobuf.Timestamp
-	53, // 64: loco.deployment.v1.ReplicaExit.finished_at:type_name -> google.protobuf.Timestamp
-	53, // 65: loco.deployment.v1.Problem.since:type_name -> google.protobuf.Timestamp
-	31, // 66: loco.deployment.v1.Problem.facts:type_name -> loco.deployment.v1.ProblemFacts
-	53, // 67: loco.deployment.v1.Activity.at:type_name -> google.protobuf.Timestamp
-	31, // 68: loco.deployment.v1.Activity.facts:type_name -> loco.deployment.v1.ProblemFacts
-	14, // 69: loco.deployment.v1.WatchDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
-	33, // 70: loco.deployment.v1.WatchDeploymentResponse.activity:type_name -> loco.deployment.v1.Activity
-	42, // 71: loco.deployment.v1.GetDeploymentCancelImpactResponse.finished_regions:type_name -> loco.deployment.v1.FinishedRegion
-	14, // 72: loco.deployment.v1.FinishedRegion.previous:type_name -> loco.deployment.v1.Deployment
-	10, // 73: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
-	10, // 74: loco.deployment.v1.JobDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
-	16, // 75: loco.deployment.v1.DeploymentService.CreateDeployment:input_type -> loco.deployment.v1.CreateDeploymentRequest
-	18, // 76: loco.deployment.v1.DeploymentService.GetDeployment:input_type -> loco.deployment.v1.GetDeploymentRequest
-	20, // 77: loco.deployment.v1.DeploymentService.ListDeployments:input_type -> loco.deployment.v1.ListDeploymentsRequest
-	22, // 78: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:input_type -> loco.deployment.v1.QueryDeploymentBucketsRequest
-	34, // 79: loco.deployment.v1.DeploymentService.WatchDeployment:input_type -> loco.deployment.v1.WatchDeploymentRequest
-	36, // 80: loco.deployment.v1.DeploymentService.DeleteDeployment:input_type -> loco.deployment.v1.DeleteDeploymentRequest
-	38, // 81: loco.deployment.v1.DeploymentService.CancelDeployment:input_type -> loco.deployment.v1.CancelDeploymentRequest
-	40, // 82: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:input_type -> loco.deployment.v1.GetDeploymentCancelImpactRequest
-	43, // 83: loco.deployment.v1.DeploymentService.ResolveImage:input_type -> loco.deployment.v1.ResolveImageRequest
-	17, // 84: loco.deployment.v1.DeploymentService.CreateDeployment:output_type -> loco.deployment.v1.CreateDeploymentResponse
-	19, // 85: loco.deployment.v1.DeploymentService.GetDeployment:output_type -> loco.deployment.v1.GetDeploymentResponse
-	21, // 86: loco.deployment.v1.DeploymentService.ListDeployments:output_type -> loco.deployment.v1.ListDeploymentsResponse
-	23, // 87: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:output_type -> loco.deployment.v1.QueryDeploymentBucketsResponse
-	35, // 88: loco.deployment.v1.DeploymentService.WatchDeployment:output_type -> loco.deployment.v1.WatchDeploymentResponse
-	37, // 89: loco.deployment.v1.DeploymentService.DeleteDeployment:output_type -> loco.deployment.v1.DeleteDeploymentResponse
-	39, // 90: loco.deployment.v1.DeploymentService.CancelDeployment:output_type -> loco.deployment.v1.CancelDeploymentResponse
-	41, // 91: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:output_type -> loco.deployment.v1.GetDeploymentCancelImpactResponse
-	44, // 92: loco.deployment.v1.DeploymentService.ResolveImage:output_type -> loco.deployment.v1.ResolveImageResponse
-	84, // [84:93] is the sub-list for method output_type
-	75, // [75:84] is the sub-list for method input_type
-	75, // [75:75] is the sub-list for extension type_name
-	75, // [75:75] is the sub-list for extension extendee
-	0,  // [0:75] is the sub-list for field type_name
+	8,  // 0: loco.deployment.v1.BuildSource.volumes:type_name -> loco.deployment.v1.ImageVolumes
+	7,  // 1: loco.deployment.v1.ServiceDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
+	5,  // 2: loco.deployment.v1.ServiceDeploymentSpec.health_check:type_name -> loco.deployment.v1.HealthCheckConfig
+	47, // 3: loco.deployment.v1.ServiceDeploymentSpec.env:type_name -> loco.deployment.v1.ServiceDeploymentSpec.EnvEntry
+	12, // 4: loco.deployment.v1.ServiceDeploymentSpec.routing:type_name -> loco.deployment.v1.ServiceRouting
+	9,  // 5: loco.deployment.v1.ServiceDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	48, // 6: loco.deployment.v1.ServiceDeploymentSpec.regions:type_name -> loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry
+	29, // 7: loco.deployment.v1.ServiceDeploymentSpec.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	51, // 8: loco.deployment.v1.ServiceDeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeMount
+	6,  // 9: loco.deployment.v1.RegionDeploymentTarget.scalers:type_name -> loco.deployment.v1.Scalers
+	7,  // 10: loco.deployment.v1.JobDeploymentSpec.build:type_name -> loco.deployment.v1.BuildSource
+	49, // 11: loco.deployment.v1.JobDeploymentSpec.env:type_name -> loco.deployment.v1.JobDeploymentSpec.EnvEntry
+	9,  // 12: loco.deployment.v1.JobDeploymentSpec.observability:type_name -> loco.deployment.v1.ObservabilityConfig
+	50, // 13: loco.deployment.v1.JobDeploymentSpec.regions:type_name -> loco.deployment.v1.JobDeploymentSpec.RegionsEntry
+	51, // 14: loco.deployment.v1.JobDeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeMount
+	10, // 15: loco.deployment.v1.DeploymentSpec.service:type_name -> loco.deployment.v1.ServiceDeploymentSpec
+	13, // 16: loco.deployment.v1.DeploymentSpec.job:type_name -> loco.deployment.v1.JobDeploymentSpec
+	52, // 17: loco.deployment.v1.DeploymentSpec.bucket:type_name -> loco.deployment.v1.BucketSpec
+	53, // 18: loco.deployment.v1.DeploymentSpec.volume:type_name -> loco.deployment.v1.VolumeSpec
+	0,  // 19: loco.deployment.v1.Deployment.status:type_name -> loco.deployment.v1.DeploymentStatus
+	54, // 20: loco.deployment.v1.Deployment.created_at:type_name -> google.protobuf.Timestamp
+	54, // 21: loco.deployment.v1.Deployment.started_at:type_name -> google.protobuf.Timestamp
+	54, // 22: loco.deployment.v1.Deployment.completed_at:type_name -> google.protobuf.Timestamp
+	54, // 23: loco.deployment.v1.Deployment.updated_at:type_name -> google.protobuf.Timestamp
+	14, // 24: loco.deployment.v1.Deployment.spec:type_name -> loco.deployment.v1.DeploymentSpec
+	46, // 25: loco.deployment.v1.Deployment.commit:type_name -> loco.deployment.v1.SourceCommit
+	16, // 26: loco.deployment.v1.Deployment.placements:type_name -> loco.deployment.v1.DeploymentPlacement
+	2,  // 27: loco.deployment.v1.Deployment.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
+	7,  // 28: loco.deployment.v1.Deployment.build:type_name -> loco.deployment.v1.BuildSource
+	55, // 29: loco.deployment.v1.Deployment.requested_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	55, // 30: loco.deployment.v1.Deployment.canceled_by:type_name -> loco.audit.v1.PrincipalSnapshot
+	1,  // 31: loco.deployment.v1.DeploymentPlacement.status:type_name -> loco.deployment.v1.PlacementStatus
+	54, // 32: loco.deployment.v1.DeploymentPlacement.started_at:type_name -> google.protobuf.Timestamp
+	54, // 33: loco.deployment.v1.DeploymentPlacement.completed_at:type_name -> google.protobuf.Timestamp
+	33, // 34: loco.deployment.v1.DeploymentPlacement.problem:type_name -> loco.deployment.v1.Problem
+	28, // 35: loco.deployment.v1.DeploymentPlacement.replicas:type_name -> loco.deployment.v1.Replica
+	14, // 36: loco.deployment.v1.CreateDeploymentRequest.spec:type_name -> loco.deployment.v1.DeploymentSpec
+	46, // 37: loco.deployment.v1.CreateDeploymentRequest.commit:type_name -> loco.deployment.v1.SourceCommit
+	2,  // 38: loco.deployment.v1.CreateDeploymentRequest.trigger:type_name -> loco.deployment.v1.DeploymentTrigger
+	56, // 39: loco.deployment.v1.CreateDeploymentRequest.save_mask:type_name -> google.protobuf.FieldMask
+	7,  // 40: loco.deployment.v1.CreateDeploymentResponse.build:type_name -> loco.deployment.v1.BuildSource
+	15, // 41: loco.deployment.v1.GetDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
+	54, // 42: loco.deployment.v1.ListDeploymentsRequest.start_time:type_name -> google.protobuf.Timestamp
+	54, // 43: loco.deployment.v1.ListDeploymentsRequest.end_time:type_name -> google.protobuf.Timestamp
+	0,  // 44: loco.deployment.v1.ListDeploymentsRequest.statuses:type_name -> loco.deployment.v1.DeploymentStatus
+	3,  // 45: loco.deployment.v1.ListDeploymentsRequest.view:type_name -> loco.deployment.v1.DeploymentListView
+	15, // 46: loco.deployment.v1.ListDeploymentsResponse.deployments:type_name -> loco.deployment.v1.Deployment
+	54, // 47: loco.deployment.v1.QueryDeploymentBucketsRequest.start_time:type_name -> google.protobuf.Timestamp
+	54, // 48: loco.deployment.v1.QueryDeploymentBucketsRequest.end_time:type_name -> google.protobuf.Timestamp
+	25, // 49: loco.deployment.v1.QueryDeploymentBucketsResponse.buckets:type_name -> loco.deployment.v1.DeploymentBucket
+	54, // 50: loco.deployment.v1.DeploymentBucket.mean_created_at:type_name -> google.protobuf.Timestamp
+	26, // 51: loco.deployment.v1.DeploymentBucket.status_counts:type_name -> loco.deployment.v1.DeploymentStatusCount
+	27, // 52: loco.deployment.v1.DeploymentBucket.deployments:type_name -> loco.deployment.v1.DeploymentBucketEntry
+	0,  // 53: loco.deployment.v1.DeploymentStatusCount.status:type_name -> loco.deployment.v1.DeploymentStatus
+	0,  // 54: loco.deployment.v1.DeploymentBucketEntry.status:type_name -> loco.deployment.v1.DeploymentStatus
+	54, // 55: loco.deployment.v1.DeploymentBucketEntry.created_at:type_name -> google.protobuf.Timestamp
+	54, // 56: loco.deployment.v1.Replica.state_since:type_name -> google.protobuf.Timestamp
+	54, // 57: loco.deployment.v1.Replica.state_deadline:type_name -> google.protobuf.Timestamp
+	54, // 58: loco.deployment.v1.Replica.started_at:type_name -> google.protobuf.Timestamp
+	31, // 59: loco.deployment.v1.Replica.last_exit:type_name -> loco.deployment.v1.ReplicaExit
+	54, // 60: loco.deployment.v1.Replica.restarts_at:type_name -> google.protobuf.Timestamp
+	30, // 61: loco.deployment.v1.Replica.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
+	29, // 62: loco.deployment.v1.Replica.failure_policy:type_name -> loco.deployment.v1.FailurePolicy
+	4,  // 63: loco.deployment.v1.FailurePolicy.restart_policy:type_name -> loco.deployment.v1.RestartPolicy
+	54, // 64: loco.deployment.v1.ReplicaRestart.at:type_name -> google.protobuf.Timestamp
+	54, // 65: loco.deployment.v1.ReplicaExit.finished_at:type_name -> google.protobuf.Timestamp
+	54, // 66: loco.deployment.v1.Problem.since:type_name -> google.protobuf.Timestamp
+	32, // 67: loco.deployment.v1.Problem.facts:type_name -> loco.deployment.v1.ProblemFacts
+	54, // 68: loco.deployment.v1.Activity.at:type_name -> google.protobuf.Timestamp
+	32, // 69: loco.deployment.v1.Activity.facts:type_name -> loco.deployment.v1.ProblemFacts
+	15, // 70: loco.deployment.v1.WatchDeploymentResponse.deployment:type_name -> loco.deployment.v1.Deployment
+	34, // 71: loco.deployment.v1.WatchDeploymentResponse.activity:type_name -> loco.deployment.v1.Activity
+	43, // 72: loco.deployment.v1.GetDeploymentCancelImpactResponse.finished_regions:type_name -> loco.deployment.v1.FinishedRegion
+	15, // 73: loco.deployment.v1.FinishedRegion.previous:type_name -> loco.deployment.v1.Deployment
+	11, // 74: loco.deployment.v1.ServiceDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
+	11, // 75: loco.deployment.v1.JobDeploymentSpec.RegionsEntry.value:type_name -> loco.deployment.v1.RegionDeploymentTarget
+	17, // 76: loco.deployment.v1.DeploymentService.CreateDeployment:input_type -> loco.deployment.v1.CreateDeploymentRequest
+	19, // 77: loco.deployment.v1.DeploymentService.GetDeployment:input_type -> loco.deployment.v1.GetDeploymentRequest
+	21, // 78: loco.deployment.v1.DeploymentService.ListDeployments:input_type -> loco.deployment.v1.ListDeploymentsRequest
+	23, // 79: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:input_type -> loco.deployment.v1.QueryDeploymentBucketsRequest
+	35, // 80: loco.deployment.v1.DeploymentService.WatchDeployment:input_type -> loco.deployment.v1.WatchDeploymentRequest
+	37, // 81: loco.deployment.v1.DeploymentService.DeleteDeployment:input_type -> loco.deployment.v1.DeleteDeploymentRequest
+	39, // 82: loco.deployment.v1.DeploymentService.CancelDeployment:input_type -> loco.deployment.v1.CancelDeploymentRequest
+	41, // 83: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:input_type -> loco.deployment.v1.GetDeploymentCancelImpactRequest
+	44, // 84: loco.deployment.v1.DeploymentService.ResolveImage:input_type -> loco.deployment.v1.ResolveImageRequest
+	18, // 85: loco.deployment.v1.DeploymentService.CreateDeployment:output_type -> loco.deployment.v1.CreateDeploymentResponse
+	20, // 86: loco.deployment.v1.DeploymentService.GetDeployment:output_type -> loco.deployment.v1.GetDeploymentResponse
+	22, // 87: loco.deployment.v1.DeploymentService.ListDeployments:output_type -> loco.deployment.v1.ListDeploymentsResponse
+	24, // 88: loco.deployment.v1.DeploymentService.QueryDeploymentBuckets:output_type -> loco.deployment.v1.QueryDeploymentBucketsResponse
+	36, // 89: loco.deployment.v1.DeploymentService.WatchDeployment:output_type -> loco.deployment.v1.WatchDeploymentResponse
+	38, // 90: loco.deployment.v1.DeploymentService.DeleteDeployment:output_type -> loco.deployment.v1.DeleteDeploymentResponse
+	40, // 91: loco.deployment.v1.DeploymentService.CancelDeployment:output_type -> loco.deployment.v1.CancelDeploymentResponse
+	42, // 92: loco.deployment.v1.DeploymentService.GetDeploymentCancelImpact:output_type -> loco.deployment.v1.GetDeploymentCancelImpactResponse
+	45, // 93: loco.deployment.v1.DeploymentService.ResolveImage:output_type -> loco.deployment.v1.ResolveImageResponse
+	85, // [85:94] is the sub-list for method output_type
+	76, // [76:85] is the sub-list for method input_type
+	76, // [76:76] is the sub-list for extension type_name
+	76, // [76:76] is the sub-list for extension extendee
+	0,  // [0:76] is the sub-list for field type_name
 }
 
 func init() { file_loco_deployment_v1_deployment_proto_init() }
@@ -4147,26 +4211,26 @@ func file_loco_deployment_v1_deployment_proto_init() {
 	file_loco_deployment_v1_volume_proto_init()
 	file_loco_deployment_v1_deployment_proto_msgTypes[1].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[2].OneofWrappers = []any{}
-	file_loco_deployment_v1_deployment_proto_msgTypes[3].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[4].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[5].OneofWrappers = []any{}
-	file_loco_deployment_v1_deployment_proto_msgTypes[7].OneofWrappers = []any{}
-	file_loco_deployment_v1_deployment_proto_msgTypes[8].OneofWrappers = []any{
+	file_loco_deployment_v1_deployment_proto_msgTypes[6].OneofWrappers = []any{}
+	file_loco_deployment_v1_deployment_proto_msgTypes[8].OneofWrappers = []any{}
+	file_loco_deployment_v1_deployment_proto_msgTypes[9].OneofWrappers = []any{
 		(*DeploymentSpec_Service)(nil),
 		(*DeploymentSpec_Job)(nil),
 		(*DeploymentSpec_Bucket)(nil),
 		(*DeploymentSpec_Volume)(nil),
 	}
-	file_loco_deployment_v1_deployment_proto_msgTypes[9].OneofWrappers = []any{}
 	file_loco_deployment_v1_deployment_proto_msgTypes[10].OneofWrappers = []any{}
-	file_loco_deployment_v1_deployment_proto_msgTypes[26].OneofWrappers = []any{}
+	file_loco_deployment_v1_deployment_proto_msgTypes[11].OneofWrappers = []any{}
+	file_loco_deployment_v1_deployment_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_deployment_v1_deployment_proto_rawDesc), len(file_loco_deployment_v1_deployment_proto_rawDesc)),
 			NumEnums:      5,
-			NumMessages:   45,
+			NumMessages:   46,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

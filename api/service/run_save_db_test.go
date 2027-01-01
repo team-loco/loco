@@ -65,8 +65,17 @@ func updateAs(
 	t *testing.T, f *deployFixture, req *resourcev1.UpdateResourceRequest, extra ...genDb.EntityScope,
 ) error {
 	t.Helper()
-	deployments := NewDeploymentServer(f.pool, f.queries,
-		&fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd}, testRegistryHost,
+	resolver := &fakeResolver{digest: testDigest, entrypoint: testEntrypoint, cmd: testCmd}
+	return updateResolving(t, f, resolver, req, extra...)
+}
+
+// updateResolving is updateAs with the registry answering through resolver.
+func updateResolving(
+	t *testing.T, f *deployFixture, resolver ImageResolver, req *resourcev1.UpdateResourceRequest,
+	extra ...genDb.EntityScope,
+) error {
+	t.Helper()
+	deployments := NewDeploymentServer(f.pool, f.queries, resolver, testRegistryHost,
 		testServiceDefaults(), testClusterSilentAfter, testMaxPlacementBytes, limits.Defaults(), nil)
 	server := NewResourceServer(f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter,
 		limits.Defaults(), nil, nil, nil, deployments)

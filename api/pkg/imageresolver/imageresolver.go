@@ -38,6 +38,8 @@ type Result struct {
 	Cmd        []string
 	// Port is the lowest TCP port the image exposes, or 0.
 	Port int32
+	// Volumes are the folders a variant of the image declares with VOLUME, in order.
+	Volumes []string
 }
 
 type Resolver struct {
@@ -100,6 +102,7 @@ func (r *Resolver) resolve(ctx context.Context, ref name.Reference) (Result, err
 		Entrypoint: config.Entrypoint,
 		Cmd:        config.Cmd,
 		Port:       exposedport.FromImage(config.ExposedPorts),
+		Volumes:    slices.Sorted(maps.Keys(config.Volumes)),
 	}, nil
 }
 
@@ -141,7 +144,8 @@ func checkSize(img v1.Image, limit int64) error {
 	return nil
 }
 
-// Check every eligible variant and keep only the command and port defaults they share.
+// Check every eligible variant and keep only the command and port defaults they share, and every folder
+// one of them declares with VOLUME.
 func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Platform) (v1.Config, error) {
 	manifest, err := index.IndexManifest()
 	if err != nil {
@@ -185,6 +189,12 @@ func checkIndex(index v1.ImageIndex, limit int64, platform workloadplatform.Plat
 			if !maps.Equal(shared.ExposedPorts, config.ExposedPorts) {
 				shared.ExposedPorts = nil
 			}
+			volumes := maps.Clone(config.Volumes)
+			if volumes == nil {
+				volumes = map[string]struct{}{}
+			}
+			maps.Copy(volumes, shared.Volumes)
+			shared.Volumes = volumes
 		}
 		found = true
 	}

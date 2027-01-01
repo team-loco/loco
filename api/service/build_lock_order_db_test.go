@@ -10,6 +10,7 @@ import (
 	"github.com/team-loco/loco/api/db/dbtest"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
 
 func TestFinishingABuildWaitsForTheResourceLockOfANewDeployment(t *testing.T) {
@@ -81,8 +82,14 @@ func TestFinishingABuildWaitsForTheResourceLockOfANewDeployment(t *testing.T) {
 }
 
 func (f *buildFixture) reportSuccess(build genDb.Build) error {
+	return f.reportImage(build, &deploymentv1.ImageVolumes{})
+}
+
+// reportImage finishes the build with an image that declares the volumes, nil for a builder that does not
+// report them.
+func (f *buildFixture) reportImage(build genDb.Build, volumes *deploymentv1.ImageVolumes) error {
 	status := buildStatus(build.ID.String(), agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED)
-	status.ImageDigest = testImageDigest
+	status.ImageDigest, status.ImageVolumes = testImageDigest, volumes
 	generation, err := f.queries.GetClusterSyncGeneration(f.ctx, *build.ClusterID)
 	if err != nil {
 		return err

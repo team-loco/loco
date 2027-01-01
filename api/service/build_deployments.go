@@ -87,28 +87,24 @@ func updateBuildingDeployments(
 		if err != nil {
 			return fmt.Errorf("list building placements: %w", err)
 		}
-		status := map[genDb.BuildStatus]genDb.PlacementStatus{
-			genDb.BuildStatusSucceeded: genDb.PlacementStatusDeploying,
-			genDb.BuildStatusFailed:    genDb.PlacementStatusFailed,
-			genDb.BuildStatusCanceled:  genDb.PlacementStatusCanceled,
-		}[build.Status]
-		if build.Status == genDb.BuildStatusSucceeded {
+		end, err := finishedBuildEnd(ctx, qtx, deployment, build)
+		if err != nil {
+			return err
+		}
+		if end.status == genDb.PlacementStatusDeploying {
 			if placeErr := placeBuiltDeployment(ctx, qtx, deployment, placements, build, defaults); placeErr != nil {
 				return placeErr
 			}
-		}
-		if build.Status != genDb.BuildStatusSucceeded {
+		} else {
 			for _, placement := range placements {
 				if placement.Status != genDb.PlacementStatusPending {
 					continue
 				}
 				payload := []byte("{}")
-				if build.Status == genDb.BuildStatusFailed {
+				if end.status == genDb.PlacementStatusFailed {
 					payload, err = json.Marshal(rolloutSnapshot{Problem: &agentv1.ProblemReport{
-						Reason: string(
-							loco.ProblemBuildFailed,
-						),
-						Detail: build.Message,
+						Reason: string(end.reason),
+						Detail: end.message,
 						Since:  optionalTimestamp(build.FinishedAt),
 					}})
 					if err != nil {
@@ -116,7 +112,10 @@ func updateBuildingDeployments(
 					}
 				}
 				if err := qtx.FinishPendingRegion(ctx, genDb.FinishPendingRegionParams{
-					DeploymentID: &deployment.ID, ClusterID: placement.ClusterID, Outcome: status, Snapshot: payload,
+					DeploymentID: &deployment.ID,
+					ClusterID:    placement.ClusterID,
+					Outcome:      end.status,
+					Snapshot:     payload,
 				}); err != nil {
 					return fmt.Errorf("finish build region: %w", err)
 				}
@@ -129,15 +128,48 @@ func updateBuildingDeployments(
 				return fmt.Errorf("record the cancel of deployment %s with its build: %w", deployment.ID, err)
 			}
 		}
-		cause := transitionCause{message: build.Message}
-		if build.Status == genDb.BuildStatusFailed {
-			cause.reason = string(loco.ProblemBuildFailed)
-		}
+		cause := transitionCause{message: end.message, reason: string(end.reason)}
 		if err := recordDeploymentStatus(ctx, qtx, deployment, cause); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// buildEnd is what a finished build makes of a deployment that waits for it: deploying, or failed or
+// canceled for a reason.
+type buildEnd struct {
+	status  genDb.PlacementStatus
+	reason  loco.ProblemReason
+	message string
+}
+
+// finishedBuildEnd fails a deployment whose build failed, or whose image cannot run with its volume.
+func finishedBuildEnd(
+	ctx context.Context, qtx *genDb.Queries, deployment genDb.Deployment, build genDb.Build,
+) (buildEnd, error) {
+	switch build.Status {
+	case genDb.BuildStatusFailed:
+		return buildEnd{genDb.PlacementStatusFailed, loco.ProblemBuildFailed, build.Message}, nil
+	case genDb.BuildStatusCanceled:
+		return buildEnd{status: genDb.PlacementStatusCanceled, message: build.Message}, nil
+	}
+	resource, err := qtx.GetResourceByID(ctx, deployment.ResourceID)
+	if err != nil {
+		return buildEnd{}, fmt.Errorf("read build deployment resource: %w", err)
+	}
+	spec, err := converter.StoredDeploymentSpec(deployment, resource.Type)
+	if err != nil {
+		return buildEnd{}, err
+	}
+	refusal, err := imageVolumesRefusal(ctx, qtx, deploymentBuild(spec), deploymentVolume(spec))
+	if err != nil {
+		return buildEnd{}, err
+	}
+	if refusal != "" {
+		return buildEnd{genDb.PlacementStatusFailed, loco.ProblemConfigError, refusal}, nil
+	}
+	return buildEnd{status: genDb.PlacementStatusDeploying, message: build.Message}, nil
 }
 
 func placeBuiltDeployment(

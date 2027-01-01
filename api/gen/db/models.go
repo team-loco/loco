@@ -1189,6 +1189,7 @@ type Build struct {
 	ImageDeletionAttemptedAt *time.Time  `json:"imageDeletionAttemptedAt"`
 	ImageDeletedAt           *time.Time  `json:"imageDeletedAt"`
 	StartCommand             *string     `json:"startCommand"`
+	ImageVolumes             []string    `json:"imageVolumes"`
 }
 
 type Cluster struct {

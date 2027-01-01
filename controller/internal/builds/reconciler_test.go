@@ -554,6 +554,40 @@ var _ = Describe("Build reconcile", Ordered, func() {
 		Expect(build.Status.Phase).To(Equal(locov1alpha1.BuildPhaseSucceeded))
 	})
 
+	DescribeTable(
+		"records the folders the image declares with VOLUME",
+		func(name, volumes string, want *locov1alpha1.ImageVolumes) {
+			r := testReconciler()
+			build := testBuild(name)
+			Expect(k8sClient.Create(ctx, build)).To(Succeed())
+			reconcileBuild(r, build)
+			job := buildJobFor(build)
+			createBuildPod(job, corev1.PodStatus{
+				Phase: corev1.PodSucceeded,
+				ContainerStatuses: []corev1.ContainerStatus{
+					terminated(buildContainerPush, 0, fmt.Sprintf(`{"imageDigest":%q%s}`, testImageDigest, volumes)),
+				},
+			})
+
+			original := build.DeepCopy()
+			observeBuildJob(r, build, withCondition(job, batchv1.JobComplete, ""))
+			Expect(r.patchBuildStatus(ctx, build, original)).To(Succeed())
+			reconcileBuild(r, build)
+			Expect(build.Status.Phase).To(Equal(locov1alpha1.BuildPhaseSucceeded))
+			Expect(build.Status.ImageVolumes).To(Equal(want))
+		},
+		Entry(
+			"declared",
+			"volumes-declared",
+			`,"volumes":["/data"]`,
+			&locov1alpha1.ImageVolumes{Paths: []string{"/data"}},
+		),
+		Entry("none declared", "volumes-none", `,"volumes":[]`, &locov1alpha1.ImageVolumes{}),
+		Entry("too long to report", "volumes-long", `,"volumes":null`, nil),
+		Entry("an older builder", "volumes-unreported", "", nil),
+		Entry("a path Postgres cannot store", "volumes-nul", `,"volumes":["/a\u0000"]`, nil),
+	)
+
 	DescribeTable("records the start command of a Railpack build",
 		func(name, dockerfile, cmd string, want *string) {
 			r := testReconciler()

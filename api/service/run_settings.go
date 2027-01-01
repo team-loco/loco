@@ -199,14 +199,14 @@ func snapshotRun(snapshot proto.Message) *resourcev1.RunSettings {
 	return run
 }
 
-// storedBuild is a pinned image as run settings store it, without the entrypoint and cmd its pin
+// storedBuild is a pinned image as run settings store it, without the entrypoint, cmd and volumes its pin
 // read from the image config, which the next pin reads again.
 func storedBuild(pinned *deploymentv1.BuildSource) *deploymentv1.BuildSource {
 	if pinned == nil {
 		return nil
 	}
 	build := proto.CloneOf(pinned)
-	build.Entrypoint, build.Cmd = nil, nil
+	build.Entrypoint, build.Cmd, build.Volumes = nil, nil, nil
 	return build
 }
 

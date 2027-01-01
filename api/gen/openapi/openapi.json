@@ -14162,6 +14162,18 @@
             "title": "start_command",
             "maxLength": 4096,
             "description": "The start command of a succeeded Railpack build; see Build.start_command."
+          },
+          "imageVolumes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.deployment.v1.ImageVolumes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "image_volumes",
+            "description": "The folders the image of a succeeded build declares with VOLUME. Unset when the builder did not\n report them."
           }
         },
         "title": "BuildStatus",
@@ -18386,6 +18398,18 @@
             },
             "title": "cmd",
             "description": "The API sets this from the image config."
+          },
+          "volumes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/loco.deployment.v1.ImageVolumes"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "volumes",
+            "description": "The API sets this from the image config of a public image. Unset for a built image, whose build\n records it."
           }
         },
         "title": "BuildSource",
@@ -19068,6 +19092,21 @@
         "title": "HealthCheckConfig",
         "additionalProperties": false,
         "description": "HealthCheckConfig defines health check parameters."
+      },
+      "loco.deployment.v1.ImageVolumes": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "title": "paths"
+          }
+        },
+        "title": "ImageVolumes",
+        "additionalProperties": false,
+        "description": "ImageVolumes are the folders an image declares with VOLUME. Each gets a disk that goes with the\n replica, also inside the folder of a mounted volume. An unset message means they are not recorded; an\n empty one that the image declares none."
       },
       "loco.deployment.v1.JobDeploymentSpec": {
         "type": "object",

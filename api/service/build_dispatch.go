@@ -610,6 +610,9 @@ func buildFinishParams(status *agentv1.BuildStatus) (genDb.FinishBuildParams, st
 			params.Status = genDb.BuildStatusSucceeded
 			params.ImageDigest = &digest
 			params.StartCommand = status.StartCommand
+			if volumes := status.GetImageVolumes(); volumes != nil {
+				params.ImageVolumes = append([]string{}, volumes.GetPaths()...)
+			}
 			params.Message = cmp.Or(status.GetMessage(), buildSucceededMessage)
 			if cache := status.GetCacheDigest(); cache != "" {
 				params.CacheDigest = &cache
