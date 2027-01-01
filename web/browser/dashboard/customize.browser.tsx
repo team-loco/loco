@@ -131,6 +131,41 @@ test("the other widgets make room during a drag, and Escape puts them back", asy
 	expect(api.requests(UserService, "updatePreferences")).toHaveLength(0);
 });
 
+const box = (element: Element) => element.getBoundingClientRect();
+const isLeftOf = (left: Element, right: Element) =>
+	box(left).right <= box(right).left && box(left).bottom > box(right).top && box(left).top < box(right).bottom;
+const wide = (id: string, columns: number) => ({ ...pick(id)[0]!, columns });
+
+test("a tile dropped on the left of the widget below shares its row", async () => {
+	const api = dashboardApi();
+	api.preferences.dashboards.set("env-1", [...pick("errors", "requests"), wide("builds", 7), wide("jobs", 5)]);
+	await customize(api);
+	const from = centre(button("Move Requests").element());
+	const target = box(widget("Builds").element());
+	// One call for each step: the drag renders between them.
+	await userEvent.pointer([{ keys: "[MouseLeft>]", coords: from }]);
+	await userEvent.pointer([{ coords: { x: from.x + 10, y: from.y } }]);
+	await userEvent.pointer([{ coords: { x: target.left + 40, y: target.top + target.height / 2 } }]);
+	await userEvent.pointer([{ keys: "[/MouseLeft]" }]);
+	await expect.poll(() => isLeftOf(widget("Requests").element(), widget("Builds").element())).toBe(true);
+	await expect.element(bar()).toMatchTextContent("1 unsaved change");
+});
+
+test("a saved widget that starts a row does so on the page and in Customize", async () => {
+	const api = dashboardApi();
+	const requests = { ...pick("requests")[0]!, startsRow: true };
+	api.preferences.dashboards.set("env-1", [...pick("errors"), requests, wide("builds", 7)]);
+	await setup("dashboard", desktop, api);
+	const tile = page.getByRole("group", { name: /^Requests: / });
+	await expect.poll(() => isLeftOf(tile.element(), section("Builds").element())).toBe(true);
+	await startCustomizing();
+	await expect.poll(() => isLeftOf(widget("Requests").element(), widget("Builds").element())).toBe(true);
+	handle("Builds").element().focus();
+	await userEvent.keyboard("{ArrowRight}");
+	await button("Save").click();
+	await expect.poll(() => saved(api)?.map((w) => w.startsRow)).toEqual([false, true, false]);
+});
+
 const handle = (name: string) => page.getByRole("slider", { name: `Resize ${name}`, exact: true });
 
 test("a widget is resized with the arrow keys, between 3 and 12 columns", async () => {
@@ -205,6 +240,24 @@ test("the arrow keys carry a tile past a full-width widget and back", async () =
 	await expect.poll(names).toEqual(["Deployments", "Builds", "Requests"]);
 	await move("{ArrowUp}", ["Builds", "Deployments"]);
 	await expect.poll(names).toEqual(["Requests", "Deployments", "Builds"]);
+});
+
+test("the arrow keys visit each place once while the page scrolls under them", async () => {
+	await page.viewport(1280, 420);
+	const api = dashboardApi();
+	api.preferences.dashboards.set("env-1", pick("requests", "deployments", "builds", "jobs"));
+	await customize(api);
+	button("Move Requests").element().focus();
+	await userEvent.keyboard(" ");
+	await expect.element(page.getByText("Picked up Requests.")).toBeInTheDocument();
+	for (const place of ["Deployments", "Builds"]) {
+		await userEvent.keyboard("{ArrowDown}");
+		await expect.element(page.getByText(`Requests is at the place of ${place}.`)).toBeInTheDocument();
+	}
+	await userEvent.keyboard("{ArrowUp}");
+	await expect.element(page.getByText("Requests is at the place of Deployments.")).toBeInTheDocument();
+	await userEvent.keyboard(" ");
+	await expect.poll(names).toEqual(["Deployments", "Requests", "Builds", "Jobs"]);
 });
 
 test("a kind is added twice, each widget under its own id", async () => {

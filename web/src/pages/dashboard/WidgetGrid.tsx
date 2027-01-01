@@ -53,8 +53,8 @@ function Rows({ block, scope }: { block: Block; scope: DashboardScope }) {
 				{cells.map(({ widget, last }) => (
 					<div
 						key={widget.id}
-						className={cn("col-span-full min-w-0 @4xl:[grid-column:span_var(--span)]", ROW_SECTION)}
-						style={{ "--span": widget.columns } as CSSProperties}
+						className={cn("col-span-full min-w-0 @4xl:[grid-column:var(--start)_/_span_var(--span)]", ROW_SECTION)}
+						style={{ "--start": widget.startsRow ? 1 : "auto", "--span": widget.columns } as CSSProperties}
 					>
 						<WidgetView widget={widget} scope={scope} growLeft={last} />
 					</div>
