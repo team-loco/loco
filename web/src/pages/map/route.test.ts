@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
-import { CARD_SIZE, lineKey, type Curve, type Point } from "./geometry";
-import { crosses, pointOn, routeLines } from "./route";
+import { CARD_SIZE, lineKey, markOf, type Line, type Point } from "./geometry";
+import { crosses, routeLines } from "./route";
 
 const at = new Map<string, Point>(
 	Object.entries({
@@ -32,48 +32,123 @@ const links = Object.entries({
 const lines = routeLines(at, links);
 const lineOf = ({ from, to }: { from: string; to: string }) => lines.get(lineKey(from, to))!;
 
-const trace = (curves: readonly Curve[]) =>
-	curves.flatMap((curve) => Array.from({ length: 33 }, (_, i) => pointOn(curve, i / 32)));
-
-const turn = (a: Point, b: Point, c: Point) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-
-const meet = (one: readonly Point[], other: readonly Point[]) =>
-	one.slice(1).some((b, i) =>
-		other.slice(1).some((d, j) => {
-			const [a, c] = [one[i]!, other[j]!];
-			return turn(a, b, c) * turn(a, b, d) < 0 && turn(c, d, a) * turn(c, d, b) < 0;
-		}),
-	);
-
-const level = (a: Point, b: Point) => a.x === b.x || a.y === b.y;
-
-/** Whether two lines have an end on the same side of the same box. */
-const shareSide = (one: (typeof links)[number], other: (typeof links)[number]) => {
-	const [a, b] = [lineOf(one), lineOf(other)];
-	const leave = one.from === other.from && level(a[0]![0], b[0]![0]);
-	return leave || (one.to === other.to && level(a.at(-1)![3], b.at(-1)![3]));
-};
-
-test("lines on the same side of a box don't cross each other", () => {
-	const crossed = links.flatMap((one, i) =>
-		links
-			.slice(i + 1)
-			.filter((other) => shareSide(one, other))
-			.filter((other) => meet(trace(lineOf(one)), trace(lineOf(other))))
-			.map((other) => `${lineKey(one.from, one.to)} over ${lineKey(other.from, other.to)}`),
-	);
-	expect(crossed).toEqual([]);
+test("every stretch is level or upright", () => {
+	for (const line of lines.values())
+		for (const [i, to] of line.slice(1).entries()) expect(line[i]!.x === to.x || line[i]!.y === to.y).toBe(true);
 });
 
-test("every bend has room to turn", () => {
-	const kinked = links.filter((link) =>
-		lineOf(link).some(([a, b, , d]) => {
-			const [across, down] = [Math.abs(d.x - a.x), Math.abs(d.y - a.y)];
-			const [along, sideways] = a.y === b.y ? [across, down] : [down, across];
-			return along < 48 && sideways > along;
+test("moving a box that is in no line's way changes only its own lines", () => {
+	const moved = routeLines(new Map(at).set("mailer", { x: 1500, y: -300 }), links);
+	const others = links.filter(({ to }) => to !== "mailer");
+	for (const { from, to } of others) expect(moved.get(lineKey(from, to))).toEqual(lineOf({ from, to }));
+	expect(moved.get("worker:mailer")).not.toEqual(lineOf({ from: "worker", to: "mailer" }));
+});
+
+test("the line between two boxes that are nearly level is straight", () => {
+	const pair = [{ from: "a", to: "b" }];
+	const between = (b: Point) =>
+		routeLines(
+			new Map([
+				["a", { x: 0, y: 0 }],
+				["b", b],
+			]),
+			pair,
+		).get("a:b")!;
+	expect(between({ x: 400, y: 6 })).toHaveLength(2);
+	expect(between({ x: 6, y: 300 })).toHaveLength(2);
+	expect(between({ x: 400, y: 80 })).toHaveLength(4);
+});
+
+/** The stretches of a line, as the areas they cover. */
+const stretches = (line: Line) =>
+	line.slice(1).map((to, i) => {
+		const from = line[i]!;
+		const [left, right] = [Math.min(from.x, to.x), Math.max(from.x, to.x)];
+		return { left, right, top: Math.min(from.y, to.y), bottom: Math.max(from.y, to.y) };
+	});
+
+const touch = (one: Line, other: Line) =>
+	stretches(one).some((a) =>
+		stretches(other).some((b) => {
+			const across = a.left <= b.right && b.left <= a.right;
+			return across && a.top <= b.bottom && b.top <= a.bottom;
 		}),
 	);
-	expect(kinked).toEqual([]);
+
+test.each([
+	{ x: 400, y: 0 },
+	{ x: 400, y: 150 },
+	{ x: 400, y: -150 },
+	{ x: 100, y: 200 },
+	{ x: -100, y: 200 },
+	{ x: 0, y: 200 },
+])("the lines of two boxes that call each other never meet, one at $x,$y from the other", (b) => {
+	const both = [
+		{ from: "a", to: "b" },
+		{ from: "b", to: "a" },
+	];
+	const [one, other] = [
+		...routeLines(
+			new Map([
+				["a", { x: 0, y: 0 }],
+				["b", b],
+			]),
+			both,
+		).values(),
+	];
+	expect(touch(one!, other!)).toBe(false);
+});
+
+test.each([-10, 0, 10, 20, 38])("the lines of a mutual pair stay apart around a box between them at height %i", (y) => {
+	const both = [
+		{ from: "a", to: "b" },
+		{ from: "b", to: "a" },
+	];
+	const between = new Map([
+		["a", { x: 0, y: 0 }],
+		["x", { x: 280, y }],
+		["b", { x: 560, y: 0 }],
+	]);
+	const [one, other] = [...routeLines(between, both).values()];
+	expect(touch(one!, other!)).toBe(false);
+	for (const line of [one!, other!]) expect(crosses(line, between.get("x")!, CARD_SIZE)).toBe(false);
+});
+
+test("a call to a box and a call from the same side of it stay apart", () => {
+	const chained = routeLines(
+		new Map([
+			["a", { x: 0, y: 0 }],
+			["m", { x: 400, y: 100 }],
+			["z", { x: 0, y: 200 }],
+		]),
+		[
+			{ from: "a", to: "m" },
+			{ from: "m", to: "z" },
+		],
+	);
+	expect(touch(chained.get("a:m")!, chained.get("m:z")!)).toBe(false);
+});
+
+test("a mark stands on the part of a line no line to another box shares", () => {
+	expect(
+		markOf([
+			{ x: 0, y: 0 },
+			{ x: 100, y: 0 },
+		]),
+	).toBe("50 0");
+	expect(
+		markOf([
+			{ x: 0, y: 0 },
+			{ x: 12, y: 0 },
+		]),
+	).toBe("6 0");
+	const short = [
+		{ x: 0, y: 0 },
+		{ x: 90, y: 0 },
+		{ x: 90, y: 100 },
+		{ x: 102, y: 100 },
+	];
+	expect(markOf(short)).toBe("90 92");
 });
 
 test("a line keeps its distance from the boxes it passes", () => {
@@ -86,6 +161,6 @@ test("a line keeps its distance from the boxes it passes", () => {
 });
 
 test("a line to a box below arrives from above where the gap beside it is narrow", () => {
-	expect(lineOf({ from: "worker", to: "redis" }).at(-1)![3].y).toBe(at.get("redis")!.y);
-	expect(lineOf({ from: "search", to: "postgres" })[0]![0].y).toBe(at.get("search")!.y + CARD_SIZE.height);
+	expect(lineOf({ from: "worker", to: "redis" }).at(-1)!.y).toBe(at.get("redis")!.y);
+	expect(lineOf({ from: "search", to: "postgres" })[0]!.y).toBe(at.get("search")!.y + CARD_SIZE.height);
 });

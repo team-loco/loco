@@ -82,7 +82,7 @@ describe.each(Object.entries(ARRANGED))("%s", (_name, placed) => {
 				{ x, y },
 				{ x: x + size.width, y: y + size.height },
 			]),
-			...[...layout.lines.values()].flat(2),
+			...[...layout.lines.values()].flat(),
 		];
 		for (const { x, y } of points) {
 			expect(x).toBeGreaterThanOrEqual(layout.x);
@@ -102,9 +102,9 @@ test("every line starts at its caller's edge and ends at its target's", () => {
 		return upright || level;
 	};
 	for (const { from, to } of links) {
-		const curves = lines.get(lineKey(from, to))!;
-		expect(onEdge(curves[0]![0], positions.get(from)!)).toBe(true);
-		expect(onEdge(curves.at(-1)![3], positions.get(to)!)).toBe(true);
+		const line = lines.get(lineKey(from, to))!;
+		expect(onEdge(line[0]!, positions.get(from)!)).toBe(true);
+		expect(onEdge(line.at(-1)!, positions.get(to)!)).toBe(true);
 	}
 });
 

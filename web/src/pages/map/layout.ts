@@ -1,19 +1,13 @@
 import { graphlib, layout } from "@dagrejs/dagre";
 
-import { CARD_SIZE, lineKey, type Curve, type MapLayout, type MapSize, type Point } from "./geometry";
-import { bend, compare, spread, type Link } from "./route";
+import { relink } from "./arrange";
+import { lineKey, type MapLayout, type MapSize, type Point } from "./geometry";
+import { compare, type Link } from "./route";
 
 /** Past this many boxes the cheaper of dagre's two compact rankings keeps the page responsive. */
 const LARGE = 300;
 /** Columns the grid of unconnected boxes has at least. */
 const GRID_COLUMNS = 4;
-/**
- * A card-sized gap between columns is this much of its steepest line, or this much per line, and at most twice as wide.
- * Smaller boxes scale it down with their gap.
- */
-const STEEPNESS = 0.4;
-const PER_LINE = 6;
-const WIDEST = 2;
 
 interface Box {
 	id: string;
@@ -23,16 +17,6 @@ interface Box {
 }
 
 const names = new Intl.Collator(undefined, { numeric: true });
-
-/** The height of dagre's polyline at x. */
-function heightAt(points: readonly Point[], x: number): number {
-	for (let i = 1; i < points.length; i++) {
-		const [a, b] = [points[i - 1]!, points[i]!];
-		if (x < Math.min(a.x, b.x) || x > Math.max(a.x, b.x)) continue;
-		return a.x === b.x ? a.y : a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x);
-	}
-	return points.at(-1)!.y;
-}
 
 /** The boxes as a walk along the lines meets them, starting from those nothing reads. */
 function walked(ids: readonly string[], links: readonly Link[]): string[] {
@@ -90,88 +74,19 @@ function places(ids: readonly string[], links: readonly Link[], at: (id: string)
 	);
 }
 
-/** The connected boxes and their lines, as wide between columns as the lines there need. */
+/** The connected boxes in dagre's columns, and the room they take with a margin around them. */
 function connect(ids: readonly string[], links: readonly Link[], size: MapSize) {
-	const { width, height, ranksep, margin } = size;
 	const graph = columnsOf(ids, links, size);
 	const node = (id: string) => graph.node(id) as Point;
 	const place = places(ids, links, node);
-	const centre = (id: string) => node(place.get(id)!);
-	const columns = [...new Set(ids.map((id) => centre(id).x))].toSorted((a, b) => a - b);
-
-	const routes = links.map(({ from, to }) => {
-		const [a, b] = [centre(from), centre(to)];
-		const key = lineKey(from, to);
-		const [v, w] = [place.get(from)!, place.get(to)!];
-		const { points } = graph.edge(v, w, lineKey(v, w)) as { points: Point[] };
-		const side = Math.sign(b.x - a.x);
-		// The columns the line passes, in the order it reaches them, and the height dagre keeps free in each.
-		const passed = columns
-			.filter((x) => x > Math.min(a.x, b.x) && x < Math.max(a.x, b.x))
-			.toSorted((p, q) => side * (p - q))
-			.map((x) => ({ x, y: heightAt(points, x) }));
-		const start = { id: from, key, side, toward: passed[0]?.y ?? b.y, arrow: false, y: a.y };
-		const end = { id: to, key, side: -side, toward: passed.at(-1)?.y ?? a.y, arrow: true, y: b.y };
-		return { key, passed, start, end, side, from: a.x, to: b.x };
-	});
-	spread(
-		routes.flatMap(({ start, end }) => [start, end]),
-		size,
-	);
-
-	// How steep the steepest line across each gap between columns is, and how many cross it.
-	const gaps = columns.slice(1).map(() => ({ rise: 0, count: 0 }));
-	for (const { passed, start, end, from, to } of routes) {
-		const stops = [{ x: from, y: start.y }, ...passed, { x: to, y: end.y }];
-		stops.slice(1).forEach((stop, i) => {
-			const gap = gaps[columns.indexOf(Math.min(stop.x, stops[i]!.x))]!;
-			gap.rise = Math.max(gap.rise, Math.abs(stop.y - stops[i]!.y));
-			gap.count++;
-		});
-	}
-	const shifts = [0];
-	for (const { rise, count } of gaps) {
-		const needed = Math.max(rise * STEEPNESS, count * PER_LINE);
-		const wanted = Math.max(ranksep, (needed * ranksep) / CARD_SIZE.ranksep);
-		shifts.push(shifts.at(-1)! + Math.min(wanted, ranksep * WIDEST) - ranksep);
-	}
-	const moved = (x: number) => x + shifts[columns.indexOf(x)]!;
-
-	const positions = new Map<string, Point>(
+	const positions = new Map(
 		ids.map((id) => {
-			const at = centre(id);
-			return [id, { x: moved(at.x) - width / 2, y: at.y - height / 2 }];
+			const centre = node(place.get(id)!);
+			return [id, { x: centre.x - size.width / 2, y: centre.y - size.height / 2 }];
 		}),
 	);
-	const lines = new Map<string, readonly Curve[]>(
-		routes.map(({ key, passed, start, end, side, from, to }) => {
-			const curves: Curve[] = [];
-			let at = { x: moved(from) + (side * width) / 2, y: start.y };
-			// Level across the whole width of each column passed, so the line stays clear of its boxes.
-			for (const column of passed) {
-				const enter = { x: moved(column.x) - (side * width) / 2, y: column.y };
-				const leave = { x: moved(column.x) + (side * width) / 2, y: column.y };
-				curves.push(bend(at, enter), bend(enter, leave));
-				at = leave;
-			}
-			curves.push(bend(at, { x: moved(to) - (side * width) / 2, y: end.y }));
-			return [key, curves];
-		}),
-	);
-	// dagre's bounds leave out the lines, so the margin is taken from everything drawn.
-	const heights = [
-		...[...positions.values()].flatMap(({ y }) => [y, y + height]),
-		...[...lines.values()].flatMap((curves) => curves.flatMap((curve) => curve.map(({ y }) => y))),
-	];
-	const [highest, lowest] = heights.reduce(([a, b], y) => [Math.min(a, y), Math.max(b, y)], [Infinity, -Infinity]);
-	const drop = margin - highest;
-	return {
-		positions,
-		lines,
-		drop,
-		width: (graph.graph() as { width: number }).width + shifts.at(-1)!,
-		height: lowest + drop + margin,
-	};
+	const { width, height } = graph.graph() as { width: number; height: number };
+	return { positions, width, height };
 }
 
 /**
@@ -188,13 +103,7 @@ export function layoutMap(boxes: readonly Box[], links: readonly Link[], size: M
 	const connected = ids.filter((id) => linked.has(id));
 	const drawn =
 		connected.length === 0
-			? {
-					positions: new Map<string, Point>(),
-					lines: new Map<string, readonly Curve[]>(),
-					drop: 0,
-					width: 0,
-					height: 0,
-				}
+			? { positions: new Map<string, Point>(), width: 0, height: 0 }
 			: connect(connected, ordered, size);
 
 	const loose = ids.filter((id) => !linked.has(id));
@@ -204,20 +113,13 @@ export function layoutMap(boxes: readonly Box[], links: readonly Link[], size: M
 	const total = Math.max(drawn.width, gridWidth);
 	// The narrower of the drawing and the grid sits in the middle of the other.
 	const shift = (total - drawn.width) / 2;
-	const moved = ({ x, y }: Point) => ({ x: x + shift, y: y + drawn.drop });
-	const positions = new Map([...drawn.positions].map(([id, at]) => [id, moved(at)]));
-	const lines = new Map(
-		[...drawn.lines].map(([key, curves]) => [
-			key,
-			curves.map(([a, b, c, d]): Curve => [moved(a), moved(b), moved(c), moved(d)]),
-		]),
-	);
+	const positions = new Map([...drawn.positions].map(([id, { x, y }]) => [id, { x: x + shift, y }]));
 	const top = connected.length === 0 ? margin : drawn.height - margin + ranksep / 2;
 	loose.forEach((id, i) => {
 		const x = (total - gridWidth) / 2 + margin + (i % across) * (width + nodesep);
 		positions.set(id, { x, y: top + Math.floor(i / across) * (height + nodesep) });
 	});
-	const rows = Math.ceil(loose.length / Math.max(1, across));
-	const bottom = rows === 0 ? drawn.height : top + rows * (height + nodesep) - nodesep + margin;
-	return { positions, lines, size, x: 0, y: 0, width: total, height: bottom };
+	// A map with placed boxes has every box at whole pixels, so the first move shifts none of the others.
+	const whole = new Map([...positions].map(([id, { x, y }]) => [id, { x: Math.round(x), y: Math.round(y) }]));
+	return relink({ positions: whole, size }, ordered);
 }

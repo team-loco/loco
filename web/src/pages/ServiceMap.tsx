@@ -20,6 +20,7 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useOnScreen } from "@/hooks/useOnScreen";
+import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useWidth } from "@/hooks/useWidth";
 import { lineKindParser, type LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
@@ -46,7 +47,7 @@ import {
 	type VariableEdge,
 } from "@/pages/map/graph";
 import { CARD_SIZE, fitZoom, join, type Area, type MapLayout, type Point } from "@/pages/map/geometry";
-import { drawnMap } from "@/pages/map/lines";
+import { drawnMap, withInternet } from "@/pages/map/lines";
 import { LineToggle } from "@/pages/map/LineToggle";
 import { createDetailsHandle } from "@/pages/map/details-handle";
 import { boxAt } from "@/pages/map/MapBox";
@@ -121,7 +122,6 @@ function MapView({
 	const lines = {
 		references: references.edges,
 		traffic,
-		publicIds: publicIds(references.nodes, scope.environmentId),
 		kind,
 	};
 	const map = drawnMap({ ...lines, resting, held });
@@ -129,6 +129,7 @@ function MapView({
 	const room = held?.area ?? opened?.area;
 	const area = room === undefined ? map : join(room, map);
 	const canvasRef = useRef<HTMLDivElement>(null);
+	const searchRef = useSearchShortcut();
 	const [query, setQuery] = useState("");
 	const [inRegions, setInRegions] = useState<string[]>([]);
 	// The zoom picked, and the one the frame's height follows: a wheel or a pinch leaves the frame as it is.
@@ -160,7 +161,7 @@ function MapView({
 		setPicked({ zoom, frame });
 		const height = opened?.height ?? scroller.offsetHeight;
 		setOpened({ area, height });
-		const others = [...resting.positions].filter(([other]) => other !== id).map(([, at]) => at);
+		const others = [...map.positions].filter(([other]) => other !== id).map(([, at]) => at);
 		return dragBox({
 			press,
 			from,
@@ -171,7 +172,11 @@ function MapView({
 			layoutAt: (at, dropped) => {
 				const lined = align(at, others);
 				return dropped
-					? drawnMap({ ...lines, resting: drop(resting, id, lined, references.edges), held: null })
+					? drawnMap({
+							...lines,
+							resting: drop({ ...resting, positions: map.positions }, id, lined, references.edges),
+							held: null,
+						})
 					: drawnMap({ ...lines, resting, held: { id, at: lined } });
 			},
 			show: (next, over, dropped) => {
@@ -216,6 +221,8 @@ function MapView({
 			<div ref={measure} className="flex flex-wrap items-center gap-2.5">
 				<LineToggle value={kind} onChange={setKind} />
 				<SearchInput
+					ref={searchRef}
+					aria-keyshortcuts="/"
 					className="w-[220px]"
 					aria-label="Filter resources"
 					placeholder="Filter resources"
@@ -279,7 +286,7 @@ function MapView({
 				ref={viewportRef}
 				aria-label="Map"
 				role="region"
-				className="flex cursor-grab touch-pan-x touch-pan-y overflow-auto rounded-card border border-line bg-panel bg-[radial-gradient(circle,var(--line)_1px,transparent_1.5px)] bg-local bg-size-[20px_20px] select-none active:cursor-grabbing"
+				className="flex cursor-grab touch-pan-x touch-pan-y overflow-auto rounded-card border border-line bg-panel bg-blueprint bg-local select-none active:cursor-grabbing"
 				style={{
 					height: `clamp(${String(MIN_HEIGHT)}px, ${String(opened?.height ?? Math.ceil(area.height * frame) + 2)}px, ${MAX_HEIGHT})`,
 				}}
@@ -356,7 +363,7 @@ function Legend({ label, broken = false, failing = false }: { label: string; bro
 					strokeWidth={1.4}
 					strokeDasharray={broken ? "5 4" : undefined}
 				/>
-				{failing && <FailingMark x={14} y={8} />}
+				{failing && <FailingMark at="14 8" />}
 			</svg>
 			{label}
 		</span>
@@ -402,7 +409,8 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	const changes: Boxes = new Map([...changesFrom(saved, draft)].filter(([id]) => names.has(id)));
 	const boxes = withChanges(saved, changes);
 	const placed = positionsOf(boxes, graph.nodes);
-	const layout = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges);
+	const arranged = placed.size === 0 ? automatic : arrange(automatic, placed, graph.edges);
+	const layout = withInternet(arranged, automatic, publicIds(graph.nodes, scope.environmentId));
 	// The layout can still hold a resource deleted since it was worked out.
 	const onMap = new Map([...layout.positions].filter(([id]) => names.has(id)));
 	const arranging = {

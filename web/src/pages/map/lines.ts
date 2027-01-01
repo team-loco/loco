@@ -1,16 +1,24 @@
 import type { LineKind } from "@/lib/routes";
 
-import { hold, relink, withBox } from "./arrange";
+import { freePlace, hold, relink, withBox, withoutBox } from "./arrange";
 import { join, lineKey, type MapLayout, type Point } from "./geometry";
 import { INTERNET } from "./graph";
 import { compare, type Link } from "./route";
 
-/** Where the Internet's box stands: left of every box, level with the public ones. */
-function internetPlace({ positions, size }: MapLayout, publicIds: readonly string[]): Point | undefined {
+/**
+ * The map with the Internet's box: left of every box's automatic place, level with the public ones, or beside it when a
+ * placed box is there. Moving a box doesn't move it.
+ */
+export function withInternet(layout: MapLayout, automatic: MapLayout, publicIds: readonly string[]): MapLayout {
+	const { positions, size } = automatic;
 	const level = publicIds.flatMap((id) => positions.get(id)?.y ?? []);
-	if (level.length === 0) return undefined;
+	if (level.length === 0) return layout;
 	const left = Math.min(...[...positions.values()].map(({ x }) => x));
-	return { x: left - size.width - size.ranksep, y: level.reduce((sum, y) => sum + y, 0) / level.length };
+	const at = {
+		x: left - size.width - size.ranksep,
+		y: Math.round(level.reduce((sum, y) => sum + y, 0) / level.length),
+	};
+	return withBox(layout, INTERNET, layout === automatic ? at : freePlace(at, [...layout.positions.values()]));
 }
 
 /** The latest traffic maps by what they were routed from: a drag redraws the map on every pointer move. */
@@ -41,22 +49,19 @@ export function drawnMap({
 	held,
 	references,
 	traffic,
-	publicIds,
 	kind,
 }: {
 	resting: MapLayout;
 	held: { id: string; at: Point } | null;
 	references: readonly Link[];
 	traffic: readonly Link[];
-	publicIds: readonly string[];
 	kind: LineKind;
 }): MapLayout {
 	const holding = (layout: MapLayout, links: readonly Link[]) =>
 		held === null ? layout : hold(layout, held.id, held.at, links);
-	const variables = holding(resting, references);
-	const internet = internetPlace(resting, publicIds);
-	if (internet !== undefined && kind === "variables") return variables;
-	const boxes = internet === undefined ? resting : withBox(resting, INTERNET, internet);
-	const called = holding(routed(boxes, traffic), traffic);
+	const internet = resting.positions.has(INTERNET);
+	const variables = holding(internet ? withoutBox(resting, INTERNET) : resting, references);
+	if (internet && kind === "variables") return variables;
+	const called = holding(routed(resting, traffic), traffic);
 	return { ...(kind === "variables" ? variables : called), ...join(variables, called) };
 }

@@ -33,8 +33,8 @@ export interface Point {
 	y: number;
 }
 
-/** A cubic Bézier: start, two controls, end. */
-export type Curve = readonly [Point, Point, Point, Point];
+/** The corners of a line of level and upright stretches, its two ends included. */
+export type Line = readonly Point[];
 
 /** A part of the map, from its top left corner. */
 export interface Area extends Point {
@@ -47,7 +47,7 @@ export interface MapLayout extends Area {
 	/** Each box's top left corner. */
 	positions: ReadonlyMap<string, Point>;
 	/** Each line, under `lineKey`. */
-	lines: ReadonlyMap<string, readonly Curve[]>;
+	lines: ReadonlyMap<string, Line>;
 	size: MapSize;
 }
 
@@ -58,15 +58,47 @@ export function join(a: Area, b: Area): Area {
 	return { x, y, width: right - x, height: bottom - y };
 }
 
-/** The key a line's curves are held under. */
+/** The key a line is held under. */
 export const lineKey = (from: string, to: string) => `${from}:${to}`;
 
-/** The SVG path through a line's curves. */
-export function pathOf(curves: readonly Curve[]): string {
+/** How far from a corner a line starts to turn. */
+const ROUNDING = 8;
+
+/** The SVG path along a line, its corners rounded. */
+export function pathOf(line: Line): string {
 	const at = ({ x, y }: Point) => `${String(x)},${String(y)}`;
-	const [first] = curves;
-	if (first === undefined) return "";
-	return `M${at(first[0])}${curves.map(([, a, b, c]) => ` C${at(a)} ${at(b)} ${at(c)}`).join("")}`;
+	const toward = (from: Point, to: Point, by: number): Point => {
+		const share = by / Math.hypot(to.x - from.x, to.y - from.y);
+		return { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share };
+	};
+	const turns = line.slice(1, -1).map((corner, i) => {
+		const [before, after] = [line[i]!, line[i + 2]!];
+		const room = [before, after].map((end) => Math.hypot(end.x - corner.x, end.y - corner.y) / 2);
+		const by = Math.min(ROUNDING, ...room);
+		return ` L${at(toward(corner, before, by))} Q${at(corner)} ${at(toward(corner, after, by))}`;
+	});
+	return `M${at(line[0]!)}${turns.join("")} L${at(line.at(-1)!)}`;
+}
+
+/** The least a mark keeps from the end of its line, clear of the arrowhead. */
+const MARKED = 20;
+
+/** Where a line is marked, as text: halfway along its last stretch, or back past the corner when that is short. */
+export function markOf(line: Line): string {
+	let to = line.at(-1)!;
+	// A straight line has no corner to go back past.
+	let left = line.length > 2 ? MARKED : 0;
+	for (const from of line.slice(0, -1).toReversed()) {
+		const length = Math.hypot(to.x - from.x, to.y - from.y);
+		const along = to === line.at(-1) ? Math.max(left, length / 2) : left;
+		if (along <= length) {
+			const share = along / length;
+			return `${String(to.x + (from.x - to.x) * share)} ${String(to.y + (from.y - to.y) * share)}`;
+		}
+		left -= length;
+		to = from;
+	}
+	return `${String(to.x)} ${String(to.y)}`;
 }
 
 /** The most a graph drawn `width` wide, and `height` tall when given, is scaled to show all of it. */

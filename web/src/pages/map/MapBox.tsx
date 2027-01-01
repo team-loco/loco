@@ -37,7 +37,7 @@ function CardBody({ node, statusId }: { node: MapNode; statusId: string }) {
 				</span>
 				{/* A problem in some regions takes the type's line, which the icon also tells. */}
 				{troubled === undefined ? (
-					<span className="text-[12px] text-fg3">{nodeLabel(node)}</span>
+					<span className="font-mono text-[11px] text-fg3">{nodeLabel(node)}</span>
 				) : (
 					<span className="flex min-w-0 whitespace-nowrap [&>span]:min-w-0">
 						<RegionChip title={status?.troubled.join(", ") ?? ""}>
@@ -102,10 +102,10 @@ export const MapBox = memo(function MapBox({
 			aria-describedby={described ? statusId : undefined}
 			{...pointing(node.id, onPoint)}
 			className={cn(
-				"absolute block overflow-hidden bg-raise text-left shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:shadow-[0_0_0_2px_var(--fg)]",
-				compact ? "rounded-control" : "rounded-card",
+				"absolute block overflow-hidden bg-raise transition-[scale,box-shadow,opacity] duration-150 motion-reduce:transition-none text-left shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:shadow-[0_0_0_2px_var(--fg)]",
+				"rounded-control",
 				faded && "opacity-30",
-				held && "z-10 shadow-pop",
+				held && "z-10 scale-102 shadow-pop",
 			)}
 			style={{ left: at.x, top: at.y, width: size.width, height: size.height }}
 		>
