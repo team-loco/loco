@@ -28,9 +28,9 @@ const latency = () => page.getByRole("group", { name: /^Latency, p/ });
 function widget(
 	id: string,
 	settings: NonNullable<MessageInitShape<typeof DashboardWidgetSchema>["settings"]>,
-	columns = 6,
+	width = 12,
 ): DashboardWidget {
-	return create(DashboardWidgetSchema, { id, columns, settings });
+	return create(DashboardWidgetSchema, { id, width, height: 9, settings });
 }
 
 /** A percentile of 182 ms over this range and 200 ms over the one before; per resource, 90 and 310. */
@@ -343,7 +343,7 @@ test("a query typed or picked from the pinned ones is saved", async () => {
 });
 
 test("a widget below the fold or in a hidden tab reads nothing until it can be seen", async () => {
-	const layout = [widget("m", { case: "serviceMap", value: {} }, 12), logsWidget({})];
+	const layout = [widget("m", { case: "serviceMap", value: {} }, 24), logsWidget({})];
 	const fake = lines(api(layout));
 	Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
 	onTestFinished(() => {
@@ -360,7 +360,7 @@ test("a widget below the fold or in a hidden tab reads nothing until it can be s
 });
 
 test("a service map below the fold reads no traffic until it is scrolled to", async () => {
-	const layout = [logsWidget({}), widget("m", { case: "serviceMap", value: {} }, 12)];
+	const layout = [logsWidget({}), widget("m", { case: "serviceMap", value: {} }, 24)];
 	const fake = await open(layout, lines(api(layout)), [1280, 300]);
 	const reads = () => fake.requests(ObservabilityService, "queryServiceMap").length;
 	await expect.element(section("Service map")).toBeInTheDocument();
@@ -377,7 +377,7 @@ const tileReads = (fake: ReturnType<typeof api>) => metrics(fake).filter((r) => 
 
 test("a latency tile below the fold reads nothing until it is scrolled to", async () => {
 	const fake = await open(
-		[logsWidget({}), widget("m", { case: "serviceMap", value: {} }, 12), tile(LatencyPercentile.P95)],
+		[logsWidget({}), widget("m", { case: "serviceMap", value: {} }, 24), tile(LatencyPercentile.P95)],
 		undefined,
 		[1280, 300],
 	);
@@ -411,13 +411,15 @@ test("a card with a range of its own says the range it reads", async () => {
 	await open([
 		create(DashboardWidgetSchema, {
 			id: "c",
-			columns: 6,
+			width: 12,
+			height: 9,
 			rangeSeconds: 3600,
 			settings: { case: "resourceChart", value: { resourceId: "res-0" } },
 		}),
 		create(DashboardWidgetSchema, {
 			id: "g",
-			columns: 6,
+			width: 12,
+			height: 9,
 			rangeSeconds: 2_592_000,
 			settings: { case: "logs", value: {} },
 		}),

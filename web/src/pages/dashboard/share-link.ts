@@ -7,7 +7,7 @@ import { LAYOUT_FRAGMENT, MAX_LAYOUT_PAYLOAD } from "@/lib/shared-layout";
 import { withSetting } from "./widgets";
 
 /** The version of the payload's encoding, written before it. */
-export const LAYOUT_FORMAT = 1;
+export const LAYOUT_FORMAT = 2;
 
 export function hasLogQuery(widget: DashboardWidget): boolean {
 	return widget.settings.case === "logs" && widget.settings.value.query !== "";

@@ -28463,13 +28463,6 @@
           "failedOnly": {
             "type": "boolean",
             "title": "failed_only"
-          },
-          "rows": {
-            "type": "integer",
-            "title": "rows",
-            "maximum": 10,
-            "minimum": 3,
-            "format": "int32"
           }
         },
         "title": "BuildsWidget",
@@ -28543,7 +28536,7 @@
         },
         "title": "DashboardLayout",
         "additionalProperties": false,
-        "description": "DashboardLayout is the dashboard's widgets in reading order."
+        "description": "DashboardLayout is the dashboard's widgets, placed on a grid of 24 columns."
       },
       "loco.user.v1.DashboardWidget": {
         "type": "object",
@@ -28774,13 +28767,37 @@
             "minLength": 1,
             "description": "Unique in the layout."
           },
-          "columns": {
+          "x": {
             "type": "integer",
-            "title": "columns",
-            "maximum": 12,
-            "minimum": 3,
+            "title": "x",
+            "maximum": 20,
+            "minimum": 0,
             "format": "int32",
-            "description": "The widget's width in a row of 12 columns."
+            "description": "The widget's left column, counted from 0."
+          },
+          "y": {
+            "type": "integer",
+            "title": "y",
+            "maximum": 10000,
+            "minimum": 0,
+            "format": "int32",
+            "description": "The widget's top row, counted from 0."
+          },
+          "width": {
+            "type": "integer",
+            "title": "width",
+            "maximum": 24,
+            "minimum": 4,
+            "format": "int32",
+            "description": "How many columns the widget covers."
+          },
+          "height": {
+            "type": "integer",
+            "title": "height",
+            "maximum": 50,
+            "minimum": 4,
+            "format": "int32",
+            "description": "How many rows the widget covers."
           },
           "rangeSeconds": {
             "type": [
@@ -28792,11 +28809,6 @@
             "minimum": 60,
             "format": "int32",
             "description": "The time range before now the widget shows; unset follows the dashboard's."
-          },
-          "startsRow": {
-            "type": "boolean",
-            "title": "starts_row",
-            "description": "Whether the widget is the first of a row even when the row before has room for it."
           },
           "requests": {
             "title": "requests",
@@ -28853,7 +28865,7 @@
         },
         "title": "DashboardWidget",
         "additionalProperties": false,
-        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs`, `spend` must be set."
+        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs`, `spend` must be set.\na widget must end within the 24 columns\n"
       },
       "loco.user.v1.DeleteUserRequest": {
         "type": "object",
@@ -28897,13 +28909,6 @@
             "title": "filter",
             "description": "The status filter the widget opens with.",
             "$ref": "#/components/schemas/loco.user.v1.DeploymentsFilter"
-          },
-          "rows": {
-            "type": "integer",
-            "title": "rows",
-            "maximum": 10,
-            "minimum": 3,
-            "format": "int32"
           }
         },
         "title": "DeploymentsWidget",
@@ -28940,13 +28945,6 @@
             "type": "boolean",
             "title": "include_warnings",
             "description": "Shows warnings beside errors."
-          },
-          "rows": {
-            "type": "integer",
-            "title": "rows",
-            "maximum": 10,
-            "minimum": 3,
-            "format": "int32"
           }
         },
         "title": "ErrorEventsWidget",

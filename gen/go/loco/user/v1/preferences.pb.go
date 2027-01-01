@@ -1030,7 +1030,7 @@ func (x *EnvironmentPreferences) GetDashboard() *DashboardLayout {
 	return nil
 }
 
-// DashboardLayout is the dashboard's widgets in reading order.
+// DashboardLayout is the dashboard's widgets, placed on a grid of 24 columns.
 type DashboardLayout struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Widgets       []*DashboardWidget     `protobuf:"bytes,1,rep,name=widgets,proto3" json:"widgets,omitempty"`
@@ -1080,12 +1080,16 @@ type DashboardWidget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Unique in the layout.
 	Id string `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	// The widget's width in a row of 12 columns.
-	Columns int32 `protobuf:"varint,2,opt,name=columns,proto3" json:"columns,omitempty"`
+	// The widget's left column, counted from 0.
+	X int32 `protobuf:"varint,18,opt,name=x,proto3" json:"x,omitempty"`
+	// The widget's top row, counted from 0.
+	Y int32 `protobuf:"varint,19,opt,name=y,proto3" json:"y,omitempty"`
+	// How many columns the widget covers.
+	Width int32 `protobuf:"varint,20,opt,name=width,proto3" json:"width,omitempty"`
+	// How many rows the widget covers.
+	Height int32 `protobuf:"varint,21,opt,name=height,proto3" json:"height,omitempty"`
 	// The time range before now the widget shows; unset follows the dashboard's.
 	RangeSeconds *int32 `protobuf:"varint,3,opt,name=range_seconds,json=rangeSeconds,proto3,oneof" json:"range_seconds,omitempty"`
-	// Whether the widget is the first of a row even when the row before has room for it.
-	StartsRow bool `protobuf:"varint,17,opt,name=starts_row,json=startsRow,proto3" json:"starts_row,omitempty"`
 	// Types that are valid to be assigned to Settings:
 	//
 	//	*DashboardWidget_Requests
@@ -1143,9 +1147,30 @@ func (x *DashboardWidget) GetId() string {
 	return ""
 }
 
-func (x *DashboardWidget) GetColumns() int32 {
+func (x *DashboardWidget) GetX() int32 {
 	if x != nil {
-		return x.Columns
+		return x.X
+	}
+	return 0
+}
+
+func (x *DashboardWidget) GetY() int32 {
+	if x != nil {
+		return x.Y
+	}
+	return 0
+}
+
+func (x *DashboardWidget) GetWidth() int32 {
+	if x != nil {
+		return x.Width
+	}
+	return 0
+}
+
+func (x *DashboardWidget) GetHeight() int32 {
+	if x != nil {
+		return x.Height
 	}
 	return 0
 }
@@ -1155,13 +1180,6 @@ func (x *DashboardWidget) GetRangeSeconds() int32 {
 		return *x.RangeSeconds
 	}
 	return 0
-}
-
-func (x *DashboardWidget) GetStartsRow() bool {
-	if x != nil {
-		return x.StartsRow
-	}
-	return false
 }
 
 func (x *DashboardWidget) GetSettings() isDashboardWidget_Settings {
@@ -1690,8 +1708,7 @@ type ErrorEventsWidget struct {
 	// Empty shows every resource.
 	ResourceIds []string `protobuf:"bytes,1,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	// Shows warnings beside errors.
-	IncludeWarnings bool  `protobuf:"varint,2,opt,name=include_warnings,json=includeWarnings,proto3" json:"include_warnings,omitempty"`
-	Rows            int32 `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
+	IncludeWarnings bool `protobuf:"varint,2,opt,name=include_warnings,json=includeWarnings,proto3" json:"include_warnings,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1740,18 +1757,10 @@ func (x *ErrorEventsWidget) GetIncludeWarnings() bool {
 	return false
 }
 
-func (x *ErrorEventsWidget) GetRows() int32 {
-	if x != nil {
-		return x.Rows
-	}
-	return 0
-}
-
 type DeploymentsWidget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The status filter the widget opens with.
 	Filter        DeploymentsFilter `protobuf:"varint,1,opt,name=filter,proto3,enum=loco.user.v1.DeploymentsFilter" json:"filter,omitempty"`
-	Rows          int32             `protobuf:"varint,2,opt,name=rows,proto3" json:"rows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1793,19 +1802,11 @@ func (x *DeploymentsWidget) GetFilter() DeploymentsFilter {
 	return DeploymentsFilter_DEPLOYMENTS_FILTER_UNSPECIFIED
 }
 
-func (x *DeploymentsWidget) GetRows() int32 {
-	if x != nil {
-		return x.Rows
-	}
-	return 0
-}
-
 type BuildsWidget struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Empty shows every resource.
 	ResourceIds   []string `protobuf:"bytes,1,rep,name=resource_ids,json=resourceIds,proto3" json:"resource_ids,omitempty"`
 	FailedOnly    bool     `protobuf:"varint,2,opt,name=failed_only,json=failedOnly,proto3" json:"failed_only,omitempty"`
-	Rows          int32    `protobuf:"varint,3,opt,name=rows,proto3" json:"rows,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1852,13 +1853,6 @@ func (x *BuildsWidget) GetFailedOnly() bool {
 		return x.FailedOnly
 	}
 	return false
-}
-
-func (x *BuildsWidget) GetRows() int32 {
-	if x != nil {
-		return x.Rows
-	}
-	return 0
 }
 
 type JobsWidget struct {
@@ -2087,13 +2081,15 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\tdashboard\x18\x01 \x01(\v2\x1d.loco.user.v1.DashboardLayoutR\tdashboard\"\xaf\x01\n" +
 	"\x0fDashboardLayout\x12\x9b\x01\n" +
 	"\awidgets\x18\x01 \x03(\v2\x1d.loco.user.v1.DashboardWidgetBb\xbaH_\xba\x01W\n" +
-	"\x14dashboard.widget_ids\x12\x19widget ids must be unique\x1a$this.map(widget, widget.id).unique()\x92\x01\x02\x10\x1eR\awidgets\"\xe3\a\n" +
+	"\x14dashboard.widget_ids\x12\x19widget ids must be unique\x1a$this.map(widget, widget.id).unique()\x92\x01\x02\x10\x1eR\awidgets\"\x9c\t\n" +
 	"\x0fDashboardWidget\x12\x19\n" +
-	"\x02id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x02id\x12#\n" +
-	"\acolumns\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\f(\x03R\acolumns\x126\n" +
-	"\rrange_seconds\x18\x03 \x01(\x05B\f\xbaH\t\x1a\a\x18\x80\x9a\x9e\x01(<H\x01R\frangeSeconds\x88\x01\x01\x12\x1d\n" +
-	"\n" +
-	"starts_row\x18\x11 \x01(\bR\tstartsRow\x12:\n" +
+	"\x02id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\x02id\x12\x17\n" +
+	"\x01x\x18\x12 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x14(\x00R\x01x\x12\x18\n" +
+	"\x01y\x18\x13 \x01(\x05B\n" +
+	"\xbaH\a\x1a\x05\x18\x90N(\x00R\x01y\x12\x1f\n" +
+	"\x05width\x18\x14 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\x18(\x04R\x05width\x12!\n" +
+	"\x06height\x18\x15 \x01(\x05B\t\xbaH\x06\x1a\x04\x182(\x04R\x06height\x126\n" +
+	"\rrange_seconds\x18\x03 \x01(\x05B\f\xbaH\t\x1a\a\x18\x80\x9a\x9e\x01(<H\x01R\frangeSeconds\x88\x01\x01\x12:\n" +
 	"\brequests\x18\x04 \x01(\v2\x1c.loco.user.v1.RequestsWidgetH\x00R\brequests\x124\n" +
 	"\x06errors\x18\x05 \x01(\v2\x1a.loco.user.v1.ErrorsWidgetH\x00R\x06errors\x127\n" +
 	"\alatency\x18\x06 \x01(\v2\x1b.loco.user.v1.LatencyWidgetH\x00R\alatency\x12G\n" +
@@ -2108,9 +2104,11 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\x04jobs\x18\r \x01(\v2\x18.loco.user.v1.JobsWidgetH\x00R\x04jobs\x12J\n" +
 	"\x0eresource_chart\x18\x0e \x01(\v2!.loco.user.v1.ResourceChartWidgetH\x00R\rresourceChart\x12.\n" +
 	"\x04logs\x18\x0f \x01(\v2\x18.loco.user.v1.LogsWidgetH\x00R\x04logs\x121\n" +
-	"\x05spend\x18\x10 \x01(\v2\x19.loco.user.v1.SpendWidgetH\x00R\x05spendB\x11\n" +
+	"\x05spend\x18\x10 \x01(\v2\x19.loco.user.v1.SpendWidgetH\x00R\x05spend:c\xbaH`\x1a^\n" +
+	"\x18dashboard.widget_in_grid\x12'a widget must end within the 24 columns\x1a\x19this.x + this.width <= 24B\x11\n" +
 	"\bsettings\x12\x05\xbaH\x02\b\x01B\x10\n" +
-	"\x0e_range_seconds\"F\n" +
+	"\x0e_range_secondsJ\x04\b\x02\x10\x03J\x04\b\x11\x10\x12R\acolumnsR\n" +
+	"starts_row\"F\n" +
 	"\x0eRequestsWidget\x124\n" +
 	"\fresource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\"\x89\x01\n" +
 	"\fErrorsWidget\x124\n" +
@@ -2128,23 +2126,17 @@ const file_loco_user_v1_preferences_proto_rawDesc = "" +
 	"\x0fAllocatedWidget\"\r\n" +
 	"\vSpendWidget\"U\n" +
 	"\x10ServiceMapWidget\x12A\n" +
-	"\x13hidden_resource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\x11hiddenResourceIds\"\x93\x01\n" +
+	"\x13hidden_resource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\x11hiddenResourceIds\"\x80\x01\n" +
 	"\x11ErrorEventsWidget\x124\n" +
 	"\fresource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12)\n" +
-	"\x10include_warnings\x18\x02 \x01(\bR\x0fincludeWarnings\x12\x1d\n" +
-	"\x04rows\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\n" +
-	"(\x03R\x04rows\"w\n" +
+	"\x10include_warnings\x18\x02 \x01(\bR\x0fincludeWarningsJ\x04\b\x03\x10\x04R\x04rows\"d\n" +
 	"\x11DeploymentsWidget\x12C\n" +
 	"\x06filter\x18\x01 \x01(\x0e2\x1f.loco.user.v1.DeploymentsFilterB\n" +
-	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06filter\x12\x1d\n" +
-	"\x04rows\x18\x02 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\n" +
-	"(\x03R\x04rows\"\x84\x01\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\x06filterJ\x04\b\x02\x10\x03R\x04rows\"q\n" +
 	"\fBuildsWidget\x124\n" +
 	"\fresource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x10d\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\x12\x1f\n" +
 	"\vfailed_only\x18\x02 \x01(\bR\n" +
-	"failedOnly\x12\x1d\n" +
-	"\x04rows\x18\x03 \x01(\x05B\t\xbaH\x06\x1a\x04\x18\n" +
-	"(\x03R\x04rows\"B\n" +
+	"failedOnlyJ\x04\b\x03\x10\x04R\x04rows\"B\n" +
 	"\n" +
 	"JobsWidget\x124\n" +
 	"\fresource_ids\x18\x01 \x03(\tB\x11\xbaH\x0e\x92\x01\v\x102\x18\x01\"\x05r\x03\xb0\x01\x01R\vresourceIds\"\xa6\x01\n" +

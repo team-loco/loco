@@ -75,6 +75,8 @@ function memoryLabel(mi: number): string {
 }
 
 const CARD = "flex min-h-full min-w-0 flex-col gap-1 rounded-card bg-panel px-5 pt-[18px] pb-4";
+/** The line under a tile's number, taking the height left; it keeps its shape while the card unfolds. */
+export const PLOT = "relative mt-2 min-h-2 flex-1 group-focus-within/stat:min-h-[38px] group-hover/stat:min-h-[38px]";
 export const VALUE = "font-mono text-[30px] leading-[1.25] font-medium tracking-[-0.03em] tabular-nums";
 
 export function AboutButton({ label, children }: { label: string; children: ReactNode }) {
@@ -111,7 +113,7 @@ function CardHead({ label, children }: { label: string; children?: ReactNode }) 
 
 function SoonCard({ label }: { label: string }) {
 	return (
-		<div role="group" className={cn(CARD, "min-h-[178px] text-fg4")} aria-label={`${label}: not available yet`}>
+		<div role="group" className={cn(CARD, "text-fg4")} aria-label={`${label}: not available yet`}>
 			<CardHead label={label}>
 				<SoonTag />
 			</CardHead>
@@ -300,11 +302,8 @@ export function StatCard({
 	children,
 	breakdown,
 	growLeft = false,
-	notes,
 }: {
 	ref?: Ref<HTMLDivElement>;
-	/** Chips the card holds; the tile's place grows with them. */
-	notes?: readonly Fact[];
 	label: string;
 	ariaLabel: string;
 	corner?: ReactNode;
@@ -314,13 +313,7 @@ export function StatCard({
 }) {
 	const lifts = breakdown !== null;
 	return (
-		<div ref={ref} data-slot="stat" className="group/stat relative min-h-[178px]">
-			{/* The card lies over the grid, so a hidden copy of its chips sizes the tile. */}
-			{notes !== undefined && notes.length > 0 && (
-				<div aria-hidden="true" className="invisible px-5 pt-[168px]">
-					<FactChips facts={notes} />
-				</div>
-			)}
+		<div ref={ref} data-slot="stat" className="group/stat relative h-full">
 			<div
 				data-slot="stat-card"
 				role="group"
@@ -468,7 +461,6 @@ function TrafficCard({
 	const warn = spec.warnOnRise && total !== undefined && total > 0;
 	return (
 		<StatCard
-			notes={notes}
 			label={spec.label}
 			growLeft={growLeft}
 			corner={<AboutButton label={spec.label}>Measures public traffic from the internet.</AboutButton>}
@@ -505,11 +497,11 @@ function TrafficCard({
 					</span>
 				</>
 			)}
-			<div className="relative mt-2">
+			<div className={PLOT}>
 				<Sparkline
 					values={state === "ready" ? windowSeries(current, spec.field, stepMs, timeWindow) : []}
 					fill={warn ? 0.12 : 0.08}
-					className={cn("h-[38px]", warn ? "text-warn" : "text-foreground")}
+					className={cn("absolute inset-0 size-full", warn ? "text-warn" : "text-foreground")}
 				/>
 				{state === "ready" && (
 					<DeployMarkers markers={deployMarkers(buckets, timeWindow.startMs, timeWindow.endMs, nowMs)} />

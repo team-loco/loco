@@ -20,7 +20,7 @@ import { DAY_MS, formatRelative, msToTimestamp, tsMs } from "@/lib/time";
 import { eventCause } from "@/pages/observability/events";
 
 import { useSelection } from "./useSelections";
-import { MAX_ROWS, type DashboardScope } from "./widgets";
+import { LIST_ROWS, type DashboardScope } from "./widgets";
 import { GoneResources, WidgetNotes } from "./WidgetNotes";
 
 const POLL_MS = 30_000;
@@ -90,14 +90,14 @@ export function ErrorEvents({
 			readableResources: true,
 			resourceIds: selection.ids,
 			filter: { severities },
-			pageSize: MAX_ROWS,
+			pageSize: LIST_ROWS,
 			includeTotalCount: true,
 		},
 		{ enabled: selection.ready, placeholderData: keepPreviousData, refetchInterval: POLL_MS },
 	);
 	// Until the chosen resources are found, the key is the one every resource is read with.
 	const data = selection.ready ? listed.data : undefined;
-	const events = data?.events.slice(0, settings.rows) ?? [];
+	const events = data?.events ?? [];
 	const total = data?.totalCount;
 	const q = [...severities.map((s) => `severity:${s}`), ...selection.resources.map((r) => `resource:${r.slug}`)];
 	const eventsHref = observabilityPath(orgId, workspaceId, "events", {

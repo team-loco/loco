@@ -136,7 +136,7 @@ export function Section({
 					<div className="mt-[2.5px] ml-auto flex min-h-8.5 flex-wrap items-center justify-end gap-2">{actions}</div>
 				)}
 			</div>
-			{card ? <div className={cn(CARD, loading && "reveal-late")}>{body}</div> : children}
+			{card ? <div className={cn(CARD, "flex flex-col", loading && "reveal-late")}>{body}</div> : children}
 		</section>
 	);
 }

@@ -2,7 +2,7 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import { DashboardWidgetSchema, ErrorStatuses, type DashboardWidget } from "@gen/loco/user/v1/preferences_pb";
 import { describe, expect, test } from "bun:test";
 
-import { countChanges } from "./layout";
+import { countChanges as count } from "./layout";
 import {
 	namedResources,
 	pickSetting,
@@ -14,12 +14,15 @@ import {
 	withSetting,
 } from "./widgets";
 
+const countChanges = (saved: DashboardWidget[], draft: DashboardWidget[]) => count(saved, draft, new Set());
+
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
 const errors = create(DashboardWidgetSchema, {
 	id: "e",
-	columns: 3,
+	width: 6,
+	height: 5,
 	settings: { case: "errors", value: { statuses: ErrorStatuses.SERVER } },
 });
 
@@ -82,7 +85,7 @@ describe("what a widget shows", () => {
 	});
 
 	test("a widget with a fixed window says so while the dashboard shows another", () => {
-		const events = create(DashboardWidgetSchema, { settings: { case: "errorEvents", value: { rows: 5 } } });
+		const events = create(DashboardWidgetSchema, { settings: { case: "errorEvents", value: {} } });
 		expect(widgetNotes(events, undefined, 7 * DAY_MS, undefined)).toEqual([{ label: "Range", value: "Past 24 hours" }]);
 		expect(widgetNotes(events, undefined, undefined, undefined)).toEqual([]);
 	});

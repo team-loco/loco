@@ -30,7 +30,7 @@ import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { AddWidgetSheet } from "./AddWidgetSheet";
 import { CustomizeGrid } from "./CustomizeGrid";
 import { DashboardSkeleton } from "./DashboardSkeleton";
-import { addWidget, countChanges } from "./layout";
+import { addBelow, countChanges } from "./layout";
 import { AllocationError, RangeSwitch, TrafficError, useRange } from "./Totals";
 import { hasLogQuery, layoutLink } from "./share-link";
 import { usePickedFilters } from "./usePickedFilters";
@@ -45,6 +45,8 @@ const parseLink = (value: unknown) => (typeof value === "string" ? value : null)
 interface Draft {
 	base: DashboardWidget[];
 	widgets: DashboardWidget[];
+	/** The widgets the person moved or resized. */
+	placed: ReadonlySet<string>;
 	picked: Record<string, string | null>;
 }
 
@@ -84,14 +86,20 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 	const followsRange = ranged.some((widget) => widget.rangeSeconds === undefined);
 	const firstDeploymentsId = drawn.find((widget) => widget.settings.case === "deployments")?.id;
 	const pageScope = { ...scope, rangeMs: followsRange ? spanMs : undefined, firstDeploymentsId };
-	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets);
+	const changes = draft === undefined ? 0 : countChanges(draft.base, draft.widgets, draft.placed);
 	const busy = save.isPending;
 
 	const edit = (change: (current: DashboardWidget[]) => DashboardWidget[]) => {
 		setDraft((current) => current && { ...current, widgets: change(current.widgets) });
 	};
+	const place = (id: string, change: (current: DashboardWidget[]) => DashboardWidget[]) => {
+		setDraft(
+			(current) =>
+				current && { ...current, widgets: change(current.widgets), placed: new Set([...current.placed, id]) },
+		);
+	};
 	const customize = () => {
-		setDraft((current) => current ?? { base: saved, widgets: saved, picked });
+		setDraft((current) => current ?? { base: saved, widgets: saved, placed: new Set<string>(), picked });
 	};
 	const leave = () => {
 		save.reset();
@@ -221,7 +229,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 			) : draft === undefined ? (
 				<WidgetGrid widgets={drawn} scope={pageScope} />
 			) : (
-				<CustomizeGrid widgets={drawn} scope={pageScope} disabled={busy} onEdit={edit} />
+				<CustomizeGrid widgets={drawn} scope={pageScope} disabled={busy} onEdit={edit} onPlace={place} />
 			)}
 			{showsSaveBar && (
 				<div className="sticky bottom-4 z-20 flex flex-col gap-2">
@@ -270,7 +278,7 @@ export function EnvironmentDashboard({ scope, newResource }: { scope: DashboardS
 					templates={defaults.filter((widget) => widgetKind(widget) !== undefined)}
 					draft={draft.widgets}
 					onAdd={(template) => {
-						edit((current) => addWidget(current, template, crypto.randomUUID()));
+						edit((current) => addBelow(current, [{ ...template, x: 0, y: 0, id: crypto.randomUUID() }]));
 					}}
 				/>
 			)}

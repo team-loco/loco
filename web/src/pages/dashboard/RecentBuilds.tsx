@@ -19,7 +19,7 @@ import { formatDuration, maybeTsMs } from "@/lib/time";
 import { buildMessage, buildStageNote, buildStatusStyle, buildTookMs, isBuildFinished } from "@/pages/resource/builds";
 
 import { useSelection } from "./useSelections";
-import { MAX_ROWS, type DashboardScope } from "./widgets";
+import { LIST_ROWS, type DashboardScope } from "./widgets";
 import { GoneResources, WidgetNotes } from "./WidgetNotes";
 
 const POLL_MS = 10_000;
@@ -122,7 +122,7 @@ export function RecentBuilds({
 			originEnvironmentId: environmentId,
 			resourceIds: selection.ids,
 			statuses: settings.failedOnly ? [BuildStatus.FAILED] : [],
-			pageSize: MAX_ROWS,
+			pageSize: LIST_ROWS,
 		},
 		{
 			enabled: selection.ready,
@@ -135,7 +135,7 @@ export function RecentBuilds({
 	const data = selection.ready ? listed.data : undefined;
 	const table = useDataTable("dashboard-builds", {
 		columns: columns(nowMs),
-		data: data?.builds.slice(0, settings.rows) ?? [],
+		data: data?.builds ?? [],
 		getRowId: (build) => build.id,
 	});
 	// A failed refresh leaves the loaded rows in place.

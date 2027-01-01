@@ -10,7 +10,7 @@ import { InlineCode } from "@/components/design/InlineCode";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useOnScreen } from "@/hooks/useOnScreen";
-import { useWidth } from "@/hooks/useWidth";
+import { useSize } from "@/hooks/useSize";
 import { formatTotal } from "@/lib/paging";
 import { serviceMapPath, type LineKind } from "@/lib/routes";
 import { trackScroll } from "@/lib/track-scroll";
@@ -36,7 +36,6 @@ import { trafficEdges, useTraffic } from "./useTraffic";
 import { mapFailures } from "./map-failures";
 import { TrafficStatus } from "./TrafficStatus";
 
-const HEIGHT = 280;
 /** The most resources the widget draws. */
 const LIMIT = 30;
 /** The smallest the widget draws: names are 12.5px at full size and stay at least 11px. */
@@ -60,16 +59,21 @@ function Frame({
 	const [details] = useState(createDetailsHandle);
 	// A finger scrolls it sideways only, so an upward swipe scrolls the dashboard.
 	return (
-		<div className="relative">
+		<div className="relative h-full">
 			<div
 				ref={trackScroll}
 				aria-label="Map"
 				role="region"
-				className="peer cursor-grab overflow-auto bg-blueprint bg-local select-none active:cursor-grabbing pointer-coarse:overflow-y-hidden"
-				style={{ maxHeight: HEIGHT }}
+				className="peer h-full cursor-grab overflow-auto bg-blueprint bg-local select-none active:cursor-grabbing pointer-coarse:overflow-y-hidden"
 				{...pan}
 			>
-				<OpenOnProblem graph={graph} layout={layout} size={PILL_SIZE} zoom={zoom} className="w-max min-w-full">
+				<OpenOnProblem
+					graph={graph}
+					layout={layout}
+					size={PILL_SIZE}
+					zoom={zoom}
+					className="min-h-full w-max min-w-full"
+				>
 					<MapCanvas graph={graph} layout={layout} scope={scope} known={known} zoom={zoom} details={details} compact />
 				</OpenOnProblem>
 			</div>
@@ -136,7 +140,7 @@ function WidgetBody({
 	const arranged = fullSize ? arrange(automatic, placed, graph?.edges ?? []) : automatic;
 	const whole = arranged && automatic && withInternet(arranged, automatic, open);
 	const layout = whole && fullSize ? shrink(whole, PILL_SIZE) : whole;
-	const [width, measure] = useWidth();
+	const [room, measure] = useSize();
 	const { ref: seen, onScreen } = useOnScreen();
 	const {
 		traffic,
@@ -169,7 +173,7 @@ function WidgetBody({
 			</div>
 		);
 	const loaded = graph !== undefined && saved !== undefined;
-	if (!loaded || layout === undefined) return <Skeleton className="w-full" style={{ height: HEIGHT }} />;
+	if (!loaded || layout === undefined) return <Skeleton className="size-full" />;
 	const called = trafficEdges(traffic, graph.nodes);
 	const failures = mapFailures({
 		kind,
@@ -189,18 +193,18 @@ function WidgetBody({
 	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: called };
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
-		<div ref={seen}>
+		<div ref={seen} className="flex h-full flex-col">
 			<div className="empty:hidden [&:not(:empty)]:p-2">
 				<FailedReads failures={failures} />
 			</div>
-			<div ref={measure}>
-				{width > 0 && (
+			<div ref={measure} className="min-h-24 flex-1">
+				{room.width > 0 && (
 					<Frame
 						graph={withIcons(shown, saved)}
 						layout={drawn}
 						scope={scope}
 						known={read ? kind : undefined}
-						zoom={Math.max(SMALLEST, fitZoom(drawn, width, HEIGHT))}
+						zoom={Math.max(SMALLEST, fitZoom(drawn, room.width, room.height))}
 					/>
 				)}
 			</div>
@@ -249,6 +253,7 @@ export function ServiceMapWidget({
 					</Button>
 				</>
 			}
+			bodyClassName="min-h-0 flex-1"
 		>
 			<WidgetBody
 				scope={scope}

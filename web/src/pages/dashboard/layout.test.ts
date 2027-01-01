@@ -3,150 +3,139 @@ import { DashboardWidgetSchema, type DashboardWidget } from "@gen/loco/user/v1/p
 import { describe, expect, test } from "bun:test";
 
 import {
-	addWidget,
-	blocks,
+	addBelow,
 	countChanges,
-	dropOver,
-	moveWidget,
+	growWidget,
 	removeWidget,
-	resizeWidget,
-	rows,
-	spans,
+	settle,
+	settled,
+	stepWidget,
+	toLayout,
+	withLayout,
 } from "./layout";
 
-type Kind = "requests" | "deployments";
+type Box = readonly [x: number, y: number, width: number, height: number];
 
-function widget(id: string, columns: number, kind: Kind = "requests"): DashboardWidget {
-	return create(DashboardWidgetSchema, { id, columns, settings: { case: kind, value: {} } });
+function widget(id: string, [x, y, width, height]: Box, kind: "requests" | "deployments" = "deployments") {
+	return create(DashboardWidgetSchema, { id, x, y, width, height, settings: { case: kind, value: {} } });
 }
 
-const ids = (widgets: readonly DashboardWidget[]) => widgets.map((w) => w.id);
-const tiles = (count: number) => Array.from({ length: count }, (_, i) => widget(`t${i.toString()}`, 3));
+const boxes = (widgets: readonly DashboardWidget[]) =>
+	Object.fromEntries(widgets.map((w) => [w.id, [w.x, w.y, w.width, w.height]]));
 
-describe("rows", () => {
-	test("a row holds 12 columns, in order", () => {
-		const widgets = [widget("a", 7, "deployments"), widget("b", 5, "deployments"), widget("c", 6, "deployments")];
-		expect(rows(widgets).map(ids)).toEqual([["a", "b"], ["c"]]);
+/** A tile above a map and a list side by side. */
+const layout = [widget("tile", [0, 0, 6, 5], "requests"), widget("map", [0, 5, 14, 9]), widget("list", [14, 5, 10, 9])];
+const none = new Set<string>();
+
+/** The layout with one widget dropped at a place. */
+function drop(widgets: readonly DashboardWidget[], id: string, x: number, y: number) {
+	const item = toLayout(widgets).find((one) => one.i === id)!;
+	return boxes(withLayout(widgets, settle(toLayout(widgets), { ...item, x, y })));
+}
+
+const tiles = ["a", "b", "c", "d"].map((id, i) => widget(id, [i * 6, 0, 6, 5], "requests"));
+const page = [...tiles, widget("map", [0, 5, 14, 9]), widget("list", [14, 5, 10, 9]), widget("wide", [0, 14, 24, 9])];
+
+describe("dropping a widget", () => {
+	test("a tile dropped on the left of the map stays there and the map slides over", () => {
+		const dropped = drop(page, "a", 0, 5);
+		expect(dropped).toMatchObject({ a: [0, 5, 6, 5], b: [6, 0, 6, 5], map: [6, 5, 14, 9] });
+		// The list has no room left beside the map.
+		expect(dropped).toMatchObject({ list: [14, 14, 10, 9], wide: [0, 23, 24, 9] });
 	});
 
-	test("a row of only narrow tiles holds five, each a fifth wide", () => {
-		expect(rows(tiles(6)).map((row) => row.length)).toEqual([5, 1]);
-		expect(spans(tiles(6))).toEqual([12, 12, 12, 12, 12, 15]);
-		expect(spans(tiles(4))).toEqual([15, 15, 15, 15]);
+	test("widgets of one size swap places", () => {
+		expect(drop(page, "a", 12, 0)).toMatchObject({ c: [0, 0, 6, 5], b: [6, 0, 6, 5], a: [12, 0, 6, 5] });
 	});
 
-	test("a narrow table is not a tile", () => {
-		const tables = Array.from({ length: 5 }, (_, i) => widget(i.toString(), 3, "deployments"));
-		expect(rows(tables).map((row) => row.length)).toEqual([4, 1]);
-		expect(rows([...tiles(4), widget("d", 3, "deployments")]).map((row) => row.length)).toEqual([4, 1]);
+	test("a widget as wide as the one under it goes above it", () => {
+		const stack = [widget("top", [0, 0, 12, 5]), widget("low", [0, 5, 12, 9])];
+		expect(drop(stack, "low", 0, 0)).toEqual({ low: [0, 0, 12, 9], top: [0, 9, 12, 5] });
 	});
 
-	test("tile rows and other rows form their own blocks", () => {
-		const widgets = [...tiles(6), widget("d", 12, "deployments"), widget("x", 3)];
-		expect(blocks(widgets).map((block) => [block.tiles, block.rows.flat().length])).toEqual([
-			[true, 6],
-			[false, 1],
-			[true, 1],
-		]);
-	});
-});
-
-describe("dropping", () => {
-	const map = widget("map", 7, "deployments");
-	const events = widget("events", 5, "deployments");
-	const wide = widget("wide", 12, "deployments");
-	const saved = [...tiles(5), map, events, wide];
-	const drop = (id: string, over: string, left: boolean, top: boolean, from: readonly DashboardWidget[] = saved) =>
-		moveWidget(from, id, dropOver(from, id, over, { left, top, stacked: false })!);
-	const layout = (widgets: readonly DashboardWidget[]) => rows(widgets).map(ids);
-
-	test("a tile goes to the left of the first widget of the row below", () => {
-		const placed = drop("t4", "map", true, false);
-		expect(layout(placed)).toEqual([["t0", "t1", "t2", "t3"], ["t4", "map"], ["events"], ["wide"]]);
-		expect(countChanges(saved, placed)).toBe(1);
+	test("a widget dropped in an empty place moves nothing else", () => {
+		const gap = [widget("a", [0, 0, 6, 5]), widget("b", [6, 0, 6, 9])];
+		expect(drop(gap, "a", 18, 2)).toEqual({ a: [18, 2, 6, 5], b: [6, 0, 6, 9] });
 	});
 
-	test("a tile goes to the right of it, and back to the row above", () => {
-		expect(layout(drop("t4", "map", false, false))[1]).toEqual(["map", "t4"]);
-		const left = drop("t4", "map", true, false);
-		const back = drop("t4", "t3", false, false, left);
-		expect(layout(back)).toEqual(layout(saved));
-		expect(countChanges(left, back)).toBe(1);
-		expect(countChanges(saved, back)).toBe(0);
-	});
-
-	test("above or below a full-width widget is a row of its own", () => {
-		expect(layout(drop("t4", "wide", true, true)).slice(1)).toEqual([["map", "events"], ["t4"], ["wide"]]);
-		expect(layout(drop("t4", "wide", true, false)).slice(1)).toEqual([["map", "events"], ["wide"], ["t4"]]);
-	});
-
-	test("a widget dropped above or below a row does not split it or join it", () => {
-		expect(layout(drop("wide", "events", true, true)).slice(1)).toEqual([["wide"], ["map", "events"]]);
-		const row = [widget("a", 5), widget("b", 7), widget("c", 6), widget("d", 6)];
-		expect(layout(drop("c", "b", false, true, row))).toEqual([["c"], ["a", "b"], ["d"]]);
-		expect(layout(drop("a", "d", false, false, [...row, widget("e", 5)]))).toEqual([["b"], ["c", "d"], ["a"], ["e"]]);
-	});
-
-	test("a widget dropped beside one in the next row joins that row", () => {
-		const row = [widget("a", 6), widget("b", 6), widget("c", 6)];
-		expect(layout(drop("a", "c", false, false, row))).toEqual([["b"], ["c", "a"]]);
-		expect(layout(drop("a", "c", true, false, row))).toEqual([["b"], ["a", "c"]]);
-	});
-
-	test("a row keeps its start when a full-width widget goes above it and is removed", () => {
-		const row = [widget("a", 3), { ...widget("b", 3), startsRow: true }, wide];
-		const above = drop("wide", "b", true, true, row);
-		expect(layout(above)).toEqual([["a"], ["wide"], ["b"]]);
-		expect(layout(removeWidget(above, "wide"))).toEqual([["a"], ["b"]]);
-	});
-
-	test("the rows a move does not touch keep their widgets", () => {
-		const below = ["e", "f", "g", "h"].map((id) => widget(id, 6, "deployments"));
-		const placed = drop("t4", "map", true, false, [...tiles(5), map, events, ...below]);
-		expect(layout(placed).slice(1)).toEqual([["t4", "map"], ["events"], ["e", "f"], ["g", "h"]]);
-	});
-
-	test("there and back is no change", () => {
-		const pair = [widget("a", 6), widget("b", 6), widget("c", 6)];
-		const there = moveWidget(pair, "a", dropOver(pair, "a", "b")!);
-		expect(countChanges(pair, moveWidget(there, "a", dropOver(there, "a", "b")!))).toBe(0);
-	});
-
-	test("stacked widgets have a top and a bottom half", () => {
-		const aim = { left: false, top: true, stacked: true };
-		expect(dropOver(saved, "t4", "map", aim)).toEqual({ besideId: "map", side: "before" });
-	});
-
-	test("the next widget starts the row its first one leaves", () => {
-		const row = [...tiles(2), { ...widget("a", 3), startsRow: true }, widget("b", 3), wide];
-		expect(layout(drop("a", "wide", true, false, row))).toEqual([["t0", "t1"], ["b"], ["wide"], ["a"]]);
-		expect(layout(removeWidget(row, "a"))).toEqual([["t0", "t1"], ["b"], ["wide"]]);
+	test("whatever is dropped wherever, nothing overlaps and no row is empty", () => {
+		for (const { id, width } of page)
+			for (let x = 0; x <= 24 - width; x++)
+				for (let y = 0; y < 30; y++) {
+					const places = Object.values(drop(page, id, x, y)) as unknown as Box[];
+					const cells = places.flatMap(([left, top, w, h]) =>
+						Array.from({ length: w * h }, (_, i) => `${String(left + (i % w))},${String(top + Math.floor(i / w))}`),
+					);
+					expect(new Set(cells).size).toBe(cells.length);
+					expect(places.every(([left, top, w]) => left >= 0 && top >= 0 && left + w <= 24)).toBe(true);
+					const end = Math.max(...places.map(([, top, , h]) => top + h));
+					expect(new Set(cells.map((cell) => cell.split(",")[1])).size).toBe(end);
+				}
 	});
 });
 
-describe("editing", () => {
-	const saved = [widget("a", 3), widget("b", 3), widget("c", 6, "deployments")];
-
-	test("adds a copy under its own id", () => {
-		const added = addWidget(saved, saved[0]!, "new");
-		expect(ids(added)).toEqual(["a", "b", "c", "new"]);
-		expect(added[3]!.settings.case).toBe("requests");
+describe("the grid", () => {
+	test("empty rows close and a place beside a widget stays empty", () => {
+		const apart = [widget("a", [0, 3, 6, 5]), widget("b", [6, 5, 6, 5]), widget("c", [0, 20, 6, 5])];
+		expect(boxes(settled(apart))).toEqual({ a: [0, 0, 6, 5], b: [6, 2, 6, 5], c: [0, 7, 6, 5] });
 	});
 
-	test("moves, resizes and removes one widget", () => {
-		expect(ids(moveWidget(saved, "c", dropOver(saved, "c", "a")!))).toEqual(["c", "a", "b"]);
-		expect(resizeWidget(saved, "b", 9).map((w) => w.columns)).toEqual([3, 9, 6]);
-		expect(ids(removeWidget(saved, "b"))).toEqual(["a", "c"]);
-		expect(ids(saved)).toEqual(["a", "b", "c"]);
+	test("widgets saved over each other are drawn apart", () => {
+		const over = settled([widget("a", [0, 0, 12, 5]), widget("b", [6, 2, 12, 5])]);
+		expect(boxes(over)).toEqual({ a: [0, 0, 12, 5], b: [6, 5, 12, 5] });
 	});
 
-	test("counts what was added, removed, resized and moved", () => {
-		expect(countChanges(saved, [...saved])).toBe(0);
-		expect(countChanges(saved, moveWidget(saved, "c", dropOver(saved, "c", "a")!))).toBe(1);
-		expect(countChanges(saved, moveWidget(saved, "a", dropOver(saved, "a", "c")!))).toBe(1);
-		expect(countChanges(saved, resizeWidget(saved, "a", 4))).toBe(1);
-		expect(countChanges(saved, removeWidget(saved, "a"))).toBe(1);
-		expect(countChanges(saved, addWidget(removeWidget(saved, "a"), saved[0]!, "d"))).toBe(2);
-		expect(countChanges(saved, resizeWidget(resizeWidget(saved, "a", 4), "a", 3))).toBe(0);
+	test("added widgets keep their places beside each other, below the rest", () => {
+		const added = addBelow([widget("a", [0, 0, 24, 5])], [widget("b", [0, 0, 12, 5]), widget("c", [12, 0, 12, 7])]);
+		expect(boxes(added)).toEqual({ a: [0, 0, 24, 5], b: [0, 5, 12, 5], c: [12, 5, 12, 7] });
+	});
+
+	test("the rows a removed widget leaves empty close", () => {
+		expect(boxes(removeWidget(layout, "tile"))).toEqual({ map: [0, 0, 14, 9], list: [14, 0, 10, 9] });
+	});
+});
+
+describe("the arrow keys", () => {
+	test("move a widget by a column, and not past the edge", () => {
+		expect(boxes(stepWidget(layout, "tile", 1, 0))["tile"]).toEqual([1, 0, 6, 5]);
+		expect(boxes(stepWidget(layout, "tile", -1, 0))["tile"]).toEqual([0, 0, 6, 5]);
+	});
+
+	test("down and up carry a widget past another one", () => {
+		const stack = [widget("a", [0, 0, 12, 5]), widget("b", [0, 5, 12, 9])];
+		const below = stepWidget(stack, "a", 0, 1);
+		expect(boxes(below)).toEqual({ b: [0, 0, 12, 9], a: [0, 9, 12, 5] });
+		expect(boxes(stepWidget(below, "a", 0, -1))).toEqual(boxes(stack));
+	});
+
+	test("resize a widget within its smallest size and the grid", () => {
+		const row = [widget("a", [0, 0, 7, 6]), widget("b", [0, 6, 7, 6])];
+		expect(boxes(growWidget(row, "a", 1, 1))).toEqual({ a: [0, 0, 8, 7], b: [0, 7, 7, 6] });
+		expect(boxes(growWidget(row, "a", -5, -5))["a"]).toEqual([0, 0, 6, 5]);
+		expect(boxes(growWidget([widget("a", [18, 0, 6, 5])], "a", 1, 0))["a"]).toEqual([18, 0, 6, 5]);
+	});
+});
+
+describe("counting changes", () => {
+	const moved = withLayout(
+		layout,
+		toLayout(layout).map((item) => ({ ...item, y: item.i === "tile" ? 9 : 0 })),
+	);
+
+	test("a moved widget counts, and those it pushed do not", () => {
+		expect(countChanges(layout, moved, new Set(["tile"]))).toBe(1);
+		expect(countChanges(layout, moved, new Set(["tile", "map"]))).toBe(2);
+		expect(countChanges(layout, layout, new Set(["tile"]))).toBe(0);
+	});
+
+	test("a widget put back counts once while the others are still displaced", () => {
+		const back = moved.map((w) => (w.id === "tile" ? layout[0]! : w));
+		expect(countChanges(layout, back, new Set(["tile"]))).toBe(1);
+	});
+
+	test("added, removed and edited widgets count once each", () => {
+		const edited = { ...layout[1]!, rangeSeconds: 3600 };
+		const added = widget("new", [0, 30, 6, 5]);
+		expect(countChanges(layout, [edited, layout[2]!, added], none)).toBe(3);
 	});
 });
