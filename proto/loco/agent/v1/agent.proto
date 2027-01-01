@@ -51,6 +51,11 @@ message RegisterRequest {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.hostname = true
   ];
+  // the worker chart sets volumes.storageClassName: the cluster has storage for volumes.
+  bool volumes = 14;
+  // the size of the largest volume that fits on one node right now. Unset when the cluster's storage
+  // driver does not publish its free space.
+  optional int64 volume_largest_free_bytes = 15 [(buf.validate.field).int64.gte = 0];
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -406,6 +411,10 @@ message Heartbeat {
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
     (buf.validate.field).string.hostname = true
   ];
+  // the worker chart sets volumes.storageClassName; see RegisterRequest.volumes.
+  bool volumes = 9;
+  // see RegisterRequest.volume_largest_free_bytes.
+  optional int64 volume_largest_free_bytes = 10 [(buf.validate.field).int64.gte = 0];
 }
 
 // AgentCapacity reports cluster resource capacity.
