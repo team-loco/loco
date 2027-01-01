@@ -7,12 +7,12 @@ import (
 )
 
 // TokenSource returns the access token of a login that renews it. refused is a token the API refused, or
-// empty; the source returns it again when the login has no other. Calls can come from several goroutines.
+// empty; the source fails when the login has no other. Calls can come from several goroutines.
 type TokenSource func(ctx context.Context, refused string) (string, error)
 
 // loginInterceptor sends the login's current token with every call. When the API refuses the token of a
 // call or of an open stream, the error is CodeUnavailable if the login has another token, which
-// StreamDropped reports as resumable.
+// StreamDropped reports as resumable, or else the source's error.
 func loginInterceptor(tokens TokenSource) connect.ClientInterceptor {
 	return func(next connect.ClientFunc) connect.ClientFunc {
 		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
@@ -24,11 +24,11 @@ func loginInterceptor(tokens TokenSource) connect.ClientInterceptor {
 			if err != nil {
 				return nil, err
 			}
-			renewed := func() (bool, error) {
-				current, renewErr := tokens(ctx, token)
-				return current != token, renewErr
+			renew := func() error {
+				_, renewErr := tokens(ctx, token)
+				return renewErr
 			}
-			return loginStream{ClientStream: stream, renewed: renewed}, nil
+			return loginStream{ClientStream: stream, renew: renew}, nil
 		}
 	}
 }
@@ -36,8 +36,8 @@ func loginInterceptor(tokens TokenSource) connect.ClientInterceptor {
 type loginStream struct {
 	connect.ClientStream
 
-	// renewed is whether the login has another token than the one the stream opened with.
-	renewed func() (bool, error)
+	// renew fails when the login has no other token than the one the stream opened with.
+	renew func() error
 }
 
 func (s loginStream) Receive(msg any) error {
@@ -45,12 +45,8 @@ func (s loginStream) Receive(msg any) error {
 	if connect.CodeOf(err) != connect.CodeUnauthenticated {
 		return err
 	}
-	renewed, renewErr := s.renewed()
-	if renewErr != nil {
+	if renewErr := s.renew(); renewErr != nil {
 		return renewErr
-	}
-	if !renewed {
-		return err
 	}
 	return connect.NewError(connect.CodeUnavailable, "the login was renewed during the call").WithCause(err)
 }

@@ -1,6 +1,6 @@
 # an expired token without a refresh token asks for a new login instead of calling the API.
 ! exec loco whoami
-stderr 'Token is expired'
+stderr 'Your session ended. Run `loco login` to sign in again\.'
 ! fakeapi called RefreshCLIToken
 ! fakeapi called WhoAmI
 

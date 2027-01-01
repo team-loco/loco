@@ -1,5 +1,5 @@
 ! exec loco whoami
-stderr 'Failed to get user info: fakeapi: unknown token\.'
+stderr 'your session ended. Run `loco login` to sign in again\.'
 ! stderr '(?i)unauthenticated'
 
 -- home/.loco/credentials.json --

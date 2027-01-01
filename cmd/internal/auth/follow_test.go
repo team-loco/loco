@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -133,6 +134,9 @@ func TestFollowingLogsOutlivesTheAccessToken(t *testing.T) {
 			err := logs.Tail(ctx, logstream.Filter{}, past, emit)
 			if (err != nil) != test.wantErr || !slices.Equal(got, test.want) {
 				t.Fatalf("Tail printed %q and returned %v; want %q, error %v", got, err, test.want, test.wantErr)
+			}
+			if test.wantErr && !errors.Is(err, errSessionEnded) {
+				t.Fatalf("Tail returned %v, want %v", err, errSessionEnded)
 			}
 			if !test.wantErr && handler.cursors[1] != "after-"+startToken {
 				t.Fatalf("the second stream started at %q, want the first stream's cursor", handler.cursors[1])
