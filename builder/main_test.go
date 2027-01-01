@@ -7,6 +7,17 @@ import (
 	"testing"
 )
 
+func TestDeclaredVolumesReportsNoneAsEmpty(t *testing.T) {
+	for want, volumes := range map[string]map[string]struct{}{
+		`[]`:          nil,
+		`["/a","/b"]`: {"/b": {}, "/a": {}},
+	} {
+		if got, err := json.Marshal(declaredVolumes(volumes)); err != nil || string(got) != want {
+			t.Errorf("volumes of %v = %s, %v, want %s", volumes, got, err, want)
+		}
+	}
+}
+
 func TestResultFitsTheTerminationMessage(t *testing.T) {
 	const digest = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
 	const dataFolder = "/data"

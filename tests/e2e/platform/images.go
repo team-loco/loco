@@ -338,8 +338,11 @@ func platformImage(index v1.ImageIndex, platform *v1.Platform) (v1.Image, error)
 }
 
 // mirrorImage copies platform's image of source to destination, with its command replaced when cmd
-// is set, so a fixture can behave differently without a second pinned base image.
-func mirrorImage(ctx context.Context, source, destination string, platform *v1.Platform, cmd []string) error {
+// is set and the volumes as its VOLUME folders, so a fixture can behave differently without a second
+// pinned base image.
+func mirrorImage(
+	ctx context.Context, source, destination string, platform *v1.Platform, cmd []string, volumes ...string,
+) error {
 	src, err := name.ParseReference(source, name.Insecure)
 	if err != nil {
 		return err
@@ -356,13 +359,19 @@ func mirrorImage(ctx context.Context, source, destination string, platform *v1.P
 	if err != nil {
 		return fmt.Errorf("mirror %s: %w", source, err)
 	}
-	if cmd != nil {
+	if cmd != nil || len(volumes) > 0 {
 		config, err := image.ConfigFile()
 		if err != nil {
 			return err
 		}
 		config = config.DeepCopy()
-		config.Config.Cmd = cmd
+		if cmd != nil {
+			config.Config.Cmd = cmd
+		}
+		config.Config.Volumes = map[string]struct{}{}
+		for _, folder := range volumes {
+			config.Config.Volumes[folder] = struct{}{}
+		}
 		if image, err = mutate.ConfigFile(image, config); err != nil {
 			return err
 		}

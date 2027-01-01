@@ -81,12 +81,14 @@ type Platform struct {
 	// PublicImage runs a web server on 8080; AlternatePortImage runs it on 9090.
 	// CrashingImage exits a few seconds after it starts without listening; WorkerImage never listens.
 	// LateCrashingImage serves on 8080 until /dev/shm/crash exists, then exits; /dev/shm lasts as long
-	// as the pod, so every restarted container exits at once.
+	// as the pod, so every restarted container exits at once. VolumeImage is PublicImage with a VOLUME at
+	// VolumeImageFolder.
 	PublicImage        string
 	AlternatePortImage string
 	CrashingImage      string
 	LateCrashingImage  string
 	WorkerImage        string
+	VolumeImage        string
 	// AWSCLIImage is the AWS CLI's image; with Buckets only.
 	AWSCLIImage string
 

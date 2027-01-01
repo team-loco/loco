@@ -8,8 +8,10 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectproto"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	"google.golang.org/protobuf/proto"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -194,4 +196,42 @@ func TestABuiltImageRunsOnlyWithAMountThatKeepsItsFiles(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestARegionEditKeepsWhatTheImageConfigDeclares(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.runWithVolume(t)
+	resource, err := f.queries.GetResourceByID(t.Context(), f.resourceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	running := func() (string, *deploymentv1.ServiceDeploymentSpec) {
+		deployment, getErr := f.queries.GetDeploymentByID(t.Context(), *f.placement(t, f.clusterID).DeploymentID)
+		if getErr != nil {
+			t.Fatal(getErr)
+		}
+		spec, specErr := converter.StoredDeploymentSpec(deployment, resource.Type)
+		if specErr != nil {
+			t.Fatal(specErr)
+		}
+		return deployment.ID.String(), spec.GetService()
+	}
+	before, was := running()
+	targets, revision := regionTargets(t, f.deployFixture)
+	targets[testRegion].Cpu = "750m"
+	if _, err = f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Revision: revision,
+		Regions: &resourcev1.RegionTargets{Targets: targets},
+	}); err != nil {
+		t.Fatalf("change the CPU: %v", err)
+	}
+	after, is := running()
+	if after == before || is.GetRegions()[testRegion].GetCpu() != "750m" {
+		t.Errorf("the service runs %s with %v, want a new version with the new CPU", after, is.GetRegions())
+	}
+	if len(was.GetBuild().GetEntrypoint()) == 0 || !proto.Equal(is.GetBuild(), was.GetBuild()) {
+		t.Errorf("the new version's image = %v, want %v", is.GetBuild(), was.GetBuild())
+	}
+	f.wantPlacedVolume(t)
 }

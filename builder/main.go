@@ -123,9 +123,8 @@ func push(ctx context.Context, cfg pushConfig) error {
 	out := result{
 		ImageDigest: imageDigest.String(),
 		Cmd:         imageConfig.Cmd,
-		Volumes:     slices.AppendSeq([]string{}, maps.Keys(imageConfig.Volumes)),
+		Volumes:     declaredVolumes(imageConfig.Volumes),
 	}
-	slices.Sort(out.Volumes)
 
 	if cfg.CacheRef != "" {
 		cacheDigest, cacheErr := pushCache(ctx, client, cfg.CacheDir, cfg.CacheRef, cfg.MaxCacheBytes)
@@ -143,6 +142,13 @@ func push(ctx context.Context, cfg pushConfig) error {
 		return fmt.Errorf("write %s: %w", cfg.TerminationLog, err)
 	}
 	return nil
+}
+
+// declaredVolumes are the sorted folders of an image config's volumes, empty and not nil when it has none.
+func declaredVolumes(volumes map[string]struct{}) []string {
+	folders := slices.AppendSeq([]string{}, maps.Keys(volumes))
+	slices.Sort(folders)
+	return folders
 }
 
 // encodeResult leaves out a CMD, then the volumes, when they do not fit the termination message.
