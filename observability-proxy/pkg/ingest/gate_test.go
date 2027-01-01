@@ -134,12 +134,13 @@ func TestHTTPAuthStatusMapping(t *testing.T) {
 				t.Fatalf("status code = %s, want %s", codes.Code(message.GetCode()), test.wantCode)
 			}
 			retryAfter := response.Header().Get(retryAfterHeader)
-			wantRetryAfter := ""
-			if test.wantHTTP == http.StatusServiceUnavailable {
-				wantRetryAfter = strconv.Itoa(int(testRetryAfter.Seconds()))
-			}
-			if retryAfter != wantRetryAfter {
-				t.Fatalf("Retry-After = %q, want %q", retryAfter, wantRetryAfter)
+			if test.wantHTTP != http.StatusServiceUnavailable {
+				if retryAfter != "" {
+					t.Fatalf("Retry-After = %q, want none", retryAfter)
+				}
+			} else if seconds, err := strconv.Atoi(retryAfter); err != nil ||
+				!allowedRetryWait(time.Duration(seconds)*time.Second) {
+				t.Fatalf("Retry-After = %q, want %s to %s", retryAfter, testRetryAfter/2, testRetryAfter)
 			}
 			if len(recorder.received) != 0 {
 				t.Fatalf("consumer received %d requests, want none", len(recorder.received))
@@ -205,9 +206,13 @@ func TestGRPCAuthStatusMapping(t *testing.T) {
 	}
 }
 
+func allowedRetryWait(wait time.Duration) bool {
+	return wait >= testRetryAfter/2 && wait <= testRetryAfter
+}
+
 func hasRetryInfo(err error) bool {
 	for _, detail := range status.Convert(err).Details() {
-		if info, ok := detail.(*errdetails.RetryInfo); ok && info.GetRetryDelay().AsDuration() == testRetryAfter {
+		if info, ok := detail.(*errdetails.RetryInfo); ok && allowedRetryWait(info.GetRetryDelay().AsDuration()) {
 			return true
 		}
 	}

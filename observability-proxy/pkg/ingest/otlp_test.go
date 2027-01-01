@@ -399,8 +399,19 @@ func TestGRPCExportAnswers(t *testing.T) {
 	if len(details) != 1 {
 		t.Fatalf("details = %v, want a retry delay", details)
 	}
-	if retry, ok := details[0].(*errdetails.RetryInfo); !ok || retry.GetRetryDelay().AsDuration() != testRetryAfter {
-		t.Errorf("details = %v, want a retry delay of %s", details, testRetryAfter)
+	if retry, ok := details[0].(*errdetails.RetryInfo); !ok || !allowedRetryWait(retry.GetRetryDelay().AsDuration()) {
+		t.Errorf("details = %v, want a retry delay of %s to %s", details, testRetryAfter/2, testRetryAfter)
+	}
+}
+
+func TestRetryWaitStaysWithinItsBounds(t *testing.T) {
+	for _, longest := range []time.Duration{time.Second, 2 * time.Second, 3 * time.Second, testRetryAfter} {
+		service := &Service{retryAfter: longest}
+		for range 1000 {
+			if wait := service.retryWait(); wait < longest/2 || wait > longest || wait%time.Second != 0 {
+				t.Fatalf("wait = %s, want whole seconds from %s to %s", wait, longest/2, longest)
+			}
+		}
 	}
 }
 
