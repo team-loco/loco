@@ -53,6 +53,7 @@ export function VolumeSizeInput({
 	error,
 	region,
 	disabled = false,
+	hideLabel = false,
 	onChange,
 }: {
 	value: string;
@@ -60,6 +61,7 @@ export function VolumeSizeInput({
 	/** The chosen region, whose free room shows under the field. */
 	region: RegionInfo | undefined;
 	disabled?: boolean;
+	hideLabel?: boolean;
 	onChange: (value: string) => void;
 }) {
 	const largest = largestVolumeGib(region);
@@ -72,6 +74,7 @@ export function VolumeSizeInput({
 				error={error ?? undefined}
 				locked={disabled}
 				reserve={false}
+				hideLabel={hideLabel}
 				placeholder="10"
 				onChange={onChange}
 			/>

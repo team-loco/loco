@@ -348,7 +348,17 @@ export function SettingsView({
 		command: <CommandSection {...props} workspaceId={resource.workspaceId} railpack={railpack} />,
 		volume:
 			environment === undefined ? null : (
-				<VolumeAttachment resource={resource} env={environment} canWrite={canWrite && !saving} />
+				<VolumeAttachment
+					resource={resource}
+					env={environment}
+					canWrite={canWrite && !saving}
+					onAttached={() => {
+						const kept = { ...edited };
+						delete kept.regions;
+						delete kept.scaling;
+						onDraft(kept);
+					}}
+				/>
 			),
 		regions: (
 			<>

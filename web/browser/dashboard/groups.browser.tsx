@@ -100,10 +100,12 @@ function groupsApi(all: Resource[] = everything) {
 		.on(ResourceService, {
 			listWorkspaceResources: (request) => {
 				const matching = all.filter((r) => request.type === ResourceType.UNSPECIFIED || r.type === request.type);
-				const types = [ResourceType.SERVICE, ResourceType.JOB, ResourceType.BUCKET].map((type) => ({
-					type,
-					count: all.filter((r) => r.type === type).length,
-				}));
+				const types = [ResourceType.SERVICE, ResourceType.JOB, ResourceType.BUCKET, ResourceType.VOLUME].map(
+					(type) => ({
+						type,
+						count: all.filter((r) => r.type === type).length,
+					}),
+				);
 				const start = request.pageToken === "" ? 0 : Number(request.pageToken);
 				const end = start + request.pageSize;
 				return {
@@ -322,6 +324,50 @@ test("deleting a bucket from its row asks for the name and says what goes", asyn
 	await dialog.getByRole("textbox").fill("uploads");
 	await confirm.click();
 	await expect.poll(() => api.requests(ResourceService, "deleteResource")).toMatchObject([{ resourceId: "bkt-1" }]);
+});
+
+const volume = (usedBy = false) =>
+	create(ResourceSchema, {
+		id: "vol-1",
+		workspaceId: "wks-1",
+		slug: "pgdata",
+		name: "pgdata",
+		type: ResourceType.VOLUME,
+		environments: [
+			{
+				environmentId: "env-1",
+				spec: { spec: { case: "volume", value: { region: "us-east-1", sizeGib: 10 } } },
+				volume: usedBy ? { usedBy: { resourceId: "svc-1", resourceName: "api" } } : {},
+			},
+		],
+	});
+
+test("a volume's row offers no service actions and deletes it through the volume's own dialog", async () => {
+	const { api } = await setup(
+		"resources",
+		desktop,
+		groupsApi([volume()]).on(ResourceService, { deleteVolume: () => ({}) }),
+	);
+	await page.getByRole("button", { name: "Actions for pgdata", exact: true }).click();
+	const items = page.getByRole("menu").getByRole("menuitem");
+	await expect.element(items).toHaveLength(2);
+	await expect.element(items.nth(0)).toMatchTextContent("Settings");
+	await page.getByRole("menuitem", { name: "Delete volume", exact: true }).click();
+	const dialog = page.getByRole("alertdialog");
+	await dialog.getByRole("textbox").fill("pgdata");
+	await dialog.getByRole("button", { name: "Delete volume", exact: true }).click();
+	await expect
+		.poll(() => api.requests(ResourceService, "deleteVolume"))
+		.toMatchObject([{ resourceId: "vol-1", environmentId: "env-1", confirmSlug: "pgdata" }]);
+	expect(api.requests(ResourceService, "deleteResource")).toHaveLength(0);
+});
+
+test("a volume's row can't delete a volume in use and names what uses it", async () => {
+	await setup("resources", desktop, groupsApi([volume(true)]));
+	await page.getByRole("button", { name: "Actions for pgdata", exact: true }).click();
+	const remove = page.getByRole("menuitem", { name: /^Delete volume/ });
+	await expect.element(remove).toHaveAttribute("aria-disabled", "true");
+	await expect.element(remove).toMatchTextContent("Used by api");
 });
 
 test("filtering by type Bucket lists only buckets", async () => {

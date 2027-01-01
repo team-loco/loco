@@ -40,8 +40,10 @@ const MAX_PATH = 1024;
 
 /** The rule the API holds a mount path to. */
 export function mountPathError(path: string): string | null {
-	const valid = path.length <= MAX_PATH && MOUNT_PATH.test(path) && !DOT_SEGMENT.test(path);
-	return valid ? null : "Enter a folder path such as /data, with no : or .. and no / at the end.";
+	const wellFormed = MOUNT_PATH.test(path) && !DOT_SEGMENT.test(path);
+	return path.length <= MAX_PATH && wellFormed
+		? null
+		: "Enter a folder path such as /data, with no : or .. and no / at the end.";
 }
 
 const MAX_USER = 65_535;
@@ -50,9 +52,8 @@ const MAX_USER = 65_535;
 export function mountUserError(text: string): string | null {
 	if (text === "") return null;
 	const user = Number(text);
-	return WHOLE.test(text) && user >= 1 && user <= MAX_USER
-		? null
-		: "Enter a number from 1 to 65535, or leave it empty.";
+	const inRange = user >= 1 && user <= MAX_USER;
+	return WHOLE.test(text) && inRange ? null : "Enter a number from 1 to 65535, or leave it empty.";
 }
 
 export const USER_HINT =
@@ -60,8 +61,6 @@ export const USER_HINT =
 
 export const DEPLOY_OUTAGE =
 	"Each deploy has a short outage: Loco stops the running replica before it starts the new one.";
-
-/** How long Loco keeps a deleted volume's disk. */
 
 const GIB = 2n ** 30n;
 
@@ -83,9 +82,11 @@ export function largestVolumeGib(region: RegionInfo | undefined): number | undef
 export function fitsVolume(spec: ResourceSpec | undefined, region: string): boolean {
 	const value = spec?.spec;
 	if (value?.case !== "service" && value?.case !== "job") return false;
-	const [only, ...others] = Object.entries(value.value.regions).filter(([, target]) => target.enabled);
-	if (only === undefined || others.length > 0 || only[0] !== region) return false;
+	const targets = value.value.regions;
+	const [only, ...others] = Object.entries(targets).filter(([, target]) => target.enabled);
+	if (only?.[0] !== region || others.length > 0) return false;
 	if (value.case === "job") return true;
-	const target = value.value.regions[region];
-	return target?.minReplicas === 1 && target.maxReplicas === 1 && target.scalers === undefined;
+	const target = only[1];
+	const oneReplica = target.minReplicas === 1 && target.maxReplicas === 1;
+	return oneReplica && target.scalers === undefined;
 }

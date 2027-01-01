@@ -13,6 +13,7 @@ export function UnitInput({
 	reserve = true,
 	describedBy,
 	placeholder,
+	hideLabel = false,
 	onChange,
 }: {
 	label: string;
@@ -23,10 +24,12 @@ export function UnitInput({
 	reserve?: boolean;
 	describedBy?: string | undefined;
 	placeholder?: string | undefined;
+	/** Under a heading that already names the field. */
+	hideLabel?: boolean;
 	onChange: (value: string) => void;
 }) {
 	return (
-		<Field label={label} error={error} reserve={reserve}>
+		<Field label={hideLabel ? <span className="sr-only">{label}</span> : label} error={error} reserve={reserve}>
 			<InputGroup>
 				<InputGroupInput
 					className="font-mono"

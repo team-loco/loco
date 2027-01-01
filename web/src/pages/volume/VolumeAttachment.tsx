@@ -29,10 +29,13 @@ export function VolumeAttachment({
 	resource,
 	env,
 	canWrite,
+	onAttached,
 }: {
 	resource: Resource;
 	env: Environment;
 	canWrite: boolean;
+	/** Drops the page's pending region and scaling edits, which an attached volume locks. */
+	onAttached: () => void;
 }) {
 	const noun = resource.type === ResourceType.JOB ? "job" : "service";
 	const { activeOrgId } = useOrgWorkspace();
@@ -127,6 +130,7 @@ export function VolumeAttachment({
 					resource={resource}
 					env={env}
 					attach={attach}
+					onAttached={onAttached}
 					onDone={() => {
 						setEditing(false);
 					}}

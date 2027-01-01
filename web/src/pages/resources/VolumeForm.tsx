@@ -92,6 +92,7 @@ export function VolumeForm({
 				<DrawerSection title="Size">
 					<VolumeSizeInput
 						value={size}
+						hideLabel
 						region={info}
 						error={tried || size !== "" ? sizeProblem : null}
 						onChange={(sizeGib) => {

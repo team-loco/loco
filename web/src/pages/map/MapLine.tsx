@@ -4,7 +4,7 @@ import { PopoverTrigger } from "@/components/design/Popover";
 import { cn } from "@/lib/utils";
 
 import type { DetailsHandle } from "./details-handle";
-import { isBad, type MapEdge } from "./graph";
+import { DASHES, isBad, type MapEdge } from "./graph";
 import { pointing, type OnPoint } from "./pointing";
 
 /** How a line is read out, and its kind for the page's styles and tests. */
@@ -53,7 +53,7 @@ export const MapLine = memo(function MapLine({
 				fill="none"
 				stroke={`var(--${tone})`}
 				strokeWidth={lit ? 2 : 1.4}
-				strokeDasharray={kind === "unresolved" ? "5 4" : undefined}
+				strokeDasharray={DASHES[kind]}
 				markerStart={`url(#map-tail-${tone})`}
 				markerEnd={`url(#map-head-${tone})`}
 			/>

@@ -2,6 +2,7 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
+import { EnvironmentKind } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceSchema, ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 
 import { renderResource, settingsFixture } from "../settings/settings-fixture";
@@ -76,6 +77,19 @@ test("a volume in use can't be deleted and says what uses it", async () => {
 	await expect
 		.element(page.getByRole("menuitem", { name: "Delete volume", exact: true }))
 		.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a preview's volume is not promised back after a delete", async () => {
+	await renderResource(volumeFixture(), {
+		route: `${ROUTE}&tab=settings`,
+		environments: [
+			{ id: "env-1", workspaceId: "ws-1", slug: "production", name: "pr-1", kind: EnvironmentKind.PREVIEW },
+		],
+	});
+	await expect
+		.element(page.getByText("Delete the volume and its files right away. This can't be undone.", { exact: true }))
+		.toBeVisible();
+	await expect.element(page.getByText("You can restore", { exact: false })).not.toBeInTheDocument();
 });
 
 test("a volume being deleted can be restored", async () => {

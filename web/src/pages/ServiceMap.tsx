@@ -46,6 +46,7 @@ import {
 	type Graph,
 	type MapNode,
 	trafficWithVolumes,
+	DASHES,
 	type ConfiguredEdge,
 	type TrafficEdge,
 } from "@/pages/map/graph";
@@ -319,8 +320,8 @@ function MapView({
 			</div>
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				{known && <Legend label={kind === "traffic" ? "Calls" : "Reads variables from"} />}
-				{graph.edges.some((edge) => edge.kind === "volume") && <Legend label="Uses a volume" />}
-				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" broken />}
+				{graph.edges.some((edge) => edge.kind === "volume") && <Legend label="Uses a volume" line="volume" />}
+				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" line="unresolved" />}
 				{status}
 				{arranging !== undefined && (
 					<>
@@ -345,15 +346,15 @@ function MapView({
 /** What the lines of each kind are counted as. */
 const COUNTED: Record<LineKind, string> = { traffic: "Traffic lines", variables: "References" };
 
-function Legend({ label, broken = false }: { label: string; broken?: boolean }) {
+function Legend({ label, line }: { label: string; line?: "unresolved" | "volume" }) {
 	return (
 		<span className="flex items-center gap-2">
 			<svg width={28} height={16} aria-hidden>
 				<path
 					d="M0 8 H28"
-					stroke={broken ? "var(--err)" : "var(--fg4)"}
+					stroke={line === "unresolved" ? "var(--err)" : "var(--fg4)"}
 					strokeWidth={1.4}
-					strokeDasharray={broken ? "5 4" : undefined}
+					strokeDasharray={line === undefined ? undefined : DASHES[line]}
 				/>
 			</svg>
 			{label}

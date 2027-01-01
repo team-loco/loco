@@ -18,8 +18,8 @@ import { useHeldRead } from "@/hooks/useHeldError";
 const RESOURCE_PAGE_SIZE = 200;
 
 /** workspaceResourcesOptions for the active transport. */
-export function useWorkspaceResourcesOptions(workspaceId: string) {
-	return workspaceResourcesOptions(useTransport(), workspaceId);
+export function useWorkspaceResourcesOptions(workspaceId: string, type?: ResourceType) {
+	return workspaceResourcesOptions(useTransport(), workspaceId, type);
 }
 
 /** Prefix of every list of this workspace's resources, for invalidating them after a change. */
@@ -83,14 +83,15 @@ function allPagesKey(transport: Transport, workspaceId: string) {
  * Lists every resource of the workspace the caller can read, page by page; the server limits a
  * caller without workspace access to its granted resources.
  */
-export function workspaceResourcesOptions(transport: Transport, workspaceId: string) {
+export function workspaceResourcesOptions(transport: Transport, workspaceId: string, type?: ResourceType) {
 	const client = createClient(ResourceService, transport);
+	const key = allPagesKey(transport, workspaceId);
 	return queryOptions({
-		queryKey: allPagesKey(transport, workspaceId),
+		queryKey: type === undefined ? key : [...key, type],
 		queryFn: async ({ signal }) => {
 			const resources = await collectPages(async (pageToken) => {
 				const page = await client.listWorkspaceResources(
-					{ workspaceId, pageSize: RESOURCE_PAGE_SIZE, pageToken },
+					{ workspaceId, pageSize: RESOURCE_PAGE_SIZE, pageToken, ...(type === undefined ? {} : { type }) },
 					{ signal },
 				);
 				return { items: page.resources, nextPageToken: page.nextPageToken };

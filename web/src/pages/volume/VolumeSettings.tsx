@@ -24,6 +24,7 @@ import { LeaveGuard } from "@/pages/resource/LeaveGuard";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
 import { SettingsBlock } from "@/pages/resource/SettingsSections";
 
+import type { VolumeDeletion } from "./DeleteVolumeDialog";
 import { VolumeSizeInput } from "./VolumeFields";
 
 const NAV = [
@@ -52,6 +53,7 @@ export function VolumeSettingsView({
 	environmentId,
 	canWrite,
 	canDelete,
+	deletion,
 	onDelete,
 	onSaved,
 }: {
@@ -59,6 +61,7 @@ export function VolumeSettingsView({
 	environmentId: string;
 	canWrite: boolean;
 	canDelete: boolean;
+	deletion: VolumeDeletion;
 	onDelete: () => void;
 	onSaved: () => Promise<void>;
 }) {
@@ -129,6 +132,9 @@ export function VolumeSettingsView({
 	let deleteBlocked: string | null = null;
 	if (!canDelete) deleteBlocked = NEEDS_ADMIN;
 	else if (user !== undefined) deleteBlocked = `${user.resourceName} uses this volume. Detach it first.`;
+	let deleteNote = `You can restore a deleted volume for ${retention ?? "a limited time"}.`;
+	if (deletion === "now") deleteNote = "Delete the volume and its files right away. This can't be undone.";
+	const deleteInUse = !deleting && user !== undefined ? deleteBlocked : null;
 	return (
 		<div className="flex flex-col gap-5">
 			<LeaveGuard
@@ -150,6 +156,7 @@ export function VolumeSettingsView({
 					>
 						<VolumeSizeInput
 							value={form.size}
+							hideLabel
 							error={sizeProblem}
 							region={undefined}
 							disabled={disabled || deleting}
@@ -198,13 +205,7 @@ export function VolumeSettingsView({
 									Delete <InlineCode>{resource.name}</InlineCode>
 								</>
 							}
-							description={
-								deleting
-									? "Delete the volume and its files right away. This can't be undone."
-									: deleteBlocked !== null && user !== undefined
-										? deleteBlocked
-										: `You can restore a deleted volume for ${retention ?? "a limited time"}.`
-							}
+							description={deleteInUse ?? deleteNote}
 							actionLabel={deleting ? "Delete now" : "Delete volume"}
 							blockedReason={deleteBlocked}
 							onAction={onDelete}

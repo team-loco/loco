@@ -580,7 +580,14 @@ export function JobSettingsView({
 						/>
 					</SettingsBlock>
 					<SettingsBlock id="set-volume" title="Volume" hint="A disk that keeps its files between runs.">
-						<VolumeAttachment resource={resource} env={env} canWrite={canWrite && !saving} />
+						<VolumeAttachment
+							resource={resource}
+							env={env}
+							canWrite={canWrite && !saving}
+							onAttached={() => {
+								drop(["regions"]);
+							}}
+						/>
 					</SettingsBlock>
 					<SettingsBlock id="set-limits" title="Retries and time limit" hint="How a run that fails or hangs ends.">
 						<LimitFields value={form} errors={errors} disabled={disabled} onChange={patch} />

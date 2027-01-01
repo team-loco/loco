@@ -5,9 +5,8 @@ import type { JobDeploymentSpec, Deployment, ServiceDeploymentSpec } from "@gen/
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { ResourceStatus, ResourceType, type Resource, type ResourceFacets } from "@gen/loco/resource/v1/resource_pb";
 
-import { configuredBucket } from "@/lib/bucket";
 import { jobSchedule } from "@/lib/job";
-import { configuredVolume } from "@/lib/volume";
+import { storedRegion } from "@/lib/stored-region";
 import { deploymentImage, getJobSpec, getServiceSpec, regionTarget } from "@/lib/deployment-utils";
 import { draftRegions, draftSizing, draftSource, type Draft, type ServiceSizing } from "@/lib/drafts";
 import { parseCpuMilli, parseMemMi } from "@/lib/quantity";
@@ -118,13 +117,6 @@ export function rowName(row: ListRow): string {
 
 function newestFirst(a: Deployment, b: Deployment): number {
 	return tsMs(b.createdAt) - tsMs(a.createdAt);
-}
-
-/** The region a bucket or volume stores its data in; undefined for other types. */
-function storedRegion(resource: Resource, environmentId: string): string | undefined {
-	if (resource.type === ResourceType.BUCKET) return configuredBucket(resource, environmentId)?.region;
-	if (resource.type === ResourceType.VOLUME) return configuredVolume(resource, environmentId)?.region;
-	return undefined;
 }
 
 /** Whether a resource stores data and runs no image. */

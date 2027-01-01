@@ -17,7 +17,7 @@ import { FactsStrip } from "@/components/design/FactsStrip";
 import { InlineCode } from "@/components/design/InlineCode";
 import { Notice } from "@/components/design/Notice";
 import { Page } from "@/components/design/Page";
-import { ResourceStatusBadge } from "@/components/design/StatusBadge";
+import { ResourceStatusBadge, StatusBadge } from "@/components/design/StatusBadge";
 import { ToggleChip } from "@/components/design/ToggleChip";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
@@ -29,6 +29,7 @@ import { formatDateTime, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { configuredVolume, sizeLabel, volumeState } from "@/lib/volume";
 import { dayLabel } from "@/pages/bucket/bucket-page";
+import { BEING_DELETED } from "@/pages/resources/row-status";
 import { SettingsBackBar } from "@/pages/resource/SettingsBackBar";
 import { StorageHeader } from "@/pages/resource/StorageHeader";
 
@@ -77,6 +78,10 @@ export function VolumePage({
 	const deleting = deleteAfterMs !== undefined;
 	const status = environmentStatus(resource, environmentId);
 	const notice = failureNotice(status);
+	// The volume as the chosen environment has it.
+	const shown = environmentId !== undefined && spec !== undefined ? { environmentId, spec } : undefined;
+	const showSettings = shown !== undefined && settingsOpened;
+	const showOverview = shown !== undefined && tab !== "settings";
 
 	const handleDelete = async () => {
 		const gone = deletion.deletion === "now";
@@ -108,7 +113,7 @@ export function VolumePage({
 				status={
 					spec !== undefined &&
 					(deleting ? (
-						<span className="text-[12.5px] text-warn-fg">Being deleted</span>
+						<StatusBadge {...BEING_DELETED} />
 					) : (
 						status?.status !== ResourceStatus.HEALTHY && <ResourceStatusBadge status={status?.status} />
 					))
@@ -165,7 +170,7 @@ export function VolumePage({
 					{`${envName ?? "This environment"} has no copy of this volume. Switch environment to see it.`}
 				</EmptyState>
 			)}
-			{environmentId !== undefined && spec !== undefined && deleting && (
+			{shown !== undefined && deleting && (
 				<Notice
 					tone="warn"
 					title="This volume is being deleted"
@@ -196,11 +201,12 @@ export function VolumePage({
 					{`Loco removes its files on ${formatDateTime(deleteAfterMs, false, false, pref)}. Restore it to keep them.`}
 				</Notice>
 			)}
-			{environmentId !== undefined && spec !== undefined && settingsOpened && (
+			{showSettings && (
 				<div hidden={tab !== "settings"}>
 					<VolumeSettingsView
 						resource={resource}
-						environmentId={environmentId}
+						environmentId={shown.environmentId}
+						deletion={deletion.deletion}
 						canWrite={canWrite}
 						canDelete={canDelete}
 						onDelete={() => {
@@ -210,7 +216,7 @@ export function VolumePage({
 					/>
 				</div>
 			)}
-			{tab !== "settings" && environmentId !== undefined && spec !== undefined && (
+			{showOverview && (
 				<>
 					{notice !== null && (
 						<Notice tone="bad" detail={notice.detail === "" ? undefined : notice.detail}>
@@ -219,10 +225,10 @@ export function VolumePage({
 					)}
 					<FactsStrip
 						facts={[
-							{ label: "Size", value: sizeLabel(spec.sizeGib) },
+							{ label: "Size", value: sizeLabel(shown.spec.sizeGib) },
 							{
 								label: "Region",
-								value: <span className="font-mono">{spec.region}</span>,
+								value: <span className="font-mono">{shown.spec.region}</span>,
 							},
 							{ label: "Used by", value: userLink() },
 							{
@@ -237,7 +243,7 @@ export function VolumePage({
 							<InlineCode>{user.resourceName}</InlineCode> first.
 						</p>
 					)}
-					<VolumeUsageSection resourceId={resource.id} environmentId={environmentId} />
+					<VolumeUsageSection resourceId={resource.id} environmentId={shown.environmentId} />
 				</>
 			)}
 			{environment !== undefined && (

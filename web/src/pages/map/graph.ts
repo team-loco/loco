@@ -7,10 +7,10 @@ import {
 	type VariableReference,
 } from "@gen/loco/resource/v1/resource_pb";
 
-import { configuredBucket } from "@/lib/bucket";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { environmentDomain } from "@/lib/resource-status";
-import { configuredVolume, volumeState } from "@/lib/volume";
+import { storedRegion } from "@/lib/stored-region";
+import { volumeState } from "@/lib/volume";
 
 import { iconOf, INTERNET, type Boxes } from "./boxes";
 import { nodeStatus, type NodeStatus } from "./node-kind";
@@ -66,6 +66,9 @@ export function trafficWithVolumes(configured: readonly ConfiguredEdge[], calls:
 	return [...calls, ...configured.filter((edge) => edge.kind === "volume")];
 }
 
+/** The dash pattern of each kind of line that isn't solid. */
+export const DASHES: Partial<Record<string, string>> = { unresolved: "5 4", volume: "2 4" };
+
 /** Outputs that name the bare service, which resolves only inside one region's cluster. */
 const PRIVATE_KEYS = new Set(["PRIVATE_HOST", "PRIVATE_URL"]);
 
@@ -79,8 +82,7 @@ export function unresolvedRegions(
 }
 
 function mapNode(resource: Resource, environmentId: string, activity: JobActivity | undefined): MapNode {
-	const stored =
-		configuredBucket(resource, environmentId)?.region ?? configuredVolume(resource, environmentId)?.region ?? "";
+	const stored = storedRegion(resource, environmentId) ?? "";
 	const regions = stored === "" ? configuredRegions(resource, environmentId) : [stored];
 	return { id: resource.id, resource, regions, status: nodeStatus(resource, environmentId, activity?.lastFinishedRun) };
 }

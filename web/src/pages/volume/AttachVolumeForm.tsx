@@ -19,7 +19,7 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { useStorageCreate } from "@/hooks/useStorageCreate";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { useWorkspaceResourcesOptions } from "@/hooks/workspace-resources";
-import { resourceConfiguration } from "@/lib/resource-regions";
+import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import {
 	configuredVolume,
@@ -53,20 +53,41 @@ interface MountForm {
 }
 
 /** Picks or creates a volume, and the folder and user the service or job sees it as. */
+/** What the folder is, and where the database images keep their data. */
+function FolderHint({ noun }: { noun: string }) {
+	return (
+		<>
+			<span className="block">Where the {noun} sees the volume's files.</span>
+			<span className="block">
+				Postgres 18 and newer: <InlineCode>/var/lib/postgresql</InlineCode>
+			</span>
+			<span className="block">
+				Postgres 17 and older: <InlineCode>/var/lib/postgresql/data</InlineCode>, with the variable{" "}
+				<InlineCode>PGDATA</InlineCode> set to <InlineCode>/var/lib/postgresql/data/pgdata</InlineCode>
+			</span>
+			<span className="block">
+				MongoDB: <InlineCode>/data/db</InlineCode>
+			</span>
+		</>
+	);
+}
+
 export function AttachVolumeForm({
 	resource,
 	env,
 	attach,
+	onAttached,
 	onDone,
 }: {
 	resource: Resource;
 	env: Environment;
 	attach: ReturnType<typeof useAttachVolume>;
+	onAttached: () => void;
 	/** Closes the form, after a save or a cancel. */
 	onDone: () => void;
 }) {
 	const noun = resource.type === ResourceType.JOB ? "job" : "service";
-	const list = useTanstackQuery(useWorkspaceResourcesOptions(resource.workspaceId));
+	const list = useTanstackQuery(useWorkspaceResourcesOptions(resource.workspaceId, ResourceType.VOLUME));
 	const listError = useHeldRead(list);
 	const regionsQuery = useQuery(listRegions, { environmentId: env.id });
 	const regionsError = useHeldRead(regionsQuery);
@@ -75,6 +96,8 @@ export function AttachVolumeForm({
 	const configuration = resourceConfiguration(resource, env.id);
 	const [tried, setTried] = useState(false);
 	const [confirming, setConfirming] = useState(false);
+	/** The volume this form created that the attach then left unattached. */
+	const [leftover, setLeftover] = useState<string | null>(null);
 	const [form, setForm] = useState<Partial<MountForm>>({});
 	const taken = useTakenKeys(resource.workspaceId, form.name === undefined ? [] : [form.name], []);
 
@@ -83,9 +106,10 @@ export function AttachVolumeForm({
 	if (list.data === undefined)
 		return <PartialError title="Couldn’t load the volumes" error={listError} onRetry={list.refetch} />;
 
+	const attached = list.data.resources.find((other) => other.id === mount?.volumeId);
 	// A volume serves one service or job, and one being deleted takes none.
 	const free = list.data.resources.filter((other) => {
-		if (other.type !== ResourceType.VOLUME || configuredVolume(other, env.id) === undefined) return false;
+		if (configuredVolume(other, env.id) === undefined) return false;
 		const state = volumeState(other, env.id);
 		const usedByOther = state?.usedBy !== undefined && state.usedBy.resourceId !== resource.id;
 		return !usedByOther && state?.deleteAfter === undefined;
@@ -98,13 +122,7 @@ export function AttachVolumeForm({
 	const name = form.name ?? "";
 	const size = form.size ?? "";
 	const regions = regionsQuery.data?.regions ?? [];
-	const targets = configuration?.spec?.spec;
-	const runsIn =
-		targets?.case === "service" || targets?.case === "job"
-			? Object.entries(targets.value.regions)
-					.filter(([, target]) => target.enabled)
-					.map(([region]) => region)
-			: [];
+	const runsIn = configuredRegions(resource, env.id);
 	const onlyRegion = runsIn.length === 1 ? (runsIn[0] ?? "") : "";
 	const onlyInfo = regions.find((info) => info.region === onlyRegion);
 	const suggested = volumeRegionNote(onlyInfo) === undefined ? onlyRegion : "";
@@ -121,6 +139,10 @@ export function AttachVolumeForm({
 	const userProblem = mountUserError(user);
 	const problem = (source === "new" ? newProblem : volumeProblem) ?? pathProblem ?? userProblem;
 	const busy = attach.pending || creation.isPending;
+	const chosen = source === "new" ? undefined : picked?.id;
+	const replaces = mount !== undefined && chosen !== mount.volumeId && (source === "new" || chosen !== undefined);
+	const refusedFolder = attach.refusedFolder?.path === path ? attach.refusedFolder.message : null;
+	const shownPathProblem = tried || path !== "" ? pathProblem : null;
 
 	const patch = (next: Partial<MountForm>) => {
 		creation.clearError();
@@ -146,7 +168,13 @@ export function AttachVolumeForm({
 			region: targetRegion,
 			mount: { volumeId: id, path, ...(user === "" ? {} : { user: BigInt(user) }) },
 		};
-		if (await attach.save(attachment)) onDone();
+		setLeftover(null);
+		if (!(await attach.save(attachment))) {
+			if (source === "new") setLeftover(name);
+			return;
+		}
+		onAttached();
+		onDone();
 	};
 	const submit = () => {
 		setTried(true);
@@ -226,11 +254,12 @@ export function AttachVolumeForm({
 						/>
 					</>
 				)}
-				<Field
-					label="Folder"
-					hint={`Where the ${noun} sees the volume's files.`}
-					error={tried || path !== "" ? pathProblem : null}
-				>
+				{replaces && attached !== undefined && (
+					<p className="m-0 text-[13px] text-fg3">
+						The files stay on <InlineCode>{attached.name}</InlineCode>. Nothing is copied to the other volume.
+					</p>
+				)}
+				<Field label="Folder" hint={<FolderHint noun={noun} />} error={refusedFolder ?? shownPathProblem}>
 					<Input
 						value={path}
 						className="font-mono"
@@ -274,6 +303,11 @@ export function AttachVolumeForm({
 				<PartialError title="Couldn’t load the regions" error={regionsError} onRetry={regionsQuery.refetch} />
 			)}
 			{error !== null && <Notice tone="bad">{error}</Notice>}
+			{leftover !== null && (
+				<Notice tone="info">
+					<InlineCode>{leftover}</InlineCode> was created and isn't attached. It's picked under Existing volume.
+				</Notice>
+			)}
 			<ConfirmDialog
 				open={confirming}
 				title={

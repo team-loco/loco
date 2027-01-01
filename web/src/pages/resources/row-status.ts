@@ -7,7 +7,7 @@ import { environmentStatus, rolloutState } from "@/lib/resource-status";
 import { volumeState } from "@/lib/volume";
 import { JOB_STATE_STYLE, jobBadge, jobSnapshot, jobState } from "@/pages/job/state";
 
-const BEING_DELETED: StatusStyle = { label: "Being deleted", glyph: "warn" };
+export const BEING_DELETED: StatusStyle = { label: "Being deleted", glyph: "warn" };
 
 /** Whether a status says something is wrong. */
 export function isTrouble({ glyph }: StatusStyle): boolean {

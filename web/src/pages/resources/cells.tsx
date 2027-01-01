@@ -211,11 +211,12 @@ export function DeployedCell({ row }: { row: ListRow }) {
 	return <>{deployedMs === undefined ? "—" : formatRelative(deployedMs, nowMs, { past: true })}</>;
 }
 
+/** The types that serve no requests. */
+const NO_TRAFFIC: ReadonlySet<ResourceType> = new Set([ResourceType.JOB, ResourceType.VOLUME]);
+
 export function TrafficCell({ row }: { row: ListRow }) {
 	const { traffic, nowMs } = useCells();
-	const noTraffic =
-		isDraftRow(row) || row.resource.type === ResourceType.JOB || row.resource.type === ResourceType.VOLUME;
-	if (noTraffic) return <span className="text-fg3">—</span>;
+	if (isDraftRow(row) || NO_TRAFFIC.has(row.resource.type)) return <span className="text-fg3">—</span>;
 	const { id } = row.resource;
 	const idle = traffic.loading || traffic.failed;
 	let rate: ReactNode = trafficValue(latestTraffic(traffic.points, id)?.requests, "/s");
