@@ -296,9 +296,6 @@ func TestRecordsAreAppendOnly(t *testing.T) {
 	if _, err := f.pool.Exec(t.Context(), `DELETE FROM audit_log`); err == nil {
 		t.Fatal("deleted an audit record outside retention")
 	}
-	if err := events.Publish(t.Context(), f.pool); err != nil {
-		t.Fatalf("publishing a record: %v", err)
-	}
 	err := pgx.BeginFunc(t.Context(), f.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(t.Context(), `SET LOCAL loco.audit_retention = 'on'`); err != nil {
 			return err
@@ -308,59 +305,6 @@ func TestRecordsAreAppendOnly(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("retention delete: %v", err)
-	}
-}
-
-func TestEventsAndRecordsShareOneStream(t *testing.T) {
-	t.Parallel()
-	f := newFixture(t)
-	ctx := f.userRequest(t.Context(), orgv1connect.OrgServiceUpdateOrgProcedure)
-	if err := events.Observe(
-		ctx,
-		f.queries,
-		events.Observation{Type: events.BuildStarted, OrgID: &f.orgID},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if err := audit.Record(ctx, f.queries, f.updateOrg()); err != nil {
-		t.Fatal(err)
-	}
-	if err := events.Observe(
-		ctx,
-		f.queries,
-		events.Observation{Type: events.BuildFailed, OrgID: &f.orgID},
-	); err != nil {
-		t.Fatal(err)
-	}
-	if err := events.Publish(t.Context(), f.pool); err != nil {
-		t.Fatal(err)
-	}
-	rows, err := f.pool.Query(t.Context(), `
-		SELECT type, stream_position FROM events UNION ALL SELECT action, stream_position FROM audit_log
-		ORDER BY 2`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	type published struct {
-		Kind     string
-		Position int64
-	}
-	got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[published])
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []published{{events.BuildStarted, 1}, {audit.OrgUpdated, 2}, {events.BuildFailed, 3}}
-	if len(got) != len(want) {
-		t.Fatalf("published = %v, want %v", got, want)
-	}
-	for i := range want {
-		if got[i] != want[i] {
-			t.Fatalf("published = %v, want %v", got, want)
-		}
-	}
-	position, err := f.queries.GetEventStreamPosition(t.Context())
-	if err != nil || position != 3 {
-		t.Fatalf("stream position = %d (%v), want 3", position, err)
 	}
 }
 

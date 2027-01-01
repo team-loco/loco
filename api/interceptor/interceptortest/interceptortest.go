@@ -4,25 +4,27 @@ package interceptortest
 import (
 	"context"
 
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 )
 
-// HeldEvents sends one batch on each event stream and holds it open until the client leaves.
-type HeldEvents struct {
-	eventv1connect.UnimplementedEventServiceHandler
+// HeldWatches sends one message on each deployment watch and holds it open until the client leaves.
+type HeldWatches struct {
+	deploymentv1connect.UnimplementedDeploymentServiceHandler
 }
 
-func (HeldEvents) ListEvents(context.Context, *eventv1.ListEventsRequest) (*eventv1.ListEventsResponse, error) {
-	return &eventv1.ListEventsResponse{}, nil
+func (HeldWatches) GetDeployment(
+	context.Context, *deploymentv1.GetDeploymentRequest,
+) (*deploymentv1.GetDeploymentResponse, error) {
+	return &deploymentv1.GetDeploymentResponse{}, nil
 }
 
-func (HeldEvents) StreamEvents(
+func (HeldWatches) WatchDeployment(
 	ctx context.Context,
-	_ *eventv1.StreamEventsRequest,
-	stream eventv1connect.EventServiceStreamEventsServerStream,
+	_ *deploymentv1.WatchDeploymentRequest,
+	stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream,
 ) error {
-	if err := stream.Send(&eventv1.StreamEventsResponse{}); err != nil {
+	if err := stream.Send(&deploymentv1.WatchDeploymentResponse{}); err != nil {
 		return err
 	}
 	<-ctx.Done()

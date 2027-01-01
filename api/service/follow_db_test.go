@@ -8,6 +8,8 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/events"
@@ -16,6 +18,9 @@ import (
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
+
+// nothingRead is the cursor of a client that has no event: PostgreSQL's first timeline and floor 0.
+const nothingRead = "AQA"
 
 // eventFollower checks for the organization's new events, as a page does.
 type eventFollower struct {
@@ -173,9 +178,7 @@ func TestFollowReadsOnlyTheRequestsScope(t *testing.T) {
 	f := newEventFixture(t)
 	f.observe(t, f.queries, events.BuildCreated)
 	recordEvents(t, f, events.AlertFiring)
-	// Timeline 1 and floor 0: a cursor that has nothing.
-	token := base64.RawURLEncoding.EncodeToString([]byte{1, 0})
-	page, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID, FollowCursor: token})
+	page, err := f.events.ListEvents(f.owner, &eventv1.ListEventsRequest{OrgId: f.orgID, FollowCursor: nothingRead})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -183,11 +186,90 @@ func TestFollowReadsOnlyTheRequestsScope(t *testing.T) {
 		t.Fatalf("events = %v, want only the organization's", got)
 	}
 	_, err = f.events.ListEvents(
-		f.owner, &eventv1.ListEventsRequest{OrgId: uuid.NewString(), FollowCursor: token},
+		f.owner, &eventv1.ListEventsRequest{OrgId: uuid.NewString(), FollowCursor: nothingRead},
 	)
 	if codeOf(err) != connect.CodePermissionDenied {
 		t.Fatalf("another organization's events: %v, want permission denied", err)
 	}
+}
+
+func TestFollowMatchesListedScope(t *testing.T) {
+	t.Parallel()
+	f := newScopedAuditFixture(t)
+	recordEvents(t, f.eventFixture, events.ClusterSilent)
+	org, workspace, resource := uuid.MustParse(f.orgID), f.workspaceID.String(), f.resourceID.String()
+	for _, tc := range []struct {
+		name    string
+		entity  genDb.EntityType
+		id      uuid.UUID
+		scope   genDb.Scope
+		request *eventv1.ListEventsRequest
+		want    connect.Code
+	}{
+		{"all of an organization", genDb.EntityTypeOrganization, org, genDb.ScopeAdmin,
+			&eventv1.ListEventsRequest{}, 0},
+		{"organization reader denied", genDb.EntityTypeOrganization, org, genDb.ScopeRead,
+			&eventv1.ListEventsRequest{}, connect.CodePermissionDenied},
+		{"operator", genDb.EntityTypeSystem, uuid.Nil, genDb.ScopeRead,
+			&eventv1.ListEventsRequest{}, 0},
+		{"all of a workspace", genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeAdmin,
+			&eventv1.ListEventsRequest{WorkspaceId: workspace}, 0},
+		{"workspace reader resources", genDb.EntityTypeWorkspace, f.workspaceID, genDb.ScopeRead,
+			&eventv1.ListEventsRequest{WorkspaceId: workspace, ReadableResources: true}, 0},
+		{"single resource grant", genDb.EntityTypeResource, f.resourceID, genDb.ScopeRead,
+			&eventv1.ListEventsRequest{ResourceId: resource}, 0},
+		{"resource reader workspace subset", genDb.EntityTypeResource, f.resourceID, genDb.ScopeRead,
+			&eventv1.ListEventsRequest{WorkspaceId: workspace, ReadableResources: true,
+				ResourceIds: []string{resource, f.otherResourceID.String()},
+				Types:       []string{events.ResourceRecovered}}, 0},
+		{"resource reader workspace denied", genDb.EntityTypeResource, f.resourceID, genDb.ScopeRead,
+			&eventv1.ListEventsRequest{WorkspaceId: workspace}, connect.CodePermissionDenied},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			caller := scopedPrincipal(t, tc.entity, tc.id, tc.scope)
+			tc.request.OrgId = f.orgID
+			listed, listErr := f.events.ListEvents(caller, tc.request)
+			tc.request.FollowCursor = nothingRead
+			page, err := f.events.ListEvents(caller, tc.request)
+			if tc.want != 0 {
+				if codeOf(listErr) != tc.want || codeOf(err) != tc.want {
+					t.Fatalf("check = %v, list = %v; want %s from both", err, listErr, tc.want)
+				}
+				return
+			}
+			if err != nil || listErr != nil {
+				t.Fatalf("check = %v, list = %v", err, listErr)
+			}
+			if len(listed.GetEvents()) == 0 || !proto.Equal(
+				&eventv1.ListEventsResponse{Events: page.GetEvents()},
+				&eventv1.ListEventsResponse{Events: listed.GetEvents()},
+			) {
+				t.Fatalf("check = %v, list = %v", page.GetEvents(), listed.GetEvents())
+			}
+		})
+	}
+}
+
+// savesBeforePage runs save once, before the query that reads a page.
+type savesBeforePage struct {
+	genDb.DBTX
+	save func()
+}
+
+func (q *savesBeforePage) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+	if q.save != nil {
+		q.save()
+		q.save = nil
+	}
+	return q.DBTX.Query(ctx, sql, args...)
+}
+
+func TestFollowReportsAnEventSavedWhileTheFirstPageIsRead(t *testing.T) {
+	t.Parallel()
+	f := newEventFixture(t)
+	f.events.db = &savesBeforePage{DBTX: f.pool, save: func() { f.observe(t, f.queries, events.BuildCreated) }}
+	follower := followEvents(t, f, &eventv1.ListEventsRequest{})
+	follower.wantTypes(t, events.BuildCreated)
 }
 
 func TestFollowReloadsAfterAFailover(t *testing.T) {
@@ -217,7 +299,6 @@ func TestFollowRefusesABadCursor(t *testing.T) {
 		"malformed":         {FollowCursor: "AQ"},
 		"with a page token": {FollowCursor: valid, PageToken: eventPosition(1).encode()},
 		"with facets":       {FollowCursor: valid, IncludeFacets: true},
-		"with after_cursor": {FollowCursor: valid, AfterCursor: eventPosition(0).encode()},
 	} {
 		req.OrgId = f.orgID
 		if _, err := f.events.ListEvents(f.owner, req); codeOf(err) != connect.CodeInvalidArgument {

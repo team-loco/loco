@@ -86,7 +86,7 @@ An installation role applies to the whole installation rather than one organizat
 
 | Role | Grants |
 | --- | --- |
-| System read | Call the read-only installation RPCs: list organizations, clusters, regions, users and installation roles, and stream every event. While [elevated](#elevation), also read every organization, workspace and resource as a `read` member would. It allows no change; a change the user's own organization, workspace or resource grants do not allow answers `PermissionDenied`. |
+| System read | Call the read-only installation RPCs: list organizations, clusters, regions, users, installation roles and every event. While [elevated](#elevation), also read every organization, workspace and resource as a `read` member would. It allows no change; a change the user's own organization, workspace or resource grants do not allow answers `PermissionDenied`. |
 | System admin | Everything system read grants, plus the installation's administration: register and manage clusters, grant and revoke installation roles, suspend organizations and users, set organization limits and rewrap secret keys. While elevated, also change every organization, workspace and resource (rename an organization, create workspaces, delete resources). |
 
 Set verified email addresses in `api.systemAdmins` and `api.systemReaders`. Their first sign-in claims the listed role, including under closed signup. An email in both lists fails the API's startup:
@@ -120,7 +120,7 @@ Starting and ending an elevation are installation audit records, `system_elevati
 
 ### Installation audit log
 
-`AuditService.ListAudit` without an `org_id` lists the audit records of every organization and the installation's own, newest first, with the same filters, paging and total count as an organization's [audit log](audit-log.md). It needs system admin. `org_id` narrows it to one organization, and `installation_only` keeps the records that belong to no organization. `StreamAudit` follows the same records live. `locoadm audit` calls `ListAudit` and prints a table; `--org ORG_UUID`, `--installation-only`, `--action` (repeatable), `--actor-id`, `--actor-type` and `--limit` (default 100) select records.
+`AuditService.ListAudit` without an `org_id` lists the audit records of every organization and the installation's own, newest first, with the same filters, paging and total count as an organization's [audit log](audit-log.md). It needs system admin. `org_id` narrows it to one organization, and `installation_only` keeps the records that belong to no organization. A client [checks for new records](audit-log.md#new-records) the same way. `locoadm audit` calls `ListAudit` and prints a table; `--org ORG_UUID`, `--installation-only`, `--action` (repeatable), `--actor-id`, `--actor-type` and `--limit` (default 100) select records.
 
 Account creation, updates and deletion, session revocation, CLI sign-in, cluster registration, creation, join-token issue, pause, resume, removal and restore, user suspension and reinstatement, installation role claims, grants and revokes, and elevation starts and ends are audit records with no organization. Organization members never see them.
 

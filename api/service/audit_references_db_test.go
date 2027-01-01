@@ -12,7 +12,6 @@ import (
 
 	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/db/dbtest"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
@@ -70,9 +69,6 @@ func TestAuditRetentionCannotDeleteAReferencedRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := events.Publish(t.Context(), f.pool); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := f.queries.ExpireAuditRecords(t.Context(), genDb.ExpireAuditRecordsParams{
 		Cutoff: time.Now().Add(time.Hour), AfterSeq: 0, BatchSize: 1000,
 	}); err != nil {
@@ -106,9 +102,6 @@ func TestAuditRetentionKeepsTheJobPauseRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	unreferenced := dbtest.AuditRecord(t, f.pool, audit.BuildRequested)
-	if err := events.Publish(t.Context(), f.pool); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := f.queries.ExpireAuditRecords(t.Context(), genDb.ExpireAuditRecordsParams{
 		Cutoff: time.Now().Add(time.Hour), BatchSize: 1000,
 	}); err != nil {

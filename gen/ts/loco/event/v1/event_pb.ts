@@ -15,7 +15,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file loco/event/v1/event.proto.
  */
 export const file_loco_event_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2V2ZW50L3YxL2V2ZW50LnByb3RvEg1sb2NvLmV2ZW50LnYxIiQKCFByb2R1Y2VyEgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAki0QQKBUV2ZW50EgsKA3NlcRgBIAEoAxIKCgJpZBgCIAEoCRIMCgR0eXBlGAMgASgJEg4KBm9yZ19pZBgEIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBSABKAkSFAoMc3ViamVjdF90eXBlGAggASgJEhIKCnN1YmplY3RfaWQYCSABKAkSEgoKcmVxdWVzdF9pZBgKIAEoCRIlCgRkYXRhGAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIvCgtyZWNvcmRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVzb3VyY2VfaWQYDyABKAkSFgoOZW52aXJvbm1lbnRfaWQYECABKAkSFQoNZGVwbG95bWVudF9pZBgSIAEoCRINCgV0aXRsZRgTIAEoCRIQCghzZXZlcml0eRgUIAEoCRIOCgZyZWdpb24YFSABKAkSEAoIb3JnX25hbWUYFyABKAkSKQoIcHJvZHVjZXIYGCABKAsyFy5sb2NvLmV2ZW50LnYxLlByb2R1Y2VyEg4KBnJlYXNvbhgZIAEoCRIPCgdtZXNzYWdlGBogASgJEi8KC29jY3VycmVkX2F0GBsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCglpbml0aWF0b3IYHCABKAsyIC5sb2NvLmF1ZGl0LnYxLlByaW5jaXBhbFNuYXBzaG90EhUKDXJlc291cmNlX25hbWUYHSABKAkSFQoNcmVzb3VyY2Vfc2x1ZxgeIAEoCSLSAQoLRXZlbnRGaWx0ZXISFwoFdHlwZXMYASADKAlCCLpIBZIBAhBkEhwKCnNldmVyaXRpZXMYAiADKAlCCLpIBZIBAhBkEhkKB3JlZ2lvbnMYAyADKAlCCLpIBZIBAhBkEhkKB3JlYXNvbnMYBCADKAlCCLpIBZIBAhBkEhsKCXByb2R1Y2VycxgFIAMoCUIIukgFkgECEGQSGwoJcmVzb3VyY2VzGAYgAygJQgi6SAWSAQIQZBIcCgpyZXF1ZXN0X2lkGAcgASgJQgi6SAVyAxiAASKYBQoRTGlzdEV2ZW50c1JlcXVlc3QSPgoGb3JnX2lkGAEgASgJQi66SCtyKVokMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAwsAEBEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIaChJyZWFkYWJsZV9yZXNvdXJjZXMYESABKAgSJQoMcmVzb3VyY2VfaWRzGBIgAygJQg+6SAySAQkQZCIFcgOwAQESHQoMYWZ0ZXJfY3Vyc29yGBQgASgJQge6SARyAhhAEiIKDWRlcGxveW1lbnRfaWQYFSABKAlCC7pICNgBAXIDsAEBEiAKDWZvbGxvd19jdXJzb3IYFiABKAlCCbpIBnIEGICABBIdChVpbmNsdWRlX2ZvbGxvd19jdXJzb3IYFyABKAgiSQoKRXZlbnRGYWNldBILCgNrZXkYASABKAkSLgoGdmFsdWVzGAIgAygLMh4ubG9jby5ldmVudC52MS5FdmVudEZhY2V0VmFsdWUiLwoPRXZlbnRGYWNldFZhbHVlEg0KBXZhbHVlGAEgASgJEg0KBWNvdW50GAIgASgFIt8BChJMaXN0RXZlbnRzUmVzcG9uc2USJAoGZXZlbnRzGAEgAygLMhQubG9jby5ldmVudC52MS5FdmVudBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSKQoGZmFjZXRzGAQgAygLMhkubG9jby5ldmVudC52MS5FdmVudEZhY2V0EhUKDXN0cmVhbV9jdXJzb3IYBSABKAkSFQoNZm9sbG93X2N1cnNvchgGIAEoCRIOCgZyZWxvYWQYByABKAgSDAoEbW9yZRgIIAEoCCK8AwoTU3RyZWFtRXZlbnRzUmVxdWVzdBIXCgZjdXJzb3IYASABKAlCB7pIBHICGEASGAoGb3JnX2lkGAIgASgJQgi6SAVyA7ABARIhCgx3b3Jrc3BhY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAYgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgHIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEioKBmZpbHRlchgNIAEoCzIaLmxvY28uZXZlbnQudjEuRXZlbnRGaWx0ZXISFwoFdHlwZXMYDyADKAlCCLpIBZIBAhBkEhoKEnJlYWRhYmxlX3Jlc291cmNlcxgRIAEoCBIlCgxyZXNvdXJjZV9pZHMYEiADKAlCD7pIDJIBCRBkIgVyA7ABARIiCg1kZXBsb3ltZW50X2lkGBUgASgJQgu6SAjYAQFyA7ABASJMChRTdHJlYW1FdmVudHNSZXNwb25zZRIkCgZldmVudHMYASADKAsyFC5sb2NvLmV2ZW50LnYxLkV2ZW50Eg4KBmN1cnNvchgCIAEoCTK8AQoMRXZlbnRTZXJ2aWNlElEKCkxpc3RFdmVudHMSIC5sb2NvLmV2ZW50LnYxLkxpc3RFdmVudHNSZXF1ZXN0GiEubG9jby5ldmVudC52MS5MaXN0RXZlbnRzUmVzcG9uc2USWQoMU3RyZWFtRXZlbnRzEiIubG9jby5ldmVudC52MS5TdHJlYW1FdmVudHNSZXF1ZXN0GiMubG9jby5ldmVudC52MS5TdHJlYW1FdmVudHNSZXNwb25zZTABQjhaNmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vZXZlbnQvdjE7ZXZlbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
+  fileDesc("Chlsb2NvL2V2ZW50L3YxL2V2ZW50LnByb3RvEg1sb2NvLmV2ZW50LnYxIiQKCFByb2R1Y2VyEgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAki0QQKBUV2ZW50EgsKA3NlcRgBIAEoAxIKCgJpZBgCIAEoCRIMCgR0eXBlGAMgASgJEg4KBm9yZ19pZBgEIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBSABKAkSFAoMc3ViamVjdF90eXBlGAggASgJEhIKCnN1YmplY3RfaWQYCSABKAkSEgoKcmVxdWVzdF9pZBgKIAEoCRIlCgRkYXRhGAsgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIvCgtyZWNvcmRlZF9hdBgMIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLcmVzb3VyY2VfaWQYDyABKAkSFgoOZW52aXJvbm1lbnRfaWQYECABKAkSFQoNZGVwbG95bWVudF9pZBgSIAEoCRINCgV0aXRsZRgTIAEoCRIQCghzZXZlcml0eRgUIAEoCRIOCgZyZWdpb24YFSABKAkSEAoIb3JnX25hbWUYFyABKAkSKQoIcHJvZHVjZXIYGCABKAsyFy5sb2NvLmV2ZW50LnYxLlByb2R1Y2VyEg4KBnJlYXNvbhgZIAEoCRIPCgdtZXNzYWdlGBogASgJEi8KC29jY3VycmVkX2F0GBsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIzCglpbml0aWF0b3IYHCABKAsyIC5sb2NvLmF1ZGl0LnYxLlByaW5jaXBhbFNuYXBzaG90EhUKDXJlc291cmNlX25hbWUYHSABKAkSFQoNcmVzb3VyY2Vfc2x1ZxgeIAEoCSLSAQoLRXZlbnRGaWx0ZXISFwoFdHlwZXMYASADKAlCCLpIBZIBAhBkEhwKCnNldmVyaXRpZXMYAiADKAlCCLpIBZIBAhBkEhkKB3JlZ2lvbnMYAyADKAlCCLpIBZIBAhBkEhkKB3JlYXNvbnMYBCADKAlCCLpIBZIBAhBkEhsKCXByb2R1Y2VycxgFIAMoCUIIukgFkgECEGQSGwoJcmVzb3VyY2VzGAYgAygJQgi6SAWSAQIQZBIcCgpyZXF1ZXN0X2lkGAcgASgJQgi6SAVyAxiAASL5BAoRTGlzdEV2ZW50c1JlcXVlc3QSPgoGb3JnX2lkGAEgASgJQi66SCtyKVokMDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAwsAEBEhsKCnBhZ2VfdG9rZW4YAiABKAlCB7pIBHICGEASHQoJcGFnZV9zaXplGAQgASgFQgq6SAcaBRj0AygAEiEKDHdvcmtzcGFjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIAoLcmVzb3VyY2VfaWQYBiABKAlCC7pICNgBAXIDsAEBEiMKDmVudmlyb25tZW50X2lkGAcgASgJQgu6SAjYAQFyA7ABARIuCgpzdGFydF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIsCghlbmRfdGltZRgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASKgoGZmlsdGVyGA0gASgLMhoubG9jby5ldmVudC52MS5FdmVudEZpbHRlchIbChNpbmNsdWRlX3RvdGFsX2NvdW50GA4gASgIEhcKBXR5cGVzGA8gAygJQgi6SAWSAQIQZBIWCg5pbmNsdWRlX2ZhY2V0cxgQIAEoCBIaChJyZWFkYWJsZV9yZXNvdXJjZXMYESABKAgSJQoMcmVzb3VyY2VfaWRzGBIgAygJQg+6SAySAQkQZCIFcgOwAQESIgoNZGVwbG95bWVudF9pZBgVIAEoCUILukgI2AEBcgOwAQESIAoNZm9sbG93X2N1cnNvchgWIAEoCUIJukgGcgQYgIAEEh0KFWluY2x1ZGVfZm9sbG93X2N1cnNvchgXIAEoCCJJCgpFdmVudEZhY2V0EgsKA2tleRgBIAEoCRIuCgZ2YWx1ZXMYAiADKAsyHi5sb2NvLmV2ZW50LnYxLkV2ZW50RmFjZXRWYWx1ZSIvCg9FdmVudEZhY2V0VmFsdWUSDQoFdmFsdWUYASABKAkSDQoFY291bnQYAiABKAUiyAEKEkxpc3RFdmVudHNSZXNwb25zZRIkCgZldmVudHMYASADKAsyFC5sb2NvLmV2ZW50LnYxLkV2ZW50EhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoBRIpCgZmYWNldHMYBCADKAsyGS5sb2NvLmV2ZW50LnYxLkV2ZW50RmFjZXQSFQoNZm9sbG93X2N1cnNvchgGIAEoCRIOCgZyZWxvYWQYByABKAgSDAoEbW9yZRgIIAEoCDJhCgxFdmVudFNlcnZpY2USUQoKTGlzdEV2ZW50cxIgLmxvY28uZXZlbnQudjEuTGlzdEV2ZW50c1JlcXVlc3QaIS5sb2NvLmV2ZW50LnYxLkxpc3RFdmVudHNSZXNwb25zZUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2V2ZW50L3YxO2V2ZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp, file_loco_audit_v1_audit]);
 
 /**
  * Producer is the component that observed an event.
@@ -584,13 +584,6 @@ export type ListEventsRequest = Message<"loco.event.v1.ListEventsRequest"> & {
   resourceIds: string[];
 
   /**
-   * Only published events after this StreamEvents cursor, for counting new arrivals.
-   *
-   * @generated from field: string after_cursor = 20;
-   */
-  afterCursor: string;
-
-  /**
    * Only events of this deployment. Authorized by the scope the other fields name.
    *
    * @generated from field: string deployment_id = 21;
@@ -600,7 +593,7 @@ export type ListEventsRequest = Message<"loco.event.v1.ListEventsRequest"> & {
   /**
    * follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token, after_cursor and include_facets.
+   * Excludes page_token and include_facets.
    *
    * @generated from field: string follow_cursor = 22;
    */
@@ -710,13 +703,6 @@ export type ListEventsRequestJson = {
   resourceIds?: string[];
 
   /**
-   * Only published events after this StreamEvents cursor, for counting new arrivals.
-   *
-   * @generated from field: string after_cursor = 20;
-   */
-  afterCursor?: string;
-
-  /**
    * Only events of this deployment. Authorized by the scope the other fields name.
    *
    * @generated from field: string deployment_id = 21;
@@ -726,7 +712,7 @@ export type ListEventsRequestJson = {
   /**
    * follow_cursor from an earlier response: only the events saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token, after_cursor and include_facets.
+   * Excludes page_token and include_facets.
    *
    * @generated from field: string follow_cursor = 22;
    */
@@ -864,14 +850,6 @@ export type ListEventsResponse = Message<"loco.event.v1.ListEventsResponse"> & {
   facets: EventFacet[];
 
   /**
-   * Publication boundary captured before reading history. Resume StreamEvents or count arrivals
-   * with after_cursor from here; transactions published after this boundary cannot be skipped.
-   *
-   * @generated from field: string stream_cursor = 5;
-   */
-  streamCursor: string;
-
-  /**
    * Send it back as follow_cursor for the events saved after this response was read. An event saved while the
    * response was read may be in both.
    *
@@ -930,14 +908,6 @@ export type ListEventsResponseJson = {
   facets?: EventFacetJson[];
 
   /**
-   * Publication boundary captured before reading history. Resume StreamEvents or count arrivals
-   * with after_cursor from here; transactions published after this boundary cannot be skipped.
-   *
-   * @generated from field: string stream_cursor = 5;
-   */
-  streamCursor?: string;
-
-  /**
    * Send it back as follow_cursor for the events saved after this response was read. An event saved while the
    * response was read may be in both.
    *
@@ -969,188 +939,6 @@ export const ListEventsResponseSchema: GenMessage<ListEventsResponse, {jsonType:
   messageDesc(file_loco_event_v1_event, 6);
 
 /**
- * @generated from message loco.event.v1.StreamEventsRequest
- */
-export type StreamEventsRequest = Message<"loco.event.v1.StreamEventsRequest"> & {
-  /**
-   * @generated from field: string cursor = 1;
-   */
-  cursor: string;
-
-  /**
-   * @generated from field: string org_id = 2;
-   */
-  orgId: string;
-
-  /**
-   * @generated from field: string workspace_id = 5;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: string resource_id = 6;
-   */
-  resourceId: string;
-
-  /**
-   * @generated from field: string environment_id = 7;
-   */
-  environmentId: string;
-
-  /**
-   * Inclusive start and exclusive end of the time the events occurred.
-   *
-   * @generated from field: google.protobuf.Timestamp start_time = 8;
-   */
-  startTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 9;
-   */
-  endTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: loco.event.v1.EventFilter filter = 13;
-   */
-  filter?: EventFilter | undefined;
-
-  /**
-   * @generated from field: repeated string types = 15;
-   */
-  types: string[];
-
-  /**
-   * @generated from field: bool readable_resources = 17;
-   */
-  readableResources: boolean;
-
-  /**
-   * @generated from field: repeated string resource_ids = 18;
-   */
-  resourceIds: string[];
-
-  /**
-   * Only events of this deployment. Authorized by the scope the other fields name.
-   *
-   * @generated from field: string deployment_id = 21;
-   */
-  deploymentId: string;
-};
-
-/**
- * @generated from message loco.event.v1.StreamEventsRequest
- */
-export type StreamEventsRequestJson = {
-  /**
-   * @generated from field: string cursor = 1;
-   */
-  cursor?: string;
-
-  /**
-   * @generated from field: string org_id = 2;
-   */
-  orgId?: string;
-
-  /**
-   * @generated from field: string workspace_id = 5;
-   */
-  workspaceId?: string;
-
-  /**
-   * @generated from field: string resource_id = 6;
-   */
-  resourceId?: string;
-
-  /**
-   * @generated from field: string environment_id = 7;
-   */
-  environmentId?: string;
-
-  /**
-   * Inclusive start and exclusive end of the time the events occurred.
-   *
-   * @generated from field: google.protobuf.Timestamp start_time = 8;
-   */
-  startTime?: TimestampJson;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 9;
-   */
-  endTime?: TimestampJson;
-
-  /**
-   * @generated from field: loco.event.v1.EventFilter filter = 13;
-   */
-  filter?: EventFilterJson;
-
-  /**
-   * @generated from field: repeated string types = 15;
-   */
-  types?: string[];
-
-  /**
-   * @generated from field: bool readable_resources = 17;
-   */
-  readableResources?: boolean;
-
-  /**
-   * @generated from field: repeated string resource_ids = 18;
-   */
-  resourceIds?: string[];
-
-  /**
-   * Only events of this deployment. Authorized by the scope the other fields name.
-   *
-   * @generated from field: string deployment_id = 21;
-   */
-  deploymentId?: string;
-};
-
-/**
- * Describes the message loco.event.v1.StreamEventsRequest.
- * Use `create(StreamEventsRequestSchema)` to create a new message.
- */
-export const StreamEventsRequestSchema: GenMessage<StreamEventsRequest, {jsonType: StreamEventsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 7);
-
-/**
- * @generated from message loco.event.v1.StreamEventsResponse
- */
-export type StreamEventsResponse = Message<"loco.event.v1.StreamEventsResponse"> & {
-  /**
-   * @generated from field: repeated loco.event.v1.Event events = 1;
-   */
-  events: Event[];
-
-  /**
-   * @generated from field: string cursor = 2;
-   */
-  cursor: string;
-};
-
-/**
- * @generated from message loco.event.v1.StreamEventsResponse
- */
-export type StreamEventsResponseJson = {
-  /**
-   * @generated from field: repeated loco.event.v1.Event events = 1;
-   */
-  events?: EventJson[];
-
-  /**
-   * @generated from field: string cursor = 2;
-   */
-  cursor?: string;
-};
-
-/**
- * Describes the message loco.event.v1.StreamEventsResponse.
- * Use `create(StreamEventsResponseSchema)` to create a new message.
- */
-export const StreamEventsResponseSchema: GenMessage<StreamEventsResponse, {jsonType: StreamEventsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_event_v1_event, 8);
-
-/**
  * @generated from service loco.event.v1.EventService
  */
 export const EventService: GenService<{
@@ -1161,14 +949,6 @@ export const EventService: GenService<{
     methodKind: "unary";
     input: typeof ListEventsRequestSchema;
     output: typeof ListEventsResponseSchema;
-  },
-  /**
-   * @generated from rpc loco.event.v1.EventService.StreamEvents
-   */
-  streamEvents: {
-    methodKind: "server_streaming";
-    input: typeof StreamEventsRequestSchema;
-    output: typeof StreamEventsResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_loco_event_v1_event, 0);

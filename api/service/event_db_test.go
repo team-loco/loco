@@ -2,36 +2,24 @@ package service
 
 import (
 	"context"
-	"errors"
 	"reflect"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"testing"
-	"time"
-
-	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
-	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
-
-	"connectrpc.com/connect/v2/connectinprocess"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/team-loco/loco/api/audit"
-	"github.com/team-loco/loco/api/auth"
 	"github.com/team-loco/loco/api/authz"
 	"github.com/team-loco/loco/api/db/dbtest"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
-	"github.com/team-loco/loco/api/pkg/pgnotify"
 	"github.com/team-loco/loco/api/reqctx"
 	"github.com/team-loco/loco/api/tvm"
 	auditv1 "github.com/team-loco/loco/gen/go/loco/audit/v1"
 	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
 )
 
@@ -69,41 +57,18 @@ func newEventFixture(t *testing.T) *eventFixture {
 	queries := genDb.New(pool)
 	machine := testMachine(queries)
 	tn := seedTenant(t, pool, queries, auditOwnerEmail, "acme")
-	eventNotifier := startRecordNotifier(t, pool, events.EventsChannel)
-	auditNotifier := startRecordNotifier(t, pool, events.AuditChannel)
 	return &eventFixture{
 		pool:        pool,
 		queries:     queries,
 		tenant:      tn,
 		machine:     machine,
-		events:      NewEventServer(pool, queries, eventNotifier),
-		adminEvents: NewEventAdminServer(pool, queries, eventNotifier),
-		audit:       NewAuditServer(pool, queries, auditNotifier),
-		adminAudit:  NewAuditAdminServer(NewAuditServer(pool, queries, auditNotifier)),
+		events:      NewEventServer(pool, queries),
+		adminEvents: NewEventAdminServer(pool, queries),
+		audit:       NewAuditServer(pool, queries),
+		adminAudit:  NewAuditAdminServer(NewAuditServer(pool, queries)),
 		owner:       tn.owner(t),
 		orgID:       tn.orgID.String(),
 	}
-}
-
-// startRecordNotifier listens on channel until the test ends, with a fallback poll longer than any test.
-func startRecordNotifier(t *testing.T, pool *pgxpool.Pool, channel string) *pgnotify.Notifier {
-	t.Helper()
-	ctx, cancel := context.WithCancel(context.Background())
-	notifier := pgnotify.New(pool.Config().ConnConfig, channel, time.Hour)
-	if err := notifier.Connect(ctx); err != nil {
-		cancel()
-		t.Fatalf("listen on %s: %v", channel, err)
-	}
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		notifier.Run(ctx)
-	}()
-	t.Cleanup(func() {
-		cancel()
-		<-done
-	})
-	return notifier
 }
 
 func eventTypes(list []*eventv1.Event) []string {
@@ -248,48 +213,6 @@ func recordEvents(t *testing.T, f *eventFixture, types ...string) {
 	}
 }
 
-func publishEvents(t *testing.T, pool *pgxpool.Pool) {
-	t.Helper()
-	if err := events.Publish(t.Context(), pool); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func (f *eventFixture) streamClient(t *testing.T, asSystem *atomic.Bool) adminv1connect.EventAdminServiceClient {
-	t.Helper()
-	systemScopes := []genDb.EntityScope{
-		{EntityType: genDb.EntityTypeSystem, EntityID: uuid.Nil, Scope: genDb.ScopeAdmin},
-	}
-	return testAdminEventClient(t, f.adminEvents, scopeInjector(func() []genDb.EntityScope {
-		if asSystem.Load() {
-			return systemScopes
-		}
-		return nil
-	}).Interceptor)
-}
-
-func testEventClient(
-	t *testing.T,
-	handler *EventServer,
-	principal connect.ServerInterceptor,
-) eventv1connect.EventServiceClient {
-	t.Helper()
-	server := testEventServer(t, principal)
-	eventv1connect.RegisterEventServiceHandler(server, handler)
-	return eventv1connect.NewEventServiceClient(connect.NewClient(connectinprocess.New(server)))
-}
-
-func testAdminEventClient(
-	t *testing.T,
-	handler *EventAdminServer,
-	principal connect.ServerInterceptor,
-) adminv1connect.EventAdminServiceClient {
-	t.Helper()
-	server := testEventServer(t, principal)
-	adminv1connect.RegisterEventAdminServiceHandler(server, handler)
-	return adminv1connect.NewEventAdminServiceClient(connect.NewClient(connectinprocess.New(server)))
-}
-
 func testEventServer(t *testing.T, principal connect.ServerInterceptor) *connect.Server {
 	t.Helper()
 	var handlers sync.WaitGroup
@@ -302,192 +225,6 @@ func testEventServer(t *testing.T, principal connect.ServerInterceptor) *connect
 		}
 	}, principal)
 	return server
-}
-
-func TestStreamEventsRequiresSystemAndFollows(t *testing.T) {
-	f := newEventFixture(t)
-	f.adminEvents.poll = 10 * time.Millisecond
-	var asSystem atomic.Bool
-	asSystem.Store(true)
-	client := f.streamClient(t, &asSystem)
-
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	recordEvents(t, f, events.BuildCreated, events.BuildStarted)
-	publishEvents(t, f.pool)
-	stream, err := client.StreamEvents(ctx, &adminv1.StreamEventsRequest{})
-	if err != nil {
-		t.Fatalf("stream: %v", err)
-	}
-	var initial []string
-	for len(initial) < 2 {
-		message, receiveErr := stream.Receive()
-		if receiveErr != nil {
-			t.Fatalf("initial events after %v: %v", initial, receiveErr)
-		}
-		initial = append(initial, eventTypes(message.GetEvents())...)
-	}
-	if want := []string{events.BuildCreated, events.BuildStarted}; !slices.Equal(initial, want) {
-		t.Fatalf("initial events = %v, want %v", initial, want)
-	}
-
-	if recordErr := events.Observe(f.owner, f.queries, events.Observation{Type: events.BuildFailed}); recordErr != nil {
-		t.Fatalf("record: %v", recordErr)
-	}
-	publishEvents(t, f.pool)
-	streamMessage, receiveErr := stream.Receive()
-	if receiveErr != nil {
-		t.Fatalf("no follow-up batch: %v", receiveErr)
-	}
-	if got := eventTypes(streamMessage.GetEvents()); len(got) != 1 || got[0] != events.BuildFailed {
-		t.Fatalf("follow-up batch = %v", got)
-	}
-	environmentID := uuid.New()
-	for _, kind := range []string{events.ResourceDegraded, events.ResourceRecovered} {
-		if recordErr := events.Observe(
-			f.owner,
-			f.queries,
-			events.Observation{Type: kind, EnvironmentID: &environmentID},
-		); recordErr != nil {
-			t.Fatal(recordErr)
-		}
-		publishEvents(t, f.pool)
-		runtimeBatch, batchErr := stream.Receive()
-		if batchErr != nil {
-			t.Fatal(batchErr)
-		}
-		if len(runtimeBatch.GetEvents()) != 1 || runtimeBatch.GetEvents()[0].GetType() != kind ||
-			runtimeBatch.GetEvents()[0].GetEnvironmentId() != environmentID.String() {
-			t.Fatalf("runtime batch = %v", runtimeBatch)
-		}
-	}
-	cancel()
-
-	asSystem.Store(false)
-	denied, err := client.StreamEvents(t.Context(), &adminv1.StreamEventsRequest{})
-	if err == nil {
-		_, err = denied.Receive()
-		if err == nil {
-			t.Fatal("non-system caller received events")
-		}
-	}
-	if connect.CodeOf(err) != connect.CodePermissionDenied {
-		t.Fatalf("non-system stream: %v", err)
-	}
-}
-
-func TestStreamEventsDeliversLateCommitsAfterPublishedEvents(t *testing.T) {
-	f := newEventFixture(t)
-	f.adminEvents.poll = 10 * time.Millisecond
-	var asSystem atomic.Bool
-	asSystem.Store(true)
-	client := f.streamClient(t, &asSystem)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-
-	recordEvents(t, f, events.BuildCreated)
-	open, err := f.pool.Begin(ctx)
-	if err != nil {
-		t.Fatalf("begin: %v", err)
-	}
-	defer func() {
-		if rollbackErr := open.Rollback(
-			context.Background(),
-		); rollbackErr != nil &&
-			!errors.Is(rollbackErr, pgx.ErrTxClosed) {
-			t.Errorf("rollback: %v", rollbackErr)
-		}
-	}()
-	if recordErr := events.Observe(
-		ctx,
-		genDb.New(open),
-		events.Observation{Type: events.BuildFailed},
-	); recordErr != nil {
-		t.Fatalf("record in open transaction: %v", recordErr)
-	}
-	if recordErr := events.Observe(
-		ctx,
-		f.queries,
-		events.Observation{Type: events.BuildStarted},
-	); recordErr != nil {
-		t.Fatalf("record committed: %v", recordErr)
-	}
-
-	publishEvents(t, f.pool)
-	stream, err := client.StreamEvents(ctx, &adminv1.StreamEventsRequest{})
-	if err != nil {
-		t.Fatalf("stream: %v", err)
-	}
-	var delivered []string
-	var cursor string
-	receiveUntil := func(n int) {
-		t.Helper()
-		for len(delivered) < n {
-			next, receiveErr := stream.Receive()
-			if receiveErr != nil {
-				t.Fatalf("stream ended after %v: %v", delivered, receiveErr)
-			}
-			delivered = append(delivered, eventTypes(next.GetEvents())...)
-			cursor = next.GetCursor()
-		}
-	}
-	receiveUntil(2)
-	if want := []string{
-		events.BuildCreated,
-		events.BuildStarted,
-	}; !slices.Equal(
-		delivered,
-		want,
-	) {
-		t.Fatalf("delivered while a transaction was open = %v, want %v", delivered, want)
-	}
-
-	if commitErr := open.Commit(ctx); commitErr != nil {
-		t.Fatalf("commit: %v", commitErr)
-	}
-	publishEvents(t, f.pool)
-	want := []string{events.BuildCreated, events.BuildStarted, events.BuildFailed}
-	receiveUntil(len(want))
-	if !slices.Equal(delivered, want) {
-		t.Fatalf("delivered %v, want %v", delivered, want)
-	}
-	cancel()
-
-	if recordErr := events.Observe(
-		t.Context(),
-		f.queries,
-		events.Observation{Type: events.ClusterSilent},
-	); recordErr != nil {
-		t.Fatalf("record after reconnect: %v", recordErr)
-	}
-	publishEvents(t, f.pool)
-	resumeCtx, resumeCancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer resumeCancel()
-	resumed, err := client.StreamEvents(resumeCtx, &adminv1.StreamEventsRequest{Cursor: cursor})
-	if err != nil {
-		t.Fatalf("resume: %v", err)
-	}
-	resumedMessage, receiveErr := resumed.Receive()
-	if receiveErr != nil {
-		t.Fatalf("no batch after resume: %v", receiveErr)
-	}
-	if got := eventTypes(resumedMessage.GetEvents()); !slices.Equal(got, []string{events.ClusterSilent}) {
-		t.Fatalf("resumed batch = %v", got)
-	}
-
-	bad, err := client.StreamEvents(
-		t.Context(),
-		&adminv1.StreamEventsRequest{Cursor: "not-a-cursor"},
-	)
-	if err == nil {
-		_, err = bad.Receive()
-		if err == nil {
-			t.Fatal("malformed cursor streamed events")
-		}
-	}
-	if connect.CodeOf(err) != connect.CodeInvalidArgument {
-		t.Fatalf("malformed cursor: %v", err)
-	}
 }
 
 const failEventInsertsSQL = `
@@ -524,17 +261,6 @@ func TestMutationFailsWithoutItsEvent(t *testing.T) {
 	}
 	if _, getErr := f.queries.GetOrganizationByID(t.Context(), orgID); getErr != nil {
 		t.Fatalf("org after failed delete: %v", getErr)
-	}
-}
-
-type scopeInjector func() []genDb.EntityScope
-
-func (s scopeInjector) Interceptor(next connect.ServerFunc) connect.ServerFunc {
-	return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
-		ctx = reqctx.WithPrincipal(ctx, reqctx.Principal{Scopes: s()})
-		ctx = auth.WithStreamValidation(ctx, auth.StreamConfig{Interval: 10 * time.Millisecond, Timeout: time.Second},
-			func(context.Context) (reqctx.Principal, error) { return reqctx.Principal{Scopes: s()}, nil })
-		return next(ctx, spec, stream)
 	}
 }
 

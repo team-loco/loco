@@ -235,7 +235,6 @@ type Querier interface {
 	// One resource of the workspace with what references to it read in the environment, as
 	// ListEnvironmentTargets reads each one.
 	GetEnvironmentTarget(ctx context.Context, arg GetEnvironmentTargetParams) (GetEnvironmentTargetRow, error)
-	GetEventStreamPosition(ctx context.Context) (int64, error)
 	GetGitHubInstallation(ctx context.Context, arg GetGitHubInstallationParams) (GithubInstallation, error)
 	GetGitHubInstallationForAccount(ctx context.Context, arg GetGitHubInstallationForAccountParams) (int64, error)
 	GetGitHubSource(ctx context.Context, arg GetGitHubSourceParams) (GithubSource, error)
@@ -529,7 +528,6 @@ type Querier interface {
 	LockEnvironment(ctx context.Context, id uuid.UUID) (int64, error)
 	LockEnvironmentForUpdate(ctx context.Context, id uuid.UUID) (Environment, error)
 	LockEnvironmentKey(ctx context.Context, environmentID uuid.UUID) (EnvironmentKey, error)
-	LockEventStreamCounter(ctx context.Context) (int64, error)
 	// Holds the organization's connection against new sources until the transaction ends.
 	LockGitHubInstallation(ctx context.Context, arg LockGitHubInstallationParams) (GithubInstallation, error)
 	LockJobRun(ctx context.Context, id uuid.UUID) (JobRun, error)
@@ -588,9 +586,6 @@ type Querier interface {
 	NextRegionNumber(ctx context.Context, prefix string) (int32, error)
 	NotifyClusterPlacements(ctx context.Context, clusterID string) error
 	NotifyDeploymentActivity(ctx context.Context, deploymentID string) error
-	// Notifies the routing keys of the records published after after_position: the nil UUID, and each record's
-	// organization, workspace and resource. The payload names scopes only; streams read the records themselves.
-	NotifyPublishedRecords(ctx context.Context, arg NotifyPublishedRecordsParams) error
 	// Records that an alert's condition holds: a new alert starts pending at now; a known one takes the new value.
 	ObserveAlert(ctx context.Context, arg ObserveAlertParams) (Alert, error)
 	OpenPlacementWindow(ctx context.Context, arg OpenPlacementWindowParams) error
@@ -614,8 +609,6 @@ type Querier interface {
 	// Deletes the job's finished and missed runs in the environment past the newest keep of them,
 	// except each region's newest run that decided its status.
 	PruneJobRunHistory(ctx context.Context, arg PruneJobRunHistoryParams) (int64, error)
-	// Numbers the unpublished events and audit records together, in seq order.
-	PublishEvents(ctx context.Context, arg PublishEventsParams) (int64, error)
 	// Splits [since, until) into bucket_count equal buckets by creation time, in exact numeric arithmetic.
 	QueryDeploymentBuckets(ctx context.Context, arg QueryDeploymentBucketsParams) ([]QueryDeploymentBucketsRow, error)
 	// Summarizes the runs scheduled in [since, until) per job and bucket_count equal buckets. The
@@ -714,10 +707,6 @@ type Querier interface {
 	StoreOrgBucketStorage(ctx context.Context, arg StoreOrgBucketStorageParams) error
 	// A report switches attribution only after freezing the outgoing version's last report.
 	StorePlacementObservation(ctx context.Context, arg StorePlacementObservationParams) error
-	// The records audit_matching selects, in stream order.
-	StreamAuditRecords(ctx context.Context, arg StreamAuditRecordsParams) ([]StreamAuditRecordsRow, error)
-	// The events events_matching selects, in stream order.
-	StreamEvents(ctx context.Context, arg StreamEventsParams) ([]StreamEventsRow, error)
 	// Every organization with a bucket: what its counted buckets store together, the buckets a cluster serves that
 	// the count left out, its own bucket storage limit, and what it holds now. A bucket name is unique across
 	// every environment, and a bucket lives in one region, so one name is one cluster's bucket.

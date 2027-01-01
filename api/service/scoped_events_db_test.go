@@ -4,7 +4,6 @@ import (
 	"context"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/team-loco/loco/api/audit"
 
@@ -422,7 +421,7 @@ func wantEnvironmentEvent(
 	kind string,
 ) *eventv1.Event {
 	t.Helper()
-	server := NewEventServer(f.pool, f.queries, idleNotifier())
+	server := NewEventServer(f.pool, f.queries)
 	owner, err := f.queries.GetWorkspaceOrganizationIDByResourceID(t.Context(), resourceID)
 	if err != nil {
 		t.Fatal(err)
@@ -459,7 +458,7 @@ func wantEnvironmentRecord(
 		t.Fatal(err)
 	}
 	ctx := scopedPrincipal(t, genDb.EntityTypeOrganization, owner.OrgID, genDb.ScopeAdmin)
-	response, err := NewAuditServer(f.pool, f.queries, idleNotifier()).ListAudit(ctx, &auditv1.ListAuditRequest{
+	response, err := NewAuditServer(f.pool, f.queries).ListAudit(ctx, &auditv1.ListAuditRequest{
 		OrgId: owner.OrgID.String(), ResourceId: resourceID.String(), EnvironmentId: environmentID.String(),
 		Actions: []string{action},
 	})
@@ -470,76 +469,6 @@ func wantEnvironmentRecord(
 		t.Fatalf("%s records in %s = %v, want one", action, environmentID, response.GetRecords())
 	}
 	return response.GetRecords()[0]
-}
-
-func TestWorkspaceEventStreamFiltersAndReconnects(t *testing.T) {
-	t.Parallel()
-	f := newScopedAuditFixture(t)
-	f.events.poll = time.Millisecond
-	user, err := f.queries.CreateUser(t.Context(), genDb.CreateUserParams{Email: "stream@acme.test"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = f.queries.AddUserScope(t.Context(), genDb.AddUserScopeParams{
-		UserID:     user.ID,
-		EntityType: genDb.EntityTypeWorkspace,
-		EntityID:   f.workspaceID,
-		Scope:      genDb.ScopeRead,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	principal, _ := reqctx.PrincipalFrom(scoped(t, f.queries, user.ID))
-	client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	request := &eventv1.StreamEventsRequest{
-		OrgId:       f.orgID,
-		WorkspaceId: f.workspaceID.String(),
-		ResourceId:  f.resourceID.String(),
-		Filter:      &eventv1.EventFilter{Types: []string{events.ResourceRecovered}},
-	}
-	publishEvents(t, f.pool)
-	stream, err := client.StreamEvents(ctx, request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	first, err := stream.Receive()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(first.GetEvents()) != 1 {
-		t.Fatalf("batch = %v, want one event", first)
-	}
-	got := first.GetEvents()[0]
-	if got.GetResourceId() != f.resourceID.String() || got.GetType() != events.ResourceRecovered {
-		t.Fatalf("event = %v, want %s of the resource", got, events.ResourceRecovered)
-	}
-	if got.GetTitle() != "Recovered" || got.GetSeverity() != "normal" {
-		t.Fatalf("event title %q, severity %q, want Recovered and normal", got.GetTitle(), got.GetSeverity())
-	}
-	if err = stream.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if err = events.Observe(
-		f.owner,
-		f.queries,
-		events.Observation{Type: events.ResourceRecovered, ResourceID: &f.resourceID},
-	); err != nil {
-		t.Fatal(err)
-	}
-	publishEvents(t, f.pool)
-	request.Cursor = first.GetCursor()
-	resumed, err := client.StreamEvents(ctx, request)
-	if err != nil {
-		t.Fatal(err)
-	}
-	next, err := resumed.Receive()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(next.GetEvents()) != 1 || next.GetEvents()[0].GetSeq() <= first.GetEvents()[0].GetSeq() {
-		t.Fatalf("resumed = %v", next)
-	}
 }
 
 type eventPrincipalInjector struct{ principal reqctx.Principal }
@@ -564,11 +493,7 @@ func TestEnvironmentLifecycleEventsStayInTheirEnvironment(t *testing.T) {
 	environmentID := created.GetEnvironmentId()
 	want := func(kind string) {
 		t.Helper()
-		response, listErr := NewAuditServer(
-			f.pool,
-			f.queries,
-			idleNotifier(),
-		).ListAudit(f.owner, &auditv1.ListAuditRequest{
+		response, listErr := NewAuditServer(f.pool, f.queries).ListAudit(f.owner, &auditv1.ListAuditRequest{
 			OrgId: f.orgID, WorkspaceId: f.workspaceID.String(), EnvironmentId: environmentID, Actions: []string{kind},
 		})
 		if listErr != nil {

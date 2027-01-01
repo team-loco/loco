@@ -41,7 +41,6 @@ import (
 	"github.com/team-loco/loco/api/bucketstorage"
 	"github.com/team-loco/loco/api/db"
 	"github.com/team-loco/loco/api/dnsrecords"
-	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/interceptor"
 	"github.com/team-loco/loco/api/migrations"
@@ -91,12 +90,10 @@ const (
 	rpcTimeout = 30 * time.Second
 	// shutdownDrainTimeout is how long shutdown waits for open requests and running jobs.
 	shutdownDrainTimeout = 30 * time.Second
-	// placementPollInterval, activityPollInterval and recordPollInterval are how often agent streams recheck
-	// placements and their sync generation, deployment watches activity, and event and audit streams their
-	// records, in case a notification was missed.
+	// placementPollInterval and activityPollInterval are how often agent streams recheck placements and their
+	// sync generation, and deployment watches activity, in case a notification was missed.
 	placementPollInterval = time.Minute
 	activityPollInterval  = 30 * time.Second
-	recordPollInterval    = 30 * time.Second
 )
 
 var version string
@@ -324,8 +321,6 @@ type deps struct {
 	queries            *genDb.Queries
 	placementNotifier  *pgnotify.Notifier
 	deploymentNotifier *pgnotify.Notifier
-	eventNotifier      *pgnotify.Notifier
-	auditNotifier      *pgnotify.Notifier
 
 	config        *service.ConfigServer
 	clusterAdmin  *service.ClusterAdminServer
@@ -390,16 +385,6 @@ func newDeps(
 	deploymentNotifier := pgnotify.New(ac.DatabaseListenConfig, "deployment_activity", activityPollInterval)
 	if err := deploymentNotifier.Connect(ctx); err != nil {
 		return nil, fmt.Errorf("start deployment listener: %w", err)
-	}
-
-	eventNotifier := pgnotify.New(ac.DatabaseListenConfig, events.EventsChannel, recordPollInterval)
-	if err := eventNotifier.Connect(ctx); err != nil {
-		return nil, fmt.Errorf("start event listener: %w", err)
-	}
-
-	auditNotifier := pgnotify.New(ac.DatabaseListenConfig, events.AuditChannel, recordPollInterval)
-	if err := auditNotifier.Connect(ctx); err != nil {
-		return nil, fmt.Errorf("start audit listener: %w", err)
 	}
 
 	workspaceWebhookClient := webhooks.NewClient(ac.Webhooks, ac.WebhooksAllowPrivate)
@@ -601,8 +586,6 @@ func newDeps(
 		pool:               pool,
 		placementNotifier:  placementNotifier,
 		deploymentNotifier: deploymentNotifier,
-		eventNotifier:      eventNotifier,
-		auditNotifier:      auditNotifier,
 
 		config: service.NewConfigServer(service.ConfigSettings{
 			APIVersion:          ac.Version,
@@ -633,9 +616,9 @@ func newDeps(
 		systemRole:  service.NewSystemRoleServer(pool, queries),
 		user:        service.NewUserServer(pool, queries, machine, ac.DeploymentMode),
 		auth:        authServiceHandler,
-		event:       service.NewEventServer(pool, queries, eventNotifier),
-		eventAdmin:  service.NewEventAdminServer(pool, queries, eventNotifier),
-		audit:       service.NewAuditServer(pool, queries, auditNotifier),
+		event:       service.NewEventServer(pool, queries),
+		eventAdmin:  service.NewEventAdminServer(pool, queries),
+		audit:       service.NewAuditServer(pool, queries),
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),
@@ -772,11 +755,8 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 }
 
 func startBackground(ctx context.Context, background *sync.WaitGroup, d *deps) {
-	background.Go(func() { events.RunPublisher(ctx, d.pool) })
 	background.Go(func() { d.placementNotifier.Run(ctx) })
 	background.Go(func() { d.deploymentNotifier.Run(ctx) })
-	background.Go(func() { d.eventNotifier.Run(ctx) })
-	background.Go(func() { d.auditNotifier.Run(ctx) })
 }
 
 func newServer(ac *APIConfig, mux *http.ServeMux) *http.Server {

@@ -3,7 +3,6 @@ package service
 import (
 	"context"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connectinprocess"
@@ -27,8 +26,6 @@ func TestAdminAuditSeparatesInstallationAndOrganizationRecords(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	publishEvents(t, f.pool)
-	f.adminAudit.reader.poll = time.Millisecond
 	actions := []string{audit.ClusterPaused, audit.OrgUpdated}
 	for _, caller := range []struct {
 		name    string
@@ -50,14 +47,6 @@ func TestAdminAuditSeparatesInstallationAndOrganizationRecords(t *testing.T) {
 			)
 			if !caller.allowed {
 				wantCode(t, err, connect.CodePermissionDenied)
-				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-				defer cancel()
-				stream, streamErr := client.StreamAudit(ctx, &adminv1.StreamAuditRequest{})
-				if streamErr == nil {
-					defer stream.Close()
-					_, streamErr = stream.Receive()
-				}
-				wantCode(t, streamErr, connect.CodePermissionDenied)
 				return
 			}
 			if err != nil {
@@ -73,30 +62,8 @@ func TestAdminAuditSeparatesInstallationAndOrganizationRecords(t *testing.T) {
 			if len(orgPage.GetRecords()) != 1 || orgPage.GetRecords()[0].GetAction() != audit.OrgUpdated {
 				t.Fatalf("org page: %v", orgPage)
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			defer cancel()
-			stream, err := client.StreamAudit(
-				ctx,
-				&adminv1.StreamAuditRequest{InstallationOnly: true, Actions: actions},
-			)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer stream.Close()
-			batch, err := stream.Receive()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if len(batch.GetRecords()) != 1 || batch.GetRecords()[0].GetId() != page.GetRecords()[0].GetId() {
-				t.Fatalf("stream=%v, list=%v", batch, page)
-			}
 			_, err = f.audit.ListAudit(caller.ctx, &auditv1.ListAuditRequest{})
 			wantCode(t, err, connect.CodeInvalidArgument)
-			t.Logf(
-				"admin audit: installation=%s, org=%s; stream matches installation record; unscoped tenant RPC rejected",
-				page.GetRecords()[0].GetAction(),
-				orgPage.GetRecords()[0].GetAction(),
-			)
 		})
 	}
 }

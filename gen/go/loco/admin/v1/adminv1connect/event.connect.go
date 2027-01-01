@@ -27,9 +27,6 @@ const (
 	// EventAdminServiceListEventsProcedure is the procedure name of the EventAdminService's ListEvents
 	// RPC.
 	EventAdminServiceListEventsProcedure = "/loco.admin.v1.EventAdminService/ListEvents"
-	// EventAdminServiceStreamEventsProcedure is the procedure name of the EventAdminService's
-	// StreamEvents RPC.
-	EventAdminServiceStreamEventsProcedure = "/loco.admin.v1.EventAdminService/StreamEvents"
 )
 
 var (
@@ -40,19 +37,11 @@ var (
 			Procedure:  EventAdminServiceListEventsProcedure,
 		}
 	})
-	eventAdminServiceStreamEventsSpec = sync.OnceValue(func() connect.Spec {
-		return connect.Spec{
-			StreamType: connect.StreamTypeServer,
-			Schema:     v1.File_loco_admin_v1_event_proto.Services().ByName("EventAdminService").Methods().ByName("StreamEvents"),
-			Procedure:  EventAdminServiceStreamEventsProcedure,
-		}
-	})
 )
 
 // EventAdminServiceClient is a client for the loco.admin.v1.EventAdminService service.
 type EventAdminServiceClient interface {
 	ListEvents(context.Context, *v1.ListEventsRequest) (*v1.ListEventsResponse, error)
-	StreamEvents(context.Context, *v1.StreamEventsRequest) (EventAdminServiceStreamEventsClientStream, error)
 }
 
 // NewEventAdminServiceClient constructs a client for the loco.admin.v1.EventAdminService service.
@@ -61,31 +50,9 @@ func NewEventAdminServiceClient(client *connect.Client) EventAdminServiceClient 
 	return &eventAdminServiceClient{client: client}
 }
 
-// EventAdminServiceStreamEventsClientStream is the client stream for the EventAdminService's
-// StreamEvents RPC.
-type EventAdminServiceStreamEventsClientStream struct {
-	stream connect.ClientStream
-}
-
-// Receive returns the next response message from the server.
-func (s EventAdminServiceStreamEventsClientStream) Receive() (*v1.StreamEventsResponse, error) {
-	var res v1.StreamEventsResponse
-	if err := s.stream.Receive(&res); err != nil {
-		return nil, err
-	}
-	return &res, nil
-}
-
-// Close releases the stream's resources. It is idempotent and is typically deferred to clean up a
-// stream abandoned before io.EOF.
-func (s EventAdminServiceStreamEventsClientStream) Close() error {
-	return s.stream.Close()
-}
-
 // EventAdminServiceHandler is an implementation of the loco.admin.v1.EventAdminService service.
 type EventAdminServiceHandler interface {
 	ListEvents(context.Context, *v1.ListEventsRequest) (*v1.ListEventsResponse, error)
-	StreamEvents(context.Context, *v1.StreamEventsRequest, EventAdminServiceStreamEventsServerStream) error
 }
 
 // RegisterEventAdminServiceHandler registers svc as the loco.admin.v1.EventAdminService
@@ -94,24 +61,7 @@ func RegisterEventAdminServiceHandler(server *connect.Server, svc EventAdminServ
 	adapter := eventAdminServiceHandler{svc: svc}
 	server.Register(
 		connect.Method{Spec: eventAdminServiceListEventsSpec(), Handler: adapter.listEvents},
-		connect.Method{Spec: eventAdminServiceStreamEventsSpec(), Handler: adapter.streamEvents},
 	)
-}
-
-// EventAdminServiceStreamEventsServerStream is the server stream for the EventAdminService's
-// StreamEvents RPC.
-type EventAdminServiceStreamEventsServerStream struct {
-	stream connect.ServerStream
-}
-
-// SendHeaders flushes the response headers without a message. The first Send does this implicitly.
-func (s EventAdminServiceStreamEventsServerStream) SendHeaders() error {
-	return s.stream.SendHeaders()
-}
-
-// Send sends a response message to the client.
-func (s EventAdminServiceStreamEventsServerStream) Send(res *v1.StreamEventsResponse) error {
-	return s.stream.Send(res)
 }
 
 // UnimplementedEventAdminServiceHandler returns CodeUnimplemented from all methods.
@@ -119,10 +69,6 @@ type UnimplementedEventAdminServiceHandler struct{}
 
 func (UnimplementedEventAdminServiceHandler) ListEvents(context.Context, *v1.ListEventsRequest) (*v1.ListEventsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.EventAdminService.ListEvents is not implemented")
-}
-
-func (UnimplementedEventAdminServiceHandler) StreamEvents(context.Context, *v1.StreamEventsRequest, EventAdminServiceStreamEventsServerStream) error {
-	return connect.NewError(connect.CodeUnimplemented, "loco.admin.v1.EventAdminService.StreamEvents is not implemented")
 }
 
 type eventAdminServiceClient struct {
@@ -137,14 +83,6 @@ func (c *eventAdminServiceClient) ListEvents(ctx context.Context, req *v1.ListEv
 	return &res, nil
 }
 
-func (c *eventAdminServiceClient) StreamEvents(ctx context.Context, req *v1.StreamEventsRequest) (EventAdminServiceStreamEventsClientStream, error) {
-	stream, err := c.client.CallServerStream(ctx, eventAdminServiceStreamEventsSpec(), req)
-	if err != nil {
-		return EventAdminServiceStreamEventsClientStream{}, err
-	}
-	return EventAdminServiceStreamEventsClientStream{stream: stream}, nil
-}
-
 type eventAdminServiceHandler struct{ svc EventAdminServiceHandler }
 
 func (h eventAdminServiceHandler) listEvents(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
@@ -157,12 +95,4 @@ func (h eventAdminServiceHandler) listEvents(ctx context.Context, _ connect.Spec
 		return err
 	}
 	return stream.Send(res)
-}
-
-func (h eventAdminServiceHandler) streamEvents(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
-	var req v1.StreamEventsRequest
-	if err := stream.Receive(&req); err != nil {
-		return err
-	}
-	return h.svc.StreamEvents(ctx, &req, EventAdminServiceStreamEventsServerStream{stream: stream})
 }

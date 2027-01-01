@@ -32,7 +32,8 @@ export async function readNewRows<P extends NewRows>(
 
 /**
  * Checks for rows the request selects that were saved after initialCursor was read, and runs onNew when there
- * are any, or with reload set when the rows already listed may be out of date. The next check waits for onNew. A hidden tab and an offline browser check nothing.
+ * are any, or with reload set when the rows already listed may be out of date. The next check waits for onNew.
+ * A hidden tab and an offline browser check nothing.
  */
 export function useNewRows<M extends DescMethodUnary>(
 	method: M,

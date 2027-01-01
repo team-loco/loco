@@ -59,7 +59,7 @@ api:
 
 Set other nonsecret API options through `api.env`; [API environment](../../docs/content/reference/api-environment.md) lists every variable the API reads. The chart supplies `APP_PORT` and, while `obsProxy.enabled` is true, `CLICKHOUSE_URL`, `CLICKHOUSE_DB` and `LOCO_OBS_PROXY_URL`, the proxy's Service on `obsProxy.ingest.port`; `api.env` cannot override them.
 
-Open log tails, deployment watches and event streams periodically recheck access. Set these optional API settings through `api.env` or the API environment Secret:
+Open log tails and deployment watches periodically recheck access. Set these optional API settings through `api.env` or the API environment Secret:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

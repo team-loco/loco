@@ -179,7 +179,7 @@ api:
     clickhouseDiskPercent: null
     # @schema type: [integer, "null"]; minimum: 1; maximum: 100
     postgresConnectionsPercent: null
-  # Log tails, event streams and deployment watches stay open while a page shows them. The API
+  # Log tails and deployment watches stay open while a page shows them. The API
   # refuses a stream past either limit with resource_exhausted, and the gateway's circuit breaker
   # for the API leaves room for every replica's streams on top of 1,024 unary requests per replica.
   # @schema additionalProperties: false

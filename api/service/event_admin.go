@@ -4,7 +4,6 @@ import (
 	"context"
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
-	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -13,8 +12,6 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/pkg/pgnotify"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
 )
 
 type EventAdminServer struct {
@@ -22,12 +19,8 @@ type EventAdminServer struct {
 	authz *authz.Authorizer
 }
 
-func NewEventAdminServer(db genDb.DBTX, queries genDb.Querier, notifier *pgnotify.Notifier) *EventAdminServer {
-	reader := eventReader{db: db, queries: queries, notifier: notifier, poll: notifier.PollInterval()}
-	return &EventAdminServer{
-		eventReader: reader,
-		authz:       authz.New(queries),
-	}
+func NewEventAdminServer(db genDb.DBTX, queries genDb.Querier) *EventAdminServer {
+	return &EventAdminServer{db: db, authz: authz.New(queries)}
 }
 
 func (s *EventAdminServer) ListEvents(
@@ -53,48 +46,10 @@ func (s *EventAdminServer) ListEvents(
 		NextPageToken: page.GetNextPageToken(),
 		TotalCount:    page.GetTotalCount(),
 		Facets:        page.GetFacets(),
-		StreamCursor:  page.GetStreamCursor(),
 		FollowCursor:  page.GetFollowCursor(),
 		Reload:        page.GetReload(),
 		More:          page.GetMore(),
 	}, nil
-}
-
-func (s *EventAdminServer) StreamEvents(
-	ctx context.Context, req *adminv1.StreamEventsRequest,
-	stream adminv1connect.EventAdminServiceStreamEventsServerStream,
-) error {
-	if err := authorizeSystem(ctx, s.authz, actions.ListInstallationEvents); err != nil {
-		return err
-	}
-	scoped := &adminv1.ListEventsRequest{
-		OrgId:            req.GetOrgId(),
-		WorkspaceId:      req.GetWorkspaceId(),
-		ResourceId:       req.GetResourceId(),
-		EnvironmentId:    req.GetEnvironmentId(),
-		InstallationOnly: req.GetInstallationOnly(),
-		StartTime:        req.GetStartTime(),
-		EndTime:          req.GetEndTime(),
-		Filter:           req.GetFilter(),
-		Types:            req.GetTypes(),
-		ResourceIds:      req.GetResourceIds(),
-		DeploymentId:     req.GetDeploymentId(),
-	}
-	if err := validateEventRange(scoped); err != nil {
-		return err
-	}
-	query, err := adminEventQuery(scoped)
-	if err != nil {
-		return err
-	}
-	return s.streamEvents(ctx, query, req.GetCursor(), eventStream{
-		sendHeaders: stream.SendHeaders,
-		send: func(entries []*eventv1.Event, cursor string) error {
-			return stream.Send(&adminv1.StreamEventsResponse{Events: entries, Cursor: cursor})
-		},
-	}, func(check context.Context) error {
-		return authorizeSystem(check, s.authz, actions.ListInstallationEvents)
-	})
 }
 
 func adminEventQuery(req *adminv1.ListEventsRequest) (events.Query, error) {

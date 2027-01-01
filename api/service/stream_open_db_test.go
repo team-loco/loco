@@ -6,14 +6,9 @@ import (
 	"testing"
 	"time"
 
-	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
-	"github.com/team-loco/loco/gen/go/loco/admin/v1/adminv1connect"
-
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
-	"github.com/google/uuid"
 
-	genDb "github.com/team-loco/loco/api/gen/db"
 	observabilityv1 "github.com/team-loco/loco/gen/go/loco/observability/v1"
 	"github.com/team-loco/loco/gen/go/loco/observability/v1/observabilityv1connect"
 )
@@ -31,23 +26,6 @@ func TestIdleTailLogsOpensAtOnce(t *testing.T) {
 		_, err := client.TailLogs(ctx, &observabilityv1.TailLogsRequest{
 			Scope: &observabilityv1.Scope{WorkspaceId: f.workspace.String()},
 		})
-		return err
-	})
-}
-
-func TestIdleStreamEventsOpensAtOnce(t *testing.T) {
-	t.Parallel()
-	f := newEventFixture(t)
-	system := []genDb.EntityScope{{EntityType: genDb.EntityTypeSystem, EntityID: uuid.Nil, Scope: genDb.ScopeAdmin}}
-	server := connect.NewServer(scopeInjector(func() []genDb.EntityScope { return system }).Interceptor)
-	adminv1connect.RegisterEventAdminServiceHandler(server, f.adminEvents)
-	mux := http.NewServeMux()
-	connecthttp.Mount(mux, server)
-	ctx := t.Context()
-	requireHeadersWithin(t, mux, func(transport connect.Transport) error {
-		client := adminv1connect.NewEventAdminServiceClient(connect.NewClient(transport))
-		// The fixture's events are unpublished, so the stream has nothing to send.
-		_, err := client.StreamEvents(ctx, &adminv1.StreamEventsRequest{})
 		return err
 	})
 }

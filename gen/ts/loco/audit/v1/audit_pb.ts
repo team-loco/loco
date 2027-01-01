@@ -13,7 +13,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file loco/audit/v1/audit.proto.
  */
 export const file_loco_audit_v1_audit: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2F1ZGl0L3YxL2F1ZGl0LnByb3RvEg1sb2NvLmF1ZGl0LnYxIkIKCVByaW5jaXBhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkikAEKEVByaW5jaXBhbFNuYXBzaG90EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCg9jcmVkZW50aWFsX3R5cGUYBSABKAkSFwoPY3JlZGVudGlhbF9uYW1lGAYgASgJEhIKCmF2YXRhcl91cmwYByABKAkiNAoKQ3JlZGVudGlhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkiMAoGVGFyZ2V0EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCSJXCgZDaGFuZ2USJgoGYmVmb3JlGAEgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiUKBWFmdGVyGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIr4FCgtBdWRpdFJlY29yZBILCgNzZXEYASABKAMSCgoCaWQYAiABKAkSDgoGYWN0aW9uGAMgASgJEg8KB291dGNvbWUYBCABKAkSFgoOb3V0Y29tZV9yZWFzb24YBSABKAkSFAoMcmVwZWF0X2NvdW50GAYgASgFEg4KBm9yZ19pZBgHIAEoCRIQCghvcmdfbmFtZRgIIAEoCRIUCgx3b3Jrc3BhY2VfaWQYCSABKAkSEwoLcmVzb3VyY2VfaWQYCiABKAkSFgoOZW52aXJvbm1lbnRfaWQYCyABKAkSJQoGdGFyZ2V0GAwgASgLMhUubG9jby5hdWRpdC52MS5UYXJnZXQSKwoJcHJpbmNpcGFsGA0gASgLMhgubG9jby5hdWRpdC52MS5QcmluY2lwYWwSLQoKY3JlZGVudGlhbBgOIAEoCzIZLmxvY28uYXVkaXQudjEuQ3JlZGVudGlhbBIYChB0b2tlbl9vd25lcl90eXBlGA8gASgJEhYKDnRva2VuX293bmVyX2lkGBAgASgJEhkKEWFjdGVkX2FzX29wZXJhdG9yGBEgASgIEhEKCWNsaWVudF9pcBgSIAEoCRISCgp1c2VyX2FnZW50GBMgASgJEhIKCnJlcXVlc3RfaWQYFCABKAkSOAoHY2hhbmdlcxgVIAMoCzInLmxvY28uYXVkaXQudjEuQXVkaXRSZWNvcmQuQ2hhbmdlc0VudHJ5EiUKBGRhdGEYFiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei8KC29jY3VycmVkX2F0GBcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBpFCgxDaGFuZ2VzRW50cnkSCwoDa2V5GAEgASgJEiQKBXZhbHVlGAIgASgLMhUubG9jby5hdWRpdC52MS5DaGFuZ2U6AjgBIoIFChBMaXN0QXVkaXRSZXF1ZXN0Ej4KBm9yZ19pZBgBIAEoCUIuukgrcilaJDAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMLABARIbCgpwYWdlX3Rva2VuGAMgASgJQge6SARyAhhAEh0KCXBhZ2Vfc2l6ZRgEIAEoBUIKukgHGgUY9AMoABIhCgx3b3Jrc3BhY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAYgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgHIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKE2luY2x1ZGVfdG90YWxfY291bnQYCyABKAgSGQoHYWN0aW9ucxgMIAMoCUIIukgFkgECEGQSHQoMYWZ0ZXJfY3Vyc29yGA4gASgJQge6SARyAhhAEh0KCGFjdG9yX2lkGA8gASgJQgu6SAjYAQFyA7ABARI1CgphY3Rvcl90eXBlGBAgASgJQiG6SB7YAQFyGVIEdXNlclIJYXBpX3Rva2VuUgZzeXN0ZW0SHAoKcmVxdWVzdF9pZBgRIAEoCUIIukgFcgMYgAESHgoJdGFyZ2V0X2lkGBIgASgJQgu6SAjYAQFyA7ABARIgCg1mb2xsb3dfY3Vyc29yGBMgASgJQgm6SAZyBBiAgAQSHQoVaW5jbHVkZV9mb2xsb3dfY3Vyc29yGBQgASgIIroBChFMaXN0QXVkaXRSZXNwb25zZRIrCgdyZWNvcmRzGAEgAygLMhoubG9jby5hdWRpdC52MS5BdWRpdFJlY29yZBIXCg9uZXh0X3BhZ2VfdG9rZW4YAiABKAkSEwoLdG90YWxfY291bnQYAyABKAUSFQoNc3RyZWFtX2N1cnNvchgFIAEoCRIVCg1mb2xsb3dfY3Vyc29yGAYgASgJEg4KBnJlbG9hZBgHIAEoCBIMCgRtb3JlGAggASgIIr4DChJTdHJlYW1BdWRpdFJlcXVlc3QSFwoGY3Vyc29yGAEgASgJQge6SARyAhhAEhgKBm9yZ19pZBgCIAEoCUIIukgFcgOwAQESIQoMd29ya3NwYWNlX2lkGAQgASgJQgu6SAjYAQFyA7ABARIgCgtyZXNvdXJjZV9pZBgFIAEoCUILukgI2AEBcgOwAQESIwoOZW52aXJvbm1lbnRfaWQYBiABKAlCC7pICNgBAXIDsAEBEi4KCnN0YXJ0X3RpbWUYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiwKCGVuZF90aW1lGAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIZCgdhY3Rpb25zGAogAygJQgi6SAWSAQIQZBIdCghhY3Rvcl9pZBgLIAEoCUILukgI2AEBcgOwAQESNQoKYWN0b3JfdHlwZRgMIAEoCUIhukge2AEBchlSBHVzZXJSCWFwaV90b2tlblIGc3lzdGVtEhwKCnJlcXVlc3RfaWQYDSABKAlCCLpIBXIDGIABEh4KCXRhcmdldF9pZBgOIAEoCUILukgI2AEBcgOwAQEiUgoTU3RyZWFtQXVkaXRSZXNwb25zZRIrCgdyZWNvcmRzGAEgAygLMhoubG9jby5hdWRpdC52MS5BdWRpdFJlY29yZBIOCgZjdXJzb3IYAiABKAkytgEKDEF1ZGl0U2VydmljZRJOCglMaXN0QXVkaXQSHy5sb2NvLmF1ZGl0LnYxLkxpc3RBdWRpdFJlcXVlc3QaIC5sb2NvLmF1ZGl0LnYxLkxpc3RBdWRpdFJlc3BvbnNlElYKC1N0cmVhbUF1ZGl0EiEubG9jby5hdWRpdC52MS5TdHJlYW1BdWRpdFJlcXVlc3QaIi5sb2NvLmF1ZGl0LnYxLlN0cmVhbUF1ZGl0UmVzcG9uc2UwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2F1ZGl0L3YxO2F1ZGl0djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("Chlsb2NvL2F1ZGl0L3YxL2F1ZGl0LnByb3RvEg1sb2NvLmF1ZGl0LnYxIkIKCVByaW5jaXBhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkSDQoFZW1haWwYBCABKAkikAEKEVByaW5jaXBhbFNuYXBzaG90EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCRINCgVlbWFpbBgEIAEoCRIXCg9jcmVkZW50aWFsX3R5cGUYBSABKAkSFwoPY3JlZGVudGlhbF9uYW1lGAYgASgJEhIKCmF2YXRhcl91cmwYByABKAkiNAoKQ3JlZGVudGlhbBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEgwKBG5hbWUYAyABKAkiMAoGVGFyZ2V0EgwKBHR5cGUYASABKAkSCgoCaWQYAiABKAkSDAoEbmFtZRgDIAEoCSJXCgZDaGFuZ2USJgoGYmVmb3JlGAEgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlEiUKBWFmdGVyGAIgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIr4FCgtBdWRpdFJlY29yZBILCgNzZXEYASABKAMSCgoCaWQYAiABKAkSDgoGYWN0aW9uGAMgASgJEg8KB291dGNvbWUYBCABKAkSFgoOb3V0Y29tZV9yZWFzb24YBSABKAkSFAoMcmVwZWF0X2NvdW50GAYgASgFEg4KBm9yZ19pZBgHIAEoCRIQCghvcmdfbmFtZRgIIAEoCRIUCgx3b3Jrc3BhY2VfaWQYCSABKAkSEwoLcmVzb3VyY2VfaWQYCiABKAkSFgoOZW52aXJvbm1lbnRfaWQYCyABKAkSJQoGdGFyZ2V0GAwgASgLMhUubG9jby5hdWRpdC52MS5UYXJnZXQSKwoJcHJpbmNpcGFsGA0gASgLMhgubG9jby5hdWRpdC52MS5QcmluY2lwYWwSLQoKY3JlZGVudGlhbBgOIAEoCzIZLmxvY28uYXVkaXQudjEuQ3JlZGVudGlhbBIYChB0b2tlbl9vd25lcl90eXBlGA8gASgJEhYKDnRva2VuX293bmVyX2lkGBAgASgJEhkKEWFjdGVkX2FzX29wZXJhdG9yGBEgASgIEhEKCWNsaWVudF9pcBgSIAEoCRISCgp1c2VyX2FnZW50GBMgASgJEhIKCnJlcXVlc3RfaWQYFCABKAkSOAoHY2hhbmdlcxgVIAMoCzInLmxvY28uYXVkaXQudjEuQXVkaXRSZWNvcmQuQ2hhbmdlc0VudHJ5EiUKBGRhdGEYFiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0Ei8KC29jY3VycmVkX2F0GBcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBpFCgxDaGFuZ2VzRW50cnkSCwoDa2V5GAEgASgJEiQKBXZhbHVlGAIgASgLMhUubG9jby5hdWRpdC52MS5DaGFuZ2U6AjgBIuMEChBMaXN0QXVkaXRSZXF1ZXN0Ej4KBm9yZ19pZBgBIAEoCUIuukgrcilaJDAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMLABARIbCgpwYWdlX3Rva2VuGAMgASgJQge6SARyAhhAEh0KCXBhZ2Vfc2l6ZRgEIAEoBUIKukgHGgUY9AMoABIhCgx3b3Jrc3BhY2VfaWQYBSABKAlCC7pICNgBAXIDsAEBEiAKC3Jlc291cmNlX2lkGAYgASgJQgu6SAjYAQFyA7ABARIjCg5lbnZpcm9ubWVudF9pZBgHIAEoCUILukgI2AEBcgOwAQESLgoKc3RhcnRfdGltZRgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLAoIZW5kX3RpbWUYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKE2luY2x1ZGVfdG90YWxfY291bnQYCyABKAgSGQoHYWN0aW9ucxgMIAMoCUIIukgFkgECEGQSHQoIYWN0b3JfaWQYDyABKAlCC7pICNgBAXIDsAEBEjUKCmFjdG9yX3R5cGUYECABKAlCIbpIHtgBAXIZUgR1c2VyUglhcGlfdG9rZW5SBnN5c3RlbRIcCgpyZXF1ZXN0X2lkGBEgASgJQgi6SAVyAxiAARIeCgl0YXJnZXRfaWQYEiABKAlCC7pICNgBAXIDsAEBEiAKDWZvbGxvd19jdXJzb3IYEyABKAlCCbpIBnIEGICABBIdChVpbmNsdWRlX2ZvbGxvd19jdXJzb3IYFCABKAgiowEKEUxpc3RBdWRpdFJlc3BvbnNlEisKB3JlY29yZHMYASADKAsyGi5sb2NvLmF1ZGl0LnYxLkF1ZGl0UmVjb3JkEhcKD25leHRfcGFnZV90b2tlbhgCIAEoCRITCgt0b3RhbF9jb3VudBgDIAEoBRIVCg1mb2xsb3dfY3Vyc29yGAYgASgJEg4KBnJlbG9hZBgHIAEoCBIMCgRtb3JlGAggASgIMl4KDEF1ZGl0U2VydmljZRJOCglMaXN0QXVkaXQSHy5sb2NvLmF1ZGl0LnYxLkxpc3RBdWRpdFJlcXVlc3QaIC5sb2NvLmF1ZGl0LnYxLkxpc3RBdWRpdFJlc3BvbnNlQjhaNmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vYXVkaXQvdjE7YXVkaXR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * Principal is who performed an action, as it was when the record was written.
@@ -722,13 +722,6 @@ export type ListAuditRequest = Message<"loco.audit.v1.ListAuditRequest"> & {
   actions: string[];
 
   /**
-   * Only published records after this StreamAudit cursor, for counting new arrivals.
-   *
-   * @generated from field: string after_cursor = 14;
-   */
-  afterCursor: string;
-
-  /**
    * Only records this principal (a user or an API token) acted in.
    *
    * @generated from field: string actor_id = 15;
@@ -760,7 +753,7 @@ export type ListAuditRequest = Message<"loco.audit.v1.ListAuditRequest"> & {
   /**
    * follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token and after_cursor.
+   * Excludes page_token.
    *
    * @generated from field: string follow_cursor = 19;
    */
@@ -841,13 +834,6 @@ export type ListAuditRequestJson = {
   actions?: string[];
 
   /**
-   * Only published records after this StreamAudit cursor, for counting new arrivals.
-   *
-   * @generated from field: string after_cursor = 14;
-   */
-  afterCursor?: string;
-
-  /**
    * Only records this principal (a user or an API token) acted in.
    *
    * @generated from field: string actor_id = 15;
@@ -879,7 +865,7 @@ export type ListAuditRequestJson = {
   /**
    * follow_cursor from an earlier response: only the records saved since, for a client that checks for new ones.
    * Returns at most page_size of them, the first saved, and total_count counts within the first 10,001.
-   * Excludes page_token and after_cursor.
+   * Excludes page_token.
    *
    * @generated from field: string follow_cursor = 19;
    */
@@ -925,14 +911,6 @@ export type ListAuditResponse = Message<"loco.audit.v1.ListAuditResponse"> & {
    * @generated from field: int32 total_count = 3;
    */
   totalCount: number;
-
-  /**
-   * Publication boundary captured before reading history. Resume StreamAudit or count arrivals
-   * with after_cursor from here.
-   *
-   * @generated from field: string stream_cursor = 5;
-   */
-  streamCursor: string;
 
   /**
    * Send it back as follow_cursor for the records saved after this response was read. A record saved while the
@@ -985,14 +963,6 @@ export type ListAuditResponseJson = {
   totalCount?: number;
 
   /**
-   * Publication boundary captured before reading history. Resume StreamAudit or count arrivals
-   * with after_cursor from here.
-   *
-   * @generated from field: string stream_cursor = 5;
-   */
-  streamCursor?: string;
-
-  /**
    * Send it back as follow_cursor for the records saved after this response was read. A record saved while the
    * response was read may be in both.
    *
@@ -1024,184 +994,6 @@ export const ListAuditResponseSchema: GenMessage<ListAuditResponse, {jsonType: L
   messageDesc(file_loco_audit_v1_audit, 7);
 
 /**
- * StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
- *
- * @generated from message loco.audit.v1.StreamAuditRequest
- */
-export type StreamAuditRequest = Message<"loco.audit.v1.StreamAuditRequest"> & {
-  /**
-   * @generated from field: string cursor = 1;
-   */
-  cursor: string;
-
-  /**
-   * @generated from field: string org_id = 2;
-   */
-  orgId: string;
-
-  /**
-   * @generated from field: string workspace_id = 4;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: string resource_id = 5;
-   */
-  resourceId: string;
-
-  /**
-   * @generated from field: string environment_id = 6;
-   */
-  environmentId: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp start_time = 7;
-   */
-  startTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 8;
-   */
-  endTime?: Timestamp | undefined;
-
-  /**
-   * @generated from field: repeated string actions = 10;
-   */
-  actions: string[];
-
-  /**
-   * @generated from field: string actor_id = 11;
-   */
-  actorId: string;
-
-  /**
-   * @generated from field: string actor_type = 12;
-   */
-  actorType: string;
-
-  /**
-   * @generated from field: string request_id = 13;
-   */
-  requestId: string;
-
-  /**
-   * @generated from field: string target_id = 14;
-   */
-  targetId: string;
-};
-
-/**
- * StreamAuditRequest takes ListAuditRequest's scope, time range, actions, actor, request ID and target, and its authorization.
- *
- * @generated from message loco.audit.v1.StreamAuditRequest
- */
-export type StreamAuditRequestJson = {
-  /**
-   * @generated from field: string cursor = 1;
-   */
-  cursor?: string;
-
-  /**
-   * @generated from field: string org_id = 2;
-   */
-  orgId?: string;
-
-  /**
-   * @generated from field: string workspace_id = 4;
-   */
-  workspaceId?: string;
-
-  /**
-   * @generated from field: string resource_id = 5;
-   */
-  resourceId?: string;
-
-  /**
-   * @generated from field: string environment_id = 6;
-   */
-  environmentId?: string;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp start_time = 7;
-   */
-  startTime?: TimestampJson;
-
-  /**
-   * @generated from field: google.protobuf.Timestamp end_time = 8;
-   */
-  endTime?: TimestampJson;
-
-  /**
-   * @generated from field: repeated string actions = 10;
-   */
-  actions?: string[];
-
-  /**
-   * @generated from field: string actor_id = 11;
-   */
-  actorId?: string;
-
-  /**
-   * @generated from field: string actor_type = 12;
-   */
-  actorType?: string;
-
-  /**
-   * @generated from field: string request_id = 13;
-   */
-  requestId?: string;
-
-  /**
-   * @generated from field: string target_id = 14;
-   */
-  targetId?: string;
-};
-
-/**
- * Describes the message loco.audit.v1.StreamAuditRequest.
- * Use `create(StreamAuditRequestSchema)` to create a new message.
- */
-export const StreamAuditRequestSchema: GenMessage<StreamAuditRequest, {jsonType: StreamAuditRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_audit_v1_audit, 8);
-
-/**
- * @generated from message loco.audit.v1.StreamAuditResponse
- */
-export type StreamAuditResponse = Message<"loco.audit.v1.StreamAuditResponse"> & {
-  /**
-   * @generated from field: repeated loco.audit.v1.AuditRecord records = 1;
-   */
-  records: AuditRecord[];
-
-  /**
-   * @generated from field: string cursor = 2;
-   */
-  cursor: string;
-};
-
-/**
- * @generated from message loco.audit.v1.StreamAuditResponse
- */
-export type StreamAuditResponseJson = {
-  /**
-   * @generated from field: repeated loco.audit.v1.AuditRecord records = 1;
-   */
-  records?: AuditRecordJson[];
-
-  /**
-   * @generated from field: string cursor = 2;
-   */
-  cursor?: string;
-};
-
-/**
- * Describes the message loco.audit.v1.StreamAuditResponse.
- * Use `create(StreamAuditResponseSchema)` to create a new message.
- */
-export const StreamAuditResponseSchema: GenMessage<StreamAuditResponse, {jsonType: StreamAuditResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_audit_v1_audit, 9);
-
-/**
  * AuditService reads the audit trail: who did what, with which credential, and what came of it.
  * Reads one organization's audit records for its admins or installation admins.
  *
@@ -1215,14 +1007,6 @@ export const AuditService: GenService<{
     methodKind: "unary";
     input: typeof ListAuditRequestSchema;
     output: typeof ListAuditResponseSchema;
-  },
-  /**
-   * @generated from rpc loco.audit.v1.AuditService.StreamAudit
-   */
-  streamAudit: {
-    methodKind: "server_streaming";
-    input: typeof StreamAuditRequestSchema;
-    output: typeof StreamAuditResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_loco_audit_v1_audit, 0);

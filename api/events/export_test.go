@@ -1,6 +1,3 @@
 package events
 
-const (
-	RetentionBatchSize = retentionBatchSize
-	PublishBatchSize   = publishBatchSize
-)
+const RetentionBatchSize = retentionBatchSize

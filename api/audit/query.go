@@ -26,9 +26,7 @@ type Query struct {
 	TargetID   *uuid.UUID
 	Start, End *time.Time
 	// BeforeSeq, when positive, selects records with a lower seq.
-	BeforeSeq     int64
-	AfterPosition *int64
-	Stream        bool
+	BeforeSeq int64
 	// Seqs, when set, keeps the records with these seqs.
 	Seqs []int64
 	// Actions, when set, keeps records of these actions.
@@ -36,32 +34,13 @@ type Query struct {
 	Limit   int32
 }
 
-// StreamKey is the routing key events.Publish notifies for every record q selects: its resource or
-// organization, or the nil UUID for a query across organizations. A workspace query also selects its
-// organization's own records, so it routes by organization.
-func (q Query) StreamKey() uuid.UUID {
-	if q.ResourceID != nil {
-		return *q.ResourceID
-	}
-	return q.OrgID
-}
-
 // Entry is a stored audit record and the name of its organization: the organization's name, or the
 // name a record about a deleted organization holds.
 type Entry = genDb.ListAuditRecordsRow
 
-// List reads the records q selects, newest first, or in stream order.
+// List reads the records q selects, newest first.
 func List(ctx context.Context, queries genDb.Querier, q Query) ([]Entry, error) {
-	params := q.params()
-	if !q.Stream {
-		return queries.ListAuditRecords(ctx, params)
-	}
-	rows, err := queries.StreamAuditRecords(ctx, genDb.StreamAuditRecordsParams(params))
-	entries := make([]Entry, len(rows))
-	for i, row := range rows {
-		entries[i] = Entry(row)
-	}
-	return entries, err
+	return queries.ListAuditRecords(ctx, q.params())
 }
 
 // Count counts the records q selects, at most q.Limit of them.
@@ -83,7 +62,7 @@ func (q Query) params() genDb.ListAuditRecordsParams {
 	params := genDb.ListAuditRecordsParams{
 		InstallationOnly: q.InstallationOnly, Actions: q.Actions, WorkspaceID: q.WorkspaceID,
 		ResourceID: q.ResourceID, EnvironmentID: q.EnvironmentID, ActorID: q.ActorID,
-		TargetID: q.TargetID, StartTime: q.Start, EndTime: q.End, AfterPosition: q.AfterPosition, Seqs: q.Seqs,
+		TargetID: q.TargetID, StartTime: q.Start, EndTime: q.End, Seqs: q.Seqs,
 		RowLimit: q.Limit,
 	}
 	if q.OrgID != uuid.Nil {

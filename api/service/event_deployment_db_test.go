@@ -1,10 +1,8 @@
 package service
 
 import (
-	"context"
 	"slices"
 	"testing"
-	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
@@ -119,31 +117,5 @@ func TestListEventsFiltersByDeployment(t *testing.T) {
 	}
 	if len(resp.GetEvents()) != 0 {
 		t.Fatalf("sibling resource sees %d events of the deployment", len(resp.GetEvents()))
-	}
-}
-
-func TestStreamEventsFiltersByDeployment(t *testing.T) {
-	t.Parallel()
-	f := newScopedAuditFixture(t)
-	f.events.poll = time.Millisecond
-	deploymentID := observeDeploymentEvents(t, f)
-	publishEvents(t, f.pool)
-	principal, _ := reqctx.PrincipalFrom(scopedPrincipal(t, genDb.EntityTypeResource, f.resourceID, genDb.ScopeRead))
-	client := testEventClient(t, f.events, eventPrincipalInjector{principal}.Interceptor)
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-	defer cancel()
-	stream, err := client.StreamEvents(ctx, &eventv1.StreamEventsRequest{
-		OrgId: f.orgID, ResourceId: f.resourceID.String(), DeploymentId: deploymentID.String(),
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stream.Close()
-	batch, err := stream.Receive()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := sortedEventTypes(batch.GetEvents()); !slices.Equal(got, deploymentEventTypes) {
-		t.Fatalf("stream event types=%v, want %v", got, deploymentEventTypes)
 	}
 }

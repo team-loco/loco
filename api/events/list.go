@@ -27,28 +27,13 @@ type Query struct {
 	BuildID      *uuid.UUID
 	Start, End   *time.Time
 	// BeforeSeq, when positive, selects events with a lower seq.
-	BeforeSeq     int64
-	AfterPosition *int64
-	Stream        bool
+	BeforeSeq int64
 	// Seqs, when set, keeps the events with these seqs.
 	Seqs []int64
 	// Types, when set, keeps events of these types.
 	Types  []string
 	Filter Filter
 	Limit  int32
-}
-
-// StreamKey is the routing key Publish notifies for every event q selects: its resource, workspace or
-// organization, or the nil UUID for a query across organizations.
-func (q Query) StreamKey() uuid.UUID {
-	switch {
-	case q.ResourceID != nil:
-		return *q.ResourceID
-	case q.WorkspaceID != nil:
-		return *q.WorkspaceID
-	default:
-		return q.OrgID
-	}
 }
 
 // Filter keeps the events whose value for each key set is one of that key's values; an unset key keeps
@@ -76,30 +61,17 @@ type Entry struct {
 	Initiator []byte
 }
 
-// List reads the events q selects, newest first, or in stream order for a stream.
+// List reads the events q selects, newest first.
 func List(ctx context.Context, db genDb.DBTX, q Query) ([]Entry, error) {
-	queries := genDb.New(db)
-	params := q.params()
-	var rows []genDb.ListEventsRow
-	if q.Stream {
-		streamed, err := queries.StreamEvents(ctx, genDb.StreamEventsParams(params))
-		if err != nil {
-			return nil, err
-		}
-		for _, row := range streamed {
-			rows = append(rows, genDb.ListEventsRow(row))
-		}
-	} else {
-		var err error
-		if rows, err = queries.ListEvents(ctx, params); err != nil {
-			return nil, err
-		}
+	rows, err := genDb.New(db).ListEvents(ctx, q.params())
+	if err != nil {
+		return nil, err
 	}
 	out := make([]Entry, len(rows))
 	for i, r := range rows {
 		out[i] = Entry{
 			genDb.Event{
-				Seq: r.Seq, StreamPosition: r.StreamPosition, ID: r.ID, Type: r.Type, OrgID: r.OrgID,
+				Seq: r.Seq, ID: r.ID, Type: r.Type, OrgID: r.OrgID,
 				WorkspaceID: r.WorkspaceID, ResourceID: r.ResourceID, EnvironmentID: r.EnvironmentID,
 				DeploymentID: r.DeploymentID, ProducerType: r.ProducerType, ProducerID: r.ProducerID,
 				SubjectType: r.SubjectType, SubjectID: r.SubjectID, Reason: r.Reason, Message: r.Message,
@@ -137,7 +109,6 @@ func (q Query) params() genDb.ListEventsParams {
 		DeploymentID:  q.DeploymentID,
 		StartTime:     q.Start,
 		EndTime:       q.End,
-		AfterPosition: q.AfterPosition,
 		Seqs:          q.Seqs,
 		FilterTypes:   q.Filter.Types,
 		Severities:    q.Filter.Severities,
@@ -154,9 +125,6 @@ func (q Query) params() genDb.ListEventsParams {
 		p.OrgID = &q.OrgID
 	} else {
 		p.InstallationOnly = q.InstallationOnly
-	}
-	if q.Stream && p.AfterPosition == nil {
-		p.AfterPosition = new(int64)
 	}
 	if q.BeforeSeq > 0 {
 		p.BeforeSeq = &q.BeforeSeq
@@ -177,7 +145,7 @@ func Facets(ctx context.Context, db genDb.DBTX, q Query) ([]Facet, error) {
 		OrgID: p.OrgID, InstallationOnly: p.InstallationOnly, Types: p.Types, WorkspaceID: p.WorkspaceID,
 		ResourceID: p.ResourceID, ResourceIds: p.ResourceIds, ResourcesOnly: p.ResourcesOnly,
 		EnvironmentID: p.EnvironmentID, DeploymentID: p.DeploymentID, StartTime: p.StartTime,
-		EndTime: p.EndTime, AfterPosition: p.AfterPosition, BeforeSeq: p.BeforeSeq, RowLimit: p.RowLimit,
+		EndTime: p.EndTime, BeforeSeq: p.BeforeSeq, RowLimit: p.RowLimit,
 	})
 	if err != nil {
 		return nil, err

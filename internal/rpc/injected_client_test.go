@@ -13,23 +13,23 @@ import (
 	"connectrpc.com/connect/v2/connectinprocess"
 	configv1 "github.com/team-loco/loco/gen/go/loco/config/v1"
 	"github.com/team-loco/loco/gen/go/loco/config/v1/configv1connect"
-	eventv1 "github.com/team-loco/loco/gen/go/loco/event/v1"
-	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
+	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	"github.com/team-loco/loco/gen/go/loco/deployment/v1/deploymentv1connect"
 	"github.com/team-loco/loco/internal/rpc"
 )
 
 type streamingAuthServer struct {
-	eventv1connect.UnimplementedEventServiceHandler
+	deploymentv1connect.UnimplementedDeploymentServiceHandler
 }
 
-func (*streamingAuthServer) StreamEvents(
+func (*streamingAuthServer) WatchDeployment(
 	ctx context.Context,
-	_ *eventv1.StreamEventsRequest,
-	stream eventv1connect.EventServiceStreamEventsServerStream,
+	_ *deploymentv1.WatchDeploymentRequest,
+	stream deploymentv1connect.DeploymentServiceWatchDeploymentServerStream,
 ) error {
 	info, _ := connect.CallInfoForServerContext(ctx)
-	response := &eventv1.StreamEventsResponse{Cursor: info.RequestHeader().Get("Authorization")}
-	return stream.Send(response)
+	deployment := &deploymentv1.Deployment{Id: info.RequestHeader().Get("Authorization")}
+	return stream.Send(&deploymentv1.WatchDeploymentResponse{Deployment: deployment})
 }
 
 func TestInjectedConnectClientAuthenticatesUnaryAndStreamingCalls(t *testing.T) {
@@ -53,7 +53,7 @@ func TestInjectedConnectClientAuthenticatesUnaryAndStreamingCalls(t *testing.T) 
 		t.Run(transportCase.name, func(t *testing.T) {
 			server := connect.NewServer()
 			configv1connect.RegisterConfigServiceHandler(server, &authServer{})
-			eventv1connect.RegisterEventServiceHandler(server, &streamingAuthServer{})
+			deploymentv1connect.RegisterDeploymentServiceHandler(server, &streamingAuthServer{})
 			transport := transportCase.create(t, server)
 			for _, token := range []string{firstBearerToken, secondBearerToken, ""} {
 				t.Run(token, func(t *testing.T) {
@@ -72,17 +72,17 @@ func TestInjectedConnectClientAuthenticatesUnaryAndStreamingCalls(t *testing.T) 
 					if got := response.GetSchemaUrl(); got != want {
 						t.Fatalf("unary Authorization = %q, want %q", got, want)
 					}
-					eventClient := clients.Event
-					stream, err := eventClient.StreamEvents(t.Context(), &eventv1.StreamEventsRequest{})
+					deploymentClient := clients.Deployment
+					stream, err := deploymentClient.WatchDeployment(t.Context(), &deploymentv1.WatchDeploymentRequest{})
 					if err != nil {
 						t.Fatal(err)
 					}
 					defer stream.Close()
-					batch, err := stream.Receive()
+					message, err := stream.Receive()
 					if err != nil {
 						t.Fatal(err)
 					}
-					if got := batch.GetCursor(); got != want {
+					if got := message.GetDeployment().GetId(); got != want {
 						t.Fatalf("streaming Authorization = %q, want %q", got, want)
 					}
 					if _, err := stream.Receive(); !errors.Is(err, io.EOF) {

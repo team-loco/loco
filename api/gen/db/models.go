@@ -1097,7 +1097,6 @@ type ApiToken struct {
 
 type AuditLog struct {
 	Seq             int64          `json:"seq"`
-	StreamPosition  *int64         `json:"streamPosition"`
 	ID              uuid.UUID      `json:"id"`
 	Action          string         `json:"action"`
 	Outcome         AuditOutcome   `json:"outcome"`
@@ -1369,31 +1368,25 @@ type EnvironmentKey struct {
 }
 
 type Event struct {
-	Seq            int64        `json:"seq"`
-	StreamPosition *int64       `json:"streamPosition"`
-	ID             uuid.UUID    `json:"id"`
-	Type           string       `json:"type"`
-	OrgID          *uuid.UUID   `json:"orgId"`
-	WorkspaceID    *uuid.UUID   `json:"workspaceId"`
-	ResourceID     *uuid.UUID   `json:"resourceId"`
-	EnvironmentID  *uuid.UUID   `json:"environmentId"`
-	DeploymentID   *uuid.UUID   `json:"deploymentId"`
-	ProducerType   ProducerType `json:"producerType"`
-	ProducerID     *uuid.UUID   `json:"producerId"`
-	SubjectType    *string      `json:"subjectType"`
-	SubjectID      *uuid.UUID   `json:"subjectId"`
-	Reason         string       `json:"reason"`
-	Message        string       `json:"message"`
-	RequestID      *string      `json:"requestId"`
-	Traceparent    *string      `json:"traceparent"`
-	Data           []byte       `json:"data"`
-	OccurredAt     time.Time    `json:"occurredAt"`
-	RecordedAt     time.Time    `json:"recordedAt"`
-}
-
-type EventStreamCounter struct {
-	Singleton bool  `json:"singleton"`
-	Position  int64 `json:"position"`
+	Seq           int64        `json:"seq"`
+	ID            uuid.UUID    `json:"id"`
+	Type          string       `json:"type"`
+	OrgID         *uuid.UUID   `json:"orgId"`
+	WorkspaceID   *uuid.UUID   `json:"workspaceId"`
+	ResourceID    *uuid.UUID   `json:"resourceId"`
+	EnvironmentID *uuid.UUID   `json:"environmentId"`
+	DeploymentID  *uuid.UUID   `json:"deploymentId"`
+	ProducerType  ProducerType `json:"producerType"`
+	ProducerID    *uuid.UUID   `json:"producerId"`
+	SubjectType   *string      `json:"subjectType"`
+	SubjectID     *uuid.UUID   `json:"subjectId"`
+	Reason        string       `json:"reason"`
+	Message       string       `json:"message"`
+	RequestID     *string      `json:"requestId"`
+	Traceparent   *string      `json:"traceparent"`
+	Data          []byte       `json:"data"`
+	OccurredAt    time.Time    `json:"occurredAt"`
+	RecordedAt    time.Time    `json:"recordedAt"`
 }
 
 type GithubDelivery struct {
