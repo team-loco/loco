@@ -49,7 +49,6 @@ import { SettingsBlock } from "@/pages/resource/SettingsSections";
 import { withCode } from "@/components/design/InlineCode";
 import { SettingsNav } from "@/pages/resource/SettingsNav";
 import { NO_REDEPLOY } from "@/pages/resource/useSaveSettings";
-import { refreshVariables } from "@/pages/resource/variables";
 import { SourceSection } from "@/pages/resource/SourceSection";
 import { LimitFields, RegionFields, SizeFields } from "@/pages/resources/JobSettingsFields";
 
@@ -107,15 +106,12 @@ function sizesOf(config: JobSpec | undefined, version: JobDeploymentSpec | undef
 	return Object.fromEntries(entries);
 }
 
-/** What the next run takes besides its image. */
-type Container = Partial<Pick<JobDeploymentSpec, "command" | "args" | "env">>;
-
 /** What the form shows before any edit: the configuration, else the version running. */
 function baseline(
 	resource: Resource,
 	config: JobSpec | undefined,
 	version: JobDeploymentSpec | undefined,
-	container: Container | undefined,
+	container: Partial<Pick<JobDeploymentSpec, "command" | "args" | "env">> | undefined,
 	image: string,
 ): JobSettingsForm {
 	const sizes = sizesOf(config, version);
@@ -206,10 +202,7 @@ export function JobSettingsView({
 	const configuration = resourceConfiguration(resource, environmentId);
 	const nothingRuns = !(environmentStatus(resource, environmentId)?.regions ?? []).some((r) => r.deploymentId !== "");
 	// Where nothing runs, the newest version can differ from what is stored for the next one.
-	const storedEnvQuery = useQuery(getResourceEnv, { resourceId: resource.id, environmentId }, { enabled: nothingRuns });
-	const container: Container | undefined = nothingRuns
-		? { ...configuration?.run, env: storedEnvQuery.data?.env ?? {} }
-		: version;
+	const container = nothingRuns ? configuration?.run : version;
 	const base = baseline(resource, config, version, container, image);
 	const { form: edited, edits, from, patch, drop, clear, changed, yieldConflicts } = useFieldEdits(base, SECTIONS);
 	const [generation, setGeneration] = useState(0);
@@ -262,7 +255,6 @@ export function JobSettingsView({
 	}
 	const defaults = configQuery.data;
 	const configError = useHeldRead(configQuery);
-	const storedEnvError = useHeldRead(storedEnvQuery);
 	const regions = regionsQuery.data?.regions ?? [];
 	const regionsError = useHeldRead(regionsQuery);
 	const regionsFailed = regionsError !== null && ConnectError.from(regionsError).code !== Code.PermissionDenied;
@@ -274,14 +266,8 @@ export function JobSettingsView({
 	if (configError !== null) {
 		return <ErrorState error={configError} what="the settings" rpc={getConfig} onRetry={configQuery.refetch} />;
 	}
-	if (storedEnvError !== null) {
-		return (
-			<ErrorState error={storedEnvError} what="the variables" rpc={getResourceEnv} onRetry={storedEnvQuery.refetch} />
-		);
-	}
 	const regionsLoading = regionsQuery.isPending && regionsError === null;
-	const storedEnvLoading = nothingRuns && storedEnvQuery.data === undefined;
-	if (defaults === undefined || regionsLoading || storedEnvLoading) {
+	if (defaults === undefined || regionsLoading) {
 		return (
 			<div role="status" aria-label="Loading settings" className="flex flex-col gap-3">
 				<Skeleton className="h-14 w-full" />
@@ -325,7 +311,6 @@ export function JobSettingsView({
 		setError(null);
 		const containerChanged = containerChanges.length > 0 || varsChanged;
 		const storesContainer = containerChanged && nothingRuns && !imageEdited;
-		const renamed = nameEdited ? form.name.trim() : resource.name;
 		let updated = false;
 		try {
 			const settingsChanged = settingsChanges.length > 0;
@@ -369,19 +354,12 @@ export function JobSettingsView({
 					form.vars,
 				);
 			if (storesContainer) {
-				try {
-					await update.mutateAsync({
-						resourceId: resource.id,
-						environmentId,
-						runRevision: configuration?.runRevision ?? 0n,
-						run: { env: await readEnv(), command: form.command, args: form.args },
-					});
-				} catch (err) {
-					// A refusal for another reason, such as an unknown secret, passes this and shows as it is.
-					if (isRevisionConflict(err)) await readUnchanged(editing);
-					throw err;
-				}
-				await refreshVariables(queryClient, resource.id, environmentId);
+				await update.mutateAsync({
+					resourceId: resource.id,
+					environmentId,
+					runRevision: configuration?.runRevision ?? 0n,
+					run: { env: await readEnv(), command: form.command, args: form.args },
+				});
 				await onSaved();
 			} else if (containerChanged) {
 				const vars = await readEnv();
@@ -423,14 +401,12 @@ export function JobSettingsView({
 				await onSaved();
 			}
 			// The settings save can place the job, and the stored command and variables then roll out.
-			if (storesContainer && editing === "") toast.success(withCode`Saved ${renamed}`, { description: NO_REDEPLOY });
+			if (storesContainer && editing === "")
+				toast.success(withCode`Saved ${form.name.trim()}`, { description: NO_REDEPLOY });
 			else toast.success("Saved");
 			clear();
 		} catch (err) {
-			if (isRevisionConflict(err)) {
-				if (nothingRuns) await refreshVariables(queryClient, resource.id, environmentId);
-				await onSaved();
-			}
+			if (isRevisionConflict(err)) await onSaved();
 			const message = getErrorMessage(err, "Couldn't save the settings");
 			const stored = [containerChanges.length > 0 ? "start command" : "", varsChanged ? "variables" : ""];
 			const unsaved = storesContainer

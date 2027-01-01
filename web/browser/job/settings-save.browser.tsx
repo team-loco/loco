@@ -104,11 +104,10 @@ async function renderJobSettings(
 	} = {},
 ) {
 	const configured = initial.environments[0]?.spec?.spec;
+	if (configured?.case !== "job") throw new Error("not a job");
 	const running =
 		live ??
-		(deployed && configured?.case === "job"
-			? Object.fromEntries(Object.keys(configured.value.regions).map((region) => [region, "dep-1"]))
-			: {});
+		(deployed ? Object.fromEntries(Object.keys(configured.value.regions).map((region) => [region, "dep-1"])) : {});
 	const resource = clone(ResourceSchema, initial);
 	resource.environmentStatuses = [
 		create(EnvironmentStatusSchema, {
@@ -220,15 +219,13 @@ async function renderJobSettings(
 				return { deploymentId: "dep-2" };
 			},
 		});
-	const config = initial.environments[0]?.spec?.spec;
-	if (config?.case !== "job") throw new Error("not a job");
 	const version = create(JobDeploymentSpecSchema, {
 		build:
 			repository === undefined
 				? { type: "image", image: `${IMAGE}@${DIGEST}` }
 				: { type: "dockerfile", buildId: "build-1" },
 		regions: Object.fromEntries(
-			Object.keys(config.value.regions).map((region) => [region, { cpu: "100m", memory: "128Mi" }]),
+			Object.keys(configured.value.regions).map((region) => [region, { cpu: "100m", memory: "128Mi" }]),
 		),
 	});
 	function Page() {
@@ -403,6 +400,8 @@ test("a repository job shows its source in place of the image, and a save keeps 
 	await saveAndSettle(api);
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	expect(deployedJob(api).build).toMatchObject({ type: "dockerfile", buildId: "build-1" });
+	expect(api.requests(DeploymentService, "createDeployment")[0]?.baseDeploymentId).toBe("dep-1");
+	expect(runSaves(api)).toHaveLength(0);
 	expect(api.requests(DeploymentService, "resolveImage")).toHaveLength(0);
 	expect(api.requests(GitHubService, "deleteSource")).toHaveLength(0);
 });
@@ -456,14 +455,10 @@ const renderFailedFirstBuild = async () =>
 const runSaves = (api: FakeApi) =>
 	api.requests(ResourceService, "updateResource").filter((request) => request.run !== undefined);
 
-test("where nothing runs, the form shows the stored command and variables", async () => {
-	await renderFailedFirstBuild();
-	await expect.element(command()).toHaveValue("./stored");
-	await expect.element(page.getByRole("textbox", { name: "Variable name", exact: true })).toHaveValue("MODE");
-});
-
 test("where nothing runs, a command change is stored and no deployment starts", async () => {
 	const { api } = await renderFailedFirstBuild();
+	await expect.element(command()).toHaveValue("./stored");
+	await expect.element(page.getByRole("textbox", { name: "Variable name", exact: true })).toHaveValue("MODE");
 	await command().fill("./report");
 	await saveAndSettle(api);
 	await expect.element(page.getByText("No redeploy needed.")).toBeVisible();
@@ -501,7 +496,7 @@ test("a settings save that places the job does not say nothing redeploys", async
 	await zone().fill("Europe/Berlin");
 	await command().fill("./report");
 	await saveAndSettle(api);
-	await expect.element(page.getByText("Saved", { exact: false }).first()).toBeVisible();
+	await expect.element(page.getByText("Saved", { exact: true })).toBeVisible();
 	expect(runSaves(api)).toHaveLength(1);
 	await expect.element(page.getByText("No redeploy needed.")).not.toBeInTheDocument();
 });
@@ -542,15 +537,6 @@ test("where nothing runs, an edited image still deploys", async () => {
 	await saveAndSettle(api);
 	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
 	expect(deployedJob(api).args).toEqual(["./stored"]);
-	expect(runSaves(api)).toHaveLength(0);
-});
-
-test("a running job's command change rolls out from its live deployment", async () => {
-	const { api } = await renderJobSettings(jobResource({}), { repository: "acme/web" });
-	await command().fill("./report");
-	await saveAndSettle(api);
-	await expect.poll(() => api.requests(DeploymentService, "createDeployment")).toHaveLength(1);
-	expect(api.requests(DeploymentService, "createDeployment")[0]?.baseDeploymentId).toBe("dep-1");
 	expect(runSaves(api)).toHaveLength(0);
 });
 
