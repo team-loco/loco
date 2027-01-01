@@ -30,7 +30,12 @@ tests:
           value: [{group: gateway.envoyproxy.io, kind: Backend, name: loco-control-plane-tracing, port: 14317}]
         template: templates/gateway.yaml
         documentSelector: {path: kind, value: EnvoyProxy}
-      - equal: {path: metadata, value: {name: loco-control-plane-tracing, namespace: edge}}
+      - equal:
+          path: metadata
+          value:
+            name: loco-control-plane-tracing
+            namespace: edge
+            annotations: {argocd.argoproj.io/sync-wave: "-1"}
         template: templates/gateway.yaml
         documentSelector: &backend {path: kind, value: Backend}
       - equal:

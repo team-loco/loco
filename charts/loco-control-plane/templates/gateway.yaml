@@ -83,12 +83,15 @@ spec:
   {{- end }}
 {{- if $gatewayTracing }}
 ---
-# Named by DNS: Envoy Gateway drops a Gateway's tracing and replaces its listeners while a Service it names has no ready pod.
+# The collector's Service, by DNS name.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: Backend
 metadata:
   name: {{ $tracingBackend }}
   namespace: {{ .Values.gatewayNamespace }}
+  annotations:
+    # Argo CD applies it before the EnvoyProxy that names it.
+    argocd.argoproj.io/sync-wave: "-1"
 spec:
   endpoints:
     - fqdn:
