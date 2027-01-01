@@ -56,12 +56,7 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		t.Fatalf("the service runs as user %s, want 101", user)
 	}
 
-	if _, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
-		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, VolumeSizeGib: new(int32(2)),
-		Revision: environmentConfiguration(t, a.volumeID, a.w.EnvironmentID).GetRevision(),
-	}); err != nil {
-		t.Fatalf("grow the volume: %v", err)
-	}
+	a.resize(t, 2)
 	// kind's storage class cannot grow a disk, which the volume says while it keeps its data.
 	platform.Eventually(t, statusTimeout, "the volume to say its disk did not grow", func(context.Context) error {
 		region := regionStatus(t, a.w, volume)
@@ -74,6 +69,14 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	if kept := a.exec(t, "cat", file); kept != written {
 		t.Fatalf("%s after the resize = %q, want %q", file, kept, written)
 	}
+	a.resize(t, 1)
+	platform.Eventually(t, statusTimeout, "the volume to be healthy", func(context.Context) error {
+		region := regionStatus(t, a.w, volume)
+		if region.GetStatus() != resourcev1.ResourceStatus_RESOURCE_STATUS_HEALTHY {
+			return fmt.Errorf("the volume is %v: %q", region.GetStatus(), region.GetDetail())
+		}
+		return nil
+	})
 
 	if _, err := a.deleteVolume(t, volume); connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("delete a volume in use = %v, want FAILED_PRECONDITION", err)
@@ -281,6 +284,16 @@ func (a *volumeApp) create(
 		t.Fatalf("create %s: %v", name, err)
 	}
 	return created.GetResourceId()
+}
+
+func (a *volumeApp) resize(t *testing.T, sizeGiB int32) {
+	t.Helper()
+	if _, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
+		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, VolumeSizeGib: &sizeGiB,
+		Revision: environmentConfiguration(t, a.volumeID, a.w.EnvironmentID).GetRevision(),
+	}); err != nil {
+		t.Fatalf("resize the volume to %d GiB: %v", sizeGiB, err)
+	}
 }
 
 // saveRun saves the service's run settings with the volume, nil for none.

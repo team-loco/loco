@@ -495,6 +495,7 @@ type Querier interface {
 	ListReferenceCandidates(ctx context.Context, resourceID uuid.UUID) ([]ListReferenceCandidatesRow, error)
 	// The nodes the clusters' agents listed in their latest capacity reports, and when each last became Ready.
 	ListReportedNodes(ctx context.Context, clusterIds []uuid.UUID) ([]ListReportedNodesRow, error)
+	ListReportedVolumeSizes(ctx context.Context, volumeIds []uuid.UUID) ([]ListReportedVolumeSizesRow, error)
 	// The volumes whose region has reported their backups, which a restored one does once its files are there.
 	ListReportedVolumes(ctx context.Context, volumeIds []uuid.UUID) ([]ListReportedVolumesRow, error)
 	ListResourceBucketNames(ctx context.Context, resourceIds []uuid.UUID) ([]string, error)

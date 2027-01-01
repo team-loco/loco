@@ -640,14 +640,12 @@ spec:
                     - volumeId
                     type: object
                   size:
-                    description: Size is the disk's size as a Kubernetes quantity.
-                      It only grows.
+                    description: |-
+                      Size is the disk's size as a Kubernetes quantity. A disk never gets smaller: a size below its own changes
+                      nothing.
                     maxLength: 32
                     minLength: 1
                     type: string
-                    x-kubernetes-validations:
-                    - message: a volume's size can only grow
-                      rule: quantity(self).compareTo(quantity(oldSelf)) >= 0
                 required:
                 - size
                 type: object
@@ -1171,6 +1169,11 @@ spec:
                     - reason
                     type: object
                 type: object
+              volumeSize:
+                description: |-
+                  VolumeSize is the size the volume's claim asks the cluster for, which the cluster does not take back.
+                  It is 0 while the volume has no disk yet, and empty while that is unknown or the disk is lost.
+                type: string
             type: object
         required:
         - spec

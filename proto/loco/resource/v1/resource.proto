@@ -335,6 +335,9 @@ message VolumeState {
   // attached meanwhile starts once the files are there. A restore that fails is the region's problem
   // volume_not_ready, and Loco tries again unless the problem says otherwise.
   bool restoring = 3;
+  // The lowest size the volume can have: what its disk has or is growing to, 1 while it has no disk, or its
+  // stored size while the cluster has not reported one.
+  int32 min_size_gib = 4;
 }
 
 // VolumeUser is the service or job that holds a volume: the one it is attached to, or one it was
@@ -688,8 +691,8 @@ message UpdateResourceRequest {
   // bucket_cors_rules replaces a bucket's CORS rules in this environment, checked against revision
   // like regions.
   optional BucketCorsRules bucket_cors_rules = 14;
-  // volume_size_gib grows a volume in this environment, checked against revision like regions. A
-  // size below the volume's is refused, and its region never changes.
+  // volume_size_gib resizes a volume in this environment, checked against revision like regions. A
+  // size below VolumeState.min_size_gib is refused, and the volume's region never changes.
   optional int32 volume_size_gib = 15 [(buf.validate.field).int32.gte = 1];
 }
 

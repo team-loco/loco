@@ -1140,7 +1140,10 @@ type VolumeState struct {
 	// restoring is true while Loco fills the volume with the backup its spec names. A service or job
 	// attached meanwhile starts once the files are there. A restore that fails is the region's problem
 	// volume_not_ready, and Loco tries again unless the problem says otherwise.
-	Restoring     bool `protobuf:"varint,3,opt,name=restoring,proto3" json:"restoring,omitempty"`
+	Restoring bool `protobuf:"varint,3,opt,name=restoring,proto3" json:"restoring,omitempty"`
+	// The lowest size the volume can have: what its disk has or is growing to, 1 while it has no disk, or its
+	// stored size while the cluster has not reported one.
+	MinSizeGib    int32 `protobuf:"varint,4,opt,name=min_size_gib,json=minSizeGib,proto3" json:"min_size_gib,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1194,6 +1197,13 @@ func (x *VolumeState) GetRestoring() bool {
 		return x.Restoring
 	}
 	return false
+}
+
+func (x *VolumeState) GetMinSizeGib() int32 {
+	if x != nil {
+		return x.MinSizeGib
+	}
+	return 0
 }
 
 // VolumeUser is the service or job that holds a volume: the one it is attached to, or one it was
@@ -2473,8 +2483,8 @@ type UpdateResourceRequest struct {
 	// bucket_cors_rules replaces a bucket's CORS rules in this environment, checked against revision
 	// like regions.
 	BucketCorsRules *BucketCorsRules `protobuf:"bytes,14,opt,name=bucket_cors_rules,json=bucketCorsRules,proto3,oneof" json:"bucket_cors_rules,omitempty"`
-	// volume_size_gib grows a volume in this environment, checked against revision like regions. A
-	// size below the volume's is refused, and its region never changes.
+	// volume_size_gib resizes a volume in this environment, checked against revision like regions. A
+	// size below VolumeState.min_size_gib is refused, and the volume's region never changes.
 	VolumeSizeGib *int32 `protobuf:"varint,15,opt,name=volume_size_gib,json=volumeSizeGib,proto3,oneof" json:"volume_size_gib,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7395,11 +7405,13 @@ const file_loco_resource_v1_resource_proto_rawDesc = "" +
 	"\frun_revision\x18\x06 \x01(\x03R\vrunRevision\x12/\n" +
 	"\x03run\x18\a \x01(\v2\x1d.loco.resource.v1.RunSettingsR\x03run\x125\n" +
 	"\x06volume\x18\b \x01(\v2\x1d.loco.resource.v1.VolumeStateR\x06volume\x12'\n" +
-	"\x0fvolume_warnings\x18\t \x03(\tR\x0evolumeWarnings\"\xa1\x01\n" +
+	"\x0fvolume_warnings\x18\t \x03(\tR\x0evolumeWarnings\"\xc3\x01\n" +
 	"\vVolumeState\x125\n" +
 	"\aused_by\x18\x01 \x01(\v2\x1c.loco.resource.v1.VolumeUserR\x06usedBy\x12=\n" +
 	"\fdelete_after\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\vdeleteAfter\x12\x1c\n" +
-	"\trestoring\x18\x03 \x01(\bR\trestoring\"\xd8\x01\n" +
+	"\trestoring\x18\x03 \x01(\bR\trestoring\x12 \n" +
+	"\fmin_size_gib\x18\x04 \x01(\x05R\n" +
+	"minSizeGib\"\xd8\x01\n" +
 	"\n" +
 	"VolumeUser\x12\x1f\n" +
 	"\vresource_id\x18\x01 \x01(\tR\n" +

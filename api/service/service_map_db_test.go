@@ -252,7 +252,7 @@ func TestClearServiceMapPositionsClearsABoxWhoseIconIsBeingSaved(t *testing.T) {
 
 	cleared := make(chan error, 1)
 	go func() { cleared <- o.owner.clearPositions(t, environment) }()
-	waitForBlockedClear(t, o.api.pool)
+	waitForBlocked(t, o.api.pool, "ClearServiceMapPositions")
 	if err = saving.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +292,7 @@ func TestClearServiceMapPositionsLocksBoxesInTheOrderSavesDo(t *testing.T) {
 	move(resources[0])
 	cleared := make(chan error, 1)
 	go func() { cleared <- o.owner.clearPositions(t, environment) }()
-	waitForBlockedClear(t, o.api.pool)
+	waitForBlocked(t, o.api.pool, "ClearServiceMapPositions")
 	move(resources[1])
 	if _, err = saving.Exec(t.Context(), "UPDATE service_map_internet SET x = 3"); err != nil {
 		t.Fatal(err)
@@ -402,15 +402,16 @@ func TestOverlappingSavesOfTheInternetDoNotDeadlock(t *testing.T) {
 	people.Wait()
 }
 
-// waitForBlockedClear waits until clearing the positions waits for another transaction.
-func waitForBlockedClear(t *testing.T, pool *pgxpool.Pool) {
+// waitForBlocked waits until the named query waits for another transaction.
+func waitForBlocked(t *testing.T, pool *pgxpool.Pool, query string) {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		var blocked bool
 		err := pool.QueryRow(t.Context(), `
 SELECT EXISTS (SELECT FROM pg_stat_activity
-WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%ClearServiceMapPositions%')`,
+WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%name: ' || $1 || ' :%')`,
+			query,
 		).Scan(&blocked)
 		if err != nil {
 			t.Fatalf("read activity: %v", err)
@@ -420,7 +421,7 @@ WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("clearing the positions never waited for the icon")
+	t.Fatalf("%s never waited for another transaction", query)
 }
 
 func TestSaveServiceMapBoxesFillsOnlyEmptyPlaces(t *testing.T) {

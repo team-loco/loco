@@ -184,7 +184,7 @@ func (q *Queries) GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*s
 }
 
 const getResourceEnvironmentPlacement = `-- name: GetResourceEnvironmentPlacement :one
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3
 `
 
@@ -233,6 +233,7 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.JobHeldDeploymentIds,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.VolumeSizeGib,
 	)
 	return i, err
 }
@@ -495,7 +496,7 @@ func (q *Queries) ListPendingPlacements(ctx context.Context, clusterID uuid.UUID
 }
 
 const listPlacementsByIDs = `-- name: ListPlacementsByIDs :many
-SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at,
+SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at, placements.volume_size_gib,
        resource_suspended(placements.resource_id)::boolean AS suspended,
        EXISTS (
            SELECT 1 FROM resources r
@@ -573,6 +574,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.JobHeldDeploymentIds,
 			&i.Placement.CreatedAt,
 			&i.Placement.UpdatedAt,
+			&i.Placement.VolumeSizeGib,
 			&i.Suspended,
 			&i.OrgStorageFull,
 			&i.VolumeReported,
@@ -589,7 +591,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 }
 
 const listResourceEnvironmentPlacements = `-- name: ListResourceEnvironmentPlacements :many
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted AND desired_spec IS NOT NULL
 ORDER BY id
 FOR UPDATE
@@ -645,6 +647,7 @@ func (q *Queries) ListResourceEnvironmentPlacements(ctx context.Context, arg Lis
 			&i.JobHeldDeploymentIds,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.VolumeSizeGib,
 		); err != nil {
 			return nil, err
 		}
@@ -1100,42 +1103,53 @@ WITH previous AS MATERIALIZED (
            $1::bigint BETWEEN p.observed_revision AND p.desired_revision AS revision_in_range,
            ($1::bigint <> p.observed_revision
             OR p.reported_deployment_id IS NULL
-            OR p.reported_deployment_id = COALESCE($3::uuid,p.deployment_id)) AS same_attribution
-    FROM placements p WHERE p.id = $4 AND p.cluster_id = $5 FOR UPDATE
+            OR p.reported_deployment_id = COALESCE($4::uuid,p.deployment_id)) AS same_attribution
+    FROM placements p WHERE p.id = $5 AND p.cluster_id = $6 FOR UPDATE
 ), accepted AS (
     SELECT id, observed_revision, rollout, accepts_reports, revision_in_range, same_attribution FROM previous WHERE accepts_reports AND revision_in_range AND same_attribution
 )
 UPDATE placements
 SET observed_revision = $1, ready_replicas = $2,
+    -- A late report does not lower the size; a cluster that reports none has none.
+    volume_size_gib = CASE WHEN $3::integer IS NOT NULL
+        THEN GREATEST(placements.volume_size_gib, $3) END,
     status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id
 RETURNING deployment_id, desired_revision, resource_id, environment_id, region,
-          accepted.observed_revision AS previous_revision, accepted.rollout AS previous_rollout
+          accepted.observed_revision AS previous_revision, accepted.rollout AS previous_rollout,
+          (CASE WHEN $3::integer > 0 THEN EXISTS (
+              SELECT 1 FROM resource_environments re
+              WHERE re.resource_id = placements.resource_id AND re.environment_id = placements.environment_id
+                AND (re.spec->>'sizeGib')::integer < placements.volume_size_gib
+          ) ELSE false END)::boolean AS volume_outgrew_size
 `
 
 type UpdatePlacementStatusParams struct {
 	ObservedRevision     int64      `json:"observedRevision"`
 	ReadyReplicas        int32      `json:"readyReplicas"`
+	VolumeSizeGib        *int32     `json:"volumeSizeGib"`
 	ReportedDeploymentID *uuid.UUID `json:"reportedDeploymentId"`
 	ID                   uuid.UUID  `json:"id"`
 	ClusterID            uuid.UUID  `json:"clusterId"`
 }
 
 type UpdatePlacementStatusRow struct {
-	DeploymentID     *uuid.UUID `json:"deploymentId"`
-	DesiredRevision  int64      `json:"desiredRevision"`
-	ResourceID       uuid.UUID  `json:"resourceId"`
-	EnvironmentID    uuid.UUID  `json:"environmentId"`
-	Region           string     `json:"region"`
-	PreviousRevision int64      `json:"previousRevision"`
-	PreviousRollout  []byte     `json:"previousRollout"`
+	DeploymentID      *uuid.UUID `json:"deploymentId"`
+	DesiredRevision   int64      `json:"desiredRevision"`
+	ResourceID        uuid.UUID  `json:"resourceId"`
+	EnvironmentID     uuid.UUID  `json:"environmentId"`
+	Region            string     `json:"region"`
+	PreviousRevision  int64      `json:"previousRevision"`
+	PreviousRollout   []byte     `json:"previousRollout"`
+	VolumeOutgrewSize bool       `json:"volumeOutgrewSize"`
 }
 
 func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacementStatusParams) (UpdatePlacementStatusRow, error) {
 	row := q.db.QueryRow(ctx, updatePlacementStatus,
 		arg.ObservedRevision,
 		arg.ReadyReplicas,
+		arg.VolumeSizeGib,
 		arg.ReportedDeploymentID,
 		arg.ID,
 		arg.ClusterID,
@@ -1149,6 +1163,7 @@ func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacement
 		&i.Region,
 		&i.PreviousRevision,
 		&i.PreviousRollout,
+		&i.VolumeOutgrewSize,
 	)
 	return i, err
 }

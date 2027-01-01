@@ -947,6 +947,7 @@ func (s *AgentServer) saveStatus(
 	if !validRolloutReport(ctx, status) {
 		return nil
 	}
+	var saved genDb.UpdatePlacementStatusRow
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
 		placement := genDb.LockPlacementResourceParams{ID: placementID, ClusterID: clusterID}
@@ -977,6 +978,7 @@ func (s *AgentServer) saveStatus(
 			ObservedRevision:     status.GetObservedRevision(),
 			ReportedDeploymentID: reportedID,
 			ReadyReplicas:        status.GetReadyReplicas(),
+			VolumeSizeGib:        status.VolumeSizeGib,
 			ID:                   placementID,
 			ClusterID:            clusterID,
 		})
@@ -986,6 +988,7 @@ func (s *AgentServer) saveStatus(
 		if updateErr != nil {
 			return fmt.Errorf("update placement status: %w", updateErr)
 		}
+		saved = row
 		if job := status.GetJob(); job != nil {
 			if setErr := qtx.SetPlacementJobNextRun(ctx, genDb.SetPlacementJobNextRunParams{
 				ID: placementID, ClusterID: clusterID, NextRunAt: optionalTime(job.GetNextRunAt()),
@@ -1008,6 +1011,13 @@ func (s *AgentServer) saveStatus(
 	})
 	if err != nil {
 		return fmt.Errorf("record status of placement %s: %w", placementID, err)
+	}
+	if saved.VolumeOutgrewSize {
+		if raiseErr := s.raiseVolumeSize(ctx, saved.ResourceID, saved.EnvironmentID); raiseErr != nil {
+			// The next report tries again. An error would end the stream that serves the whole cluster.
+			slog.ErrorContext(ctx, "could not store the size of a volume's disk",
+				"resource_id", saved.ResourceID, "environment_id", saved.EnvironmentID, "error", raiseErr)
+		}
 	}
 	return nil
 }

@@ -95,8 +95,13 @@ func (r *PlacementReconciler) ensureVolume(ctx context.Context, app *locov1alpha
 		return ctrl.Result{}, fmt.Errorf("get claim %s: %w", key, err)
 	}
 	found := err == nil
-	if claim.Spec.VolumeName != "" {
+	app.Status.VolumeSize = ""
+	switch {
+	case claim.Spec.VolumeName != "":
 		recordVolumeData(app)
+		app.Status.VolumeSize = claim.Spec.Resources.Requests.Storage().String()
+	case !volumeHeldData(app):
+		app.Status.VolumeSize = "0"
 	}
 	usable := found && claim.DeletionTimestamp.IsZero() && claim.Status.Phase != corev1.ClaimLost
 	if !usable && volumeHeldData(app) {
@@ -239,6 +244,7 @@ func (r *PlacementReconciler) growVolume(
 			return ctrl.Result{}, err
 		}
 		claim = grown
+		app.Status.VolumeSize = claim.Spec.Resources.Requests.Storage().String()
 	}
 	if claim.Status.Phase != corev1.ClaimBound {
 		return ctrl.Result{}, nil

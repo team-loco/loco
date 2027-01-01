@@ -172,6 +172,9 @@ message PlacementStatus {
   JobPlacementStatus job = 21;
   // Set for a volume once its first backup started or failed.
   loco.deployment.v1.VolumeBackups volume_backups = 22;
+  // The size a volume's disk has or is growing to, which the cluster does not take back; 0 while the volume
+  // has no disk yet. Unset while the cluster cannot tell.
+  optional int32 volume_size_gib = 23 [(buf.validate.field).int32.gte = 0];
 }
 
 // JobPlacementStatus is the schedule state the controller reports for a job placement.

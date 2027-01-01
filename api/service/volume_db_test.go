@@ -26,8 +26,9 @@ import (
 )
 
 const (
-	testVolumeSlug = "pgdata"
-	testVolumeSize = 10
+	testVolumeSlug     = "pgdata"
+	testVolumeSize     = 10
+	testVolumeQuantity = "10Gi"
 )
 
 // volumeFixture is the bucket fixture with storage for volumes on its clusters and one volume.
@@ -185,7 +186,7 @@ func wantDetail(t *testing.T, err error, code connect.Code, details ...string) {
 func TestCreatedVolumeIsPlacedAtItsSize(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
-	if size := f.placedSize(t, f.clusterID); size != "10Gi" {
+	if size := f.placedSize(t, f.clusterID); size != testVolumeQuantity {
 		t.Errorf("placed size = %s, want 10Gi", size)
 	}
 	environment := f.environment(t)
@@ -448,8 +449,8 @@ func (f *volumeFixture) events(t *testing.T, kind string) int {
 	return n
 }
 
-// reportDisk records what the cluster says about the volume's disk.
-func (f *volumeFixture) reportDisk(t *testing.T, report *agentv1.PlacementStatus) {
+// volumePlacement is the volume's placement on the cluster that holds it.
+func (f *volumeFixture) volumePlacement(t *testing.T) genDb.Placement {
 	t.Helper()
 	placement, err := f.queries.GetResourceEnvironmentPlacement(
 		t.Context(),
@@ -460,6 +461,18 @@ func (f *volumeFixture) reportDisk(t *testing.T, report *agentv1.PlacementStatus
 	if err != nil {
 		t.Fatal(err)
 	}
+	return placement
+}
+
+// reportDisk records what the cluster says about the volume's disk.
+func (f *volumeFixture) reportDisk(t *testing.T, report *agentv1.PlacementStatus) {
+	t.Helper()
+	f.reportDiskOf(t, f.volumePlacement(t), report)
+}
+
+// reportDiskOf reports for the placement as the cluster saw it.
+func (f *volumeFixture) reportDiskOf(t *testing.T, placement genDb.Placement, report *agentv1.PlacementStatus) {
+	t.Helper()
 	report.PlacementId, report.DeploymentId = placement.ID.String(), placement.DeploymentID.String()
 	report.ObservedRevision, report.DesiredReplicas = placement.DesiredRevision, 1
 	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, report)

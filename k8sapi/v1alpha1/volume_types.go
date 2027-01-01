@@ -12,11 +12,11 @@ const FinalizerVolumeBackups = "loco.io/volume-backups"
 // VolumeSpec is one disk that outlives the service or job that mounts it.
 // +kubebuilder:validation:XValidation:rule="!has(self.restoreFrom) || (has(oldSelf.restoreFrom) && self.restoreFrom == oldSelf.restoreFrom)",message="the backup a volume starts with cannot change"
 type VolumeSpec struct {
-	// Size is the disk's size as a Kubernetes quantity. It only grows.
+	// Size is the disk's size as a Kubernetes quantity. A disk never gets smaller: a size below its own changes
+	// nothing.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=32
-	// +kubebuilder:validation:XValidation:rule="quantity(self).compareTo(quantity(oldSelf)) >= 0",message="a volume's size can only grow"
 	Size string `json:"size"`
 
 	// RestoreFrom is the backup the new disk is filled with before anything can mount it.

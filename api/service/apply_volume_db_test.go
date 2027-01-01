@@ -138,7 +138,7 @@ func TestApplyCreatesAVolumeAndTheServiceThatUsesIt(t *testing.T) {
 	if !slices.Equal(started, []string{testVolumeSlug, fileDatabase}) {
 		t.Errorf("started = %v, want the volume before the service", started)
 	}
-	if size := f.placedSize(t, f.clusterID); size != "10Gi" {
+	if size := f.placedSize(t, f.clusterID); size != testVolumeQuantity {
 		t.Errorf("placed size = %s, want 10Gi", size)
 	}
 	f.useFileService(t, fileDatabase)
@@ -166,6 +166,11 @@ func TestApplyGrowsAVolumeWithoutADeploy(t *testing.T) {
 		t, volumeFile(testVolumeSize, volumeService(fileDatabase, fileMount)), testVolumeSlug,
 		configplan.ErrVolumeShrinks, "20 GiB",
 	)
+	f.reportSize(t, f.volumePlacement(t), testVolumeSize)
+	f.apply(t, volumeFile(testVolumeSize, volumeService(fileDatabase, fileMount)))
+	if size := f.placedSize(t, f.clusterID); size != testVolumeQuantity {
+		t.Errorf("placed size = %s, want the 10Gi that the disk has", size)
+	}
 }
 
 func TestApplyKeepsADroppedVolumeForItsRetention(t *testing.T) {

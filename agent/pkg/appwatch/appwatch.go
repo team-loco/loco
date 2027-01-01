@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/protobuf/types/known/timestamppb"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/client-go/rest"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -200,6 +201,16 @@ func envSecretStaged(name string, revision int64, staged map[string]int64) bool 
 	return ok && stagedRevision == revision
 }
 
+// volumeSizeGiB is the size in whole gibibytes, rounded up, and nil without a size.
+func volumeSizeGiB(size string) *int32 {
+	quantity, err := resource.ParseQuantity(size)
+	if err != nil {
+		return nil
+	}
+	const bytesPerGiB = 1 << 30
+	return new(int32((quantity.Value() + bytesPerGiB - 1) / bytesPerGiB))
+}
+
 func (w *Watcher) observe(app *locoControllerV1.Placement) {
 	placementID, _, ok := app.Placement()
 	if !ok {
@@ -219,6 +230,7 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 		w.observeMissed(app)
 	}
 	status.VolumeBackups = w.volumeBackups(app)
+	status.VolumeSizeGib = volumeSizeGiB(app.Status.VolumeSize)
 	if rollout := app.Status.Rollout; rollout != nil {
 		status.DesiredReplicas = rollout.DesiredReplicas
 		status.Available = rollout.Available

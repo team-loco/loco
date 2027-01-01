@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"strconv"
 	"testing"
 	"time"
@@ -517,6 +518,22 @@ func TestRolloutForwarding(t *testing.T) {
 	}
 	if len(got) != 3 || !proto.Equal(got[2], want) {
 		t.Fatalf("nil rollout=%v", got)
+	}
+}
+
+func TestAVolumesSizeIsReportedInWholeGibibytes(t *testing.T) {
+	for size, want := range map[string]*int32{
+		"": nil, "0": new(int32(0)), "10Gi": new(int32(10)), "10241Mi": new(int32(11)),
+	} {
+		w := newWatcher(nil, testAgentNamespace)
+		var got *agentv1.PlacementStatus
+		w.Attach(func(status *agentv1.PlacementStatus) { got = status })
+		volume := app("volume", testPlacementID, "1")
+		volume.Status.VolumeSize = size
+		w.observe(volume)
+		if !reflect.DeepEqual(got.VolumeSizeGib, want) {
+			t.Errorf("size %q is reported as %d GiB, set %t", size, got.GetVolumeSizeGib(), got.VolumeSizeGib != nil)
+		}
 	}
 }
 
