@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/labels"
 	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
@@ -80,7 +82,11 @@ func (r *PlacementReconciler) ensureVolume(ctx context.Context, app *locov1alpha
 		return ctrl.Result{}, fmt.Errorf("get claim %s: %w", key, err)
 	}
 	found := err == nil
-	if (!found || !claim.DeletionTimestamp.IsZero() || claim.Status.Phase == corev1.ClaimLost) && volumeHeldData(app) {
+	if claim.Spec.VolumeName != "" {
+		recordVolumeData(app)
+	}
+	usable := found && claim.DeletionTimestamp.IsZero() && claim.Status.Phase != corev1.ClaimLost
+	if !usable && volumeHeldData(app) {
 		setVolumeProblem(app, detailVolumeGone, false)
 		return ctrl.Result{}, nil
 	}
@@ -113,6 +119,14 @@ func (r *PlacementReconciler) ensureVolume(ctx context.Context, app *locov1alpha
 		}
 	}
 	return r.observeEmptyClaim(ctx, app, claim, class)
+}
+
+// recordVolumeData remembers that the volume has a disk, for the case that the disk is lost.
+func recordVolumeData(app *locov1alpha1.Placement) {
+	if app.Status.Rollout == nil {
+		app.Status.Rollout = &locov1alpha1.RolloutStatus{}
+	}
+	app.Status.Rollout.ProvenRevision = app.Status.ObservedPlacementRevision
 }
 
 // volumeHeldData is whether the volume ever had a disk, which a replacement would silently start empty.
@@ -176,6 +190,16 @@ func (r *PlacementReconciler) growVolume(
 	size resource.Quantity,
 ) (ctrl.Result, error) {
 	if claim.Spec.Resources.Requests.Storage().Cmp(size) < 0 {
+		// Kubernetes cannot take a larger request back, and a replica does not start on a disk that fails to
+		// grow on its node.
+		fits, err := r.growFits(ctx, claim, size)
+		if err != nil {
+			return ctrl.Result{}, err
+		}
+		if !fits {
+			setVolumeProblem(app, fmt.Sprintf(detailVolumeGrowNoRoom, app.Spec.VolumeSpec.Size), true)
+			return ctrl.Result{RequeueAfter: volumeRetry}, nil
+		}
 		grown, err := r.applyClaim(ctx, app, ptr.Deref(claim.Spec.StorageClassName, ""))
 		if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
 			slog.WarnContext(ctx, "the cluster refused to grow a volume", "resource", app.Name, "error", err)
@@ -190,48 +214,118 @@ func (r *PlacementReconciler) growVolume(
 	if claim.Status.Phase != corev1.ClaimBound {
 		return ctrl.Result{}, nil
 	}
-	// The file system of a disk no replica mounts grows when the next one does.
-	grown := claim.Status.Capacity.Storage().Cmp(size) >= 0 ||
-		hasCondition(claim, corev1.PersistentVolumeClaimFileSystemResizePending)
-	if grown {
+	if claim.Status.Capacity.Storage().Cmp(size) >= 0 {
 		markStorageReady(app, r.Clock.Now())
-		app.Status.Rollout.ProvenRevision = app.Status.ObservedPlacementRevision
 		return ctrl.Result{}, nil
 	}
-	// A driver that is out of room sets no condition on the claim, only an event.
-	failure, err := r.claimFailure(ctx, claim, reasonResizeFailed)
-	if err != nil {
-		return ctrl.Result{}, err
+	failure, failed := growFailure(claim)
+	if !failed && growsOnNextMount(claim, size) {
+		markStorageReady(app, r.Clock.Now())
+		return ctrl.Result{}, nil
+	}
+	if !failed {
+		// A driver that refuses a grow for now sets no condition on the claim, only an event.
+		var err error
+		if failure, err = r.claimFailure(ctx, claim, reasonResizeFailed); err != nil {
+			return ctrl.Result{}, err
+		}
+		failed = failure != ""
 	}
 	switch {
-	case outOfRoom(failure):
+	case failed && outOfRoom(failure):
 		setVolumeProblem(app, fmt.Sprintf(detailVolumeGrowNoRoom, app.Spec.VolumeSpec.Size), true)
-	case failure != "" || growFailed(claim):
+	case failed:
 		setVolumeProblem(app, fmt.Sprintf(detailVolumeGrowFailed, app.Spec.VolumeSpec.Size), true)
 	default:
 		setVolumeReady(app, true)
 	}
-	app.Status.Rollout.ProvenRevision = app.Status.ObservedPlacementRevision
 	return ctrl.Result{RequeueAfter: volumeRetry}, nil
 }
 
-func growFailed(claim *corev1.PersistentVolumeClaim) bool {
+// growFits is whether the place that holds the claim's disk has room to grow it to size. A driver that
+// publishes no free space for that place does not stop the grow.
+func (r *PlacementReconciler) growFits(
+	ctx context.Context,
+	claim *corev1.PersistentVolumeClaim,
+	size resource.Quantity,
+) (bool, error) {
+	disk := &corev1.PersistentVolume{}
+	err := r.APIReader.Get(ctx, client.ObjectKey{Name: claim.Spec.VolumeName}, disk)
+	if client.IgnoreNotFound(err) != nil {
+		return false, fmt.Errorf("get disk %s: %w", claim.Spec.VolumeName, err)
+	}
+	place := diskPlace(disk)
+	if len(place) == 0 {
+		return true, nil
+	}
+	var published storagev1.CSIStorageCapacityList
+	if err = r.APIReader.List(ctx, &published); err != nil {
+		return false, fmt.Errorf("list storage capacity: %w", err)
+	}
+	var free *resource.Quantity
+	for i := range published.Items {
+		segment := &published.Items[i]
+		if segment.StorageClassName != disk.Spec.StorageClassName || segment.Capacity == nil {
+			continue
+		}
+		selector, err := metav1.LabelSelectorAsSelector(segment.NodeTopology)
+		if err != nil {
+			return false, fmt.Errorf("read storage capacity %s/%s: %w", segment.Namespace, segment.Name, err)
+		}
+		if selector.Matches(place) && (free == nil || segment.Capacity.Cmp(*free) > 0) {
+			free = segment.Capacity
+		}
+	}
+	if free == nil {
+		return true, nil
+	}
+	added := size.DeepCopy()
+	added.Sub(*claim.Status.Capacity.Storage())
+	return free.Cmp(added) >= 0, nil
+}
+
+// diskPlace is the topology of the one node or zone that reaches the disk, empty when there are several.
+func diskPlace(disk *corev1.PersistentVolume) labels.Set {
+	affinity := disk.Spec.NodeAffinity
+	if affinity == nil || affinity.Required == nil || len(affinity.Required.NodeSelectorTerms) != 1 {
+		return nil
+	}
+	place := labels.Set{}
+	for _, expression := range affinity.Required.NodeSelectorTerms[0].MatchExpressions {
+		if expression.Operator != corev1.NodeSelectorOpIn || len(expression.Values) != 1 {
+			return nil
+		}
+		place[expression.Key] = expression.Values[0]
+	}
+	return place
+}
+
+// growFailure is what the claim says about a grow that its driver or node failed.
+func growFailure(claim *corev1.PersistentVolumeClaim) (message string, failed bool) {
+	for _, condition := range claim.Status.Conditions {
+		switch condition.Type {
+		case corev1.PersistentVolumeClaimControllerResizeError, corev1.PersistentVolumeClaimNodeResizeError:
+			if condition.Status == corev1.ConditionTrue {
+				return condition.Message, true
+			}
+		}
+	}
 	switch claim.Status.AllocatedResourceStatuses[corev1.ResourceStorage] {
 	case corev1.PersistentVolumeClaimControllerResizeInfeasible, corev1.PersistentVolumeClaimNodeResizeInfeasible:
-		return true
+		return "", true
 	default:
-		return hasCondition(claim, corev1.PersistentVolumeClaimControllerResizeError) ||
-			hasCondition(claim, corev1.PersistentVolumeClaimNodeResizeError)
+		return "", false
 	}
 }
 
-func hasCondition(claim *corev1.PersistentVolumeClaim, kind corev1.PersistentVolumeClaimConditionType) bool {
-	for _, condition := range claim.Status.Conditions {
-		if condition.Type == kind {
-			return condition.Status == corev1.ConditionTrue
-		}
-	}
-	return false
+// growsOnNextMount is whether the driver has finished the grow to size but for the disk's file system, which
+// its node grows while a replica mounts it. The condition can be left over from an earlier, smaller grow.
+func growsOnNextMount(claim *corev1.PersistentVolumeClaim, size resource.Quantity) bool {
+	return claim.Status.AllocatedResources.Storage().Cmp(size) >= 0 &&
+		slices.ContainsFunc(claim.Status.Conditions, func(condition corev1.PersistentVolumeClaimCondition) bool {
+			return condition.Type == corev1.PersistentVolumeClaimFileSystemResizePending &&
+				condition.Status == corev1.ConditionTrue
+		})
 }
 
 // observeEmptyClaim reports a claim that has no disk yet. A class that waits for the first replica makes the
@@ -295,15 +389,11 @@ func (r *PlacementReconciler) claimFailure(
 	return failure, nil
 }
 
-// outOfRoom is whether a storage driver's message says the disk does not fit.
+// outOfRoom is whether a failure says the disk does not fit: the status code of a driver, or the words of
+// lvextend on the disk's node.
 func outOfRoom(message string) bool {
-	message = strings.ToLower(message)
-	for _, phrase := range []string{"resourceexhausted", "not enough", "no space", "insufficient"} {
-		if strings.Contains(message, phrase) {
-			return true
-		}
-	}
-	return false
+	return strings.Contains(message, "ResourceExhausted") ||
+		strings.Contains(strings.ToLower(message), "insufficient free space")
 }
 
 // setVolumeProblem reports why the volume's disk is not as its spec asks; usable keeps it serving.

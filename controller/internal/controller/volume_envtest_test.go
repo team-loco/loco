@@ -24,7 +24,8 @@ const (
 	testGrownSize   = "2Gi"
 	testVolumeUser  = int64(999)
 	testVolumePath  = "/var/lib/postgresql"
-	testProvisioner = "test.loco.io/disks"
+	testProvisioner = "disks.test.loco.io"
+	testTopologyKey = "test.loco.io/node"
 )
 
 type volumeFixture struct {
@@ -109,6 +110,57 @@ func (f *volumeFixture) bind(size string) {
 	}
 	claim.Status.Phase = corev1.ClaimBound
 	claim.Status.Capacity = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)}
+	Expect(k8sClient.Status().Update(ctx, claim)).To(Succeed())
+}
+
+// placeDisk stands in for the storage driver: the claim's disk is on the node.
+func (f *volumeFixture) placeDisk(node string) {
+	GinkgoHelper()
+	claim := f.claim()
+	disk := &corev1.PersistentVolume{
+		Name: claim.Spec.VolumeName,
+		Spec: corev1.PersistentVolumeSpec{
+			Capacity:         claim.Status.Capacity,
+			AccessModes:      claim.Spec.AccessModes,
+			StorageClassName: *claim.Spec.StorageClassName,
+			PersistentVolumeSource: corev1.PersistentVolumeSource{
+				CSI: &corev1.CSIPersistentVolumeSource{Driver: testProvisioner, VolumeHandle: claim.Name},
+			},
+			NodeAffinity: &corev1.VolumeNodeAffinity{Required: &corev1.NodeSelector{
+				NodeSelectorTerms: []corev1.NodeSelectorTerm{{MatchExpressions: []corev1.NodeSelectorRequirement{{
+					Key: testTopologyKey, Operator: corev1.NodeSelectorOpIn, Values: []string{node},
+				}}}},
+			}},
+		},
+	}
+	Expect(k8sClient.Create(ctx, disk)).To(Succeed())
+	DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, disk))).To(Succeed()) })
+}
+
+// publishCapacity stands in for the storage driver's report of the class's free space on a node.
+func publishCapacity(class, node, free string) *storagev1.CSIStorageCapacity {
+	GinkgoHelper()
+	capacity := &storagev1.CSIStorageCapacity{
+		Name: class + "-" + node, Namespace: metav1.NamespaceDefault,
+		StorageClassName: class, Capacity: new(resource.MustParse(free)),
+		NodeTopology: &metav1.LabelSelector{MatchLabels: map[string]string{testTopologyKey: node}},
+	}
+	Expect(k8sClient.Create(ctx, capacity)).To(Succeed())
+	DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, capacity))).To(Succeed()) })
+	return capacity
+}
+
+// acceptGrow stands in for a driver that takes a grow to size and leaves the rest to the disk's node.
+func (f *volumeFixture) acceptGrow(size string) {
+	GinkgoHelper()
+	claim := f.claim()
+	claim.Status.AllocatedResources = corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(size)}
+	claim.Status.AllocatedResourceStatuses = map[corev1.ResourceName]corev1.ClaimResourceStatus{
+		corev1.ResourceStorage: corev1.PersistentVolumeClaimNodeResizePending,
+	}
+	claim.Status.Conditions = []corev1.PersistentVolumeClaimCondition{{
+		Type: corev1.PersistentVolumeClaimFileSystemResizePending, Status: corev1.ConditionTrue,
+	}}
 	Expect(k8sClient.Status().Update(ctx, claim)).To(Succeed())
 }
 
@@ -269,27 +321,85 @@ var _ = Describe("Volume placements", func() {
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
 	})
 
-	It("says a full node cannot grow the disk, and grows it once the node has room", func() {
+	It("leaves the disk alone while its node has no room to grow it, and grows it once there is", func() {
 		createStorageClass("full", waits, deletes, true)
 		f := newVolumeFixture("full")
+		f.reconcile()
+		f.bind(testVolumeSize)
+		f.placeDisk("node-full")
+		f.reconcile()
+		free := publishCapacity("full", "node-full", "512Mi")
+		publishCapacity("full", "node-roomy", "10Gi")
+		f.grow()
+
+		Expect(f.reconcile().RequeueAfter).To(BeNumerically(">", 0), "no watch reports the freed space")
+		f.expectReady(true)
+		f.expectProblem("has no room to grow it to 2Gi")
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
+		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testVolumeSize))
+
+		free.Capacity = new(resource.MustParse(testVolumeSize))
+		Expect(k8sClient.Update(ctx, free)).To(Succeed())
+		f.reconcile()
+		f.expectReady(true)
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
+		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testGrownSize))
+	})
+
+	It("reports a grow its node fails after the driver accepted it", func() {
+		createStorageClass("node-fails", waits, deletes, true)
+		f := newVolumeFixture("node-fails")
+		f.reconcile()
+		f.bind(testVolumeSize)
+		f.reconcile()
+		f.grow()
+		f.reconcile()
+		f.acceptGrow(testGrownSize)
+		f.reconcile()
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(2), "the next replica finishes the grow")
+
+		claim := f.claim()
+		claim.Status.Conditions = append(claim.Status.Conditions, corev1.PersistentVolumeClaimCondition{
+			Type: corev1.PersistentVolumeClaimNodeResizeError, Status: corev1.ConditionTrue,
+			Message: "failed to expand pvc with rpc error: code = Internal desc = " +
+				"Insufficient free space: 256 extents needed, but only 0 available",
+		})
+		Expect(k8sClient.Status().Update(ctx, claim)).To(Succeed())
+		f.reconcile()
+		f.expectProblem("has no room to grow it to 2Gi")
+
+		f.bind(testGrownSize)
+		f.reconcile()
+		f.expectReady(true)
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
+	})
+
+	It("does not take an earlier grow's pending file system for this one", func() {
+		createStorageClass("leftover", waits, deletes, true)
+		f := newVolumeFixture("leftover")
+		f.reconcile()
+		f.bind(testVolumeSize)
+		f.acceptGrow(testVolumeSize)
+		f.reconcile()
+		f.grow()
+		f.reconcile()
+		f.expectReady(true)
+		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
+	})
+
+	It("reports a grow the driver refuses for now", func() {
+		createStorageClass("refuses", waits, deletes, true)
+		f := newVolumeFixture("refuses")
 		f.reconcile()
 		f.bind(testVolumeSize)
 		f.reconcile()
 		f.grow()
 		f.reconcile()
 		f.recordFailure(reasonResizeFailed, "rpc error: code = ResourceExhausted desc = volume group is full")
-
 		Expect(f.reconcile().RequeueAfter).To(BeNumerically(">", 0), "no watch reports the next failure")
 		f.expectReady(true)
 		f.expectProblem("has no room to grow it to 2Gi")
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
-		Expect(f.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testGrownSize), "the request stays")
-
-		f.bind(testGrownSize)
-		f.reconcile()
-		f.expectReady(true)
-		Expect(f.app.Status.Rollout.Problem).To(BeNil())
-		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(2))
 	})
 
 	It("replaces a claim that has no disk yet to change its size", func() {
@@ -314,6 +424,19 @@ var _ = Describe("Volume placements", func() {
 		f.removeClaim()
 		f.reconcile()
 		f.expectReady(false)
+		f.expectProblem("gone from the cluster with its data")
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, f.key(), &corev1.PersistentVolumeClaim{}))).To(BeTrue())
+	})
+	It("reports a disk lost before the controller ever saw it ready", func() {
+		createStorageClass("unseen", waits, deletes, true)
+		f := newVolumeFixture("unseen")
+		f.reconcile()
+		f.bind(testVolumeSize)
+		Expect(k8sClient.Delete(ctx, f.claim())).To(Succeed())
+		f.reconcile()
+		f.expectProblem("gone from the cluster with its data")
+		f.removeClaim()
+		f.reconcile()
 		f.expectProblem("gone from the cluster with its data")
 		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, f.key(), &corev1.PersistentVolumeClaim{}))).To(BeTrue())
 	})

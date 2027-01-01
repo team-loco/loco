@@ -39,20 +39,21 @@ func TestAReplicaWhoseVolumeDoesNotAttachSaysSo(t *testing.T) {
 	}
 }
 
-func TestGrowFailedReadsTheClaimsResizeStatus(t *testing.T) {
-	claim := func(status corev1.ClaimResourceStatus, condition corev1.PersistentVolumeClaimConditionType) bool {
-		return growFailed(&corev1.PersistentVolumeClaim{Status: corev1.PersistentVolumeClaimStatus{
+func TestGrowFailureReadsTheClaimsResizeStatus(t *testing.T) {
+	failed := func(status corev1.ClaimResourceStatus, condition corev1.PersistentVolumeClaimConditionType) bool {
+		_, failed := growFailure(&corev1.PersistentVolumeClaim{Status: corev1.PersistentVolumeClaimStatus{
 			AllocatedResourceStatuses: map[corev1.ResourceName]corev1.ClaimResourceStatus{
 				corev1.ResourceStorage: status,
 			},
 			Conditions: []corev1.PersistentVolumeClaimCondition{{Type: condition, Status: corev1.ConditionTrue}},
 		}})
+		return failed
 	}
-	if claim(corev1.PersistentVolumeClaimControllerResizeInProgress, corev1.PersistentVolumeClaimResizing) {
+	if failed(corev1.PersistentVolumeClaimControllerResizeInProgress, corev1.PersistentVolumeClaimResizing) {
 		t.Error("a disk that is growing reads as failed")
 	}
-	if !claim(corev1.PersistentVolumeClaimNodeResizeInfeasible, corev1.PersistentVolumeClaimResizing) ||
-		!claim("", corev1.PersistentVolumeClaimControllerResizeError) {
+	if !failed(corev1.PersistentVolumeClaimNodeResizeInfeasible, corev1.PersistentVolumeClaimResizing) ||
+		!failed("", corev1.PersistentVolumeClaimControllerResizeError) {
 		t.Error("a disk that cannot grow reads as growing")
 	}
 }
