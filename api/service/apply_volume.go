@@ -72,15 +72,15 @@ func (a *applier) growVolume(
 }
 
 // deleteVolume deletes a volume of a preview at once, and any other after volumeRetention. While an older
-// version still runs with the volume, a preview's is due at once and the sweeper deletes it after that
-// version stops.
+// version still runs with the volume or another volume waits for one of its backups, a preview's is due at
+// once and the sweeper deletes it after that.
 func (a *applier) deleteVolume(ctx context.Context, qtx *genDb.Queries, res genDb.Resource) error {
 	if _, err := lockVolume(ctx, qtx, res.ID, a.env.ID, a.silentAfter); err != nil {
 		return err
 	}
 	target := volumeTarget{resource: res, env: a.env}
-	err := checkVolumeUnused(ctx, qtx, target)
-	held := errors.Is(err, errVolumeHeld)
+	err := checkVolumeRemovable(ctx, qtx, target)
+	held := removableLater(err)
 	if err != nil && !held {
 		return err
 	}

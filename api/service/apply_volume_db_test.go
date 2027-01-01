@@ -13,9 +13,12 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/configplan"
+	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	planv1 "github.com/team-loco/loco/gen/go/loco/plan/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"google.golang.org/protobuf/encoding/protojson"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -360,6 +363,77 @@ func TestApplyGivesAPreviewItsOwnVolumeWithoutARetention(t *testing.T) {
 	}
 	if f.environment(t).GetVolume().GetDeleteAfter() != nil {
 		t.Error("the preview deleted its base environment's volume")
+	}
+}
+
+func TestLocoYAMLTakesOverARestoredVolume(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.exec(t, "UPDATE clusters SET volume_backups = true")
+	f.reportDisk(t, &agentv1.PlacementStatus{VolumeBackups: testBackups()})
+	restored, err := f.restore(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.volumeID = restored
+	want := f.environment(t).GetSpec().GetVolume().GetRestoreFrom()
+	file := func(sizeGiB int) string {
+		return planFileHeader + volumeService(fileDatabase, "") +
+			fmt.Sprintf("volumes:\n  restored: { region: us-ca-1, size: %dGi }\n", sizeGiB)
+	}
+	for _, size := range []int{testVolumeSize, testVolumeSize + 1} {
+		if _, err = f.tryApply(t, file(size), uuid.Nil); err != nil {
+			t.Fatalf("apply %d GiB: %v", size, err)
+		}
+		f.wantNoChanges(t, file(size))
+		if got := f.environment(t).GetSpec().GetVolume().GetRestoreFrom(); want == nil || !proto.Equal(got, want) {
+			t.Fatalf("restore_from = %v after %d GiB, want %v", got, size, want)
+		}
+	}
+}
+
+func TestAPreviewKeepsADroppedVolumeUntilItsRestoreHasEnded(t *testing.T) {
+	t.Parallel()
+	f := newVolumeApplyFixture(t)
+	file := volumeFile(testVolumeSize, volumeService(fileDatabase, ""))
+	f.apply(t, file)
+	preview := f.addPreview(t, f.envID, "pr-8", time.Now().Add(time.Hour))
+	if _, err := f.tryApply(t, file, preview); err != nil {
+		t.Fatalf("apply in the preview: %v", err)
+	}
+	f.envID = preview
+	f.exec(t, "UPDATE clusters SET volume_backups = true")
+	report, err := protojson.Marshal(testBackups())
+	if err != nil {
+		t.Fatal(err)
+	}
+	reportBackups := func(volumeID uuid.UUID) {
+		f.exec(t, "INSERT INTO volume_backups (resource_id, environment_id, report) VALUES ($1, $2, $3)",
+			volumeID, preview, report)
+	}
+	reportBackups(f.volumeID)
+	restored, err := f.restore(t, nil)
+	if err != nil {
+		t.Fatalf("restore in the preview: %v", err)
+	}
+	disks := f.disks(t)
+
+	if _, err = f.tryApply(t, volumeFile(0, volumeService(fileDatabase, "")), preview); err != nil {
+		t.Fatalf("drop the volume in the preview: %v", err)
+	}
+	sweep := func() {
+		if sweepErr := NewVolumeSweeper(f.pool, nil).Run(t.Context()); sweepErr != nil {
+			t.Fatalf("sweep: %v", sweepErr)
+		}
+	}
+	sweep()
+	if got := f.disks(t); got != disks {
+		t.Fatalf("disks = %d, want %d while a volume waits for a backup of the dropped one", got, disks)
+	}
+	reportBackups(restored)
+	sweep()
+	if got := f.disks(t); got != disks-1 {
+		t.Errorf("disks = %d after the restore, want %d", got, disks-1)
 	}
 }
 

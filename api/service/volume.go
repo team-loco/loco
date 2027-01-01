@@ -405,13 +405,23 @@ func scheduleVolumeDelete(
 func removeUnusedVolume(
 	ctx context.Context, tx pgx.Tx, qtx *genDb.Queries, purges *purge.Queue, target volumeTarget,
 ) error {
-	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
-		return err
-	}
-	if err := checkNotRestoredFrom(ctx, qtx, target); err != nil {
+	if err := checkVolumeRemovable(ctx, qtx, target); err != nil {
 		return err
 	}
 	return removeVolume(ctx, tx, qtx, purges, target, audit.Record)
+}
+
+// checkVolumeRemovable refuses a volume that something uses, or that another one is being restored from.
+func checkVolumeRemovable(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
+	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
+		return err
+	}
+	return checkNotRestoredFrom(ctx, qtx, target)
+}
+
+// removableLater is whether what checkVolumeRemovable refused ends by itself.
+func removableLater(err error) bool {
+	return errors.Is(err, errVolumeHeld) || errors.Is(err, errRestoredFrom)
 }
 
 // checkVolumeUnused refuses a volume a service or job has with errVolumeInUse, and one an older version still
@@ -566,15 +576,8 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 		if volume.VolumeDeleteAfter == nil || volume.VolumeDeleteAfter.After(now) {
 			return nil
 		}
-		// A version that still runs with the volume keeps its files until a sweep after it has stopped.
-		if err = checkVolumeUnused(ctx, qtx, target); errors.Is(err, errVolumeHeld) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		// A later run deletes it.
-		if err = checkNotRestoredFrom(ctx, qtx, target); errors.Is(err, errRestoredFrom) {
+		// A version that still runs with the volume, or a restore from it, keeps it until a later sweep.
+		if err = checkVolumeRemovable(ctx, qtx, target); removableLater(err) {
 			return nil
 		}
 		if err != nil {
