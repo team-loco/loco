@@ -663,9 +663,7 @@ func podEndedAt(pod *corev1.Pod, now time.Time) *metav1.Time {
 			latest = condition.LastTransitionTime
 		}
 	}
-	if latest.IsZero() {
-		latest = metav1.NewTime(now)
-	}
+	latest = cmp.Or(latest, metav1.NewTime(now))
 	return &latest
 }
 

@@ -2,7 +2,6 @@ package controller
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strconv"
@@ -664,9 +663,8 @@ var _ = Describe("Job placements", func() {
 
 		endJob(job, batchv1.JobFailed, "BackoffLimitExceeded")
 		f.reconcile()
-		var attempts []locov1alpha1.JobAttempt
-		Expect(json.Unmarshal(
-			[]byte(f.job(job.Name).Annotations[locov1alpha1.AnnotationJobAttempts]), &attempts)).To(Succeed())
+		attempts, err := jobAttempts(f.job(job.Name))
+		Expect(err).NotTo(HaveOccurred())
 		ended := map[string]string{}
 		for _, a := range attempts {
 			Expect(a.FinishedAt).NotTo(BeNil(), a.PodName)
