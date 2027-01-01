@@ -423,6 +423,23 @@ test("the first page lists again when the API asks for a reload", async () => {
 	await expect.poll(() => viewChecks(api).at(-1)?.followCursor).toBe("after-failover");
 });
 
+test("an older page lists its rows again when the API asks for a reload", async () => {
+	holdIntervals();
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ followCursor }) => {
+			if (followCursor === "") return { events, totalCount: 50, nextPageToken: "older", followCursor: "cursor-1" };
+			return followCursor === "cursor-1" ? { reload: true, followCursor: "cursor-2" } : { followCursor };
+		},
+	});
+	await setup(api, "&live=0");
+	await region().getByRole("button", { name: "Next page", exact: true }).click();
+	await expect.element(region().getByText("Page 2", { exact: true })).toBeVisible();
+	const older = () => pageReads(api).filter((r) => r.pageToken === "older").length;
+	await expect.poll(older).toBe(1);
+	await page.getByRole("button", { name: "Live", exact: true }).click();
+	await expect.poll(older).toBe(2);
+});
+
 test("an older page counts new events under its filter, refreshes its totals and keeps its rows", async () => {
 	holdIntervals();
 	let arrived = 0;

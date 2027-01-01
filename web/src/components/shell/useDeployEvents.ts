@@ -52,7 +52,7 @@ export function useDeployEvents(
 		const scope = { orgId, workspaceId, environmentId, readableResources: true };
 		let cursor = "";
 		// Whether deployments may have changed between the lists on screen and the next cursor.
-		let missed = false;
+		let missed = document.hidden;
 		let request: AbortController | null = null;
 		const check = async () => {
 			if (document.hidden || request !== null) return;
@@ -73,8 +73,8 @@ export function useDeployEvents(
 				if (started.signal.aborted) return;
 				const events = first ? [] : pages.flatMap((page) => page.events.toReversed());
 				if (events.length > 0) handle(events);
-				const reloaded = pages.some((page) => page.reload);
-				if (missed || reloaded || events.length > 0) refetch(events);
+				const deploymentsMayHaveChanged = events.length > 0 || missed || pages.some((page) => page.reload);
+				if (deploymentsMayHaveChanged) refetch(events);
 				cursor = pages.at(-1)!.followCursor;
 				missed = false;
 			} catch {

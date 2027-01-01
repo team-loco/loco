@@ -195,6 +195,22 @@ test("a tab that becomes visible refetches deployments after the new history pos
 	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
 });
 
+test("a tab opened in the background refetches deployments when it is first shown", async () => {
+	const { api } = drawerApi();
+	api.on(EventService, { listEvents: () => ({ events: [], followCursor: "boundary-1" }) });
+	const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+	onTestFinished(() => {
+		hidden.mockRestore();
+	});
+	await setup(api, "&activity=");
+	await expect.element(drawer()).toBeVisible();
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(0);
+	const before = api.requests(DeploymentService, "listDeployments").length;
+	hidden.mockReturnValue(false);
+	document.dispatchEvent(new Event("visibilitychange"));
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
+});
+
 test("deployments refetch once a failed first history read succeeds on retry", async () => {
 	holdIntervals();
 	const { api } = drawerApi();

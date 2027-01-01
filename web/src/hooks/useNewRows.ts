@@ -32,14 +32,14 @@ export async function readNewRows<P extends NewRows>(
 
 /**
  * Checks for rows the request selects that were saved after initialCursor was read, and runs onNew when there
- * are any. The next check waits for onNew. A hidden tab and an offline browser check nothing.
+ * are any, or with reload set when the rows already listed may be out of date. The next check waits for onNew. A hidden tab and an offline browser check nothing.
  */
 export function useNewRows<M extends DescMethodUnary>(
 	method: M,
 	request: MessageInitShape<M["input"]>,
 	enabled: boolean,
 	initialCursor: string,
-	onNew: () => Promise<unknown>,
+	onNew: (reload: boolean) => Promise<unknown>,
 ) {
 	const transport = useTransport();
 	const on = enabled && initialCursor !== "";
@@ -56,7 +56,8 @@ export function useNewRows<M extends DescMethodUnary>(
 						{ signal },
 					)) as unknown as NewRows & { events?: unknown[]; records?: unknown[] },
 			);
-			if (pages.some((page) => page.reload || (page.events ?? page.records ?? []).length > 0)) await onNew();
+			const reload = pages.some((page) => page.reload);
+			if (reload || pages.some((page) => (page.events ?? page.records ?? []).length > 0)) await onNew(reload);
 			return pages.at(-1)!.followCursor;
 		},
 		enabled: on,

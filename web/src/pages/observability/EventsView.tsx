@@ -323,7 +323,7 @@ export function EventsView() {
 
 /**
  * Checks for the environment's new events while on. New events refetch the counts and, on the first page, the
- * rows; on later pages it counts them and leaves the rows under the reader in place.
+ * rows; on later pages it counts them and leaves the rows under the reader in place, unless the API asks for a reload.
  */
 function useNewEvents({
 	orgId,
@@ -361,13 +361,13 @@ function useNewEvents({
 		{ orgId, workspaceId, deploymentId, environmentId, readableResources: true, ...bounds },
 		on,
 		initialCursor,
-		async () => {
+		async (reload) => {
 			await queryClient.invalidateQueries({
 				queryKey: createConnectQueryKey({ schema: listEvents, cardinality: "finite" }),
 				predicate: (q) => {
 					const input = (q.queryKey[1] as { input?: Partial<ListEventsRequest> } | undefined)?.input;
 					// The counts read pages of one event.
-					return input?.readableResources === true && (onFirstPage || input.pageSize === 1);
+					return input?.readableResources === true && (reload || onFirstPage || input.pageSize === 1);
 				},
 			});
 		},
