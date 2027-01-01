@@ -3,7 +3,7 @@ module github.com/team-loco/loco/tools/terminal-evidence
 go 1.27.5
 
 require (
-	charm.land/cvt v1.0.1
+	charm.land/cvt v1.1.0
 	github.com/charmbracelet/ultraviolet v0.0.0-20261216112014-4a8c41abade1
 	github.com/charmbracelet/x/ansi v0.12.1
 	github.com/creack/pty v1.1.25-0.20260601142114-9246436fffe8
