@@ -221,6 +221,8 @@ beforeEach(() => {
 		localStorage.clear();
 		sessionStorage.clear();
 		history.replaceState(null, "", location.pathname);
+		// nuqs drops its queued address writes on popstate; one queued by a finished test would reach the next.
+		window.dispatchEvent(new PopStateEvent("popstate"));
 		// The next test would render under the pointer and open whatever tooltip is there.
 		await userEvent.pointer({ coords: { x: 0, y: 0 } });
 	});
