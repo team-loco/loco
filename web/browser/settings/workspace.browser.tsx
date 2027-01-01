@@ -17,6 +17,10 @@ test("renaming a workspace sends only the name, and a description edit only the 
 	const name = page.getByPlaceholder("storefront", { exact: true });
 	const description = page.getByPlaceholder("What runs in this workspace", { exact: true });
 	const save = page.getByRole("button", { name: "Save", exact: true });
+	// A field changed back is no edit.
+	await description.fill("Shops");
+	await description.fill("Shop");
+	await expect.element(save).not.toBeInTheDocument();
 	await name.fill("store");
 	// Someone else saves a description while this form is open.
 	workspace.description = "The online shop";

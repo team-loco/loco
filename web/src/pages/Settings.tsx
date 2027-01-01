@@ -27,7 +27,7 @@ import { SETTINGS_SCOPES, settingsPath, type SettingsScope } from "@/lib/routes"
 import { OrgTab } from "./settings/OrgTab";
 import { PersonalTab } from "./settings/PersonalTab";
 import { SETTINGS_PARAMS } from "./settings/scope";
-import { SettingsSkeleton, type WorkspaceDraft, WorkspaceTab } from "./settings/WorkspaceTab";
+import { SettingsSkeleton, type WorkspaceDraft, workspaceEdits, WorkspaceTab } from "./settings/WorkspaceTab";
 
 interface Drafts {
 	workspace: (WorkspaceDraft & { id: string }) | null;
@@ -85,11 +85,7 @@ export function Settings() {
 
 	const wsDraft = drafts.workspace?.id === workspaceId ? drafts.workspace : null;
 	const orgDraft = drafts.org?.id === orgId ? drafts.org : null;
-	const wsDirty =
-		wsDraft !== null &&
-		currentWs !== undefined &&
-		((wsDraft.name ?? currentWs.name) !== currentWs.name ||
-			(wsDraft.description ?? currentWs.description) !== currentWs.description);
+	const wsDirty = workspaceEdits(wsDraft, currentWs) !== null;
 	const orgDirty = orgDraft !== null && org !== undefined && orgDraft.name !== org.name;
 	const accountDirty = drafts.account !== null && user !== null && drafts.account !== user.name;
 	const anyDirty = wsDirty || orgDirty || accountDirty;

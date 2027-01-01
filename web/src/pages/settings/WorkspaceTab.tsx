@@ -2,6 +2,7 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { charCount, clampChars } from "@/lib/characters";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { callUnaryMethod, useMutation, useQuery, useTransport } from "@connectrpc/connect-query";
+import type { Workspace } from "@gen/loco/workspace/v1/workspace_pb";
 import type { User } from "@gen/loco/org/v1/org_pb";
 import {
 	deleteWorkspace,
@@ -39,8 +40,16 @@ const MAX_DESCRIPTION = 256;
 
 /** The fields the person edited. */
 export interface WorkspaceDraft {
-	name?: string;
-	description?: string;
+	name?: string | undefined;
+	description?: string | undefined;
+}
+
+/** The fields of a draft that differ from the saved workspace, or null when none do. */
+export function workspaceEdits(draft: WorkspaceDraft | null, saved: Workspace | undefined): WorkspaceDraft | null {
+	if (draft === null || saved === undefined) return null;
+	const name = draft.name === saved.name ? undefined : draft.name;
+	const description = draft.description === saved.description ? undefined : draft.description;
+	return name === undefined && description === undefined ? null : { name, description };
 }
 
 export function WorkspaceTab({
@@ -76,9 +85,12 @@ export function WorkspaceTab({
 	if (isLoading && error === null) return <SettingsSkeleton />;
 	if (!ws) return <ErrorState error={error} what="settings" rpc={getWorkspace} onRetry={refetch} />;
 
-	const current = { name: ws.name, description: ws.description, ...draft };
+	const current = { name: draft?.name ?? ws.name, description: draft?.description ?? ws.description };
 	const nameT = current.name.trim();
-	const dirty = current.name !== ws.name || current.description !== ws.description;
+	const dirty = workspaceEdits(draft, ws) !== null;
+	const edit = (fields: WorkspaceDraft) => {
+		onDraft(workspaceEdits({ ...draft, ...fields }, ws));
+	};
 	const nameErr = nameT === "" || nameT.length > MAX_NAME ? `Use 1–${MAX_NAME.toString()} characters.` : null;
 	const shownErr = dirty ? nameErr : null;
 	const creator = users.find((u) => u.id === ws.createdBy);
@@ -106,11 +118,7 @@ export function WorkspaceTab({
 	const save = () => {
 		if (nameErr !== null || update.isPending) return;
 		update.mutate(
-			{
-				workspaceId: ws.id,
-				...(draft?.name === undefined ? {} : { name: nameT }),
-				...(draft?.description === undefined ? {} : { description: draft.description }),
-			},
+			{ workspaceId: ws.id, name: draft?.name === undefined ? undefined : nameT, description: draft?.description },
 			{
 				onSuccess: () => {
 					onDraft(null);
@@ -160,7 +168,7 @@ export function WorkspaceTab({
 							aria-invalid={shownErr !== null}
 							className="h-9 font-mono text-[13.5px]"
 							onChange={(e) => {
-								onDraft({ ...draft, name: e.target.value });
+								edit({ name: e.target.value });
 							}}
 						/>
 					</Field>
@@ -175,7 +183,7 @@ export function WorkspaceTab({
 							disabled={!canWrite}
 							className="text-[13.5px]"
 							onChange={(e) => {
-								onDraft({ ...draft, description: clampChars(e.target.value, MAX_DESCRIPTION) });
+								edit({ description: clampChars(e.target.value, MAX_DESCRIPTION) });
 							}}
 						/>
 					</Field>
