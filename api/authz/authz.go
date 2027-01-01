@@ -342,20 +342,23 @@ func (*Authorizer) ReadableEntities(granted []queries.EntityScope) ReadableEntit
 	return ReadableEntities{System: system, Organizations: organizations, Workspaces: workspaces, Resources: resources}
 }
 
+// ReadableWorkspaces reports whether granted reads every workspace of the organization, and if not,
+// the workspaces it reads through their own grants.
 func (a *Authorizer) ReadableWorkspaces(
 	ctx context.Context,
 	granted []queries.EntityScope,
 	orgID uuid.UUID,
-) (bool, []uuid.UUID) {
+) (bool, []uuid.UUID, error) {
 	orgRead := queries.EntityScope{
 		EntityType: queries.EntityTypeOrganization,
 		EntityID:   orgID,
 		Scope:      queries.ScopeRead,
 	}
-	if a.Check(ctx, granted, orgRead) == nil {
-		return true, nil
+	err := a.Check(ctx, granted, orgRead)
+	if denied(err) {
+		return false, a.ReadableEntities(granted).Workspaces, nil
 	}
-	return false, a.ReadableEntities(granted).Workspaces
+	return err == nil, nil, err
 }
 
 func covers(held queries.Scope, required queries.Scope) bool {

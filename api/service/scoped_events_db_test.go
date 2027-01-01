@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -626,5 +627,42 @@ func TestListEventsReadableResourcesOfAnAdminGrant(t *testing.T) {
 		if e.GetResourceId() != f.resourceID.String() {
 			t.Fatalf("event of resource %s, want only %s", e.GetResourceId(), f.resourceID)
 		}
+	}
+}
+
+// failingOwnerLookup fails the nth lookup of a workspace's organization.
+type failingOwnerLookup struct {
+	genDb.Querier
+	failOn int
+	calls  int
+}
+
+var errOwnerLookup = errors.New("connection reset")
+
+func (q *failingOwnerLookup) GetOrganizationIDByWorkspaceID(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	q.calls++
+	if q.calls == q.failOn {
+		return uuid.Nil, errOwnerLookup
+	}
+	return q.Querier.GetOrganizationIDByWorkspaceID(ctx, id)
+}
+
+func TestListEventsFailsWhenAnAccessCheckFails(t *testing.T) {
+	t.Parallel()
+	f := newScopedAuditFixture(t)
+	ctx := reqctx.WithPrincipal(t.Context(), reqctx.Principal{Scopes: []genDb.EntityScope{
+		{EntityType: genDb.EntityTypeOrganization, EntityID: uuid.MustParse(f.orgID), Scope: genDb.ScopeRead},
+		{EntityType: genDb.EntityTypeResource, EntityID: f.resourceID, Scope: genDb.ScopeRead},
+	}})
+	for name, failOn := range map[string]int{"workspace events": 1, "workspace resources": 2} {
+		t.Run(name, func(t *testing.T) {
+			server := NewEventServer(f.pool, &failingOwnerLookup{Querier: f.queries, failOn: failOn})
+			got, err := server.ListEvents(ctx, &eventv1.ListEventsRequest{
+				OrgId: f.orgID, WorkspaceId: f.workspaceID.String(), ReadableResources: true,
+			})
+			if !errors.Is(err, errOwnerLookup) || accessDenied(err) {
+				t.Fatalf("got %d events, err = %v, want the failed check", len(got.GetEvents()), err)
+			}
+		})
 	}
 }

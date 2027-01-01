@@ -286,7 +286,10 @@ func (s *WorkspaceServer) ListOrgWorkspaces(
 		return nil, err
 	}
 
-	allWorkspaces, workspaceIDs := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
+	allWorkspaces, workspaceIDs, err := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
+	if err != nil {
+		return nil, err
+	}
 	resourceIDs := grantedResourceIDs(p.Scopes)
 	query := likePattern(req.GetQuery())
 	workspaceList, err := s.queries.ListWorkspacesInOrg(ctx, genDb.ListWorkspacesInOrgParams{

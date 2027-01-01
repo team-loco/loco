@@ -227,7 +227,10 @@ func (s *OrgServer) addWorkspaceAccess(
 	if err != nil {
 		return err
 	}
-	all, readable := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
+	all, readable, err := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
+	if err != nil {
+		return err
+	}
 	scopes, err := s.queries.ListMemberWorkspaceScopes(ctx, genDb.ListMemberWorkspaceScopesParams{
 		OrgID: orgID, UserIds: memberIDs,
 	})
@@ -288,7 +291,10 @@ func (s *OrgServer) countPeople(
 	if err != nil {
 		return err
 	}
-	all, readable := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
+	all, readable, err := s.authz.ReadableWorkspaces(ctx, p.Scopes, orgID)
+	if err != nil {
+		return err
+	}
 	byWorkspace, err := s.queries.CountOrgPeopleByWorkspace(ctx, orgID)
 	if err != nil {
 		return fmt.Errorf("count organization people by workspace: %w", err)
