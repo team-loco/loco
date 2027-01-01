@@ -10,8 +10,8 @@ import (
 
 // The gauges a worker reports for each volume a service or job mounts.
 const (
-	volumeUsageMetric    = "k8s.pod.volume.usage"
-	volumeCapacityMetric = "k8s.volume.capacity"
+	volumeCapacityMetric  = "k8s.volume.capacity"
+	volumeAvailableMetric = "k8s.volume.available"
 )
 
 // recentVolumeUsage covers several collections of a mounted volume.
@@ -59,16 +59,17 @@ func (c *Client) volumeUsage(
 		workspaceColumn + " = " + b.str(workspaceID),
 		environmentColumn + " = " + b.str(environmentID),
 		columnIn(resourceColumn, resourceIDs, b),
-		columnIn("MetricName", []string{volumeUsageMetric, volumeCapacityMetric}, b),
+		columnIn("MetricName", []string{volumeCapacityMetric, volumeAvailableMetric}, b),
 	}, metricTimeRange(start, end, b)...)
 	query := fmt.Sprintf(`SELECT %[1]s AS Volume,
+       toInt64(argMaxIf(Value, TimeUnix, MetricName = '%[2]s') -
+               argMaxIf(Value, TimeUnix, MetricName = '%[3]s')),
        toInt64(argMaxIf(Value, TimeUnix, MetricName = '%[2]s')),
-       toInt64(argMaxIf(Value, TimeUnix, MetricName = '%[3]s')),
-       maxIf(TimeUnix, MetricName = '%[2]s')
+       maxIf(TimeUnix, MetricName = '%[3]s')
 FROM otel_metrics_gauge WHERE %[4]s
 GROUP BY Volume HAVING uniqExact(MetricName) = 2
 SETTINGS max_execution_time = %[5]d`,
-		resourceColumn, volumeUsageMetric, volumeCapacityMetric, strings.Join(filters, " AND "),
+		resourceColumn, volumeCapacityMetric, volumeAvailableMetric, strings.Join(filters, " AND "),
 		int(c.queryTimeout.Seconds()),
 	)
 	rows, err := c.query(ctx, "LastVolumeUsage", query, b.args...)

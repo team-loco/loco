@@ -29,7 +29,7 @@ import (
 const (
 	// volumeRetention is how long Loco keeps the disk of a deleted volume.
 	volumeRetention = 48 * time.Hour
-	// volumeSweepBatch is how many volumes one run of the sweeper deletes at most.
+	// volumeSweepBatch is the number of due volumes a sweep lists at a time.
 	volumeSweepBatch = 100
 )
 
@@ -59,7 +59,15 @@ var (
 	)
 	errVolumeDomain = rpcerr.NewCoded(connect.CodeInvalidArgument, "a volume receives no traffic and takes no domain")
 	errAddVolume    = rpcerr.NewCoded(
-		connect.CodeInvalidArgument, "a volume gets settings in an environment by deploying it there",
+		connect.CodeInvalidArgument,
+		"a volume belongs to the environment it was created in; create a volume in the other environment",
+	)
+	errVolumeMount   = rpcerr.NewCoded(connect.CodeUnimplemented, "a service or job cannot mount a volume yet")
+	errVolumePartial = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "a volume belongs to no partial: loco.yaml does not manage volumes",
+	)
+	errVolumeWithRules = rpcerr.NewCoded(
+		connect.CodeInvalidArgument, "save a volume's size and a bucket's rules in separate requests",
 	)
 	errVolumeDelete = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
@@ -168,12 +176,6 @@ type lockedVolume struct {
 	spec *deploymentv1.VolumeSpec
 }
 
-func (p *StoragePlacer) lockVolume(
-	ctx context.Context, qtx *genDb.Queries, volumeID, environmentID uuid.UUID,
-) (lockedVolume, error) {
-	return lockVolume(ctx, qtx, volumeID, environmentID, p.clusterSilentAfter)
-}
-
 func lockVolume(
 	ctx context.Context, qtx *genDb.Queries, volumeID, environmentID uuid.UUID, silentAfter time.Duration,
 ) (lockedVolume, error) {
@@ -204,7 +206,7 @@ func (s *ResourceServer) updateVolume(
 	if resource.Type != genDb.ResourceTypeVolume {
 		return nil, errNotVolume
 	}
-	volume, err := s.placer.lockVolume(ctx, qtx, resource.ID, environmentID)
+	volume, err := lockVolume(ctx, qtx, resource.ID, environmentID, s.clusterSilentAfter)
 	if err != nil {
 		return nil, err
 	}
@@ -238,15 +240,18 @@ func (s *ResourceServer) DeleteVolume(
 		if req.GetConfirmSlug() != volume.Slug {
 			return errVolumeConfirm.Detail("expected %s", volume.Slug)
 		}
-		if req.GetSkipRetention() && volume.VolumeDeleteAfter == nil && !isPreview(target.env) {
-			return errVolumeNotDeleting.Detail("%s", volume.Slug)
-		}
-		if !req.GetSkipRetention() && volume.VolumeDeleteAfter != nil {
+		deleting := volume.VolumeDeleteAfter != nil
+		switch {
+		case isPreview(target.env) || deleting && req.GetSkipRetention():
+			return removeUnusedVolume(ctx, tx, qtx, s.purges, target)
+		case deleting:
 			deleteAfter = volume.VolumeDeleteAfter
 			return nil
+		case req.GetSkipRetention():
+			return errVolumeNotDeleting.Detail("%s", volume.Slug)
 		}
 		var deleteErr error
-		deleteAfter, deleteErr = deleteVolume(ctx, tx, qtx, s.purges, target, req.GetSkipRetention(), audit.Record)
+		deleteAfter, deleteErr = scheduleVolumeDelete(ctx, qtx, target)
 		return deleteErr
 	})
 	if err != nil {
@@ -273,7 +278,10 @@ func (s *ResourceServer) RestoreVolume(
 		}); restoreErr != nil {
 			return fmt.Errorf("restore volume: %w", restoreErr)
 		}
-		return audit.Record(ctx, qtx, target.action(audit.VolumeRestored, nil))
+		if auditErr := audit.Record(ctx, qtx, target.action(audit.VolumeRestored, nil)); auditErr != nil {
+			return auditErr
+		}
+		return bumpEnvironmentRevision(ctx, qtx, target.env.ID)
 	})
 	if err != nil {
 		return nil, err
@@ -340,10 +348,7 @@ func (s *ResourceServer) changeVolume(
 		if err != nil {
 			return err
 		}
-		if err = change(tx, qtx, volume); err != nil {
-			return err
-		}
-		return bumpEnvironmentRevision(ctx, qtx, target.env.ID)
+		return change(tx, qtx, volume)
 	})
 }
 
@@ -359,39 +364,47 @@ func lockVolumeForChange(
 	return lockVolume(ctx, qtx, target.resource.ID, target.env.ID, silentAfter)
 }
 
-// deleteVolume refuses a volume in use. It marks the others for deletion and returns when their disk
-// goes, or deletes them at once in a preview environment or when now is set. The caller holds the
-// volume's lock.
-func deleteVolume(
-	ctx context.Context,
-	tx pgx.Tx,
-	qtx *genDb.Queries,
-	purges *purge.Queue,
-	target volumeTarget,
-	now bool,
-	record func(context.Context, genDb.Querier, audit.Action) error,
-) (*time.Time, error) {
-	user, err := qtx.GetVolumeUser(ctx, genDb.GetVolumeUserParams{
-		VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
-	})
-	if err == nil {
-		return nil, errVolumeInUse.Detail("%s uses %s", user.Slug, target.resource.Slug)
-	}
-	if !errors.Is(err, pgx.ErrNoRows) {
-		return nil, fmt.Errorf("get volume user: %w", err)
-	}
-	if now || isPreview(target.env) {
-		return nil, removeVolume(ctx, tx, qtx, purges, target, record)
+// scheduleVolumeDelete marks a volume nothing uses for deletion after volumeRetention and returns
+// when that is. The caller holds the volume's lock.
+func scheduleVolumeDelete(ctx context.Context, qtx *genDb.Queries, target volumeTarget) (*time.Time, error) {
+	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
+		return nil, err
 	}
 	deleteAfter := time.Now().Add(volumeRetention)
-	if err = qtx.SetVolumeDeleteAfter(ctx, genDb.SetVolumeDeleteAfterParams{
+	if err := qtx.SetVolumeDeleteAfter(ctx, genDb.SetVolumeDeleteAfterParams{
 		DeleteAfter: &deleteAfter, VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
 	}); err != nil {
 		return nil, fmt.Errorf("mark volume for deletion: %w", err)
 	}
-	return &deleteAfter, record(ctx, qtx, target.action(
+	if err := audit.Record(ctx, qtx, target.action(
 		audit.VolumeDeleteScheduled, map[string]any{events.FieldDeleteAfter: deleteAfter.UTC().Format(time.RFC3339)},
-	))
+	)); err != nil {
+		return nil, err
+	}
+	return &deleteAfter, bumpEnvironmentRevision(ctx, qtx, target.env.ID)
+}
+
+// removeUnusedVolume deletes a volume at once. The caller holds the volume's lock.
+func removeUnusedVolume(
+	ctx context.Context, tx pgx.Tx, qtx *genDb.Queries, purges *purge.Queue, target volumeTarget,
+) error {
+	if err := checkVolumeUnused(ctx, qtx, target); err != nil {
+		return err
+	}
+	return removeVolume(ctx, tx, qtx, purges, target, audit.Record)
+}
+
+func checkVolumeUnused(ctx context.Context, qtx *genDb.Queries, target volumeTarget) error {
+	user, err := qtx.GetVolumeUser(ctx, genDb.GetVolumeUserParams{
+		VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
+	})
+	if err == nil {
+		return errVolumeInUse.Detail("%s uses %s", user.Slug, target.resource.Slug)
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("get volume user: %w", err)
+	}
+	return nil
 }
 
 // removeVolume deletes a volume's disk and everything the environment holds of it, and the resource
@@ -425,6 +438,9 @@ func removeVolume(
 		ResourceID: resourceID, EnvironmentID: environmentID,
 	}); err != nil {
 		return fmt.Errorf("delete volume settings: %w", err)
+	}
+	if err = bumpEnvironmentRevision(ctx, qtx, environmentID); err != nil {
+		return err
 	}
 	if err = record(ctx, qtx, target.action(audit.VolumeDeleted, nil)); err != nil {
 		return err
@@ -481,19 +497,28 @@ func NewVolumeSweeper(db *pgxpool.Pool, purges *purge.Queue) *VolumeSweeper {
 	return &VolumeSweeper{db: db, purges: purges}
 }
 
-// Run deletes each due volume in a transaction of its own. A volume that fails stays for the next run
-// and holds up no other.
+// Run deletes each due volume in a transaction of its own, in deletion order, until none is left or
+// ctx's deadline is near. A volume that fails stays for the next run and holds up no other.
 func (s *VolumeSweeper) Run(ctx context.Context) error {
-	now := time.Now()
-	due, err := genDb.New(s.db).ListDueVolumes(ctx, genDb.ListDueVolumesParams{Now: now, MaxRows: volumeSweepBatch})
-	if err != nil {
-		return fmt.Errorf("list due volumes: %w", err)
-	}
+	deadline, hasDeadline := ctx.Deadline()
+	params := genDb.ListDueVolumesParams{Now: time.Now(), MaxVolumes: volumeSweepBatch}
 	var errs []error
-	for _, volume := range due {
-		if err = s.remove(ctx, volume, now); err != nil {
-			errs = append(errs, fmt.Errorf("delete volume %s: %w", volume.ResourceID, err))
+	for !hasDeadline || time.Until(deadline) > sweepMargin {
+		due, err := genDb.New(s.db).ListDueVolumes(ctx, params)
+		if err != nil {
+			return errors.Join(append(errs, fmt.Errorf("list due volumes: %w", err))...)
 		}
+		for _, volume := range due {
+			if err = s.remove(ctx, volume, params.Now); err != nil {
+				errs = append(errs, fmt.Errorf("delete volume %s: %w", volume.ResourceID, err))
+			}
+		}
+		if len(due) < volumeSweepBatch {
+			break
+		}
+		last := due[len(due)-1]
+		params.AfterDeleteAfter = last.DeleteAfter
+		params.AfterResourceID, params.AfterEnvironmentID = last.ResourceID, last.EnvironmentID
 	}
 	return errors.Join(errs...)
 }
@@ -524,10 +549,7 @@ func (s *VolumeSweeper) remove(ctx context.Context, due genDb.ListDueVolumesRow,
 		if volume.VolumeDeleteAfter == nil || volume.VolumeDeleteAfter.After(now) {
 			return nil
 		}
-		if err = removeVolume(ctx, tx, qtx, s.purges, target, audit.RecordSystem); err != nil {
-			return err
-		}
-		return bumpEnvironmentRevision(ctx, qtx, env.ID)
+		return removeVolume(ctx, tx, qtx, s.purges, target, audit.RecordSystem)
 	})
 }
 

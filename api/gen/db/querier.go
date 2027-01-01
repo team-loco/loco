@@ -377,6 +377,7 @@ type Querier interface {
 	// OFFSET 0 keeps the live check a lookup per region rather than a hash of every live region.
 	ListDeploymentRegionViews(ctx context.Context, deploymentIds []uuid.UUID) ([]ListDeploymentRegionViewsRow, error)
 	ListDisplacedDeployments(ctx context.Context, arg ListDisplacedDeploymentsParams) ([]Deployment, error)
+	// The volumes whose retention has passed by now that come after the given one in deletion order.
 	ListDueVolumes(ctx context.Context, arg ListDueVolumesParams) ([]ListDueVolumesRow, error)
 	// ListDNSClusters orders clusters the same way, so a domain's records follow the cluster that takes its placements.
 	// store_hostnames is the same on every row: the hostname of every cluster's object store that has one.

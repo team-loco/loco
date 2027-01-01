@@ -608,6 +608,9 @@ func (s *ResourceServer) updateStorage(
 	req *resourcev1.UpdateResourceRequest,
 ) (map[string]audit.Change, error) {
 	if req.VolumeSizeGib != nil {
+		if changesBucket(req) {
+			return nil, errVolumeWithRules
+		}
 		return s.updateVolume(ctx, qtx, resource, environmentID, req)
 	}
 	return s.updateBucket(ctx, qtx, resource, environmentID, req)

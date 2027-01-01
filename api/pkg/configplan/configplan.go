@@ -381,6 +381,8 @@ func typeName(resourceType resourcev1.ResourceType) string {
 		return "job"
 	case resourcev1.ResourceType_RESOURCE_TYPE_BUCKET:
 		return "bucket"
+	case resourcev1.ResourceType_RESOURCE_TYPE_VOLUME:
+		return "volume"
 	default:
 		return "service"
 	}

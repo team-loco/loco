@@ -14,22 +14,11 @@ LEFT JOIN cluster_heartbeats h ON h.cluster_id = p.cluster_id
 WHERE re.resource_id = sqlc.arg(volume_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
 FOR NO KEY UPDATE OF re;
 
--- name: GetAttachedVolumeID :one
-SELECT volume_id FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
-
 -- name: AttachVolume :exec
 -- Fails on uniq_volume_mounts_volume while another resource has the volume.
 INSERT INTO volume_mounts (resource_id, environment_id, volume_id)
 VALUES ($1, $2, $3)
 ON CONFLICT (resource_id, environment_id) DO UPDATE SET volume_id = EXCLUDED.volume_id;
-
--- name: DetachVolume :exec
-DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
-
--- name: GetVolumeUser :one
-SELECT r.id, r.slug, r.name, r.type FROM volume_mounts m
-JOIN resources r ON r.id = m.resource_id
-WHERE m.volume_id = $1 AND m.environment_id = $2;
 
 -- name: ListVolumeUsers :many
 SELECT m.volume_id, m.environment_id, r.id, r.slug, r.name, r.type FROM volume_mounts m
@@ -52,19 +41,33 @@ WHERE re.environment_id = sqlc.arg(environment_id) AND re.resource_id = ANY(sqlc
 -- name: DeleteResourceEnvironmentDeployments :exec
 DELETE FROM deployment_requests WHERE resource_id = $1 AND environment_id = $2;
 
--- name: LockOrgVolumeStorage :exec
--- Orders the transactions that create or grow an organization's volumes.
-SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(org_id)::uuid::text));
-
 -- name: SetVolumeDeleteAfter :exec
 UPDATE resource_environments SET volume_delete_after = sqlc.narg(delete_after), updated_at = NOW()
 WHERE resource_id = sqlc.arg(volume_id) AND environment_id = sqlc.arg(environment_id);
 
 -- name: ListDueVolumes :many
-SELECT resource_id, environment_id FROM resource_environments
+-- The volumes whose retention has passed by now that come after the given one in deletion order.
+SELECT resource_id, environment_id, volume_delete_after::timestamptz AS delete_after FROM resource_environments
 WHERE volume_delete_after <= sqlc.arg(now)::timestamptz
-ORDER BY volume_delete_after, resource_id
-LIMIT sqlc.arg(max_rows);
+  AND (volume_delete_after, resource_id, environment_id) >
+      (sqlc.arg(after_delete_after)::timestamptz, sqlc.arg(after_resource_id)::uuid, sqlc.arg(after_environment_id)::uuid)
+ORDER BY volume_delete_after, resource_id, environment_id
+LIMIT sqlc.arg(max_volumes);
+
+-- name: GetAttachedVolumeID :one
+SELECT volume_id FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: DetachVolume :exec
+DELETE FROM volume_mounts WHERE resource_id = $1 AND environment_id = $2;
+
+-- name: GetVolumeUser :one
+SELECT r.id, r.slug, r.name, r.type FROM volume_mounts m
+JOIN resources r ON r.id = m.resource_id
+WHERE m.volume_id = $1 AND m.environment_id = $2;
+
+-- name: LockOrgVolumeStorage :exec
+-- Orders the transactions that create or grow an organization's volumes.
+SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(org_id)::uuid::text));
 
 -- name: SumOrgVolumeSize :one
 SELECT COALESCE(sum((re.spec->>'sizeGib')::bigint), 0)::bigint AS size_gib

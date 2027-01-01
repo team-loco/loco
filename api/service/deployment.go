@@ -373,6 +373,9 @@ func (s *DeploymentServer) deployOnce(
 	if err = rejectStorage(resource, errBucketDeploy, errVolumeDeploy); err != nil {
 		return nil, err
 	}
+	if req.GetSpec().GetService().GetVolume() != nil || req.GetSpec().GetJob().GetVolume() != nil {
+		return nil, errVolumeMount
+	}
 	d := deploymentRequest{
 		req: req, resource: resource, env: env, trigger: trigger, source: source, idem: idem,
 		savesPort: savesPort(req, source),

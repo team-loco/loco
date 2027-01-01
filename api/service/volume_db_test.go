@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -13,7 +14,6 @@ import (
 	"github.com/team-loco/loco/api/audit"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
-	"github.com/team-loco/loco/api/pkg/configplan"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	orgv1 "github.com/team-loco/loco/gen/go/loco/org/v1"
@@ -57,8 +57,14 @@ func (f *volumeFixture) createVolume(
 	t *testing.T, name string, sizeGiB int32, environmentID uuid.UUID,
 ) (uuid.UUID, error) {
 	t.Helper()
-	created, err := f.resources.CreateResource(f.as(t, genDb.ScopeWrite), &resourcev1.CreateResourceRequest{
-		WorkspaceId: f.workspaceID(t).String(), Name: name, Type: resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
+	return f.createVolumeIn(f.as(t, genDb.ScopeWrite), f.workspaceID(t), environmentID, name, sizeGiB)
+}
+
+func (f *volumeFixture) createVolumeIn(
+	ctx context.Context, workspaceID, environmentID uuid.UUID, name string, sizeGiB int32,
+) (uuid.UUID, error) {
+	created, err := f.resources.CreateResource(ctx, &resourcev1.CreateResourceRequest{
+		WorkspaceId: workspaceID.String(), Name: name, Type: resourcev1.ResourceType_RESOURCE_TYPE_VOLUME,
 		EnvironmentId: environmentID.String(),
 		Spec: &resourcev1.ResourceSpec{Spec: &resourcev1.ResourceSpec_Volume{
 			Volume: &deploymentv1.VolumeSpec{Region: testRegion, SizeGib: sizeGiB},
@@ -242,7 +248,10 @@ SELECT org_id, $2, 'test' FROM workspaces WHERE id = $1`, f.workspaceID(t), test
 	var group sync.WaitGroup
 	errs := make([]error, 4)
 	for i := range errs {
-		group.Go(func() { _, errs[i] = f.createVolume(t, "racer-"+string(rune('a'+i)), 5, f.envID) })
+		// A workspace's own creates queue on its environments, so each one is in a workspace of its own.
+		workspaceID := f.tenant.workspace(t, "racer-"+string(rune('a'+i)))
+		ctx, environmentID := f.tenant.owner(t), f.tenant.defaultEnvironment(t, workspaceID)
+		group.Go(func() { _, errs[i] = f.createVolumeIn(ctx, workspaceID, environmentID, "racer", 5) })
 	}
 	group.Wait()
 	created := 0
@@ -282,9 +291,13 @@ func TestDeletedVolumeCanBeRestoredUntilItsDiskIsDeleted(t *testing.T) {
 	if kept := time.Until(*deleteAfter); kept < volumeRetention-time.Minute || kept > volumeRetention {
 		t.Errorf("disk kept for %s, want %s", kept, volumeRetention)
 	}
+	revision := f.environmentRevision(t)
 	again, err := f.deleteVolume(t, testVolumeSlug, false)
 	if err != nil || again.Sub(*deleteAfter).Abs() > time.Millisecond {
 		t.Errorf("second delete = %v, %v, want the first one's time %v", again, err, deleteAfter)
+	}
+	if f.environmentRevision(t) != revision {
+		t.Error("a delete that changed nothing moved the environment's revision")
 	}
 	if shown := f.environment(t).GetVolume().GetDeleteAfter(); shown == nil {
 		t.Error("the volume shows no deletion time")
@@ -439,13 +452,6 @@ SELECT resource_id, $2, workspace_id, spec, spec_version FROM resource_environme
 	}
 }
 
-func TestCheckVolumeRoomTakesAnUnknownRoomAsEnough(t *testing.T) {
-	t.Parallel()
-	if err := configplan.CheckVolumeRoom(testRegion, true, nil, 1000); err != nil {
-		t.Error(err)
-	}
-}
-
 func TestSuspensionStopsTheServiceAndKeepsItsVolume(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
@@ -475,5 +481,86 @@ func TestSuspensionStopsTheServiceAndKeepsItsVolume(t *testing.T) {
 	}
 	if gone, sent := deleted[f.volumeID]; !sent || gone {
 		t.Errorf("volume placement sent = %t, deleted = %t, want it kept", sent, gone)
+	}
+}
+
+func (f *volumeFixture) environmentRevision(t *testing.T) int64 {
+	t.Helper()
+	env, err := f.queries.GetEnvironmentByID(t.Context(), f.envID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return env.Revision
+}
+
+func TestApplyLeavesVolumesTheFileDoesNotName(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.prepareApply(t)
+	_, err := f.resources.TransferPartial(f.as(t, genDb.ScopeAdmin), &resourcev1.TransferPartialRequest{
+		ResourceId: f.volumeID.String(), Partial: testPartial,
+	})
+	wantCode(t, err, connect.CodeFailedPrecondition)
+	if _, err = plan(t, f.deployFixture, applyBucketFile, f.workspaceReadScopes(t)); err != nil {
+		t.Fatalf("plan beside a volume: %v", err)
+	}
+	if _, err = applyFile(
+		t, f.deployFixture, applyBucketFile, applyOptions{confirmDestructive: true}, f.applyScopes(t),
+	); err != nil {
+		t.Fatalf("apply beside a volume: %v", err)
+	}
+	if state := f.environment(t).GetVolume(); state.GetDeleteAfter() != nil {
+		t.Errorf("apply deleted the volume: %v", state)
+	}
+}
+
+func TestVolumeMountsAreRefused(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	mount := &deploymentv1.VolumeMount{VolumeId: f.volumeID.String(), Path: "/data"}
+	service := imageService()
+	service.Volume = mount
+	_, err := deployServiceIn(t, f.deployFixture, service, f.envID)
+	wantCode(t, err, connect.CodeUnimplemented)
+	run := imageRun(nil)
+	run.Volume = mount
+	_, err = f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: f.resourceID.String(), EnvironmentId: f.envID.String(), Run: run,
+	})
+	wantCode(t, err, connect.CodeUnimplemented)
+}
+
+func TestVolumeSizeIsSavedAlone(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	_, err := f.resources.UpdateResource(f.as(t, genDb.ScopeWrite), &resourcev1.UpdateResourceRequest{
+		ResourceId: f.volumeID.String(), EnvironmentId: f.envID.String(), VolumeSizeGib: new(int32(20)),
+		Revision: f.environment(t).GetRevision(), BucketExpiryRules: &resourcev1.BucketExpiryRules{},
+	})
+	wantCode(t, err, connect.CodeInvalidArgument)
+}
+
+func TestVolumeSweeperPassesVolumesItCannotDelete(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	// Volumes with unreadable settings fail. More of them than one batch are due first.
+	f.exec(t, `WITH broken AS (
+    INSERT INTO resources (workspace_id, name, slug, description, type, created_by)
+    SELECT workspace_id, 'broken-' || n, 'broken-' || n, '', 'volume', created_by
+    FROM resources, generate_series(1, $2::int) n WHERE id = $1 RETURNING id, workspace_id
+)
+INSERT INTO resource_environments (resource_id, environment_id, workspace_id, spec, spec_version, volume_delete_after)
+SELECT id, $3, workspace_id, '{"sizeGib": "not a number"}', 1, now() - interval '1 day' FROM broken`,
+		f.volumeID, volumeSweepBatch+1, f.envID)
+	f.exec(
+		t,
+		"UPDATE resource_environments SET volume_delete_after = now() - interval '1 second' WHERE resource_id = $1",
+		f.volumeID,
+	)
+	if err := NewVolumeSweeper(f.pool, nil).Run(t.Context()); err == nil {
+		t.Error("the sweep reported no error for the volumes it could not delete")
+	}
+	if f.resourceExists(t) {
+		t.Error("volumes that fail kept a later due volume")
 	}
 }

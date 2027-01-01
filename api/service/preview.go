@@ -146,8 +146,8 @@ func previewSlugOf(env genDb.Environment) string {
 // previewSweepBatch is the number of expired previews a sweep lists at a time.
 const previewSweepBatch = 100
 
-// previewSweepMargin is the time before its deadline at which a sweep stops listing previews.
-const previewSweepMargin = time.Minute
+// sweepMargin is the time before its deadline at which a sweep stops listing what is due.
+const sweepMargin = time.Minute
 
 // PreviewSweeper tears down previews past their expiry.
 type PreviewSweeper struct {
@@ -171,7 +171,7 @@ func (s *PreviewSweeper) Run(ctx context.Context) error {
 		Now: now, AfterExpiresAt: time.Time{}, AfterID: uuid.Nil, MaxPreviews: previewSweepBatch,
 	}
 	var errs []error
-	for !hasDeadline || time.Until(deadline) > previewSweepMargin {
+	for !hasDeadline || time.Until(deadline) > sweepMargin {
 		expired, err := genDb.New(s.db).ListExpiredPreviews(ctx, params)
 		if err != nil {
 			return errors.Join(append(errs, fmt.Errorf("list expired previews: %w", err))...)

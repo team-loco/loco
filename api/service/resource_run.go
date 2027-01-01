@@ -28,6 +28,9 @@ func (s *ResourceServer) pinRunBuild(
 	resourceID uuid.UUID,
 	req *resourcev1.UpdateResourceRequest,
 ) (*deploymentv1.BuildSource, error) {
+	if req.GetRun().GetVolume() != nil {
+		return nil, errVolumeMount
+	}
 	environmentID, err := parseID("environment_id", req.GetEnvironmentId())
 	if err != nil {
 		return nil, err

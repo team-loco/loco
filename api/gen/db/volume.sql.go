@@ -105,24 +105,37 @@ func (q *Queries) GetVolumeUser(ctx context.Context, arg GetVolumeUserParams) (G
 }
 
 const listDueVolumes = `-- name: ListDueVolumes :many
-SELECT resource_id, environment_id FROM resource_environments
+SELECT resource_id, environment_id, volume_delete_after::timestamptz AS delete_after FROM resource_environments
 WHERE volume_delete_after <= $1::timestamptz
-ORDER BY volume_delete_after, resource_id
-LIMIT $2
+  AND (volume_delete_after, resource_id, environment_id) >
+      ($2::timestamptz, $3::uuid, $4::uuid)
+ORDER BY volume_delete_after, resource_id, environment_id
+LIMIT $5
 `
 
 type ListDueVolumesParams struct {
-	Now     time.Time `json:"now"`
-	MaxRows int32     `json:"maxRows"`
+	Now                time.Time `json:"now"`
+	AfterDeleteAfter   time.Time `json:"afterDeleteAfter"`
+	AfterResourceID    uuid.UUID `json:"afterResourceId"`
+	AfterEnvironmentID uuid.UUID `json:"afterEnvironmentId"`
+	MaxVolumes         int32     `json:"maxVolumes"`
 }
 
 type ListDueVolumesRow struct {
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
+	DeleteAfter   time.Time `json:"deleteAfter"`
 }
 
+// The volumes whose retention has passed by now that come after the given one in deletion order.
 func (q *Queries) ListDueVolumes(ctx context.Context, arg ListDueVolumesParams) ([]ListDueVolumesRow, error) {
-	rows, err := q.db.Query(ctx, listDueVolumes, arg.Now, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listDueVolumes,
+		arg.Now,
+		arg.AfterDeleteAfter,
+		arg.AfterResourceID,
+		arg.AfterEnvironmentID,
+		arg.MaxVolumes,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -130,7 +143,7 @@ func (q *Queries) ListDueVolumes(ctx context.Context, arg ListDueVolumesParams) 
 	var items []ListDueVolumesRow
 	for rows.Next() {
 		var i ListDueVolumesRow
-		if err := rows.Scan(&i.ResourceID, &i.EnvironmentID); err != nil {
+		if err := rows.Scan(&i.ResourceID, &i.EnvironmentID, &i.DeleteAfter); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

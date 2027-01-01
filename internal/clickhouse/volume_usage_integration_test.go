@@ -16,17 +16,17 @@ func TestLastVolumeUsageReadsEachVolumesLastMeasurement(t *testing.T) {
 		value                     float64
 		flags                     uint32
 	}{
-		{testWorkspaceID, mounted, volumeUsageMetric, 2 * time.Minute, 5, 0},
-		{testWorkspaceID, mounted, volumeUsageMetric, time.Minute, 7, 0},
-		{testWorkspaceID, mounted, volumeUsageMetric, 0, 0, noRecordedValueFlag},
 		{testWorkspaceID, mounted, volumeCapacityMetric, time.Minute, 100, 0},
-		{testWorkspaceID, detached, volumeUsageMetric, 50 * time.Hour, 1, 0},
-		{testWorkspaceID, detached, volumeUsageMetric, 49 * time.Hour, 3, 0},
+		{testWorkspaceID, mounted, volumeAvailableMetric, 2 * time.Minute, 95, 0},
+		{testWorkspaceID, mounted, volumeAvailableMetric, time.Minute, 93, 0},
+		{testWorkspaceID, mounted, volumeAvailableMetric, 0, 0, noRecordedValueFlag},
 		{testWorkspaceID, detached, volumeCapacityMetric, 49 * time.Hour, 50, 0},
+		{testWorkspaceID, detached, volumeAvailableMetric, 50 * time.Hour, 49, 0},
+		{testWorkspaceID, detached, volumeAvailableMetric, 49 * time.Hour, 47, 0},
 		{testWorkspaceID, unmeasured, volumeCapacityMetric, time.Minute, 50, 0},
-		{testWorkspaceID, other, volumeUsageMetric, time.Minute, 1, 0},
 		{testWorkspaceID, other, volumeCapacityMetric, time.Minute, 1, 0},
-		{"another-workspace", mounted, volumeUsageMetric, 0, 99, 0},
+		{testWorkspaceID, other, volumeAvailableMetric, time.Minute, 1, 0},
+		{"another-workspace", mounted, volumeAvailableMetric, 0, 1, 0},
 	} {
 		attributes := tenantAttributes(sample.workspace, testEnvironmentID, sample.volume)
 		attributes[retentionAttributeKey] = "30"
