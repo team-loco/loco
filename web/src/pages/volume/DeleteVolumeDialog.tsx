@@ -9,6 +9,15 @@ import { mayHaveBackups } from "@/lib/volume";
 /** Which delete the dialog confirms: one that can be restored, or one that can't. */
 export type VolumeDeletion = "retained" | "now";
 
+function deletionText(deletion: VolumeDeletion, env: string, kept: string, backups: boolean): string {
+	if (deletion === "now") {
+		const lost = backups ? "the volume, its files and its backups" : "the volume and its files";
+		return `Deletes ${lost} in ${env} right away. This can't be undone.`;
+	}
+	const text = `Deletes the volume and its files in ${env}. Loco keeps them for ${kept}, and you can restore the volume until then.`;
+	return backups ? `${text} Then its backups are deleted too.` : text;
+}
+
 /** Asks for the volume's name before deleting it. */
 export function DeleteVolumeDialog({
 	open,
@@ -32,10 +41,6 @@ export function DeleteVolumeDialog({
 	const retention = useVolumeRetention();
 	const kept = retention ?? "a limited time";
 	const hasBackups = mayHaveBackups(useVolumeBackups(resource.id, environmentId, open).data);
-	const now = hasBackups
-		? `Deletes the volume, its files and its backups in ${environmentName} right away. This can't be undone.`
-		: `Deletes the volume and its files in ${environmentName} right away. This can't be undone.`;
-	const retained = `Deletes the volume and its files in ${environmentName}. Loco keeps them for ${kept}, and you can restore the volume until then.`;
 	return (
 		<ConfirmDeleteDialog
 			open={open}
@@ -46,7 +51,7 @@ export function DeleteVolumeDialog({
 					{deletion === "now" ? " now" : ""}?
 				</>
 			}
-			text={deletion === "now" ? now : hasBackups ? `${retained} Then its backups are deleted too.` : retained}
+			text={deletionText(deletion, environmentName, kept, hasBackups)}
 			target={resource.name}
 			confirmLabel={deletion === "now" ? "Delete now" : "Delete volume"}
 			pending={pending}

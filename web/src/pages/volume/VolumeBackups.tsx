@@ -18,7 +18,7 @@ import { Notice } from "@/components/design/Notice";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { useOrgWorkspace } from "@/context/ContextProvider";
-import { useHeldReads } from "@/hooks/useHeldError";
+import { useHeldRead } from "@/hooks/useHeldError";
 import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { useVolumeBackups } from "@/hooks/useVolumeBackups";
 import { formatBinary } from "@/lib/bucket";
@@ -107,7 +107,9 @@ export function VolumeBackupsSection({
 	const [restoring, setRestoring] = useState<VolumeBackup | null>(null);
 	const query = useVolumeBackups(resource.id, env.id);
 	const regionsQuery = useQuery(listRegions, { environmentId: env.id });
-	const error = useHeldReads([query, regionsQuery]);
+	const backupsError = useHeldRead(query);
+	const regionError = useHeldRead(regionsQuery);
+	const error = backupsError ?? regionError;
 	const response = query.data;
 	const region: RegionInfo | undefined = regionsQuery.data?.regions.find((r) => r.region === spec.region);
 	const report = response?.backups;
@@ -132,7 +134,7 @@ export function VolumeBackupsSection({
 			{error !== null && (
 				<div className="px-5 pt-4 pb-1">
 					<PartialError
-						title="Couldn’t load backups"
+						title={backupsError === null ? "Couldn’t load the region’s status" : "Couldn’t load backups"}
 						error={error}
 						onRetry={async () => {
 							await Promise.all([query.refetch(), regionsQuery.refetch()]);

@@ -16,11 +16,10 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { resourcePath } from "@/lib/routes";
 import { configuredVolume, DEPLOY_OUTAGE, mountedVolume, volumeState } from "@/lib/volume";
+import { REFRESH_MS } from "@/pages/resource/model";
 
 import { AttachVolumeForm } from "./AttachVolumeForm";
 import { useAttachVolume } from "./useAttachVolume";
-
-const RESTORE_REFRESH_MS = 10_000;
 
 /**
  * The volume a service or job reads and writes in one environment. It saves on its own, apart from the
@@ -52,13 +51,7 @@ export function VolumeAttachment({
 	const volumeQuery = useQuery(
 		getResource,
 		{ key: { case: "resourceId", value: mount?.volumeId ?? "" } },
-		{
-			enabled: mount !== undefined,
-			refetchInterval: (query) => {
-				const volume = query.state.data?.resource;
-				return volume !== undefined && volumeState(volume, env.id)?.restoring === true ? RESTORE_REFRESH_MS : false;
-			},
-		},
+		{ enabled: mount !== undefined, refetchInterval: REFRESH_MS },
 	);
 	const volumeError = useHeldRead(volumeQuery);
 	const attached = mount === undefined ? undefined : volumeQuery.data?.resource;

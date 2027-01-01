@@ -1,7 +1,7 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import {
 	ListVolumeBackupsResponseSchema,
@@ -11,7 +11,9 @@ import {
 	ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
+import { REFRESH_MS } from "@/pages/resource/model";
 
+import { holdIntervals } from "../fixture";
 import { renderResource, settingsFixture } from "../settings/settings-fixture";
 
 const ROUTE = "/org/org-1/wks/ws-1/resource/res-1?env=production";
@@ -223,6 +225,33 @@ for (const [who, scopes, reason] of [
 test("a volume being restored says its files are on the way", async () => {
 	await renderResource(fixture(undefined, { restoring: true }), { route: ROUTE });
 	await expect.element(page.getByText("Restoring files", { exact: true })).toBeVisible();
+});
+
+test("the restoring notice goes away once the volume is restored", async () => {
+	holdIntervals();
+	const result = fixture();
+	let restoring = true;
+	result.api.on(ResourceService, {
+		getResource: () => ({ resource: volume("res-1", "pgdata", { restoring }) }),
+	});
+	await renderResource(result, { route: ROUTE });
+	const notice = page.getByText("Restoring files", { exact: true });
+	await expect.element(notice).toBeVisible();
+	restoring = false;
+	await vi.advanceTimersByTimeAsync(REFRESH_MS);
+	await expect.element(notice).not.toBeInTheDocument();
+});
+
+test("a failed region read is named and leaves the backups listed", async () => {
+	const result = fixture();
+	result.api.on(ResourceService, {
+		listRegions: () => {
+			throw new ConnectError("unavailable", Code.Unavailable);
+		},
+	});
+	await renderResource(result, { route: ROUTE });
+	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load the region’s status");
+	await expect.element(restoreButtons()).toHaveLength(2);
 });
 
 for (const [when, response, says] of [
