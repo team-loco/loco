@@ -124,7 +124,7 @@ async function setup(
 			listDeployments: () => ({ deployments: [deployment] }),
 			getDeployment: () => ({ deployment }),
 		})
-		.on(EventService, { listEvents: () => ({ events: [] }), async *streamEvents() {} })
+		.on(EventService, { listEvents: () => ({ events: [] }) })
 		.on(SecretService, { listSecrets: () => ({ secrets: [] }) });
 	return await renderConsole(
 		<Routes>

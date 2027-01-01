@@ -40,9 +40,8 @@ import { errorKind } from "@/lib/error-handler";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useOrgFilterChoices } from "@/hooks/useOrgFilterChoices";
 import { useNow } from "@/hooks/useNow";
-import { useAuditSubscription } from "@/hooks/useEventSubscription";
+import { useNewRows } from "@/hooks/useNewRows";
 import { EventStreamNotice } from "@/components/design/EventStreamNotice";
-import { useCoalescedRefresh } from "@/hooks/useCoalescedRefresh";
 import { useTokenPage } from "@/hooks/useTokenPage";
 import { type TimeWindow, msParser } from "@/lib/obs-time";
 import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
@@ -185,10 +184,19 @@ export function Audit({ system = false }: { system?: boolean }) {
 	const filtersValidated = !choicesLoading;
 	const detailsReady = !(params.res || params.env) || !selectedDetails.isLoading;
 	const enabled = targetExists && filtersValidated && detailsReady;
-	const { query, nextPageToken, total } = useTokenPage(method, input, stack, {
-		enabled,
-	});
-	const refresh = useCoalescedRefresh(
+	const { query, nextPageToken, total } = useTokenPage(
+		method,
+		{ ...input, includeFollowCursor: true },
+		stack,
+		{ enabled },
+		input,
+	);
+	const freshHistory = query.isSuccess && query.isFetchedAfterMount;
+	const following = useNewRows(
+		method,
+		input,
+		live && enabled,
+		freshHistory ? query.data.followCursor : "",
 		async () => {
 			await queryClient.invalidateQueries({
 				queryKey: system
@@ -196,26 +204,6 @@ export function Audit({ system = false }: { system?: boolean }) {
 					: createConnectQueryKey({ schema: listAudit, cardinality: "finite" }),
 			});
 		},
-		2_000,
-		live && enabled,
-		filterKey,
-	);
-	const freshHistory = query.isSuccess && query.isFetchedAfterMount;
-	const subscription = useAuditSubscription(
-		{
-			orgId,
-			workspaceId,
-			resourceId,
-			environmentId,
-			installationOnly,
-			startTime: input.startTime,
-		},
-		live && enabled,
-		freshHistory ? query.data.streamCursor : "",
-		() => {
-			refresh();
-		},
-		system,
 	);
 	const members = useTanstackQuery({
 		...orgMembersOptions(transport, orgId),
@@ -342,7 +330,7 @@ export function Audit({ system = false }: { system?: boolean }) {
 					</>
 				}
 			/>
-			<EventStreamNotice error={subscription.error} onRetry={subscription.retry} />
+			<EventStreamNotice error={following.error} onRetry={following.retry} />
 			{loadError !== null && (
 				<ErrorState error={loadError} what="the audit log" rpc={method} scope={deniedScope} onRetry={query.refetch} />
 			)}

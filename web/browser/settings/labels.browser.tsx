@@ -106,13 +106,7 @@ const discard = () => page.getByRole("button", { name: "Discard", exact: true })
 test("settings mounting during navigation preserves the destination URL", async () => {
 	await page.viewport(1280, 900);
 	const api = fixture().on(AuditService, { listAudit: () => ({ records: [] }) });
-	const events = api.hold<never>();
-	api.on(EventService, {
-		listEvents: () => ({ events: [] }),
-		async *streamEvents() {
-			yield await events.response;
-		},
-	});
+	api.on(EventService, { listEvents: () => ({ events: [] }) });
 	const sibling = { ...workspace, name: "sibling" };
 	const other = { ...workspace, id: "ws-other", name: "other" };
 	api.on(WorkspaceService, {

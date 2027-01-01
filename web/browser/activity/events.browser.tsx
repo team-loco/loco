@@ -11,7 +11,8 @@ import { page, userEvent } from "vitest/browser";
 import { Observability } from "@/pages/Observability";
 import { useEnvironmentInUrl } from "@/hooks/useEnvironment";
 import { Webhooks } from "@/pages/Webhooks";
-import { renderConsole } from "../fixture";
+import { NEW_ROWS_CHECK_MS } from "@/hooks/useNewRows";
+import { holdIntervals, renderConsole } from "../fixture";
 import { base, events, eventsApi, message } from "./activity-fixture";
 
 function RoutedPages() {
@@ -32,6 +33,10 @@ async function setup(api = eventsApi(), query = "&live=0") {
 		path: "/org/:orgId/wks/:workspaceId/*",
 	});
 }
+const viewChecks = (api: ReturnType<typeof eventsApi>) =>
+	api.requests(EventService, "listEvents").filter((r) => r.followCursor !== "" && r.types.length === 0);
+const pageReads = (api: ReturnType<typeof eventsApi>) =>
+	api.requests(EventService, "listEvents").filter((r) => r.followCursor === "" && r.pageSize === 25);
 const region = () => page.getByRole("region", { name: "Events", exact: true });
 const degraded = () => region().getByRole("row", { name: "Degraded in us-ca-1", exact: true });
 const drawer = () => page.getByRole("dialog", { name: "Degraded in us-ca-1", exact: true });
@@ -85,17 +90,17 @@ test("lists the deploy cancel and job run events recorded with the environment",
 	const api = eventsApi().on(EventService, {
 		listEvents: ({ types }) => {
 			const listed = recorded.filter((event) => types.length === 0 || types.includes(event.type));
-			return { events: listed, totalCount: listed.length, streamCursor: "cursor-1" };
+			return { events: listed, totalCount: listed.length, followCursor: "cursor-1" };
 		},
 	});
 	await setup(api, "");
 	for (const name of Object.values(titles))
 		await expect.element(region().getByRole("row", { name, exact: true })).toBeVisible();
-	const lists = api.requests(EventService, "listEvents");
+	const lists = api.requests(EventService, "listEvents").filter((request) => request.followCursor === "");
 	expect(lists.map((request) => request.types)).toEqual(lists.map(() => []));
-	// The shell's deploy toasts stream their own types beside the view's stream.
+	// The shell's deploy toasts check their own types beside the view's check.
 	await expect
-		.poll(() => api.requests(EventService, "streamEvents").some((request) => request.types.length === 0))
+		.poll(() => api.requests(EventService, "listEvents").some((r) => r.followCursor !== "" && r.types.length === 0))
 		.toBe(true);
 });
 
@@ -240,12 +245,12 @@ test("a failed history read stays visible through retry and the display clock do
 		await setup(api);
 		const error = page.getByRole("alert").filter({ hasText: "Couldn’t load events" });
 		await expect.element(error).toBeVisible();
-		const count = api.requests(EventService, "listEvents").length;
+		const count = pageReads(api).length;
 		await vi.advanceTimersByTimeAsync(31000);
-		expect(api.requests(EventService, "listEvents")).toHaveLength(count);
+		expect(pageReads(api)).toHaveLength(count);
 		retry = true;
 		await error.getByRole("button", { name: "Retry", exact: true }).click();
-		await expect.poll(() => api.requests(EventService, "listEvents").length).toBeGreaterThan(count);
+		await expect.poll(() => pageReads(api).length).toBeGreaterThan(count);
 		await expect.element(error).toBeVisible();
 		held.release({ events });
 		await expect.element(degraded()).toHaveLength(2);
@@ -271,53 +276,218 @@ test("Subscribe opens the real webhook form and canceling does not reopen it on 
 	await expect.element(drawer()).toBeVisible();
 });
 
-test("a refused event stream preserves history and reconnects explicitly", async () => {
+const nextCheck = async () => await vi.advanceTimersByTimeAsync(NEW_ROWS_CHECK_MS);
+const disconnected = () => page.getByRole("status").filter({ hasText: "Live updates disconnected" });
+
+test("a refused check keeps the history, waits for the next check and Reconnect checks at once", async () => {
+	holdIntervals();
 	const api = eventsApi();
-	const held = api.hold<{ events: typeof events; cursor: string }>();
 	let refused = true;
 	api.on(EventService, {
-		listEvents: () => ({ events, totalCount: 5, streamCursor: "event-cursor" }),
-		async *streamEvents() {
-			if (refused) throw new ConnectError("HTTP 403: Event stream refused", Code.PermissionDenied);
-			yield { events: [], cursor: "event-cursor" };
-			yield await held.response;
+		listEvents: ({ followCursor }) => {
+			if (followCursor === "") return { events, totalCount: 5, followCursor: "event-cursor" };
+			if (refused) throw new ConnectError("HTTP 403: Event check refused", Code.PermissionDenied);
+			return { followCursor: "event-cursor" };
 		},
 	});
 	await setup(api, "");
-	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
-	await expect.element(notice).toMatchTextContent("HTTP 403");
+	await expect.element(disconnected()).toMatchTextContent("HTTP 403");
 	await expect.element(region().getByRole("row", { name: "Deploy ready in us-ca-1", exact: true })).toBeVisible();
-	const count = api.requests(EventService, "streamEvents").length;
+	await vi.advanceTimersByTimeAsync(NEW_ROWS_CHECK_MS - 100);
+	expect(viewChecks(api)).toHaveLength(1);
+	await vi.advanceTimersByTimeAsync(100);
+	await expect.poll(() => viewChecks(api).length).toBe(2);
+	await expect.element(disconnected()).toBeVisible();
 	refused = false;
-	await notice.getByRole("button", { name: "Reconnect", exact: true }).click();
-	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(count);
-	await expect.element(notice).not.toBeInTheDocument();
+	await disconnected().getByRole("button", { name: "Reconnect", exact: true }).click();
+	await expect.element(disconnected()).not.toBeInTheDocument();
+	expect(viewChecks(api)).toHaveLength(3);
 });
 
-test("a failed event stream reconnects when the browser comes back online", async () => {
+test("a failed check runs again when the browser comes back online", async () => {
 	const api = eventsApi();
 	let refused = true;
 	api.on(EventService, {
-		listEvents: () => ({ events, totalCount: 5, streamCursor: "event-cursor" }),
-		async *streamEvents() {
+		listEvents: ({ followCursor }) => {
+			if (followCursor === "") return { events, totalCount: 5, followCursor: "event-cursor" };
 			if (refused) throw new ConnectError("Failed to fetch", Code.Unavailable);
-			yield { events: [], cursor: "event-cursor" };
-			yield await api.hold<{ events: typeof events; cursor: string }>().response;
+			return { followCursor: "event-cursor" };
 		},
 	});
 	await setup(api, "");
-	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
-	await expect.element(notice).toBeVisible();
-	await expect.poll(() => api.requests(EventService, "streamEvents").length, { timeout: 5_000 }).toBe(4);
-	const count = api.requests(EventService, "streamEvents").length;
+	await expect.element(disconnected()).toBeVisible();
 	refused = false;
 	onlineManager.setOnline(false);
 	onTestFinished(() => {
 		onlineManager.setOnline(true);
 	});
 	onlineManager.setOnline(true);
-	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(count);
-	await expect.element(notice).not.toBeInTheDocument();
+	await expect.element(disconnected()).not.toBeInTheDocument();
+});
+
+test("the first page lists again only when a check finds an event", async () => {
+	holdIntervals();
+	let saved: typeof events = [];
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ followCursor }) =>
+			followCursor === ""
+				? { events: [...saved, ...events], totalCount: 5, followCursor: "cursor-1" }
+				: { events: saved, followCursor: "cursor-2" },
+	});
+	await setup(api, "");
+	await expect.poll(() => viewChecks(api).length).toBe(1);
+	const reads = pageReads(api).length;
+	await nextCheck();
+	await expect.poll(() => viewChecks(api).length).toBe(2);
+	expect(viewChecks(api).map((r) => r.followCursor)).toEqual(["cursor-1", "cursor-2"]);
+	expect(pageReads(api)).toHaveLength(reads);
+	saved = [{ ...events[2]!, id: "event-new", title: "Deploy ready in us-va-1" }];
+	await nextCheck();
+	await expect.element(region().getByRole("row", { name: "Deploy ready in us-va-1", exact: true })).toBeVisible();
+});
+
+test("an event saved while paused shows once the page is live again", async () => {
+	holdIntervals();
+	let saved: typeof events = [];
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ followCursor }) =>
+			followCursor === ""
+				? { events: [...saved, ...events], totalCount: 5, followCursor: "cursor-1" }
+				: { events: saved, followCursor: "cursor-2" },
+	});
+	await setup(api, "");
+	await expect.poll(() => viewChecks(api).length).toBe(1);
+	await page.getByRole("button", { name: "Pause", exact: true }).click();
+	saved = [{ ...events[2]!, id: "event-new", title: "Deploy ready in us-va-1" }];
+	await vi.advanceTimersByTimeAsync(3 * NEW_ROWS_CHECK_MS);
+	expect(viewChecks(api)).toHaveLength(1);
+	const arrived = region().getByRole("row", { name: "Deploy ready in us-va-1", exact: true });
+	await expect.element(arrived).not.toBeInTheDocument();
+	await page.getByRole("button", { name: "Live", exact: true }).click();
+	await expect.element(arrived).toBeVisible();
+	expect(viewChecks(api)[1]!.followCursor).toBe("cursor-2");
+});
+
+test("an event found by a check that Pause overtakes still shows", async () => {
+	holdIntervals();
+	const api = eventsApi();
+	const held = api.hold<{ events: typeof events; followCursor: string }>();
+	const found = [{ ...events[2]!, id: "event-new", title: "Deploy ready in us-va-1" }];
+	let arrived: typeof events = [];
+	api.on(EventService, {
+		listEvents: async ({ followCursor, types }) => {
+			if (followCursor === "") return { events: [...arrived, ...events], totalCount: 5, followCursor: "cursor-1" };
+			return types.length > 0 ? { followCursor } : await held.response;
+		},
+	});
+	await setup(api, "");
+	await expect.poll(() => viewChecks(api).length).toBe(1);
+	await page.getByRole("button", { name: "Pause", exact: true }).click();
+	await expect.element(page.getByRole("button", { name: "Live", exact: true })).toBeVisible();
+	arrived = found;
+	held.release({ events: found, followCursor: "cursor-2" });
+	await expect.element(region().getByRole("row", { name: "Deploy ready in us-va-1", exact: true })).toBeVisible();
+});
+
+test("a check reads on at once while more rows wait, up to ten reads", async () => {
+	holdIntervals();
+	let waiting = 12;
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ followCursor, types }) => {
+			if (followCursor === "") return { events, totalCount: 5, followCursor: "cursor" };
+			if (types.length > 0) return { followCursor };
+			waiting -= 1;
+			return { followCursor: `cursor-${waiting}`, more: waiting > 0 };
+		},
+	});
+	await setup(api, "");
+	await expect.poll(() => viewChecks(api).length).toBe(10);
+	await vi.advanceTimersByTimeAsync(NEW_ROWS_CHECK_MS - 100);
+	expect(viewChecks(api)).toHaveLength(10);
+	await vi.advanceTimersByTimeAsync(100);
+	await expect.poll(() => viewChecks(api).length).toBe(12);
+	expect(viewChecks(api).at(-1)!.followCursor).toBe("cursor-1");
+});
+
+test("the first page lists again when the API asks for a reload", async () => {
+	holdIntervals();
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ followCursor }) =>
+			followCursor === "before-failover"
+				? { reload: true, followCursor: "after-failover" }
+				: { events, totalCount: 5, followCursor: "before-failover" },
+	});
+	await setup(api, "");
+	await expect.poll(() => pageReads(api).length).toBe(2);
+	await nextCheck();
+	await expect.poll(() => viewChecks(api).at(-1)?.followCursor).toBe("after-failover");
+});
+
+test("an older page lists its rows again when the API asks for a reload", async () => {
+	holdIntervals();
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ followCursor }) => {
+			if (followCursor === "") return { events, totalCount: 50, nextPageToken: "older", followCursor: "cursor-1" };
+			return followCursor === "cursor-1" ? { reload: true, followCursor: "cursor-2" } : { followCursor };
+		},
+	});
+	await setup(api, "&live=0");
+	await region().getByRole("button", { name: "Next page", exact: true }).click();
+	await expect.element(region().getByText("Page 2", { exact: true })).toBeVisible();
+	const older = () => pageReads(api).filter((r) => r.pageToken === "older").length;
+	await expect.poll(older).toBe(1);
+	await page.getByRole("button", { name: "Live", exact: true }).click();
+	await expect.poll(older).toBe(2);
+});
+
+test("an older page counts new events under its filter, refreshes its totals and keeps its rows", async () => {
+	holdIntervals();
+	let arrived = 0;
+	const api = eventsApi().on(EventService, {
+		listEvents: ({ followCursor, includeTotalCount }) => {
+			if (followCursor === "")
+				return { events, totalCount: 50 + arrived, nextPageToken: "older", followCursor: "cursor-1" };
+			if (includeTotalCount) return { totalCount: arrived, followCursor: "cursor-2" };
+			return { events: events.slice(0, arrived), followCursor: "cursor-2" };
+		},
+	});
+	await setup(api, "&q=region%3Aus-ca-1");
+	await region().getByRole("button", { name: "Next page", exact: true }).click();
+	await expect.element(region().getByText("Page 2", { exact: true })).toBeVisible();
+	await expect.poll(() => viewChecks(api).some((r) => r.includeTotalCount)).toBe(true);
+	const reads = pageReads(api).length;
+	arrived = 2;
+	await nextCheck();
+	await expect.element(region().getByRole("button", { name: "2 new events" })).toBeVisible();
+	await expect.element(region().getByRole("button", { name: /^All/ })).toHaveTextContent("All52");
+	expect(pageReads(api)).toHaveLength(reads);
+	expect(viewChecks(api).findLast((r) => r.includeTotalCount)).toMatchObject({
+		followCursor: "cursor-1",
+		filter: { regions: ["us-ca-1"] },
+	});
+});
+
+test("a hidden tab checks for nothing", async () => {
+	holdIntervals();
+	const api = eventsApi().on(EventService, {
+		listEvents: () => ({ events: [], followCursor: "cursor-1" }),
+	});
+	await setup(api, "");
+	await expect.poll(() => viewChecks(api).length).toBe(1);
+	await nextCheck();
+	await expect.poll(() => viewChecks(api).length).toBe(2);
+	const spies = [
+		vi.spyOn(document, "hidden", "get").mockReturnValue(true),
+		vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden"),
+	];
+	onTestFinished(() => {
+		for (const spy of spies) spy.mockRestore();
+	});
+	window.dispatchEvent(new Event("visibilitychange"));
+	document.dispatchEvent(new Event("visibilitychange"));
+	const before = api.requests(EventService, "listEvents").length;
+	await vi.advanceTimersByTimeAsync(3 * NEW_ROWS_CHECK_MS);
+	expect(api.requests(EventService, "listEvents")).toHaveLength(before);
 });
 
 test("a bookmarked free-text or negated query does not apply", async () => {

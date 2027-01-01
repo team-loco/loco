@@ -1,6 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
-import { EventService } from "@gen/loco/event/v1/event_pb";
 import { expect, test } from "vitest";
 import { page } from "vitest/browser";
 import { renderResource, resourceFixture } from "./resource-fixture";
@@ -12,18 +11,12 @@ test("an idle resource page polls its deployment list once and leaves a watched 
 	const fixture = resourceFixture();
 	const { api, state } = fixture;
 	const idle = api.hold<never>();
-	api
-		.on(EventService, {
-			async *streamEvents() {
-				yield await idle.response;
-			},
-		})
-		.on(DeploymentService, {
-			async *watchDeployment({ deploymentId }) {
-				yield { deployment: state.deployments.find((d) => d.id === deploymentId), activity: [] };
-				await idle.response;
-			},
-		});
+	api.on(DeploymentService, {
+		async *watchDeployment({ deploymentId }) {
+			yield { deployment: state.deployments.find((d) => d.id === deploymentId), activity: [] };
+			await idle.response;
+		},
+	});
 	await renderResource(fixture);
 	await expect.element(page.getByRole("region", { name: "Metrics", exact: true })).toBeVisible();
 	await expect.poll(() => api.requests(DeploymentService, "watchDeployment").length).toBeGreaterThan(0);
@@ -47,23 +40,17 @@ test("a deployment whose first read failed is read again by the poll", async () 
 	const { api, state } = fixture;
 	const idle = api.hold<never>();
 	let reads = 0;
-	api
-		.on(EventService, {
-			async *streamEvents() {
-				yield await idle.response;
-			},
-		})
-		.on(DeploymentService, {
-			getDeployment: ({ deploymentId }) => {
-				reads += 1;
-				if (reads === 1) throw new ConnectError("unavailable", Code.Unavailable);
-				return { deployment: state.deployments.find((d) => d.id === deploymentId) };
-			},
-			async *watchDeployment({ deploymentId }) {
-				yield { deployment: state.deployments.find((d) => d.id === deploymentId), activity: [] };
-				await idle.response;
-			},
-		});
+	api.on(DeploymentService, {
+		getDeployment: ({ deploymentId }) => {
+			reads += 1;
+			if (reads === 1) throw new ConnectError("unavailable", Code.Unavailable);
+			return { deployment: state.deployments.find((d) => d.id === deploymentId) };
+		},
+		async *watchDeployment({ deploymentId }) {
+			yield { deployment: state.deployments.find((d) => d.id === deploymentId), activity: [] };
+			await idle.response;
+		},
+	});
 	await renderResource(fixture);
 	await expect.poll(() => reads, { timeout: POLL_WINDOW_MS }).toBeGreaterThan(1);
 }, 40_000);

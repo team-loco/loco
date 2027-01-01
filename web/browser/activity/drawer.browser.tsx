@@ -17,7 +17,7 @@ import {
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test, vi, onTestFinished } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { renderConsole } from "../fixture";
+import { holdIntervals, renderConsole } from "../fixture";
 import { toast } from "@/lib/toast";
 import { base, eventsApi } from "./activity-fixture";
 
@@ -104,7 +104,7 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	const { api } = drawerApi();
 	const { router } = await setup(api);
 	await expect.element(page.getByRole("heading", { name: "Workspace", exact: true })).toBeVisible();
-	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
+	await expect.poll(() => api.requests(EventService, "listEvents").length).toBeGreaterThan(0);
 	await page.getByRole("button", { name: /Owner$/ }).click();
 	await expect.element(page.getByRole("menuitem", { name: "Account settings", exact: true })).toBeVisible();
 	await userEvent.keyboard("{Escape}");
@@ -140,50 +140,40 @@ test("the activity drawer defers deployment reads, pages cards and filters by wa
 	await expect.element(scoped).not.toBeInTheDocument();
 });
 
-test("the deploy stream resumes from the cursor of the history read, not from the browser clock", async () => {
+test("deploy checks start from the API's cursor and a failed one is repeated from the same cursor", async () => {
+	holdIntervals();
 	const { api } = drawerApi();
-	api.on(EventService, { listEvents: () => ({ events: [], streamCursor: "boundary-7" }) });
-	await setup(api);
-	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
-	expect(api.requests(EventService, "streamEvents")[0]).toMatchObject({ cursor: "boundary-7", environmentId: "env-1" });
-	expect(api.requests(EventService, "streamEvents")[0]!.startTime).toBeUndefined();
-});
-
-test("a reconnect resumes from the first history read without reading history again", async () => {
-	const { api } = drawerApi();
-	const first = api.hold<never>();
-	let opened = 0;
+	let failed = false;
 	api.on(EventService, {
-		listEvents: () => ({ events: [], streamCursor: "boundary-7" }),
-		async *streamEvents() {
-			opened += 1;
-			if (opened === 1) yield await first.response;
+		listEvents: ({ followCursor }) => {
+			if (followCursor !== "" && !failed) {
+				failed = true;
+				throw new ConnectError("dropped", Code.Unavailable);
+			}
+			return { events: [], followCursor: "boundary-7" };
 		},
 	});
 	await setup(api);
-	await expect.poll(() => opened).toBe(1);
-	// The retry delay is a timer started when the stream drops, so the clock is faked from just before the drop.
-	vi.useFakeTimers({ toFake: ["setTimeout"] });
-	try {
-		first.fail(new ConnectError("dropped", Code.Unavailable));
-		await vi.advanceTimersByTimeAsync(15_000);
-	} finally {
-		vi.useRealTimers();
+	const checks = () => api.requests(EventService, "listEvents").filter((request) => request.followCursor !== "");
+	await expect.poll(() => api.requests(EventService, "listEvents").length).toBe(1);
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.poll(() => checks().length).toBe(1);
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.poll(() => checks().length).toBe(2);
+	for (const check of checks()) {
+		expect(check).toMatchObject({ followCursor: "boundary-7", environmentId: "env-1" });
+		expect(check.types).toContain("deployment.failed");
+		expect(check.startTime).toBeUndefined();
 	}
-	await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(1);
-	expect(api.requests(EventService, "streamEvents").map((request) => request.cursor)).toEqual([
-		"boundary-7",
-		"boundary-7",
-	]);
 	expect(api.requests(EventService, "listEvents").filter((request) => request.pageSize === 1)).toHaveLength(1);
 });
 
 test("a tab that becomes visible refetches deployments after the new history position is known", async () => {
 	const { api } = drawerApi();
-	const boundary = api.hold<{ events: never[]; streamCursor: string }>();
+	const boundary = api.hold<{ events: never[]; followCursor: string }>();
 	let held = false;
 	api.on(EventService, {
-		listEvents: async () => (held ? await boundary.response : { events: [], streamCursor: "boundary-1" }),
+		listEvents: async () => (held ? await boundary.response : { events: [], followCursor: "boundary-1" }),
 	});
 	await setup(api, "&activity=");
 	await expect.element(drawer()).toBeVisible();
@@ -201,11 +191,28 @@ test("a tab that becomes visible refetches deployments after the new history pos
 	await expect.poll(() => api.requests(EventService, "listEvents").length).toBeGreaterThan(0);
 	await new Promise((resolve) => setTimeout(resolve, 300));
 	expect(api.requests(DeploymentService, "listDeployments")).toHaveLength(before);
-	boundary.release({ events: [], streamCursor: "boundary-2" });
+	boundary.release({ events: [], followCursor: "boundary-2" });
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
+});
+
+test("a tab opened in the background refetches deployments when it is first shown", async () => {
+	const { api } = drawerApi();
+	api.on(EventService, { listEvents: () => ({ events: [], followCursor: "boundary-1" }) });
+	const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+	onTestFinished(() => {
+		hidden.mockRestore();
+	});
+	await setup(api, "&activity=");
+	await expect.element(drawer()).toBeVisible();
+	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(0);
+	const before = api.requests(DeploymentService, "listDeployments").length;
+	hidden.mockReturnValue(false);
+	document.dispatchEvent(new Event("visibilitychange"));
 	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
 });
 
 test("deployments refetch once a failed first history read succeeds on retry", async () => {
+	holdIntervals();
 	const { api } = drawerApi();
 	const first = api.hold<never>();
 	let reads = 0;
@@ -213,21 +220,20 @@ test("deployments refetch once a failed first history read succeeds on retry", a
 		listEvents: async (request) => {
 			const boundaryRead = request.pageSize === 1 && request.types.length === 0 && !request.includeFacets;
 			if (boundaryRead && (reads += 1) === 1) return await first.response;
-			return { events: [], streamCursor: "boundary-9" };
+			return { events: [], followCursor: "boundary-9" };
 		},
 	});
 	await setup(api, "&activity=");
 	await expect.poll(() => reads).toBe(1);
 	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(0);
 	const before = api.requests(DeploymentService, "listDeployments").length;
-	vi.useFakeTimers({ toFake: ["setTimeout"] });
-	try {
-		first.fail(new ConnectError("unavailable", Code.Unavailable));
-		await vi.advanceTimersByTimeAsync(15_000);
-	} finally {
-		vi.useRealTimers();
-	}
-	await expect.poll(() => reads).toBe(2);
+	first.fail(new ConnectError("unavailable", Code.Unavailable));
+	await expect
+		.poll(async () => {
+			await vi.advanceTimersByTimeAsync(5_000);
+			return reads;
+		})
+		.toBeGreaterThan(1);
 	await expect.poll(() => api.requests(DeploymentService, "listDeployments").length).toBeGreaterThan(before);
 });
 
@@ -613,38 +619,35 @@ test("warning toasts expire while failed deployments persist", async () => {
 	vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
 	try {
 		const { api, deployments } = drawerApi();
-		const batch = api.hold<{ events: Event[]; cursor: string }>();
-		const end = api.hold<{ events: Event[]; cursor: string }>();
+		let saved: Event[] = [];
 		api.on(EventService, {
-			async *streamEvents(request) {
-				if (!request.types.includes("deployment.created")) return;
-				yield await batch.response;
-				yield await end.response;
-			},
+			listEvents: ({ followCursor }) => ({
+				events: followCursor === "" ? [] : saved,
+				followCursor: "cursor",
+			}),
 		});
 		await setup(api);
-		await expect.poll(() => api.requests(EventService, "streamEvents").length).toBeGreaterThan(0);
+		await expect.poll(() => api.requests(EventService, "listEvents").length).toBeGreaterThan(0);
 		deployments[1]!.status = DeploymentStatus.FAILED;
 		deployments[1]!.updatedAt = timestampFromMs(Date.now());
-		batch.release({
-			events: [
-				create(EventSchema, {
-					type: "deployment.failed",
-					resourceId: "res-2",
-					environmentId: "env-1",
-				}),
-				create(EventSchema, {
-					id: "degraded",
-					type: "resource.degraded",
-					resourceId: "res-3",
-					resourceName: "svc-3",
-					environmentId: "env-1",
-					reason: "out_of_memory",
-					message: "The service ran out of memory.",
-				}),
-			],
-			cursor: "cursor",
-		});
+		saved = [
+			create(EventSchema, {
+				id: "degraded",
+				type: "resource.degraded",
+				resourceId: "res-3",
+				resourceName: "svc-3",
+				environmentId: "env-1",
+				reason: "out_of_memory",
+				message: "The service ran out of memory.",
+			}),
+			create(EventSchema, {
+				type: "deployment.failed",
+				resourceId: "res-2",
+				environmentId: "env-1",
+			}),
+		];
+		await vi.advanceTimersByTimeAsync(5_000);
+		saved = [];
 		const warning = page.getByText("The service ran out of memory.", { exact: true });
 		const failure = page.getByText("svc-2 deploy failed", { exact: false });
 		await expect.element(warning).toBeVisible();

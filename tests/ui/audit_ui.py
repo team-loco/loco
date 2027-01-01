@@ -4,11 +4,10 @@ from pathlib import Path
 
 from harness import (
     call,
-    event_stream_input,
     evidence,
+    expect_check,
     expect_rpc,
     load_state,
-    observe_event_batches,
     open_page as new_page,
     repo,
     session,
@@ -83,15 +82,10 @@ out.mkdir(parents=True, exist_ok=True)
 
 def open_page(browser, user, path=None):
     context, page, errors = new_page(browser, user, state=state)
-    observe_event_batches(page)
     calls = []
 
     def record(response):
-        # Streams send an enveloped body, not JSON; only unary calls are recorded.
-        unary = response.request.headers.get("content-type", "").startswith(
-            "application/json"
-        )
-        if "/loco." in response.url and unary:
+        if "/loco." in response.url:
             calls.append(
                 {
                     "method": response.url.rsplit("/", 1)[-1],
@@ -196,7 +190,7 @@ with session(out) as browser:
     page.get_by_role("button", name="Newest events", exact=True).click()
     expect(rows).to_have_count(50)
 
-    with page.expect_request(lambda request: request.url.endswith("/StreamAudit")):
+    with expect_check(page, "ListAudit"):
         page.get_by_role("button", name="Live", exact=True).click()
     expect(page).to_have_url(re.compile(r"[?&]live=1"))
     call(
@@ -212,27 +206,18 @@ with session(out) as browser:
 VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object('name','late audit transaction'),NOW()-INTERVAL '2 minutes');""",
     )
     expect(events).to_contain_text("late audit transaction", timeout=15000)
-    # Pause after the real batch arrives, before its delayed history refresh can run.
-    paused_id = sql(
+    page.get_by_role("button", name="Pause", exact=True).click()
+    sql(
         state,
         f"""INSERT INTO audit_log(action,org_id,workspace_id,principal_type,credential_type,data)
-VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object('name','paused audit update')) RETURNING id;""",
-    ).strip()
-    page.wait_for_function(
-        "id => Object.hasOwn(window.__eventStreamCursorById, id)", arg=paused_id
+VALUES('workspace.created','{org}','{shared}','system','none',jsonb_build_object('name','paused audit update'));""",
     )
-    page.evaluate(
-        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-    )
-    paused_cursor = page.evaluate("id => window.__eventStreamCursorById[id]", paused_id)
-    page.get_by_role("button", name="Pause", exact=True).click()
-    page.wait_for_timeout(2500)
+    page.wait_for_timeout(6000)
     expect(events).not_to_contain_text("paused audit update")
-    with page.expect_request(
-        lambda request: request.url.endswith("/StreamAudit")
-    ) as resumed:
+    with expect_check(
+        page, "ListAudit", lambda body: len(body.get("records", [])) == 1
+    ):
         page.get_by_role("button", name="Live", exact=True).click()
-    assert event_stream_input(resumed.value).get("cursor") == paused_cursor
     expect(events).to_contain_text("paused audit update", timeout=15000)
     page.get_by_role("button", name="Pause", exact=True).click()
     expect(page).not_to_have_url(re.compile(r"[?&]live="))

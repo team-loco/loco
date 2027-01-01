@@ -16,24 +16,18 @@ import (
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-var errFakeStreamDropped = errors.New("fakeapi: event stream dropped")
+var errFakeCheckFailed = errors.New("fakeapi: event check failed")
 
-// fakeHistoryEvents is how many events exist before a script publishes more.
+// fakeHistoryEvents is how many events exist before a script saves more.
 const fakeHistoryEvents = 5
 
 var fakeEventEpoch = time.Date(2026, time.October, 9, 12, 0, 0, 0, time.UTC)
 
 type fakeEvents struct {
-	// committed counts the events after the history ones; published lists their seqs in the order
-	// they were published, which is the order StreamEvents sends them.
-	committed int
-	published []int64
-	// drop ends the open stream with Unavailable after it sends what it has.
-	drop bool
-	// wake closes when an event is published or the stream is dropped.
-	wake chan struct{}
-	// cursors holds the cursor of each StreamEvents request.
-	cursors []string
+	// saved counts the events after the history ones.
+	saved int
+	// failCheck fails the next follow request with Unavailable; failedOver answers it with reload.
+	failCheck, failedOver bool
 	// deletedResources makes every event name a resource that no longer exists, so the API names none.
 	deletedResources bool
 }
@@ -43,45 +37,22 @@ func cmdFakeEvents(ts *testscript.TestScript, api *fakeAPI, neg bool, args []str
 	defer api.mu.Unlock()
 	events := &api.platform.events
 	switch args[0] {
-	case "publish-event":
-		// publish-event [seq] commits and publishes the next event, or publishes event seq.
-		if neg || len(args) > 2 {
-			ts.Fatalf("usage: fakeapi publish-event [seq]")
-		}
-		seq := int64(fakeHistoryEvents + events.committed + 1)
-		if len(args) == 2 {
-			var err error
-			if seq, err = strconv.ParseInt(args[1], 10, 64); err != nil {
-				ts.Fatalf("fakeapi publish-event: %v", err)
-			}
-		}
-		events.committed = max(events.committed, int(seq)-fakeHistoryEvents)
-		events.published = append(events.published, seq)
-		events.notify()
-	case "commit-event":
-		requireArgs(ts, neg, args, 1, "fakeapi commit-event")
-		events.committed++
+	case "save-event":
+		requireArgs(ts, neg, args, 1, "fakeapi save-event")
+		events.saved++
+	case "fail-event-check":
+		requireArgs(ts, neg, args, 1, "fakeapi fail-event-check")
+		events.failCheck = true
+	case "fail-over-events":
+		requireArgs(ts, neg, args, 1, "fakeapi fail-over-events")
+		events.failedOver = true
 	case "delete-event-resources":
 		requireArgs(ts, neg, args, 1, "fakeapi delete-event-resources")
 		events.deletedResources = true
-	case "drop-event-stream":
-		requireArgs(ts, neg, args, 1, "fakeapi drop-event-stream")
-		events.drop = true
-		events.notify()
-	case "event-stream-cursors":
-		requireArgs(ts, neg, args, 2, "fakeapi event-stream-cursors <cursors>")
-		if got := fmt.Sprint(events.cursors); got != args[1] {
-			ts.Fatalf("event-stream-cursors = %s, want %s", got, args[1])
-		}
 	default:
 		return false
 	}
 	return true
-}
-
-func (e *fakeEvents) notify() {
-	close(e.wake)
-	e.wake = make(chan struct{})
 }
 
 // event returns the event with sequence number seq; the workspace's resources take turns.
@@ -103,24 +74,13 @@ func (p *fakePlatform) event(seq int64) *eventv1.Event {
 }
 
 func (p *fakePlatform) eventCount() int64 {
-	return int64(fakeHistoryEvents + p.events.committed)
+	return int64(fakeHistoryEvents + p.events.saved)
 }
 
-// streamCount is how many events have a stream position.
-func (p *fakePlatform) streamCount() int64 {
-	return int64(fakeHistoryEvents + len(p.events.published))
-}
-
-// streamed returns the event at stream position, counting from 1.
-func (p *fakePlatform) streamed(position int64) *eventv1.Event {
-	if position <= fakeHistoryEvents {
-		return p.event(position)
-	}
-	return p.event(p.events.published[position-fakeHistoryEvents-1])
-}
-
-func eventMatches(event *eventv1.Event, filter *eventv1.EventFilter, environmentID string, resourceIDs []string) bool {
-	inScope := environmentID == event.GetEnvironmentId() &&
+func eventMatches(event *eventv1.Event, req *eventv1.ListEventsRequest) bool {
+	filter, resourceIDs := req.GetFilter(), req.GetResourceIds()
+	started := req.GetStartTime() == nil || !event.GetOccurredAt().AsTime().Before(req.GetStartTime().AsTime())
+	inScope := started && req.GetEnvironmentId() == event.GetEnvironmentId() &&
 		(len(resourceIDs) == 0 || slices.Contains(resourceIDs, event.GetResourceId()))
 	typed := len(filter.GetTypes()) == 0 || slices.Contains(filter.GetTypes(), event.GetType())
 	requested := filter.GetRequestId() == "" || filter.GetRequestId() == event.GetRequestId()
@@ -133,12 +93,20 @@ type fakeEventService struct {
 }
 
 func (s *fakeEventService) ListEvents(
-	_ context.Context,
+	ctx context.Context,
 	req *eventv1.ListEventsRequest,
 ) (*eventv1.ListEventsResponse, error) {
+	info, _ := connect.CallInfoForServerContext(ctx)
+	spec := connect.Spec{Procedure: eventv1connect.EventServiceListEventsProcedure}
+	if _, _, err := s.api.authenticate(spec, info.RequestHeader()); err != nil {
+		return nil, err
+	}
 	s.api.mu.Lock()
 	defer s.api.mu.Unlock()
 	p := s.api.platform
+	if req.GetFollowCursor() != "" {
+		return p.newEvents(req)
+	}
 	p.eventPageSizes = append(p.eventPageSizes, req.GetPageSize())
 	before := p.eventCount() + 1
 	if req.GetPageToken() != "" {
@@ -155,7 +123,7 @@ func (s *fakeEventService) ListEvents(
 	seq := before - 1
 	for ; seq > 0 && len(events) < size; seq-- {
 		event := p.event(seq)
-		if eventMatches(event, req.GetFilter(), req.GetEnvironmentId(), req.GetResourceIds()) {
+		if eventMatches(event, req) {
 			events = append(events, event)
 		}
 	}
@@ -163,55 +131,35 @@ func (s *fakeEventService) ListEvents(
 	if seq > 0 {
 		next = strconv.FormatInt(seq+1, 10)
 	}
-	// The cursor sits one event behind the newest, as when an event is published while history is read.
-	cursor := strconv.FormatInt(p.streamCount()-1, 10)
-	return &eventv1.ListEventsResponse{Events: events, NextPageToken: next, StreamCursor: cursor}, nil
+	resp := &eventv1.ListEventsResponse{Events: events, NextPageToken: next}
+	if req.GetIncludeFollowCursor() {
+		// One event behind the newest, as when an event is saved while the list is read.
+		resp.FollowCursor = strconv.FormatInt(p.eventCount()-1, 10)
+	}
+	return resp, nil
 }
 
-func (s *fakeEventService) StreamEvents(
-	ctx context.Context,
-	req *eventv1.StreamEventsRequest,
-	stream eventv1connect.EventServiceStreamEventsServerStream,
-) error {
-	info, _ := connect.CallInfoForServerContext(ctx)
-	spec := connect.Spec{Procedure: eventv1connect.EventServiceStreamEventsProcedure}
-	if _, _, err := s.api.authenticate(spec, info.RequestHeader()); err != nil {
-		return err
+// newEvents answers a follow request with the next event after its cursor, one per request.
+func (p *fakePlatform) newEvents(req *eventv1.ListEventsRequest) (*eventv1.ListEventsResponse, error) {
+	if p.events.failCheck {
+		p.events.failCheck = false
+		return nil, rpcerr.New(connect.CodeUnavailable, errFakeCheckFailed)
 	}
-	position, err := strconv.ParseInt(req.GetCursor(), 10, 64)
+	if p.events.failedOver {
+		p.events.failedOver = false
+		return &eventv1.ListEventsResponse{Reload: true, FollowCursor: strconv.FormatInt(p.eventCount(), 10)}, nil
+	}
+	cursor, err := strconv.ParseInt(req.GetFollowCursor(), 10, 64)
 	if err != nil {
-		return rpcerr.New(connect.CodeInvalidArgument, err)
+		return nil, rpcerr.New(connect.CodeInvalidArgument, err)
 	}
-	s.api.mu.Lock()
-	s.api.platform.events.cursors = append(s.api.platform.events.cursors, req.GetCursor())
-	s.api.mu.Unlock()
-	for {
-		s.api.mu.Lock()
-		p := s.api.platform
-		var events []*eventv1.Event
-		for ; position < p.streamCount(); position++ {
-			event := p.streamed(position + 1)
-			if eventMatches(event, req.GetFilter(), req.GetEnvironmentId(), req.GetResourceIds()) {
-				events = append(events, event)
-			}
-		}
-		drop, wake := p.events.drop, p.events.wake
-		p.events.drop = false
-		s.api.mu.Unlock()
-		if len(events) > 0 {
-			if err := stream.Send(&eventv1.StreamEventsResponse{
-				Events: events, Cursor: strconv.FormatInt(position, 10),
-			}); err != nil {
-				return err
-			}
-		}
-		if drop {
-			return rpcerr.New(connect.CodeUnavailable, errFakeStreamDropped)
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-wake:
+	resp := &eventv1.ListEventsResponse{}
+	if cursor < p.eventCount() {
+		cursor++
+		if event := p.event(cursor); eventMatches(event, req) {
+			resp.Events = append(resp.Events, event)
 		}
 	}
+	resp.FollowCursor, resp.More = strconv.FormatInt(cursor, 10), cursor < p.eventCount()
+	return resp, nil
 }

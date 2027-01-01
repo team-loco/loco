@@ -16,10 +16,18 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/event/v1/eventv1connect"
 	workspacev1 "github.com/team-loco/loco/gen/go/loco/workspace/v1"
 	"github.com/team-loco/loco/internal/rpc"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
-const reconnectDelay = time.Second
+const (
+	// checkInterval is how long --follow waits between checks for new events.
+	checkInterval = 5 * time.Second
+	// checkPageSize is the most events one request of a check returns, the API's maximum.
+	checkPageSize = 500
+	// maxCheckReads is the most requests one check makes back to back while the API has more.
+	maxCheckReads = 10
+)
 
 // maxNames is the most resource IDs ListEventsRequest.resource_ids holds.
 const maxNames = 100
@@ -186,6 +194,8 @@ func show(ctx context.Context, cmd *cobra.Command, names []string, opts options)
 		ReadableResources: true,
 		StartTime:         start,
 		Filter:            opts.filter,
+		// The first page's cursor is read before any page, so a check from it skips no event.
+		IncludeFollowCursor: opts.follow,
 	}
 	history, cursor, err := listEvents(ctx, t.Clients.Event, list, opts.limit)
 	if err != nil {
@@ -199,8 +209,7 @@ func show(ctx context.Context, cmd *cobra.Command, names []string, opts options)
 	return followAfter(ctx, t.Clients.Event, list, history, cursor, out)
 }
 
-// listEvents returns up to limit of the newest events, newest first, and the first page's stream
-// cursor: it was captured before any page was read, so streaming from it skips no event.
+// listEvents returns up to limit of the newest events, newest first, and the first page's follow cursor.
 func listEvents(
 	ctx context.Context,
 	client eventv1connect.EventServiceClient,
@@ -209,20 +218,21 @@ func listEvents(
 ) ([]*eventv1.Event, string, error) {
 	var events []*eventv1.Event
 	cursor := ""
+	req = proto.CloneOf(req)
 	for {
 		resp, err := client.ListEvents(ctx, req)
 		if err != nil {
 			return nil, "", fmt.Errorf("list events: %w", err)
 		}
 		if cursor == "" {
-			cursor = resp.GetStreamCursor()
+			cursor = resp.GetFollowCursor()
 		}
 		events = append(events, resp.GetEvents()...)
 		limitReached := limit > 0 && len(events) >= int(limit)
 		if resp.GetNextPageToken() == "" || limitReached {
 			break
 		}
-		req.PageToken = resp.GetNextPageToken()
+		req.PageToken, req.IncludeFollowCursor = resp.GetNextPageToken(), false
 	}
 	if limit > 0 {
 		events = events[:min(len(events), int(limit))]
@@ -230,7 +240,8 @@ func listEvents(
 	return events, cursor, nil
 }
 
-// followAfter prints history oldest first, then follows the events list selects from cursor on.
+// followAfter prints history, newest first, in the order it happened, then the events list selects that the API
+// saved after cursor.
 func followAfter(
 	ctx context.Context,
 	client eventv1connect.EventServiceClient,
@@ -239,75 +250,91 @@ func followAfter(
 	cursor string,
 	out *printer,
 ) error {
-	seen := make(map[string]bool, len(history))
-	for _, event := range history {
-		seen[event.GetId()] = true
-	}
-	slices.Reverse(history)
-	if err := out.print(history); err != nil {
+	f := &follower{client: client, list: list, out: out}
+	if err := f.restart(history, cursor); err != nil {
 		return err
 	}
-	s := &stream{client: client, req: streamRequest(list, cursor), seen: seen, out: out}
-	return s.follow(ctx)
-}
-
-// streamRequest selects the events list selects, from cursor on.
-func streamRequest(list *eventv1.ListEventsRequest, cursor string) *eventv1.StreamEventsRequest {
-	return &eventv1.StreamEventsRequest{
-		Cursor:            cursor,
-		OrgId:             list.GetOrgId(),
-		WorkspaceId:       list.GetWorkspaceId(),
-		EnvironmentId:     list.GetEnvironmentId(),
-		ResourceIds:       list.GetResourceIds(),
-		ReadableResources: list.GetReadableResources(),
-		StartTime:         list.GetStartTime(),
-		Filter:            list.GetFilter(),
-	}
-}
-
-// stream prints the events StreamEvents sends for req, moving req.Cursor past each batch it prints.
-type stream struct {
-	client eventv1connect.EventServiceClient
-	req    *eventv1.StreamEventsRequest
-	// seen holds the IDs of history events the stream has not sent yet; each is dropped when its event
-	// arrives.
-	seen map[string]bool
-	out  *printer
-}
-
-// follow prints events until ctx ends, reconnecting from the last cursor whenever the connection drops.
-func (s *stream) follow(ctx context.Context) error {
 	for {
-		if err := s.receive(ctx); err != nil {
-			return fmt.Errorf("stream events: %w", err)
-		}
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-time.After(reconnectDelay):
+		case <-time.After(checkInterval):
+		}
+		if err := rpc.UnlessDropped(f.check(ctx)); err != nil {
+			return fmt.Errorf("check for new events: %w", err)
 		}
 	}
 }
 
-// receive prints the events of one connection until it drops.
-func (s *stream) receive(ctx context.Context) error {
-	conn, err := s.client.StreamEvents(ctx, s.req)
-	if err != nil {
-		return rpc.UnlessDropped(err)
-	}
-	for {
-		msg, err := conn.Receive()
+// follower prints the events list selects as the API saves them.
+type follower struct {
+	client eventv1connect.EventServiceClient
+	list   *eventv1.ListEventsRequest
+	cursor string
+	// listed holds the IDs of listed events no check has returned; each is dropped when its event arrives.
+	listed map[string]bool
+	// newest is when the newest printed event happened.
+	newest time.Time
+	out    *printer
+}
+
+// check prints the events saved since the cursor, moving it past each page it prints.
+func (f *follower) check(ctx context.Context) error {
+	for range maxCheckReads {
+		req := proto.CloneOf(f.list)
+		req.FollowCursor, req.PageSize = f.cursor, checkPageSize
+		resp, err := f.client.ListEvents(ctx, req)
 		if err != nil {
-			return rpc.UnlessDropped(errors.Join(err, conn.Close()))
+			return err
 		}
-		fresh := slices.DeleteFunc(msg.GetEvents(), func(event *eventv1.Event) bool {
-			printed := s.seen[event.GetId()]
-			delete(s.seen, event.GetId())
-			return printed
+		if resp.GetReload() {
+			return f.reload(ctx)
+		}
+		fresh := slices.DeleteFunc(resp.GetEvents(), func(event *eventv1.Event) bool {
+			listed := f.listed[event.GetId()]
+			delete(f.listed, event.GetId())
+			return listed
 		})
-		if err := s.out.print(fresh); err != nil {
-			return errors.Join(err, conn.Close())
+		if err := f.print(fresh); err != nil {
+			return err
 		}
-		s.req.Cursor = msg.GetCursor()
+		f.cursor = resp.GetFollowCursor()
+		if !resp.GetMore() {
+			break
+		}
 	}
+	return nil
+}
+
+// reload lists the events after the newest printed one, for when the API no longer knows the cursor.
+func (f *follower) reload(ctx context.Context) error {
+	list := proto.CloneOf(f.list)
+	if !f.newest.IsZero() {
+		list.StartTime = timestamppb.New(f.newest.Add(time.Microsecond))
+	}
+	events, cursor, err := listEvents(ctx, f.client, list, 0)
+	if err != nil {
+		return err
+	}
+	return f.restart(events, cursor)
+}
+
+// restart prints listed events, newest first, and continues from the cursor they came with.
+func (f *follower) restart(events []*eventv1.Event, cursor string) error {
+	f.cursor, f.listed = cursor, make(map[string]bool, len(events))
+	for _, event := range events {
+		f.listed[event.GetId()] = true
+	}
+	return f.print(events)
+}
+
+// print prints events, newest first, in the order they happened.
+func (f *follower) print(events []*eventv1.Event) error {
+	for _, event := range events {
+		if at := event.GetOccurredAt().AsTime(); at.After(f.newest) {
+			f.newest = at
+		}
+	}
+	slices.Reverse(events)
+	return f.out.print(events)
 }

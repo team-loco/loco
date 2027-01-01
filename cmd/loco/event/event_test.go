@@ -13,53 +13,47 @@ import (
 	"github.com/team-loco/loco/internal/rpc/rpctest"
 )
 
-// resettingServer resets its first stream before an event and its second after one.
+// resettingServer resets the connection of its first check and answers the second with an event.
 type resettingServer struct {
 	eventv1connect.UnimplementedEventServiceHandler
 
 	cursors []string
-	done    context.CancelFunc
 }
 
-func (s *resettingServer) StreamEvents(
-	_ context.Context,
-	req *eventv1.StreamEventsRequest,
-	stream eventv1connect.EventServiceStreamEventsServerStream,
-) error {
-	s.cursors = append(s.cursors, req.GetCursor())
-	switch len(s.cursors) {
-	case 1:
+func (s *resettingServer) ListEvents(
+	_ context.Context, req *eventv1.ListEventsRequest,
+) (*eventv1.ListEventsResponse, error) {
+	s.cursors = append(s.cursors, req.GetFollowCursor())
+	if len(s.cursors) == 1 {
 		panic(http.ErrAbortHandler)
-	case 2:
-		if err := stream.Send(&eventv1.StreamEventsResponse{
-			Events: []*eventv1.Event{{Id: "history"}, {Id: "a"}}, Cursor: "after-a",
-		}); err != nil {
-			return err
-		}
-		panic(http.ErrAbortHandler)
-	default:
-		s.done()
-		return nil
 	}
+	return &eventv1.ListEventsResponse{Events: []*eventv1.Event{{Id: "a"}}, FollowCursor: "after-a"}, nil
 }
 
-func TestFollowResumesAfterStreamReset(t *testing.T) {
+// stopWriter ends the follow once it prints.
+type stopWriter struct {
+	bytes.Buffer
+
+	stop context.CancelFunc
+}
+
+func (w *stopWriter) Write(p []byte) (int, error) {
+	w.stop()
+	return w.Buffer.Write(p)
+}
+
+func TestFollowChecksAgainAfterAResetConnection(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	service := &resettingServer{done: cancel}
+	service := &resettingServer{}
 	server := connect.NewServer()
 	eventv1connect.RegisterEventServiceHandler(server, service)
-	var out bytes.Buffer
-	s := &stream{
-		client: eventv1connect.NewEventServiceClient(rpctest.HTTP2Client(t, server)),
-		req:    &eventv1.StreamEventsRequest{},
-		seen:   map[string]bool{"history": true},
-		out:    &printer{out: &out, json: true},
-	}
+	client := eventv1connect.NewEventServiceClient(rpctest.HTTP2Client(t, server))
+	out := &stopWriter{stop: cancel}
 
-	err := s.follow(ctx)
+	err := followAfter(ctx, client, &eventv1.ListEventsRequest{}, nil, "start", &printer{out: out, json: true})
 
-	require.ErrorIs(t, ctx.Err(), context.Canceled, "follow ended before the third stream: %v", err)
-	require.Equal(t, []string{"", "", "after-a"}, service.cursors)
+	require.NoError(t, err)
+	require.Equal(t, []string{"start", "start"}, service.cursors)
 	require.JSONEq(t, `{"id":"a"}`, out.String())
 }

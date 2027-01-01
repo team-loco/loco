@@ -1,0 +1,25 @@
+# loco resource events --follow -o json prints the named resource's events, one per line.
+[windows] skip 'sends SIGINT'
+fakeapi seed app
+fakeapi resource worker
+
+exec loco resource events app -f -o json &json&
+fakeapi wait ListEvents 3
+fakeapi save-event
+fakeapi save-event
+fakeapi wait ListEvents 6
+kill -INT json
+wait json
+stdout -count=1 '^\{"seq":"7".*"type":"event-7"'
+! stdout 'event-6'
+! stdout '"events"'
+
+-- home/.loco/credentials.json --
+{"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
+-- home/.loco/config.yaml --
+organization:
+  name: acme
+  id: "1"
+workspace:
+  name: production
+  id: "2"

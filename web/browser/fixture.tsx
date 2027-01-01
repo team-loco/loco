@@ -22,7 +22,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NuqsAdapter } from "nuqs/adapters/react-router/v8";
 import type { ReactNode } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
-import { beforeEach, onTestFinished } from "vitest";
+import { beforeEach, onTestFinished, vi } from "vitest";
 import { page } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 
@@ -48,6 +48,14 @@ export const staticTheme: ThemeContextType = {
 /** Loads and shares the fake API's account preferences for tests that render outside the authenticated console. */
 export function SignedInPreferences({ children }: { children: ReactNode }) {
 	return <AccountPreferencesContext value={useLoadAccountPreferences(true)}>{children}</AccountPreferencesContext>;
+}
+
+/** Holds the page's intervals until the test advances them with vi.advanceTimersByTimeAsync. */
+export function holdIntervals() {
+	vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+	onTestFinished(() => {
+		vi.useRealTimers();
+	});
 }
 
 /** A response the test releases on cue. */

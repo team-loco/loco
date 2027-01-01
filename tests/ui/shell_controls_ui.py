@@ -64,16 +64,12 @@ def expired_session_leaves(browser, view, polled):
     def answer(route):
         if expiry:
             route.fulfill(status=401, json=rejected)
-        elif route.request.url.endswith("/StreamEvents"):
-            route.fulfill(
-                status=200, headers={"content-type": "application/connect+json"}
-            )
         else:
             route.fallback()
 
     for method in (
         "loco.observability.v1.ObservabilityService/QueryLogBuckets",
-        "loco.event.v1.EventService/StreamEvents",
+        "loco.event.v1.EventService/ListEvents",
         "loco.token.v1.TokenService/GetScopes",
         "loco.auth.v1.AuthService/RefreshWebSession",
         "loco.user.v1.UserService/WhoAmI",
@@ -87,7 +83,7 @@ def expired_session_leaves(browser, view, polled):
         lambda request: sent.append(request.url.rsplit("/", 1)[-1]),
     )
     expiry.append(True)
-    # Live tail moves the volume window every 15 seconds and a failed stream reconnects every 15 seconds.
+    # Live tail moves the volume window every 15 seconds and the shell checks for deployment events every 5 seconds.
     page.clock.run_for(15_000)
     expect(page).to_have_url(re.compile(r"/(login|dex/auth)"))
     page.clock.run_for(60_000)
@@ -133,11 +129,11 @@ def refresh_unavailable(browser):
 
 
 def expired_session(browser):
-    # Live logs poll the volume; every page streams the shell's events.
+    # Live logs poll the volume; every page checks for the shell's events.
     expired_session_leaves(
         browser, "/observability?env=production&view=logs", "QueryLogBuckets"
     )
-    expired_session_leaves(browser, "/settings", "StreamEvents")
+    expired_session_leaves(browser, "/settings", "ListEvents")
 
 
 def dashboard(page):

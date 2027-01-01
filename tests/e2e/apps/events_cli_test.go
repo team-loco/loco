@@ -13,8 +13,8 @@ import (
 
 const (
 	deploymentReady = "deployment.ready"
-	// streamMargin covers the API's one-second event stream poll.
-	streamMargin = 5 * time.Second
+	// followMargin covers two of the CLI's checks for new events, one every 5 seconds.
+	followMargin = 10 * time.Second
 )
 
 // TestEventsCLI lists one resource's events and follows the workspace's through the CLI.
@@ -56,7 +56,7 @@ func TestEventsCLI(t *testing.T) {
 	deployService(t, w, second)
 	secondID := w.ResourceID(t, second)
 	awaitStreamed(secondID)
-	time.Sleep(streamMargin)
+	time.Sleep(followMargin)
 	stop()
 	for line := range follower.Lines {
 		event := &eventv1.Event{}

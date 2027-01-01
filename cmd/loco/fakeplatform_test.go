@@ -183,7 +183,6 @@ func newFakePlatform() *fakePlatform {
 		deploymentPlacements: map[string][]*deploymentv1.DeploymentPlacement{},
 		deploymentCanceledBy: map[string]string{},
 		retention:            &workspacev1.RetentionDays{},
-		events:               fakeEvents{wake: make(chan struct{})},
 		github: fakeGitHub{
 			repos: map[string]*githubv1.Repository{}, sources: map[string]*githubv1.SetSourceRequest{},
 		},

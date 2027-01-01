@@ -4,10 +4,9 @@ import time
 from pathlib import Path
 
 from harness import (
-    event_stream_input,
+    expect_check,
     expect_rpc,
     load_state,
-    observe_event_batches,
     open_page,
     repo,
     session,
@@ -46,7 +45,6 @@ sql(
 out = Path(args.out)
 with session(out) as browser:
     context, page, errors = open_page(browser, state=state, now=time.time())
-    observe_event_batches(page)
     page.goto(state["ui_url"] + base + "/observability?view=events")
     events = page.get_by_role("region", name="Events", exact=True)
     live = page.locator("[data-live-button]")
@@ -78,16 +76,14 @@ jsonb_build_object('region','us-ca-2'));""",
 SELECT 'resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Published history '||n,jsonb_build_object('region','history'),NOW()-INTERVAL '3 minutes'
 FROM generate_series(1,30) n;""",
     )
-    deadline = time.monotonic() + 10
-    while int(sql(state, "SELECT count(*) FROM events WHERE stream_position IS NULL")):
-        assert time.monotonic() < deadline, "fixture events were not published"
-        time.sleep(0.1)
     page.goto(state["ui_url"] + base + "/observability?view=events&live=0")
     events.get_by_role("button", name="Next page", exact=True).click()
     expect(events.get_by_text("Page 2", exact=True)).to_be_visible()
     older_url = page.url.replace("&live=0", "")
     with expect_rpc(
-        page, "ListEvents", lambda body: bool(body.get("afterCursor"))
+        page,
+        "ListEvents",
+        lambda body: bool(body.get("followCursor") and body.get("includeTotalCount")),
     ) as unread:
         page.goto(older_url)
     assert unread.value.json().get("totalCount", 0) == 0, unread.value.json()
@@ -104,77 +100,26 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     expect(
         events.get_by_role("row", name="Recovered in late-commit", exact=True)
     ).to_be_visible()
-    page_change_id = sql(
-        state,
-        f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Delivered before paging',jsonb_build_object('region','page-change')) RETURNING id;""",
-    ).strip()
-    page.wait_for_function(
-        "id => Object.hasOwn(window.__eventStreamCursorById, id)", arg=page_change_id
-    )
-    page.evaluate(
-        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-    )
-    events.get_by_role("button", name="Next page", exact=True).click()
-    events.get_by_role("button", name="1 new event", exact=True).click(timeout=15000)
-    expect(
-        events.get_by_role("row", name="Recovered in page-change", exact=True)
-    ).to_be_visible(timeout=15000)
-    # Finish the prior case's reads before establishing a new connection baseline.
     live = page.locator("[data-live-button]")
     live.click()
     expect(live).to_have_attribute("aria-pressed", "false")
-    page.evaluate(
-        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-    )
-    prior_requests = page.requests()
-    for request in prior_requests:
-        if request.url.endswith("/ListEvents") and request.timing["responseEnd"] < 0:
-            response = request.response()
-            if response is not None:
-                response.finished()
-    with expect_rpc(
-        page,
-        "ListEvents",
-        lambda body: body.get("pageSize") == 25 and not body.get("pageToken"),
-    ) as resumed_history:
-        live.click()
-    assert resumed_history.value.request not in prior_requests
-    resumed_history.value.finished()
-    paused_id = sql(
+    sql(
         state,
         f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data)
-VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Paused update',jsonb_build_object('region','paused-update')) RETURNING id;""",
-    ).strip()
-    page.wait_for_function(
-        "id => Object.hasOwn(window.__eventStreamCursorById, id)", arg=paused_id
-    )
-    page.evaluate(
-        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
-    )
-    paused_cursor = page.evaluate("id => window.__eventStreamCursorById[id]", paused_id)
-    paused_row = events.get_by_role(
-        "row", name="Recovered in paused-update", exact=True
-    )
-    expect(paused_row).to_have_count(0)
-    live.click()
-    expect(live).to_have_attribute("aria-pressed", "false")
-    page.evaluate(
-        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Paused update',jsonb_build_object('region','paused-update'));""",
     )
     page.clock.run_for(31_000)
     expect(
         events.get_by_role("row", name="Recovered in paused-update", exact=True)
     ).to_have_count(0)
-    with page.expect_request(
-        lambda request: request.url.endswith("/StreamEvents")
-    ) as resumed:
+    with expect_check(
+        page, "ListEvents", lambda body: len(body.get("events", [])) == 1
+    ):
         live.click()
-    assert event_stream_input(resumed.value).get("cursor") == paused_cursor
     expect(
         events.get_by_role("row", name="Recovered in paused-update", exact=True)
     ).to_be_visible(timeout=15000)
-    # A historical range constrains both its stream and its unread-count request.
+    # A historical range constrains both its checks and its unread-count request.
     history_end = int(time.time() * 1000) - 60_000
     page.goto(
         state["ui_url"]
@@ -196,18 +141,14 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
         f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data,occurred_at)
 VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Published before remount',jsonb_build_object('region','before-remount'),NOW()-INTERVAL '2 minutes');""",
     )
-    deadline = time.monotonic() + 10
-    while int(sql(state, "SELECT count(*) FROM events WHERE stream_position IS NULL")):
-        assert time.monotonic() < deadline, "pre-remount event was not published"
-        time.sleep(0.1)
     held_history = []
     bootstrap_requests = []
 
     def watch_bootstrap(request):
-        if request.url.endswith("/StreamEvents") or (
-            request.url.endswith("/ListEvents")
-            and request.post_data_json.get("afterCursor")
-        ):
+        if not request.url.endswith("/ListEvents"):
+            return
+        body = request.post_data_json
+        if body.get("followCursor") and not body.get("types"):
             bootstrap_requests.append(request.url)
 
     page.on("request", watch_bootstrap)
@@ -239,7 +180,9 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     )
     assert not bootstrap_requests, bootstrap_requests
     with expect_rpc(
-        page, "ListEvents", lambda body: bool(body.get("afterCursor"))
+        page,
+        "ListEvents",
+        lambda body: bool(body.get("followCursor") and body.get("includeTotalCount")),
     ) as historical_unread:
         for route in held_history:
             route.continue_()
@@ -248,19 +191,14 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     count_input = historical_unread.value.request.post_data_json
     assert "endTime" in count_input, count_input
     assert historical_unread.value.json().get("totalCount", 0) == 0
-    batches = page.evaluate("window.__eventStreamBatches")
     sql(
         state,
         f"""INSERT INTO events(type,org_id,workspace_id,resource_id,environment_id,producer_type,message,data)
 VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','api','Outside historical range',jsonb_build_object('region','outside-range'));""",
     )
-    deadline = time.monotonic() + 10
-    while int(sql(state, "SELECT count(*) FROM events WHERE stream_position IS NULL")):
-        assert time.monotonic() < deadline, "out-of-range event was not published"
-        time.sleep(0.1)
-    # Let the subscription process the actual out-of-range publication.
-    page.wait_for_timeout(2500)
-    assert page.evaluate("window.__eventStreamBatches") == batches
+    with expect_check(page, "ListEvents") as out_of_range:
+        pass
+    assert not out_of_range.value.json().get("events"), out_of_range.value.json()
     expect(
         events.get_by_role("button", name=re.compile(r"^\d+ new events?$"))
     ).to_have_count(0)
@@ -276,7 +214,7 @@ VALUES('resource.recovered','{org}','{workspace}','{resource}','{environment}','
     drawer = page.get_by_role("dialog", name="Degraded in us-ca-1", exact=True)
     expect(drawer).to_be_visible()
     expect(drawer.get_by_role("link", name="Subscribe", exact=True)).to_have_count(0)
-    with page.expect_request(lambda request: request.url.endswith("/StreamEvents")):
+    with expect_check(page, "ListEvents"):
         page.goto(state["ui_url"] + base + "/observability?view=events")
     sql(
         state,

@@ -4,6 +4,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { BadRequestSchema } from "@gen/google/rpc/error_details_pb";
 import { AuditRecordSchema, AuditService } from "@gen/loco/audit/v1/audit_pb";
 import { expect, test, vi } from "vitest";
+import { holdIntervals } from "../fixture";
 import { page, userEvent } from "vitest/browser";
 import { dashboardApi, setup as dashboardSetup } from "../dashboard/dashboard-fixture";
 
@@ -348,26 +349,49 @@ test("applying the default range sends absolute bounds and disables live", async
 	await expect.element(page.getByRole("button", { name: "Live", exact: true })).toBeDisabled();
 });
 
-test("a refused audit stream preserves history and reconnects explicitly", async () => {
+test("a refused check for new records keeps the history and Reconnect checks again", async () => {
 	const api = auditApi();
-	const held = api.hold<{ records: typeof records; cursor: string }>();
 	let refused = true;
 	api.on(AuditService, {
-		listAudit: () => ({ records, streamCursor: "audit-cursor" }),
-		async *streamAudit() {
-			if (refused) throw new ConnectError("HTTP 403: Audit stream refused", Code.PermissionDenied);
-			yield { records: [], cursor: "audit-cursor" };
-			yield await held.response;
+		listAudit: ({ followCursor }) => {
+			if (followCursor === "") return { records, followCursor: "audit-cursor" };
+			if (refused) throw new ConnectError("HTTP 403: Audit check refused", Code.PermissionDenied);
+			return { followCursor: "audit-cursor-2" };
 		},
 	});
 	await setup(api, "?live=1");
 	const notice = page.getByRole("status").filter({ hasText: "Live updates disconnected" });
 	await expect.element(notice).toMatchTextContent("HTTP 403");
 	await expect.element(row("resource.created")).toHaveLength(2);
-	const count = api.requests(AuditService, "streamAudit").length;
 	refused = false;
 	await notice.getByRole("button", { name: "Reconnect", exact: true }).click();
-	await expect.poll(() => api.requests(AuditService, "streamAudit").length).toBeGreaterThan(count);
 	await expect.element(notice).not.toBeInTheDocument();
 	await expect.element(row("resource.created")).toHaveLength(2);
+});
+
+test("a live audit log checks with its filters and lists again only when a record is new", async () => {
+	holdIntervals();
+	let saved: typeof records = [];
+	const api = auditApi().on(AuditService, {
+		listAudit: ({ followCursor }) =>
+			followCursor === ""
+				? { records: [...saved, ...records], followCursor: "audit-cursor" }
+				: { records: saved, followCursor: "audit-cursor-2" },
+	});
+	await setup(api, "?live=1&types=resource.created");
+	const checks = () => api.requests(AuditService, "listAudit").filter((r) => r.followCursor !== "");
+	const lists = () => api.requests(AuditService, "listAudit").filter((r) => r.followCursor === "");
+	await expect.poll(() => checks().length).toBe(1);
+	expect(checks()[0]).toMatchObject({
+		followCursor: "audit-cursor",
+		actions: ["resource.created"],
+	});
+	const listed = lists().length;
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.poll(() => checks().length).toBe(2);
+	expect(checks()[1]!.followCursor).toBe("audit-cursor-2");
+	expect(lists()).toHaveLength(listed);
+	saved = [{ ...records[0]!, id: "record-new", seq: 1000n }];
+	await vi.advanceTimersByTimeAsync(5_000);
+	await expect.element(row("resource.created")).toHaveLength(3);
 });
