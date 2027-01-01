@@ -421,8 +421,6 @@ type deploymentRequest struct {
 	input     deploymentInput
 	idem      idempotency
 	savesPort bool
-	// saved is the run settings a save of them already stored, which its rollouts leave as they are.
-	saved *resourcev1.RunSettings
 }
 
 // savesPort is whether a deployment stores its port: an edit of a running deployment does only when
@@ -552,7 +550,7 @@ func (s *DeploymentServer) deployService(
 		return uuid.Nil, err
 	}
 
-	run, err := requestedRun(d.saved, config, req, mergedServiceSpec)
+	run, err := requestedRun(config, req, mergedServiceSpec)
 	if err != nil {
 		return uuid.Nil, err
 	}

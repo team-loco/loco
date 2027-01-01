@@ -67,18 +67,13 @@ func checkBaseDeployment(
 	return nil
 }
 
-// requestedRun is the run settings a requested deployment stores: saved when a save of them rolls
-// it out, what it runs, or for an edit of a running deployment the stored ones with only the fields
-// save_mask names taken from it.
+// requestedRun is the run settings a requested deployment stores: what it runs, or for an edit of a
+// running deployment the stored ones with only the fields save_mask names taken from it.
 func requestedRun(
-	saved *resourcev1.RunSettings,
 	config genDb.ResourceEnvironment,
 	req *deploymentv1.CreateDeploymentRequest,
 	deployed proto.Message,
 ) (*resourcev1.RunSettings, error) {
-	if saved != nil {
-		return saved, nil
-	}
 	edited := snapshotRun(deployed)
 	if req.GetBaseDeploymentId() == "" {
 		return edited, nil

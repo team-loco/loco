@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -108,10 +109,11 @@ func (s *ResourceServer) updateRun(
 	if err = s.checkRun(ctx, qtx, res, environmentID, spec, run); err != nil {
 		return nil, err
 	}
-	if err = recordRunSettings(ctx, qtx, res.ID, environmentID, run); err != nil {
+	if err = s.rollOutRun(ctx, qtx, res, environmentID, run, pinned); err != nil {
 		return nil, err
 	}
-	if err = s.rollOutRun(ctx, qtx, res, environmentID, run, pinned); err != nil {
+	// Each rollout stores what it runs. The save's settings, with their build, are written after them.
+	if err = recordRunSettings(ctx, qtx, res.ID, environmentID, run); err != nil {
 		return nil, err
 	}
 	return runChanges(before, run), nil
@@ -163,10 +165,7 @@ func (s *ResourceServer) rollOutRun(
 		if decodeErr != nil {
 			return fmt.Errorf("decode deployment %s: %w", running.deployment.ID, decodeErr)
 		}
-		image := pinned
-		if image == nil {
-			image = deploymentBuild(snapshot)
-		}
+		image := cmp.Or(pinned, deploymentBuild(snapshot))
 		spec := specWithRun(snapshot, run, image, running.regions)
 		if job := spec.GetJob(); job != nil {
 			// A save changes what the job runs, never when: its schedule, timeout, retries and
@@ -188,7 +187,6 @@ func (s *ResourceServer) rollOutRun(
 			env:      env,
 			trigger:  genDb.DeploymentTriggerDeploy,
 			input:    input,
-			saved:    run,
 		}
 		if _, err = s.deployments.deploy(ctx, qtx, d); err != nil {
 			return err

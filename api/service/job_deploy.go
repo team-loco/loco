@@ -238,7 +238,7 @@ func (s *DeploymentServer) deployJob(ctx context.Context, qtx *genDb.Queries, d 
 	if err != nil {
 		return uuid.Nil, err
 	}
-	run, err := requestedRun(d.saved, config, req, merged)
+	run, err := requestedRun(config, req, merged)
 	if err != nil {
 		return uuid.Nil, err
 	}
