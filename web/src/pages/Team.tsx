@@ -1,6 +1,7 @@
 import { useHeldRead } from "@/hooks/useHeldError";
+import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
-import { useMutation } from "@connectrpc/connect-query";
+import { useMutation, useQuery } from "@connectrpc/connect-query";
 import {
 	listOrgPeople,
 	removeOrgMember,
@@ -43,7 +44,7 @@ import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 
 import { DOCS_URL } from "./splash/links";
 import { InviteDrawer } from "./team/InviteDrawer";
-import { teamRows, VIEWS, type Member, type Role, type View } from "./team/model";
+import { teamRows, VIEWS, type Member, type Role, type TeamRow, type View } from "./team/model";
 import { RevokeInvitationDialog } from "./team/RevokeInvitationDialog";
 import { TeamTable } from "./team/TeamTable";
 import { useTeamData } from "./team/useTeamData";
@@ -63,6 +64,10 @@ const TEAM_PARAMS = {
 	pages: pageTokensParser,
 	size: parseAsNumberLiteral(PAGE_SIZES).withDefault(PAGE_SIZES[0]),
 };
+
+function memberIn(rows: readonly TeamRow[], userId: string | null): Member | undefined {
+	return rows.flatMap((r) => (r.kind === "member" ? [r.member] : [])).find((m) => m.member.user?.id === userId);
+}
 
 export function Team() {
 	const searchRef = useSearchShortcut();
@@ -122,8 +127,16 @@ export function Team() {
 					members: counted.memberCount,
 					invitations: counted.invitationCount,
 				};
-	const accessMember =
-		rows.flatMap((r) => (r.kind === "member" && r.member.member.user?.id === accessId ? [r.member] : []))[0] ?? null;
+	const listed = memberIn(rows, accessId);
+	// The list's filters can leave out the member whose access is being edited, so the drawer reads them by email.
+	const editing = useHeldWhileClosed(listed?.member.user, listed !== undefined);
+	const opened = useQuery(
+		listOrgPeople,
+		{ orgId, pageSize: PAGE_SIZES[0], query: editing?.email ?? "", view: OrgPeopleView.MEMBERS },
+		{ enabled: accessId !== null && editing?.id === accessId },
+	);
+	const openedRows = useMemo(() => teamRows(opened.data?.people ?? []), [opened.data]);
+	const accessMember = memberIn(openedRows, accessId) ?? listed ?? null;
 	const justYou = counted !== undefined && counted.memberCount <= 1 && counted.invitationCount === 0;
 	const peopleError = useHeldRead(people.query);
 	const error = data.orgError ?? peopleError;
