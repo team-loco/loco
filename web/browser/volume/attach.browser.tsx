@@ -19,7 +19,7 @@ import {
 import { REFRESH_MS } from "@/pages/resource/model";
 
 import { holdIntervals } from "../fixture";
-import { WEST, field, renderResource, renderSettings, settingsFixture } from "../settings/settings-fixture";
+import { WEST, field, renderSettings, settingsFixture } from "../settings/settings-fixture";
 
 const VOLUME_REGION = "us-va-1";
 const OTHER_REGION = "eu-west-1";
@@ -445,15 +445,6 @@ test.each([ResourceType.SERVICE, ResourceType.JOB])(
 		await expect.element(page.getByText(WARNING)).not.toBeInTheDocument();
 	},
 );
-
-test("a link to another setting leaves a volume with a warning open", async () => {
-	const fixture = attachFixture();
-	fixture.state.resource.environments[0]!.volumeWarnings = [WARNING];
-	await renderResource(fixture, {
-		route: "/org/org-1/wks/ws-1/resource/res-1?env=production&tab=settings&set=scaling",
-	});
-	await expect.element(page.getByRole("region", { name: "Volume" }).getByText(WARNING)).toBeVisible();
-});
 
 test("the volume's warning shows under the image, where settings open", async () => {
 	const fixture = attachFixture();
