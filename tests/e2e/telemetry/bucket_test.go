@@ -275,7 +275,7 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	})
 
 	t.Run("a suspended organization's bucket serves its objects and takes no writes", func(t *testing.T) {
-		keepsObjectsWhileSuspended(t, w, bucketOutputs(t, w, dir))
+		keepsObjectsWhileSuspended(t, w, bucketOutputs(t, w, dir), otherOutputs)
 	})
 
 	t.Run("deleting the bucket removes its data and keys and leaves the other bucket", func(t *testing.T) {
@@ -298,15 +298,18 @@ func TestABucketServesTheServiceThatReadsItsOutputs(t *testing.T) {
 	})
 }
 
-// keepsObjectsWhileSuspended suspends and resumes the workspace's organization around an object.
-func keepsObjectsWhileSuspended(t *testing.T, w *platform.Workspace, outputs map[string]string) {
+// keepsObjectsWhileSuspended suspends and resumes the workspace's organization around an object, and
+// waits for the organization's other bucket to follow both.
+func keepsObjectsWhileSuspended(t *testing.T, w *platform.Workspace, outputs, otherOutputs map[string]string) {
 	t.Helper()
 	keys := s3Client(t, outputs, outputs["S3_ACCESS_KEY_ID"], outputs["S3_SECRET_ACCESS_KEY"])
 	name := outputs["S3_BUCKET"]
 	put(t, keys, name, suspendedKey, suspendedKey)
-	write := func(ctx context.Context) error {
-		_, err := keys.PutObject(ctx, &s3.PutObjectInput{
-			Bucket: aws.String(name), Key: aws.String(suspendedKey + "-write"), Body: strings.NewReader("write"),
+	otherKeys := s3Client(t, otherOutputs, otherOutputs["S3_ACCESS_KEY_ID"], otherOutputs["S3_SECRET_ACCESS_KEY"])
+	clients := map[string]*s3.Client{name: keys, otherOutputs["S3_BUCKET"]: otherKeys}
+	write := func(ctx context.Context, bucketName string) error {
+		_, err := clients[bucketName].PutObject(ctx, &s3.PutObjectInput{
+			Bucket: aws.String(bucketName), Key: aws.String(suspendedKey + "-write"), Body: strings.NewReader("write"),
 		})
 		return err
 	}
@@ -315,20 +318,25 @@ func keepsObjectsWhileSuspended(t *testing.T, w *platform.Workspace, outputs map
 	); err != nil {
 		t.Fatal(err)
 	}
-	platform.Eventually(t, bucketReadyTimeout, "the suspended bucket to refuse writes",
-		func(ctx context.Context) error {
-			if err := write(ctx); !isForbidden(err) {
-				return fmt.Errorf("%w: %w", errKeysWork, err)
-			}
-			return nil
-		})
+	for bucketName := range clients {
+		platform.Eventually(t, bucketReadyTimeout, "the suspended bucket "+bucketName+" to refuse writes",
+			func(ctx context.Context) error {
+				if err := write(ctx, bucketName); !isForbidden(err) {
+					return fmt.Errorf("%w: %w", errKeysWork, err)
+				}
+				return nil
+			})
+	}
 	if got := get(t, keys, name, suspendedKey); got != suspendedKey {
 		t.Errorf("the object reads %q while its organization is suspended", got)
 	}
 	if _, err := p.Admin.OrgAdmin.ResumeOrg(t.Context(), &adminv1.ResumeOrgRequest{OrgId: w.OrgID}); err != nil {
 		t.Fatal(err)
 	}
-	platform.Eventually(t, bucketReadyTimeout, "the resumed bucket to take writes", write)
+	for bucketName := range clients {
+		platform.Eventually(t, bucketReadyTimeout, "the resumed bucket "+bucketName+" to take writes",
+			func(ctx context.Context) error { return write(ctx, bucketName) })
+	}
 	if got := get(t, keys, name, suspendedKey); got != suspendedKey {
 		t.Errorf("the object reads %q after its organization resumed", got)
 	}
