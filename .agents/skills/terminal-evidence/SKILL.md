@@ -57,10 +57,10 @@ changing either checkout.
 "$capture" build-device-login --checkout /absolute/path/to/after-worktree --out "$evidence/after"
 
 "$capture" capture --out "$evidence" --name login-before \
-  --rows 8 --until "Press 'q' or Ctrl+C to quit" -- \
+  --rows 8 --until "code=ABCD-EFGH" -- \
   "$evidence/before" '-test.run=^TestCaptureDeviceLogin$'
 "$capture" capture --out "$evidence" --name login-after \
-  --rows 8 --until "Press 'q' or Ctrl+C to quit" -- \
+  --rows 8 --until "code=ABCD-EFGH" -- \
   "$evidence/after" '-test.run=^TestCaptureDeviceLogin$'
 ```
 
