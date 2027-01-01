@@ -222,7 +222,11 @@ func TestADatabaseThatFillsItsVolumeSaysADiskIsFull(t *testing.T) {
 		return nil
 	})
 
-	a.saveRun(t, nil)
+	if _, err := p.User.Resource.DeleteResource(t.Context(), &resourcev1.DeleteResourceRequest{
+		ResourceId: a.serviceID,
+	}); err != nil {
+		t.Fatalf("delete the service: %v", err)
+	}
 	a.waitFree(t)
 	unmount()
 	a.w.DeleteVolume(t, a.volumeID, volume)
