@@ -302,6 +302,7 @@ func volumePoolsProto(stored []byte) ([]*clusterv1.VolumePool, error) {
 		result = append(result, &clusterv1.VolumePool{
 			Server: pool.Server, Name: pool.Name, SizeBytes: pool.Size,
 			PromisedBytes: pool.Promised, UsedBytes: pool.Used, RoomBytes: pool.Room,
+			ReserveBytes: pool.Reserve,
 		})
 	}
 	return result, nil

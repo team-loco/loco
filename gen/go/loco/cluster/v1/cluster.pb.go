@@ -371,7 +371,9 @@ type VolumePool struct {
 	UsedBytes int64 `protobuf:"varint,5,opt,name=used_bytes,json=usedBytes,proto3" json:"used_bytes,omitempty"`
 	// What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes
 	// no new work.
-	RoomBytes     int64 `protobuf:"varint,6,opt,name=room_bytes,json=roomBytes,proto3" json:"room_bytes,omitempty"`
+	RoomBytes int64 `protobuf:"varint,6,opt,name=room_bytes,json=roomBytes,proto3" json:"room_bytes,omitempty"`
+	// The part of the size that volumes are never promised.
+	ReserveBytes  int64 `protobuf:"varint,7,opt,name=reserve_bytes,json=reserveBytes,proto3" json:"reserve_bytes,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -444,6 +446,13 @@ func (x *VolumePool) GetUsedBytes() int64 {
 func (x *VolumePool) GetRoomBytes() int64 {
 	if x != nil {
 		return x.RoomBytes
+	}
+	return 0
+}
+
+func (x *VolumePool) GetReserveBytes() int64 {
+	if x != nil {
+		return x.ReserveBytes
 	}
 	return 0
 }
@@ -3179,7 +3188,7 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\fvolume_pools\x18\x13 \x03(\v2\x1b.loco.cluster.v1.VolumePoolR\vvolumePoolsB\x10\n" +
 	"\x0e_health_statusB\x10\n" +
 	"\x0e_agent_versionB\x18\n" +
-	"\x16_agent_key_fingerprint\"\xf2\x01\n" +
+	"\x16_agent_key_fingerprint\"\xa0\x02\n" +
 	"\n" +
 	"VolumePool\x12\x1f\n" +
 	"\x06server\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06server\x12\x1b\n" +
@@ -3190,7 +3199,8 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\n" +
 	"used_bytes\x18\x05 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tusedBytes\x12&\n" +
 	"\n" +
-	"room_bytes\x18\x06 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\troomBytes\"5\n" +
+	"room_bytes\x18\x06 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\troomBytes\x12,\n" +
+	"\rreserve_bytes\x18\a \x01(\x03B\a\xbaH\x04\"\x02(\x00R\freserveBytes\"5\n" +
 	"\x0fClusterWorkload\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\"R\n" +

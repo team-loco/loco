@@ -26,6 +26,7 @@ type VolumePool struct {
 	Promised int64  `json:"promised"`
 	Used     int64  `json:"used"`
 	Room     int64  `json:"room"`
+	Reserve  int64  `json:"reserve"`
 }
 
 // Replica is the CPU in millicores and memory in bytes one replica requests.

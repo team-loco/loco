@@ -18098,6 +18098,12 @@
             "title": "room_bytes",
             "format": "int64",
             "description": "What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes\n no new work.\nint64.gte = 0\n"
+          },
+          "reserveBytes": {
+            "type": "string",
+            "title": "reserve_bytes",
+            "format": "int64",
+            "description": "The part of the size that volumes are never promised.\nint64.gte = 0\n"
           }
         },
         "title": "VolumePool",

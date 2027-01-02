@@ -42,6 +42,7 @@ func TestOperatorsSeeWhatEachServerHasPromised(t *testing.T) {
 	f := newDeployFixture(t)
 	pool := &clusterv1.VolumePool{
 		Server: "dell-2", Name: "data/data_thinpool", SizeBytes: 100, PromisedBytes: 60, UsedBytes: 20, RoomBytes: 25,
+		ReserveBytes: 15,
 	}
 	empty := &clusterv1.VolumePool{Server: "dell-3", Name: "data/data_thinpool"}
 	want := []*clusterv1.VolumePool{pool, empty}

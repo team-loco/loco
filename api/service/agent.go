@@ -425,6 +425,7 @@ func reportedVolumePools(report *agentv1.VolumePools) ([]byte, *int64, error) {
 		pools = append(pools, capacity.VolumePool{
 			Server: pool.GetServer(), Name: pool.GetName(), Size: pool.GetSizeBytes(),
 			Promised: pool.GetPromisedBytes(), Used: pool.GetUsedBytes(), Room: pool.GetRoomBytes(),
+			Reserve: pool.GetReserveBytes(),
 		})
 	}
 	data, err := json.Marshal(pools)
