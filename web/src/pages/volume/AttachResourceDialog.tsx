@@ -56,7 +56,7 @@ interface Mount {
 }
 
 /** What attaching does to the picked service or job, and the button that does it. */
-function MountForm({
+export function MountForm({
 	resource,
 	env,
 	volumeId,

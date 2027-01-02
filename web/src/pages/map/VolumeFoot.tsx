@@ -27,6 +27,7 @@ export function VolumeFoot({
 	size,
 	faded,
 	held,
+	lifted,
 	href,
 	onPickUp,
 }: {
@@ -38,6 +39,8 @@ export function VolumeFoot({
 	faded: boolean;
 	/** The volume is picked up. */
 	held: boolean;
+	/** Its box is being dragged. */
+	lifted: boolean;
 	href: string;
 	onPickUp: ((volumeId: string) => void) | undefined;
 }) {
@@ -45,6 +48,7 @@ export function VolumeFoot({
 		"absolute z-1 flex items-center gap-1.5 rounded-b-control border-t border-line bg-raise px-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
 		faded && "opacity-30",
 		held && "opacity-40",
+		lifted && "z-10",
 	);
 	const style = { left: at.x, top: at.y + size.height - HEIGHT, width: size.width, height: HEIGHT };
 	if (onPickUp === undefined)
@@ -87,29 +91,17 @@ export function Socket({
 	label: string;
 	onDrop: (boxId: string) => void;
 }) {
-	const className = "absolute z-10 truncate rounded-control border border-dashed bg-panel px-2 text-[11.5px]";
-	const style = { left: at.x, top: at.y + size.height + 3, width: size.width, height: HEIGHT };
-	if (!allowed)
-		return (
-			<div
-				data-dock={boxId}
-				title={label}
-				className={cn(className, "border-line2 leading-[22px] text-fg3")}
-				style={style}
-			>
-				{label}
-			</div>
-		);
 	return (
 		<button
 			type="button"
 			data-dock={boxId}
 			title={label}
+			aria-disabled={!allowed}
 			className={cn(
-				className,
-				"border-brand text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+				"absolute z-10 truncate rounded-control border border-dashed bg-panel px-2 text-[11.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring",
+				allowed ? "border-brand text-foreground" : "border-line2 text-fg3",
 			)}
-			style={style}
+			style={{ left: at.x, top: at.y + size.height + 3, width: size.width, height: HEIGHT }}
 			onClick={() => {
 				onDrop(boxId);
 			}}

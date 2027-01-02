@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 import { INTERNET } from "./boxes";
 import type { DetailsHandle } from "./details-handle";
-import { verdict, type HeldVolume } from "./dock";
+import { verdict, type HeldVolume, type Writes } from "./dock";
 import { lineKey, pathOf, type MapLayout } from "./geometry";
 import { isBad, type Graph, type MapEdge, type MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
@@ -74,6 +74,7 @@ export function MapCanvas({
 	/** The volume held, and how one is picked up and put down; `onPickUp` is unset for those who can't write. */
 	dock?:
 		| {
+				writes: Writes;
 				held: HeldVolume | undefined;
 				onPickUp: ((volumeId: string) => void) | undefined;
 				onPut: (boxId: string) => void;
@@ -215,7 +216,7 @@ export function MapCanvas({
 					{graph.nodes.map((node) => {
 						const at = positions.get(node.id);
 						if (at === undefined) return null;
-						const says = dock?.held && verdict(node, dock.held, scope.environmentId);
+						const says = dock?.held && verdict(node, dock.held, scope.environmentId, dock.writes);
 						const { volume } = node;
 						return (
 							<Fragment key={node.id}>
@@ -240,7 +241,8 @@ export function MapCanvas({
 										faded={faded(node.id)}
 										held={dock.held?.volume.id === volume.volumeId}
 										href={resourcePath(scope.orgId, scope.workspaceId, volume.volumeId, { env: scope.envSlug })}
-										onPickUp={dock.onPickUp}
+										lifted={node.id === held}
+										onPickUp={dock.writes(node.id) ? dock.onPickUp : undefined}
 									/>
 								)}
 								{says && <Socket boxId={node.id} at={at} size={size} {...says} onDrop={dock.onPut} />}

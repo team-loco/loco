@@ -1,8 +1,8 @@
 import type { Resource } from "@gen/loco/resource/v1/resource_pb";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import type { HeldVolume } from "./dock";
-import { verdict } from "./dock";
+import type { HeldVolume, Writes } from "./dock";
+import { detachVerdict, verdict } from "./dock";
 import type { MapNode } from "./graph";
 import type { Grab } from "./useDragPan";
 
@@ -28,7 +28,12 @@ function targetAt(element: Element | null): string | undefined {
  * Picking up a volume and putting it down: by dragging it, or by clicking it and then a socket. A drop only asks
  * for confirmation.
  */
-export function useDock(nodes: readonly MapNode[], volumes: readonly Resource[], environmentId: string) {
+export function useDock(
+	nodes: readonly MapNode[],
+	volumes: readonly Resource[],
+	environmentId: string,
+	writes: Writes,
+) {
 	const [picked, setPicked] = useState<string | null>(null);
 	const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
 	const [drop, setDrop] = useState<Drop | null>(null);
@@ -38,22 +43,24 @@ export function useDock(nodes: readonly MapNode[], volumes: readonly Resource[],
 		return { volume, holder: nodes.find((node) => node.volume?.volumeId === volumeId) };
 	};
 	const held = picked === null ? undefined : heldOf(picked);
-	const release = () => {
-		setPicked(null);
-		setPointer(null);
-	};
+	// The volume a pointer is dragging; Escape takes it away before the release.
+	const draggedRef = useRef<string | null>(null);
+	/** Puts the volume on a target; one that refuses it leaves it picked up, with the reasons in sight. */
 	const put = (volumeId: string, target: string) => {
 		const taken = heldOf(volumeId);
 		if (taken === undefined) return;
+		const { holder, volume } = taken;
 		if (target === SHELF) {
-			if (taken.holder) setDrop({ kind: "detach", resource: taken.holder.resource, volume: taken.volume });
-			release();
-			return;
+			if (holder === undefined) setPicked(null);
+			if (holder === undefined || !detachVerdict(holder, writes).allowed) return;
+			setDrop({ kind: "detach", resource: holder.resource, volume });
+		} else {
+			const node = nodes.find((one) => one.id === target);
+			if (node === undefined || verdict(node, taken, environmentId, writes)?.allowed !== true) return;
+			setDrop({ kind: "attach", resource: node.resource, volume });
 		}
-		const node = nodes.find((one) => one.id === target);
-		if (node === undefined || verdict(node, taken, environmentId)?.allowed !== true) return;
-		setDrop({ kind: "attach", resource: node.resource, volume: taken.volume });
-		release();
+		setPicked(null);
+		setPointer(null);
 	};
 	useEffect(() => {
 		if (picked === null) return;
@@ -62,6 +69,7 @@ export function useDock(nodes: readonly MapNode[], volumes: readonly Resource[],
 			"keydown",
 			(event) => {
 				if (event.key !== "Escape") return;
+				draggedRef.current = null;
 				setPicked(null);
 				setPointer(null);
 			},
@@ -76,6 +84,7 @@ export function useDock(nodes: readonly MapNode[], volumes: readonly Resource[],
 		const volumeId = target.closest("[data-volume]")?.getAttribute("data-volume");
 		if (!volumeId) return undefined;
 		let last = { x: press.clientX, y: press.clientY };
+		draggedRef.current = volumeId;
 		setPicked(volumeId);
 		setPointer(last);
 		return {
@@ -84,9 +93,12 @@ export function useDock(nodes: readonly MapNode[], volumes: readonly Resource[],
 				setPointer(last);
 			},
 			end: (kept) => {
-				const over = kept ? targetAt(document.elementFromPoint(last.x, last.y)) : undefined;
-				if (over !== undefined) put(volumeId, over);
-				release();
+				const live = kept && draggedRef.current === volumeId;
+				const over = live ? targetAt(document.elementFromPoint(last.x, last.y)) : undefined;
+				draggedRef.current = null;
+				setPointer(null);
+				if (over === undefined) setPicked(null);
+				else put(volumeId, over);
 			},
 		};
 	};
@@ -104,11 +116,8 @@ export function useDock(nodes: readonly MapNode[], volumes: readonly Resource[],
 		put: (target: string) => {
 			if (picked !== null) put(picked, target);
 		},
-		release,
 		close: () => {
 			setDrop(null);
 		},
 	};
 }
-
-export type Dock = ReturnType<typeof useDock>;

@@ -15,6 +15,7 @@ import { volumeState } from "@/lib/volume";
 import { useRetentionLeft } from "@/lib/volume-retention";
 import { useVolumeDeletion } from "@/pages/volume/useVolumeDeletion";
 
+import type { Verdict, Writes } from "./dock";
 import type { useDragPan } from "./useDragPan";
 
 const CHIP = "flex items-center gap-2 rounded-control border border-line bg-raise px-2.5 py-1.5";
@@ -62,9 +63,9 @@ export function VolumeShelf({
 	env,
 	orgId,
 	workspaceId,
-	canWrite,
+	writes,
 	holding,
-	detaches,
+	detach,
 	onPickUp,
 	onDetach,
 	drag,
@@ -74,17 +75,17 @@ export function VolumeShelf({
 	env: Environment;
 	orgId: string;
 	workspaceId: string;
-	canWrite: boolean;
+	writes: Writes;
 	/** The ID of the volume picked up. */
 	holding: string | undefined;
-	/** The held volume is docked, so a drop here detaches it. */
-	detaches: boolean;
+	/** For a held volume that is docked: whether a drop here detaches it. */
+	detach: Verdict | undefined;
 	onPickUp: (volumeId: string) => void;
 	onDetach: () => void;
 	drag: ReturnType<typeof useDragPan>;
 	ref: Ref<HTMLDivElement>;
 }) {
-	const shown = volumes.length > 0 || detaches;
+	const shown = volumes.length > 0 || detach !== undefined;
 	return (
 		<div
 			ref={ref}
@@ -92,8 +93,8 @@ export function VolumeShelf({
 			aria-label="Not attached"
 			data-shelf
 			className={cn(
-				"flex flex-wrap items-center gap-2.5 rounded-card border border-dashed border-line2 px-3 py-2.5 select-none",
-				detaches && "border-brand",
+				"flex max-h-40 flex-wrap items-center gap-2.5 overflow-y-auto rounded-card border border-dashed border-line2 px-3 py-2.5 select-none",
+				detach?.allowed === true && "border-brand",
 				!shown && "hidden",
 			)}
 			{...drag}
@@ -104,7 +105,13 @@ export function VolumeShelf({
 					const deleteAfterMs = maybeTsMs(volumeState(volume, env.id)?.deleteAfter);
 					if (deleteAfterMs !== undefined)
 						return (
-							<Ghost key={volume.id} volume={volume} env={env} deleteAfterMs={deleteAfterMs} canWrite={canWrite} />
+							<Ghost
+								key={volume.id}
+								volume={volume}
+								env={env}
+								deleteAfterMs={deleteAfterMs}
+								canWrite={writes(volume.id)}
+							/>
 						);
 					const face = (
 						<>
@@ -114,7 +121,7 @@ export function VolumeShelf({
 					);
 					return (
 						<li key={volume.id}>
-							{canWrite ? (
+							{writes(volume.id) ? (
 								<button
 									type="button"
 									data-volume={volume.id}
@@ -140,11 +147,12 @@ export function VolumeShelf({
 					);
 				})}
 			</ul>
-			{detaches && (
+			{detach?.allowed === true && (
 				<Button variant="outline" size="sm" className="ml-auto" onClick={onDetach}>
-					Drop to detach
+					{detach.label}
 				</Button>
 			)}
+			{detach?.allowed === false && <span className="ml-auto text-[12px] text-fg3">{detach.label}</span>}
 		</div>
 	);
 }

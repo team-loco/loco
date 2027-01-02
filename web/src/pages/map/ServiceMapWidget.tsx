@@ -1,4 +1,5 @@
 import type { DashboardWidget, ServiceMapWidget as MapSettings } from "@gen/loco/user/v1/preferences_pb";
+import { pluralize } from "@/lib/format";
 import { ArrowRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -114,7 +115,7 @@ function WidgetBody({
 	kind: LineKind;
 	showVariables: () => void;
 }) {
-	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
+	const { graph, volumes, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
 		scope,
 		LIMIT,
 		hidden,
@@ -147,6 +148,8 @@ function WidgetBody({
 			</div>
 		);
 	if (total !== undefined) return <EmptyState title={`${formatTotal(total)} resources`} />;
+	if (graph?.nodes.length === 0 && volumes.length > 0)
+		return <EmptyState title={pluralize(volumes.length, "volume")} />;
 	if (graph?.nodes.length === 0)
 		return (
 			<EmptyState

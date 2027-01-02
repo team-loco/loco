@@ -69,15 +69,17 @@ export function useAttachVolume(resource: Resource, environmentId: string) {
 		try {
 			const configuration = resourceConfiguration(resource, environmentId);
 			if (configuration === undefined) throw new Error(`${resource.name} is not in this environment yet.`);
+			// A list leaves run settings out, and saving without them would erase them.
+			if (configuration.run === undefined) throw new Error(`Couldn't read the settings of ${resource.name}.`);
 			await update({
 				resourceId: resource.id,
 				environmentId,
 				...(attachment?.moveTo === undefined ? {} : onePlacement(configuration, attachment.moveTo)),
 				runRevision: configuration.runRevision,
 				run: {
-					env: configuration.run?.env ?? {},
-					command: configuration.run?.command ?? [],
-					args: configuration.run?.args ?? [],
+					env: configuration.run.env,
+					command: configuration.run.command,
+					args: configuration.run.args,
 					...(attachment === null ? {} : { volume: attachment.mount }),
 				},
 			});

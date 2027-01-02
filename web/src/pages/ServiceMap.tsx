@@ -40,6 +40,7 @@ import {
 	type Box,
 	type Boxes,
 } from "@/pages/map/boxes";
+import { detachVerdict, type Writes } from "@/pages/map/dock";
 import { DockDialog } from "@/pages/map/DockDialog";
 import { dragBox } from "@/pages/map/drag-box";
 import {
@@ -128,7 +129,7 @@ function MapView({
 	/** The environment's volumes, and those of them that nothing has attached. */
 	volumes: readonly Resource[];
 	spare: readonly Resource[];
-	writes: boolean;
+	writes: Writes;
 	arranging: Arranging | undefined;
 	/** Fit and going back to a saved layout close it. */
 	opened: Room | null;
@@ -144,7 +145,7 @@ function MapView({
 	};
 	const map = drawnMap({ ...lines, resting, held });
 	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: [...traffic] };
-	const dock = useDock(references.nodes, volumes, env.id);
+	const dock = useDock(references.nodes, volumes, env.id, writes);
 	const shelfRef = useRef<HTMLDivElement>(null);
 	const room = held?.area ?? opened?.area;
 	const area = room === undefined ? map : join(room, map);
@@ -172,7 +173,7 @@ function MapView({
 		});
 	};
 	const grab: Grab = (target, press) => {
-		const volume = writes ? dock.grab(target, press) : undefined;
+		const volume = dock.grab(target, press);
 		if (volume) {
 			details.close();
 			return volume;
@@ -223,7 +224,7 @@ function MapView({
 	};
 	const pan = useDragPan(grab);
 	const shelfDrag = useDragPan(grab);
-	useMapGestures(shelfRef, { grab, zoomBy: () => {} });
+	useMapGestures(shelfRef, { grab });
 	useMapGestures(viewportRef, {
 		grab,
 		zoomBy: (factor, from, to) => {
@@ -333,7 +334,8 @@ function MapView({
 							held={held?.id}
 							dock={{
 								held: dock.held,
-								onPickUp: writes ? dock.pickUp : undefined,
+								writes,
+								onPickUp: dock.pickUp,
 								onPut: dock.put,
 							}}
 							onPickIcon={
@@ -353,9 +355,9 @@ function MapView({
 				env={env}
 				orgId={scope.orgId}
 				workspaceId={scope.workspaceId}
-				canWrite={writes}
+				writes={writes}
 				holding={dock.held?.volume.id}
-				detaches={dock.held?.holder !== undefined}
+				detach={dock.held?.holder && detachVerdict(dock.held.holder, writes)}
 				onPickUp={dock.pickUp}
 				onDetach={() => {
 					dock.put(SHELF);
@@ -391,7 +393,7 @@ function MapView({
 					<span className="font-mono text-[11px]">{dock.held.volume.name}</span>
 				</div>
 			)}
-			{dock.drop && <DockDialog drop={dock.drop} environmentId={env.id} onClose={dock.close} />}
+			{dock.drop && <DockDialog drop={dock.drop} env={env} onClose={dock.close} />}
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				{known && <Legend label={kind === "traffic" ? "Calls" : "Reads variables from"} />}
 				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" line="unresolved" />}
@@ -455,7 +457,8 @@ function MapBody({ scope, env }: { scope: MapScope; env: Environment }) {
 		left,
 		refetch: refetchTraffic,
 	} = useTraffic(scope, graph?.nodes, onScreen && kind === "traffic");
-	const writes = useMyScopes().holds(scope.orgId, scope.workspaceId, Scope.WRITE);
+	const { holds } = useMyScopes();
+	const arranges = holds(scope.orgId, scope.workspaceId, Scope.WRITE);
 	if (error !== null)
 		return <ErrorState error={error} what="the service map" rpc={listWorkspaceResources} onRetry={refetch} />;
 	if (layoutError !== null) return <PartialError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
@@ -546,8 +549,8 @@ function MapBody({ scope, env }: { scope: MapScope; env: Environment }) {
 					env={env}
 					volumes={volumes}
 					spare={spare}
-					writes={writes}
-					arranging={writes && boxesError === null ? arranging : undefined}
+					writes={(id) => holds(scope.orgId, scope.workspaceId, Scope.WRITE, id)}
+					arranging={arranges && boxesError === null ? arranging : undefined}
 					opened={opened}
 					setOpened={setOpened}
 				/>
