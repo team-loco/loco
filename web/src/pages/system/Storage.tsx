@@ -76,7 +76,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		header: "Cluster",
 		size: 130,
 		minSize: 110,
-		meta: { primary: true, fit: true, fitMax: 240 },
+		meta: { primary: true, fit: true, fitMax: 180 },
 		cell: ({ row: { original: c } }) => (
 			<span className="flex min-w-0 flex-col">
 				<CellText text={c.clusterName} className="font-mono text-[13px]" />

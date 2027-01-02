@@ -37,7 +37,9 @@ function Crumb({ to, children }: { to?: string; children: string }) {
 	return (
 		<BreadcrumbItem className={to === undefined ? "min-w-0" : "shrink-0"}>
 			{to === undefined ? (
-				<span className={`${CRUMB} truncate text-foreground`}>{children}</span>
+				<span className={`${CRUMB} min-w-0 text-foreground`}>
+					<span className="truncate">{children}</span>
+				</span>
 			) : (
 				<Link
 					to={to}
