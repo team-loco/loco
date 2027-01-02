@@ -163,7 +163,7 @@ Back up a volume yourself before a risky change, such as a database upgrade:
 loco volume backup pgdata --env production
 ```
 
-The region makes this manual backup as soon as it has room for it; restores and due daily backups go first. While a manual backup waits or is being made, asking again changes nothing. Loco keeps the last 7 manual backups of a volume apart from its daily ones, so neither kind pushes the other out. A manual backup that fails is not tried again, and the daily backups go on as before. Loco refuses a manual backup while the region is offline or the volume is being deleted, and for a volume that has no files yet.
+The region makes this manual backup as soon as it has room for it; restores and due daily backups go first. While a manual backup waits or is being made, asking again changes nothing. A request that the region has not answered after 24 hours ends, and you can ask again. Loco keeps the last 7 manual backups of a volume apart from its daily ones, so neither kind pushes the other out. A manual backup that fails is not tried again, and the daily backups go on as before. Loco refuses a manual backup while the region is offline or the volume is being deleted, and for a volume that has no files yet.
 
 A restore never changes the old volume. It makes a new volume with the files of the chosen backup, in the same environment and region and at least as large as the old one. The new volume is ready once every file is there, and a service attached to it starts then. Look at the files, then attach the new volume to your service in place of the old one.
 

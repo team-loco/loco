@@ -460,7 +460,7 @@ func changesOnDelivery(row genDb.ListPlacementsByIDsRow) bool {
 	}
 	limited := row.Suspended || row.OrgStorageFull
 	reported := row.Placement.VolumeHadDisk || row.VolumeReported
-	return limited || reported || row.Placement.VolumeBackupRequestedAt != nil
+	return limited || reported || pendingBackupRequest(row.Placement.VolumeBackupRequestedAt) != nil
 }
 
 // deliveredPlacement is the placement a cluster gets while its organization is suspended or over its bucket
@@ -483,7 +483,7 @@ func deliveredPlacement(placement genDb.Placement, suspended, volumeReported boo
 		}
 	}
 	if volume := payload.AppSpec.VolumeSpec; volume != nil {
-		if requestedAt := placement.VolumeBackupRequestedAt; requestedAt != nil {
+		if requestedAt := pendingBackupRequest(placement.VolumeBackupRequestedAt); requestedAt != nil {
 			volume.BackupRequestedAt = new(metav1.NewMicroTime(*requestedAt))
 		}
 		// A region reports backups for a volume without a disk too, but for a restored one only once its files are there.

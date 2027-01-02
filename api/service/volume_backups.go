@@ -48,6 +48,9 @@ var (
 	)
 )
 
+// volumeBackupRequestLife is how long a request waits for its region, which has made a daily backup by then.
+const volumeBackupRequestLife = 24 * time.Hour
+
 // ListVolumeBackups returns the backups of a volume as its region last reported them.
 func (s *ResourceServer) ListVolumeBackups(
 	ctx context.Context,
@@ -80,7 +83,7 @@ func (s *ResourceServer) ListVolumeBackups(
 	}
 	return &resourcev1.ListVolumeBackupsResponse{
 		Enabled: row.Enabled, Backups: backups, RegionReportedAt: optionalTimestamp(reportedAt),
-		RequestedAt: optionalTimestamp(row.RequestedAt),
+		RequestedAt: optionalTimestamp(pendingBackupRequest(row.RequestedAt)),
 	}, nil
 }
 
@@ -104,6 +107,7 @@ func (s *ResourceServer) TriggerVolumeBackup(
 		if stateErr != nil {
 			return fmt.Errorf("get volume backups: %w", stateErr)
 		}
+		pending := pendingBackupRequest(state.RequestedAt)
 		switch {
 		case volume.VolumeDeleteAfter != nil:
 			return errVolumeDeleting.Detail("%s", volume.Slug)
@@ -113,8 +117,8 @@ func (s *ResourceServer) TriggerVolumeBackup(
 			return errBackupsOff.Detail("%s", volume.Region)
 		case volume.VolumeSizeGib == nil || *volume.VolumeSizeGib == 0:
 			return errBackupNoDisk.Detail("%s", volume.Slug)
-		case state.RequestedAt != nil:
-			requestedAt = state.RequestedAt
+		case pending != nil:
+			requestedAt = pending
 			return nil
 		}
 		requested, requestErr := qtx.RequestVolumeBackup(ctx, genDb.RequestVolumeBackupParams{
@@ -133,6 +137,14 @@ func (s *ResourceServer) TriggerVolumeBackup(
 		return nil, err
 	}
 	return &resourcev1.TriggerVolumeBackupResponse{RequestedAt: optionalTimestamp(requestedAt)}, nil
+}
+
+// pendingBackupRequest is the time of a request that its region can still answer, nil for none.
+func pendingBackupRequest(requestedAt *time.Time) *time.Time {
+	if requestedAt == nil || time.Since(*requestedAt) > volumeBackupRequestLife {
+		return nil
+	}
+	return requestedAt
 }
 
 // decodeVolumeBackups returns nil for a volume whose region has never reported.

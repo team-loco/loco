@@ -10591,7 +10591,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "TriggerVolumeBackup",
-        "description": "TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for\n it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,\n asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is\n offline, and when the volume has no disk or is being deleted. ListVolumeBackups shows how the backup goes.",
+        "description": "TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for\n it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,\n asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is\n offline, and when the volume has no disk or is being deleted. A request that the region has not answered\n after 24 hours ends. ListVolumeBackups shows how the backup goes.",
         "operationId": "loco.resource.v1.ResourceService.TriggerVolumeBackup",
         "parameters": [
           {

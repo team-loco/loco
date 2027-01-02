@@ -168,3 +168,36 @@ func TestABackupRequestIsRefused(t *testing.T) {
 		t.Errorf("a refused request is stored at %v", got)
 	}
 }
+
+// A region whose agent is older than the API never answers.
+func TestABackupRequestEndsAfterADay(t *testing.T) {
+	t.Parallel()
+	f := newRequestFixture(t)
+	if _, err := f.requestBackup(t, genDb.ScopeWrite); err != nil {
+		t.Fatal(err)
+	}
+	const age = "UPDATE placements SET volume_backup_requested_at = now() - $1::interval WHERE resource_id = $2"
+	f.exec(t, age, "23 hours", f.volumeID)
+	if f.listBackups(t).GetRequestedAt() == nil || f.sentVolume(t).BackupRequestedAt == nil {
+		t.Error("the request ended within a day")
+	}
+	f.exec(t, age, "25 hours", f.volumeID)
+	f.reportUsable(t, f.volumePlacement(t), nil)
+	if got := f.listBackups(t).GetRequestedAt(); got != nil {
+		t.Errorf("the list still says %v was asked for", got)
+	}
+	if got := f.sentVolume(t).BackupRequestedAt; got != nil {
+		t.Errorf("the cluster is still asked at %v", got)
+	}
+	revision := f.volumePlacement(t).DesiredRevision
+	again, err := f.requestBackup(t, genDb.ScopeWrite)
+	if err != nil || time.Since(again.AsTime()) > time.Hour {
+		t.Fatalf("asked again: %v, %v, want a new request", again, err)
+	}
+	if got := f.sentVolume(t).BackupRequestedAt; got == nil || !got.Time.Equal(again.AsTime()) {
+		t.Errorf("the cluster is asked at %v, want %v", got, again)
+	}
+	if got := f.volumePlacement(t).DesiredRevision; got != revision+1 {
+		t.Errorf("revision = %d, want one after %d", got, revision)
+	}
+}

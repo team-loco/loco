@@ -7359,7 +7359,8 @@ export const ResourceService: GenService<{
    * TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for
    * it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,
    * asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is
-   * offline, and when the volume has no disk or is being deleted. ListVolumeBackups shows how the backup goes.
+   * offline, and when the volume has no disk or is being deleted. A request that the region has not answered
+   * after 24 hours ends. ListVolumeBackups shows how the backup goes.
    *
    * @generated from rpc loco.resource.v1.ResourceService.TriggerVolumeBackup
    */
