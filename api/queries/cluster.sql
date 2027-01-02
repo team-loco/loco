@@ -9,7 +9,8 @@ SET agent_version = $2,
     object_store_hostname = sqlc.arg(object_store_hostname),
     volumes = sqlc.arg(volumes),
     volume_backups = sqlc.arg(volume_backups),
-    volume_largest_free_bytes = sqlc.narg(volume_largest_free_bytes),
+    volume_largest_free_bytes = CASE WHEN sqlc.arg(volume_room_unread)::boolean THEN volume_largest_free_bytes
+                                     ELSE sqlc.narg(volume_largest_free_bytes)::bigint END,
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
@@ -80,7 +81,8 @@ SET role = sqlc.arg(role)::cluster_role,
     object_store_hostname = sqlc.arg(object_store_hostname),
     volumes = sqlc.arg(volumes),
     volume_backups = sqlc.arg(volume_backups),
-    volume_largest_free_bytes = sqlc.narg(volume_largest_free_bytes),
+    volume_largest_free_bytes = CASE WHEN sqlc.arg(volume_room_unread)::boolean THEN volume_largest_free_bytes
+                                     ELSE sqlc.narg(volume_largest_free_bytes)::bigint END,
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
@@ -94,7 +96,8 @@ WHERE id = sqlc.arg(id) AND removed_at IS NULL AND sync_generation = sqlc.arg(ge
        sqlc.arg(object_store_hostname)::text,
        sqlc.arg(volumes)::boolean,
        sqlc.arg(volume_backups)::boolean,
-       sqlc.narg(volume_largest_free_bytes)::bigint,
+       CASE WHEN sqlc.arg(volume_room_unread)::boolean THEN volume_largest_free_bytes
+            ELSE sqlc.narg(volume_largest_free_bytes)::bigint END,
        CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses ELSE sqlc.arg(gateway_addresses)::text[] END,
        CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END);
 
@@ -164,7 +167,7 @@ SELECT id, cluster_key, name, region, is_active, removed_at, health_status,
        last_heartbeat, silent_since, agent_version, agent_public_key, role, domains,
        h.capacity_reported_at, h.reported_cpu_millicores, h.requested_cpu_millicores,
        h.reported_memory_bytes, h.requested_memory_bytes,
-       h.capacity_pods, h.assigned_pods, h.running_pods, h.health_message
+       h.capacity_pods, h.assigned_pods, h.running_pods, h.health_message, h.volume_pools
 FROM clusters LEFT JOIN cluster_heartbeats h ON cluster_id = id
 ORDER BY created_at, id;
 
@@ -214,7 +217,10 @@ SET health_message = sqlc.arg(health_message),
     capacity_pods = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(pods_allocatable)::int ELSE capacity_pods END,
     assigned_pods = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(pods_assigned)::int ELSE assigned_pods END,
     running_pods = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(pods_running)::int ELSE running_pods END,
-    capacity_nodes = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(nodes)::jsonb ELSE capacity_nodes END
+    capacity_nodes = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(nodes)::jsonb ELSE capacity_nodes END,
+    volume_pools = CASE WHEN sqlc.arg(volume_room_unread)::boolean THEN volume_pools ELSE sqlc.narg(volume_pools)::jsonb END,
+    volume_placed_bytes = CASE WHEN sqlc.arg(volume_room_unread)::boolean THEN volume_placed_bytes
+                               ELSE sqlc.narg(volume_placed_bytes)::bigint END
 WHERE cluster_id = sqlc.arg(id);
 
 -- name: ListClusterAttention :many

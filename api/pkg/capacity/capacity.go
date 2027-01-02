@@ -18,6 +18,16 @@ type Node struct {
 	ReadySince time.Time `json:"readySince"`
 }
 
+// VolumePool is one server's storage pool in the cluster's latest report, in bytes.
+type VolumePool struct {
+	Server   string `json:"server"`
+	Name     string `json:"name"`
+	Size     int64  `json:"size"`
+	Promised int64  `json:"promised"`
+	Used     int64  `json:"used"`
+	Room     int64  `json:"room"`
+}
+
 // Replica is the CPU in millicores and memory in bytes one replica requests.
 type Replica struct {
 	CPU    int64

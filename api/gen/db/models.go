@@ -1242,6 +1242,8 @@ type ClusterHeartbeat struct {
 	RunningPods            int32      `json:"runningPods"`
 	CapacityNodes          []byte     `json:"capacityNodes"`
 	HealthMessage          string     `json:"healthMessage"`
+	VolumePools            []byte     `json:"volumePools"`
+	VolumePlacedBytes      *int64     `json:"volumePlacedBytes"`
 }
 
 type Deployment struct {

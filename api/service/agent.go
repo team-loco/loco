@@ -163,6 +163,7 @@ func (s *AgentServer) Register(
 			Volumes:                req.GetVolumes(),
 			VolumeBackups:          req.GetVolumeBackups(),
 			VolumeLargestFreeBytes: req.VolumeLargestFreeBytes,
+			VolumeRoomUnread:       req.GetVolumeRoomUnread(),
 			Platforms:              sortedReportedValues(req.GetCapacity().GetPlatforms()),
 			GatewayAddresses:       sortedReportedValues(req.GetGatewayAddresses()),
 			GatewayUnread:          req.GetGatewayUnread(),
@@ -268,6 +269,10 @@ func (s *AgentServer) recordHeartbeat(
 		if err != nil {
 			return err
 		}
+		pools, placed, err := reportedVolumePools(heartbeat.GetVolumePools())
+		if err != nil {
+			return err
+		}
 		if err = qtx.RecordClusterCapacity(ctx, genDb.RecordClusterCapacityParams{
 			ID:                clusterID,
 			HasCapacity:       report != nil,
@@ -280,6 +285,9 @@ func (s *AgentServer) recordHeartbeat(
 			PodsRunning:       report.GetPodsRunning(),
 			Nodes:             nodes,
 			HealthMessage:     heartbeat.GetHealth().GetMessage(),
+			VolumeRoomUnread:  heartbeat.GetVolumeRoomUnread(),
+			VolumePools:       pools,
+			VolumePlacedBytes: placed,
 		}); err != nil {
 			return err
 		}
@@ -353,6 +361,7 @@ func (s *AgentServer) recordClusterReport(
 		Volumes:                heartbeat.GetVolumes(),
 		VolumeBackups:          heartbeat.GetVolumeBackups(),
 		VolumeLargestFreeBytes: heartbeat.VolumeLargestFreeBytes,
+		VolumeRoomUnread:       heartbeat.GetVolumeRoomUnread(),
 		GatewayAddresses:       sortedReportedValues(heartbeat.GetGatewayAddresses()),
 		GatewayUnread:          heartbeat.GetGatewayUnread(),
 		Platforms:              sortedReportedValues(heartbeat.GetCapacity().GetPlatforms()),
@@ -403,4 +412,24 @@ func reportedNodes(report *agentv1.AgentCapacity) ([]byte, error) {
 		return nil, fmt.Errorf("encode node capacity: %w", err)
 	}
 	return data, nil
+}
+
+// reportedVolumePools is the stored form of the cluster's pools and of the size of Loco's volumes that have a
+// disk, both nil for a cluster that reports no pools.
+func reportedVolumePools(report *agentv1.VolumePools) ([]byte, *int64, error) {
+	if report == nil {
+		return nil, nil, nil
+	}
+	pools := make([]capacity.VolumePool, 0, len(report.GetPools()))
+	for _, pool := range report.GetPools() {
+		pools = append(pools, capacity.VolumePool{
+			Server: pool.GetServer(), Name: pool.GetName(), Size: pool.GetSizeBytes(),
+			Promised: pool.GetPromisedBytes(), Used: pool.GetUsedBytes(), Room: pool.GetRoomBytes(),
+		})
+	}
+	data, err := json.Marshal(pools)
+	if err != nil {
+		return nil, nil, fmt.Errorf("encode volume pools: %w", err)
+	}
+	return data, new(report.GetPlacedBytes()), nil
 }

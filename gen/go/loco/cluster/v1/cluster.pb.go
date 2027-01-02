@@ -207,6 +207,9 @@ type Cluster struct {
 	// Last successful capacity sample; absent before the first successful sample.
 	Capacity      *ClusterCapacity `protobuf:"bytes,17,opt,name=capacity,proto3" json:"capacity,omitempty"`
 	HealthMessage string           `protobuf:"bytes,18,opt,name=health_message,json=healthMessage,proto3" json:"health_message,omitempty"`
+	// The pools that volumes take space from, by server. Empty for a cluster whose storage reserves a volume's
+	// full size when it makes the disk, and before the first report.
+	VolumePools   []*VolumePool `protobuf:"bytes,19,rep,name=volume_pools,json=volumePools,proto3" json:"volume_pools,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -346,6 +349,105 @@ func (x *Cluster) GetHealthMessage() string {
 	return ""
 }
 
+func (x *Cluster) GetVolumePools() []*VolumePool {
+	if x != nil {
+		return x.VolumePools
+	}
+	return nil
+}
+
+// VolumePool is one server's storage pool. Volumes take space from it as files are written, so the sizes of its
+// volumes can add up to more than it holds.
+type VolumePool struct {
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Server string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
+	// The volume group and the pool, such as data/data_thinpool.
+	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	// 0 for a server whose pool has not been made.
+	SizeBytes int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// The full sizes of the volumes placed in the pool, without the temporary disks of backups and restores.
+	PromisedBytes int64 `protobuf:"varint,4,opt,name=promised_bytes,json=promisedBytes,proto3" json:"promised_bytes,omitempty"`
+	// The space that is written.
+	UsedBytes int64 `protobuf:"varint,5,opt,name=used_bytes,json=usedBytes,proto3" json:"used_bytes,omitempty"`
+	// What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes
+	// no new work.
+	RoomBytes     int64 `protobuf:"varint,6,opt,name=room_bytes,json=roomBytes,proto3" json:"room_bytes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *VolumePool) Reset() {
+	*x = VolumePool{}
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *VolumePool) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*VolumePool) ProtoMessage() {}
+
+func (x *VolumePool) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use VolumePool.ProtoReflect.Descriptor instead.
+func (*VolumePool) Descriptor() ([]byte, []int) {
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *VolumePool) GetServer() string {
+	if x != nil {
+		return x.Server
+	}
+	return ""
+}
+
+func (x *VolumePool) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *VolumePool) GetSizeBytes() int64 {
+	if x != nil {
+		return x.SizeBytes
+	}
+	return 0
+}
+
+func (x *VolumePool) GetPromisedBytes() int64 {
+	if x != nil {
+		return x.PromisedBytes
+	}
+	return 0
+}
+
+func (x *VolumePool) GetUsedBytes() int64 {
+	if x != nil {
+		return x.UsedBytes
+	}
+	return 0
+}
+
+func (x *VolumePool) GetRoomBytes() int64 {
+	if x != nil {
+		return x.RoomBytes
+	}
+	return 0
+}
+
 type ClusterWorkload struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -356,7 +458,7 @@ type ClusterWorkload struct {
 
 func (x *ClusterWorkload) Reset() {
 	*x = ClusterWorkload{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[3]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -368,7 +470,7 @@ func (x *ClusterWorkload) String() string {
 func (*ClusterWorkload) ProtoMessage() {}
 
 func (x *ClusterWorkload) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[3]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -381,7 +483,7 @@ func (x *ClusterWorkload) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterWorkload.ProtoReflect.Descriptor instead.
 func (*ClusterWorkload) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{3}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *ClusterWorkload) GetId() string {
@@ -407,7 +509,7 @@ type ClusterWorkloads struct {
 
 func (x *ClusterWorkloads) Reset() {
 	*x = ClusterWorkloads{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[4]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -419,7 +521,7 @@ func (x *ClusterWorkloads) String() string {
 func (*ClusterWorkloads) ProtoMessage() {}
 
 func (x *ClusterWorkloads) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[4]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -432,7 +534,7 @@ func (x *ClusterWorkloads) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterWorkloads.ProtoReflect.Descriptor instead.
 func (*ClusterWorkloads) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{4}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *ClusterWorkloads) GetWorkloads() []*ClusterWorkload {
@@ -452,7 +554,7 @@ type JoinToken struct {
 
 func (x *JoinToken) Reset() {
 	*x = JoinToken{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[5]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -464,7 +566,7 @@ func (x *JoinToken) String() string {
 func (*JoinToken) ProtoMessage() {}
 
 func (x *JoinToken) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[5]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -477,7 +579,7 @@ func (x *JoinToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JoinToken.ProtoReflect.Descriptor instead.
 func (*JoinToken) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{5}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *JoinToken) GetToken() string {
@@ -513,7 +615,7 @@ type CreateClusterRequest struct {
 
 func (x *CreateClusterRequest) Reset() {
 	*x = CreateClusterRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[6]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -525,7 +627,7 @@ func (x *CreateClusterRequest) String() string {
 func (*CreateClusterRequest) ProtoMessage() {}
 
 func (x *CreateClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[6]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -538,7 +640,7 @@ func (x *CreateClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateClusterRequest.ProtoReflect.Descriptor instead.
 func (*CreateClusterRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{6}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *CreateClusterRequest) GetTtl() *durationpb.Duration {
@@ -616,7 +718,7 @@ type CreateClusterResponse struct {
 
 func (x *CreateClusterResponse) Reset() {
 	*x = CreateClusterResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[7]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -628,7 +730,7 @@ func (x *CreateClusterResponse) String() string {
 func (*CreateClusterResponse) ProtoMessage() {}
 
 func (x *CreateClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[7]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -641,7 +743,7 @@ func (x *CreateClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CreateClusterResponse.ProtoReflect.Descriptor instead.
 func (*CreateClusterResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{7}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *CreateClusterResponse) GetClusterId() string {
@@ -683,7 +785,7 @@ type IssueJoinTokenRequest struct {
 
 func (x *IssueJoinTokenRequest) Reset() {
 	*x = IssueJoinTokenRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[8]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -695,7 +797,7 @@ func (x *IssueJoinTokenRequest) String() string {
 func (*IssueJoinTokenRequest) ProtoMessage() {}
 
 func (x *IssueJoinTokenRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[8]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -708,7 +810,7 @@ func (x *IssueJoinTokenRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueJoinTokenRequest.ProtoReflect.Descriptor instead.
 func (*IssueJoinTokenRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{8}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *IssueJoinTokenRequest) GetTtl() *durationpb.Duration {
@@ -735,7 +837,7 @@ type IssueJoinTokenResponse struct {
 
 func (x *IssueJoinTokenResponse) Reset() {
 	*x = IssueJoinTokenResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[9]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -747,7 +849,7 @@ func (x *IssueJoinTokenResponse) String() string {
 func (*IssueJoinTokenResponse) ProtoMessage() {}
 
 func (x *IssueJoinTokenResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[9]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -760,7 +862,7 @@ func (x *IssueJoinTokenResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IssueJoinTokenResponse.ProtoReflect.Descriptor instead.
 func (*IssueJoinTokenResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{9}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *IssueJoinTokenResponse) GetClusterId() string {
@@ -785,7 +887,7 @@ type ListClustersRequest struct {
 
 func (x *ListClustersRequest) Reset() {
 	*x = ListClustersRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[10]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -797,7 +899,7 @@ func (x *ListClustersRequest) String() string {
 func (*ListClustersRequest) ProtoMessage() {}
 
 func (x *ListClustersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[10]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -810,7 +912,7 @@ func (x *ListClustersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClustersRequest.ProtoReflect.Descriptor instead.
 func (*ListClustersRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{10}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{11}
 }
 
 type ListClustersResponse struct {
@@ -822,7 +924,7 @@ type ListClustersResponse struct {
 
 func (x *ListClustersResponse) Reset() {
 	*x = ListClustersResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[11]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -834,7 +936,7 @@ func (x *ListClustersResponse) String() string {
 func (*ListClustersResponse) ProtoMessage() {}
 
 func (x *ListClustersResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[11]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -847,7 +949,7 @@ func (x *ListClustersResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClustersResponse.ProtoReflect.Descriptor instead.
 func (*ListClustersResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{11}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *ListClustersResponse) GetClusters() []*Cluster {
@@ -866,7 +968,7 @@ type PauseClusterRequest struct {
 
 func (x *PauseClusterRequest) Reset() {
 	*x = PauseClusterRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[12]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -878,7 +980,7 @@ func (x *PauseClusterRequest) String() string {
 func (*PauseClusterRequest) ProtoMessage() {}
 
 func (x *PauseClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[12]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -891,7 +993,7 @@ func (x *PauseClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseClusterRequest.ProtoReflect.Descriptor instead.
 func (*PauseClusterRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{12}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *PauseClusterRequest) GetClusterId() string {
@@ -910,7 +1012,7 @@ type PauseClusterResponse struct {
 
 func (x *PauseClusterResponse) Reset() {
 	*x = PauseClusterResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[13]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -922,7 +1024,7 @@ func (x *PauseClusterResponse) String() string {
 func (*PauseClusterResponse) ProtoMessage() {}
 
 func (x *PauseClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[13]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -935,7 +1037,7 @@ func (x *PauseClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PauseClusterResponse.ProtoReflect.Descriptor instead.
 func (*PauseClusterResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{13}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *PauseClusterResponse) GetClusterId() string {
@@ -954,7 +1056,7 @@ type ResumeClusterRequest struct {
 
 func (x *ResumeClusterRequest) Reset() {
 	*x = ResumeClusterRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[14]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -966,7 +1068,7 @@ func (x *ResumeClusterRequest) String() string {
 func (*ResumeClusterRequest) ProtoMessage() {}
 
 func (x *ResumeClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[14]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -979,7 +1081,7 @@ func (x *ResumeClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeClusterRequest.ProtoReflect.Descriptor instead.
 func (*ResumeClusterRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{14}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *ResumeClusterRequest) GetClusterId() string {
@@ -998,7 +1100,7 @@ type ResumeClusterResponse struct {
 
 func (x *ResumeClusterResponse) Reset() {
 	*x = ResumeClusterResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[15]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1010,7 +1112,7 @@ func (x *ResumeClusterResponse) String() string {
 func (*ResumeClusterResponse) ProtoMessage() {}
 
 func (x *ResumeClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[15]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1023,7 +1125,7 @@ func (x *ResumeClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeClusterResponse.ProtoReflect.Descriptor instead.
 func (*ResumeClusterResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{15}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ResumeClusterResponse) GetClusterId() string {
@@ -1043,7 +1145,7 @@ type RemoveClusterRequest struct {
 
 func (x *RemoveClusterRequest) Reset() {
 	*x = RemoveClusterRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[16]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1055,7 +1157,7 @@ func (x *RemoveClusterRequest) String() string {
 func (*RemoveClusterRequest) ProtoMessage() {}
 
 func (x *RemoveClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[16]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1068,7 +1170,7 @@ func (x *RemoveClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveClusterRequest.ProtoReflect.Descriptor instead.
 func (*RemoveClusterRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{16}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *RemoveClusterRequest) GetClusterId() string {
@@ -1095,7 +1197,7 @@ type RemoveClusterResponse struct {
 
 func (x *RemoveClusterResponse) Reset() {
 	*x = RemoveClusterResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[17]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1107,7 +1209,7 @@ func (x *RemoveClusterResponse) String() string {
 func (*RemoveClusterResponse) ProtoMessage() {}
 
 func (x *RemoveClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[17]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1120,7 +1222,7 @@ func (x *RemoveClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveClusterResponse.ProtoReflect.Descriptor instead.
 func (*RemoveClusterResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{17}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RemoveClusterResponse) GetClusterId() string {
@@ -1146,7 +1248,7 @@ type RestoreClusterRequest struct {
 
 func (x *RestoreClusterRequest) Reset() {
 	*x = RestoreClusterRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[18]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1158,7 +1260,7 @@ func (x *RestoreClusterRequest) String() string {
 func (*RestoreClusterRequest) ProtoMessage() {}
 
 func (x *RestoreClusterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[18]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1171,7 +1273,7 @@ func (x *RestoreClusterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreClusterRequest.ProtoReflect.Descriptor instead.
 func (*RestoreClusterRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{18}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RestoreClusterRequest) GetClusterId() string {
@@ -1190,7 +1292,7 @@ type RestoreClusterResponse struct {
 
 func (x *RestoreClusterResponse) Reset() {
 	*x = RestoreClusterResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[19]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1202,7 +1304,7 @@ func (x *RestoreClusterResponse) String() string {
 func (*RestoreClusterResponse) ProtoMessage() {}
 
 func (x *RestoreClusterResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[19]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1215,7 +1317,7 @@ func (x *RestoreClusterResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreClusterResponse.ProtoReflect.Descriptor instead.
 func (*RestoreClusterResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{19}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *RestoreClusterResponse) GetClusterId() string {
@@ -1233,7 +1335,7 @@ type ListRegionsRequest struct {
 
 func (x *ListRegionsRequest) Reset() {
 	*x = ListRegionsRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[20]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1245,7 +1347,7 @@ func (x *ListRegionsRequest) String() string {
 func (*ListRegionsRequest) ProtoMessage() {}
 
 func (x *ListRegionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[20]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1258,7 +1360,7 @@ func (x *ListRegionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRegionsRequest.ProtoReflect.Descriptor instead.
 func (*ListRegionsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{20}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{21}
 }
 
 type ListRegionsResponse struct {
@@ -1270,7 +1372,7 @@ type ListRegionsResponse struct {
 
 func (x *ListRegionsResponse) Reset() {
 	*x = ListRegionsResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[21]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1282,7 +1384,7 @@ func (x *ListRegionsResponse) String() string {
 func (*ListRegionsResponse) ProtoMessage() {}
 
 func (x *ListRegionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[21]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1295,7 +1397,7 @@ func (x *ListRegionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListRegionsResponse.ProtoReflect.Descriptor instead.
 func (*ListRegionsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{21}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListRegionsResponse) GetRegions() []*Region {
@@ -1326,7 +1428,7 @@ type ClusterCapacity struct {
 
 func (x *ClusterCapacity) Reset() {
 	*x = ClusterCapacity{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[22]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1338,7 +1440,7 @@ func (x *ClusterCapacity) String() string {
 func (*ClusterCapacity) ProtoMessage() {}
 
 func (x *ClusterCapacity) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[22]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1351,7 +1453,7 @@ func (x *ClusterCapacity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterCapacity.ProtoReflect.Descriptor instead.
 func (*ClusterCapacity) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{22}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ClusterCapacity) GetCpuMillicoresAllocatable() int64 {
@@ -1426,7 +1528,7 @@ type GetClusterOperationsRequest struct {
 
 func (x *GetClusterOperationsRequest) Reset() {
 	*x = GetClusterOperationsRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[23]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1438,7 +1540,7 @@ func (x *GetClusterOperationsRequest) String() string {
 func (*GetClusterOperationsRequest) ProtoMessage() {}
 
 func (x *GetClusterOperationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[23]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1451,7 +1553,7 @@ func (x *GetClusterOperationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClusterOperationsRequest.ProtoReflect.Descriptor instead.
 func (*GetClusterOperationsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{23}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetClusterOperationsRequest) GetClusterId() string {
@@ -1471,7 +1573,7 @@ type GetClusterOperationsResponse struct {
 
 func (x *GetClusterOperationsResponse) Reset() {
 	*x = GetClusterOperationsResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[24]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1483,7 +1585,7 @@ func (x *GetClusterOperationsResponse) String() string {
 func (*GetClusterOperationsResponse) ProtoMessage() {}
 
 func (x *GetClusterOperationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[24]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1496,7 +1598,7 @@ func (x *GetClusterOperationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetClusterOperationsResponse.ProtoReflect.Descriptor instead.
 func (*GetClusterOperationsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{24}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *GetClusterOperationsResponse) GetWorkloads() []*ClusterWorkloadAttention {
@@ -1538,7 +1640,7 @@ type ClusterWorkloadAttention struct {
 
 func (x *ClusterWorkloadAttention) Reset() {
 	*x = ClusterWorkloadAttention{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[25]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1550,7 +1652,7 @@ func (x *ClusterWorkloadAttention) String() string {
 func (*ClusterWorkloadAttention) ProtoMessage() {}
 
 func (x *ClusterWorkloadAttention) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[25]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1563,7 +1665,7 @@ func (x *ClusterWorkloadAttention) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterWorkloadAttention.ProtoReflect.Descriptor instead.
 func (*ClusterWorkloadAttention) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{25}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *ClusterWorkloadAttention) GetId() string {
@@ -1682,7 +1784,7 @@ type NodeCapacity struct {
 
 func (x *NodeCapacity) Reset() {
 	*x = NodeCapacity{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[26]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1694,7 +1796,7 @@ func (x *NodeCapacity) String() string {
 func (*NodeCapacity) ProtoMessage() {}
 
 func (x *NodeCapacity) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[26]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1707,7 +1809,7 @@ func (x *NodeCapacity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeCapacity.ProtoReflect.Descriptor instead.
 func (*NodeCapacity) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{26}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *NodeCapacity) GetName() string {
@@ -1786,7 +1888,7 @@ type ListClusterNodesRequest struct {
 
 func (x *ListClusterNodesRequest) Reset() {
 	*x = ListClusterNodesRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[27]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1798,7 +1900,7 @@ func (x *ListClusterNodesRequest) String() string {
 func (*ListClusterNodesRequest) ProtoMessage() {}
 
 func (x *ListClusterNodesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[27]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1811,7 +1913,7 @@ func (x *ListClusterNodesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClusterNodesRequest.ProtoReflect.Descriptor instead.
 func (*ListClusterNodesRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{27}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListClusterNodesRequest) GetClusterId() string {
@@ -1853,7 +1955,7 @@ type ListClusterNodesResponse struct {
 
 func (x *ListClusterNodesResponse) Reset() {
 	*x = ListClusterNodesResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[28]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1865,7 +1967,7 @@ func (x *ListClusterNodesResponse) String() string {
 func (*ListClusterNodesResponse) ProtoMessage() {}
 
 func (x *ListClusterNodesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[28]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1878,7 +1980,7 @@ func (x *ListClusterNodesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListClusterNodesResponse.ProtoReflect.Descriptor instead.
 func (*ListClusterNodesResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{28}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListClusterNodesResponse) GetSample() *v11.AllocationSample {
@@ -1912,7 +2014,7 @@ type ListTelemetryFreshnessRequest struct {
 
 func (x *ListTelemetryFreshnessRequest) Reset() {
 	*x = ListTelemetryFreshnessRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[29]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1924,7 +2026,7 @@ func (x *ListTelemetryFreshnessRequest) String() string {
 func (*ListTelemetryFreshnessRequest) ProtoMessage() {}
 
 func (x *ListTelemetryFreshnessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[29]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1937,7 +2039,7 @@ func (x *ListTelemetryFreshnessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTelemetryFreshnessRequest.ProtoReflect.Descriptor instead.
 func (*ListTelemetryFreshnessRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{29}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ListTelemetryFreshnessRequest) GetClusterId() string {
@@ -1956,7 +2058,7 @@ type ListTelemetryFreshnessResponse struct {
 
 func (x *ListTelemetryFreshnessResponse) Reset() {
 	*x = ListTelemetryFreshnessResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[30]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1968,7 +2070,7 @@ func (x *ListTelemetryFreshnessResponse) String() string {
 func (*ListTelemetryFreshnessResponse) ProtoMessage() {}
 
 func (x *ListTelemetryFreshnessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[30]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1981,7 +2083,7 @@ func (x *ListTelemetryFreshnessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListTelemetryFreshnessResponse.ProtoReflect.Descriptor instead.
 func (*ListTelemetryFreshnessResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{30}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ListTelemetryFreshnessResponse) GetClusters() []*ClusterFreshness {
@@ -2009,7 +2111,7 @@ type OrgTelemetryStorage struct {
 
 func (x *OrgTelemetryStorage) Reset() {
 	*x = OrgTelemetryStorage{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[31]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2021,7 +2123,7 @@ func (x *OrgTelemetryStorage) String() string {
 func (*OrgTelemetryStorage) ProtoMessage() {}
 
 func (x *OrgTelemetryStorage) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[31]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2034,7 +2136,7 @@ func (x *OrgTelemetryStorage) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OrgTelemetryStorage.ProtoReflect.Descriptor instead.
 func (*OrgTelemetryStorage) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{31}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *OrgTelemetryStorage) GetOrgId() string {
@@ -2080,7 +2182,7 @@ type ListOrgTelemetryStorageRequest struct {
 
 func (x *ListOrgTelemetryStorageRequest) Reset() {
 	*x = ListOrgTelemetryStorageRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[32]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2092,7 +2194,7 @@ func (x *ListOrgTelemetryStorageRequest) String() string {
 func (*ListOrgTelemetryStorageRequest) ProtoMessage() {}
 
 func (x *ListOrgTelemetryStorageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[32]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2105,7 +2207,7 @@ func (x *ListOrgTelemetryStorageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgTelemetryStorageRequest.ProtoReflect.Descriptor instead.
 func (*ListOrgTelemetryStorageRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{32}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{33}
 }
 
 type ListOrgTelemetryStorageResponse struct {
@@ -2123,7 +2225,7 @@ type ListOrgTelemetryStorageResponse struct {
 
 func (x *ListOrgTelemetryStorageResponse) Reset() {
 	*x = ListOrgTelemetryStorageResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[33]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2135,7 +2237,7 @@ func (x *ListOrgTelemetryStorageResponse) String() string {
 func (*ListOrgTelemetryStorageResponse) ProtoMessage() {}
 
 func (x *ListOrgTelemetryStorageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[33]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2148,7 +2250,7 @@ func (x *ListOrgTelemetryStorageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListOrgTelemetryStorageResponse.ProtoReflect.Descriptor instead.
 func (*ListOrgTelemetryStorageResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{33}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *ListOrgTelemetryStorageResponse) GetOrgs() []*OrgTelemetryStorage {
@@ -2188,7 +2290,7 @@ type ClusterFreshness struct {
 
 func (x *ClusterFreshness) Reset() {
 	*x = ClusterFreshness{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[34]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2200,7 +2302,7 @@ func (x *ClusterFreshness) String() string {
 func (*ClusterFreshness) ProtoMessage() {}
 
 func (x *ClusterFreshness) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[34]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2213,7 +2315,7 @@ func (x *ClusterFreshness) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClusterFreshness.ProtoReflect.Descriptor instead.
 func (*ClusterFreshness) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{34}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *ClusterFreshness) GetClusterId() string {
@@ -2245,7 +2347,7 @@ type ListCollectorFreshnessRequest struct {
 
 func (x *ListCollectorFreshnessRequest) Reset() {
 	*x = ListCollectorFreshnessRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[35]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2257,7 +2359,7 @@ func (x *ListCollectorFreshnessRequest) String() string {
 func (*ListCollectorFreshnessRequest) ProtoMessage() {}
 
 func (x *ListCollectorFreshnessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[35]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2270,7 +2372,7 @@ func (x *ListCollectorFreshnessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCollectorFreshnessRequest.ProtoReflect.Descriptor instead.
 func (*ListCollectorFreshnessRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{35}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{36}
 }
 
 type ListCollectorFreshnessResponse struct {
@@ -2282,7 +2384,7 @@ type ListCollectorFreshnessResponse struct {
 
 func (x *ListCollectorFreshnessResponse) Reset() {
 	*x = ListCollectorFreshnessResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[36]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2294,7 +2396,7 @@ func (x *ListCollectorFreshnessResponse) String() string {
 func (*ListCollectorFreshnessResponse) ProtoMessage() {}
 
 func (x *ListCollectorFreshnessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[36]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2307,7 +2409,7 @@ func (x *ListCollectorFreshnessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListCollectorFreshnessResponse.ProtoReflect.Descriptor instead.
 func (*ListCollectorFreshnessResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{36}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *ListCollectorFreshnessResponse) GetClusters() []*CollectorFreshness {
@@ -2340,7 +2442,7 @@ type CollectorFreshness struct {
 
 func (x *CollectorFreshness) Reset() {
 	*x = CollectorFreshness{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[37]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2352,7 +2454,7 @@ func (x *CollectorFreshness) String() string {
 func (*CollectorFreshness) ProtoMessage() {}
 
 func (x *CollectorFreshness) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[37]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2365,7 +2467,7 @@ func (x *CollectorFreshness) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CollectorFreshness.ProtoReflect.Descriptor instead.
 func (*CollectorFreshness) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{37}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *CollectorFreshness) GetClusterId() string {
@@ -2438,7 +2540,7 @@ type AllocationConsumer struct {
 
 func (x *AllocationConsumer) Reset() {
 	*x = AllocationConsumer{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[38]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2450,7 +2552,7 @@ func (x *AllocationConsumer) String() string {
 func (*AllocationConsumer) ProtoMessage() {}
 
 func (x *AllocationConsumer) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[38]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2463,7 +2565,7 @@ func (x *AllocationConsumer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AllocationConsumer.ProtoReflect.Descriptor instead.
 func (*AllocationConsumer) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{38}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *AllocationConsumer) GetId() string {
@@ -2587,7 +2689,7 @@ type GetNodeAllocationsRequest struct {
 
 func (x *GetNodeAllocationsRequest) Reset() {
 	*x = GetNodeAllocationsRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[39]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2599,7 +2701,7 @@ func (x *GetNodeAllocationsRequest) String() string {
 func (*GetNodeAllocationsRequest) ProtoMessage() {}
 
 func (x *GetNodeAllocationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[39]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2612,7 +2714,7 @@ func (x *GetNodeAllocationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeAllocationsRequest.ProtoReflect.Descriptor instead.
 func (*GetNodeAllocationsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{39}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *GetNodeAllocationsRequest) GetClusterId() string {
@@ -2711,7 +2813,7 @@ type GetNodeAllocationsResponse struct {
 
 func (x *GetNodeAllocationsResponse) Reset() {
 	*x = GetNodeAllocationsResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[40]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2723,7 +2825,7 @@ func (x *GetNodeAllocationsResponse) String() string {
 func (*GetNodeAllocationsResponse) ProtoMessage() {}
 
 func (x *GetNodeAllocationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[40]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2736,7 +2838,7 @@ func (x *GetNodeAllocationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetNodeAllocationsResponse.ProtoReflect.Descriptor instead.
 func (*GetNodeAllocationsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{40}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *GetNodeAllocationsResponse) GetSample() *v11.AllocationSample {
@@ -2829,7 +2931,7 @@ type ListWorkspaceAllocationsRequest struct {
 
 func (x *ListWorkspaceAllocationsRequest) Reset() {
 	*x = ListWorkspaceAllocationsRequest{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[41]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2841,7 +2943,7 @@ func (x *ListWorkspaceAllocationsRequest) String() string {
 func (*ListWorkspaceAllocationsRequest) ProtoMessage() {}
 
 func (x *ListWorkspaceAllocationsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[41]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2854,7 +2956,7 @@ func (x *ListWorkspaceAllocationsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspaceAllocationsRequest.ProtoReflect.Descriptor instead.
 func (*ListWorkspaceAllocationsRequest) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{41}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *ListWorkspaceAllocationsRequest) GetOrgId() string {
@@ -2906,7 +3008,7 @@ type WorkspaceAllocation struct {
 
 func (x *WorkspaceAllocation) Reset() {
 	*x = WorkspaceAllocation{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[42]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2918,7 +3020,7 @@ func (x *WorkspaceAllocation) String() string {
 func (*WorkspaceAllocation) ProtoMessage() {}
 
 func (x *WorkspaceAllocation) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[42]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2931,7 +3033,7 @@ func (x *WorkspaceAllocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WorkspaceAllocation.ProtoReflect.Descriptor instead.
 func (*WorkspaceAllocation) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{42}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *WorkspaceAllocation) GetWorkspaceId() string {
@@ -2988,7 +3090,7 @@ type ListWorkspaceAllocationsResponse struct {
 
 func (x *ListWorkspaceAllocationsResponse) Reset() {
 	*x = ListWorkspaceAllocationsResponse{}
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[43]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3000,7 +3102,7 @@ func (x *ListWorkspaceAllocationsResponse) String() string {
 func (*ListWorkspaceAllocationsResponse) ProtoMessage() {}
 
 func (x *ListWorkspaceAllocationsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[43]
+	mi := &file_loco_cluster_v1_cluster_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3013,7 +3115,7 @@ func (x *ListWorkspaceAllocationsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListWorkspaceAllocationsResponse.ProtoReflect.Descriptor instead.
 func (*ListWorkspaceAllocationsResponse) Descriptor() ([]byte, []int) {
-	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{43}
+	return file_loco_cluster_v1_cluster_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *ListWorkspaceAllocationsResponse) GetWorkspaces() []*WorkspaceAllocation {
@@ -3054,7 +3156,7 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\rcluster_count\x18\x02 \x01(\x05R\fclusterCount\"o\n" +
 	"\tNewRegion\x12,\n" +
 	"\acountry\x18\x01 \x01(\tB\x12\xbaH\x0fr\r2\v^[a-z0-9]+$R\acountry\x124\n" +
-	"\vsubdivision\x18\x02 \x01(\tB\x12\xbaH\x0fr\r2\v^[a-z0-9]+$R\vsubdivision\"\xbc\x05\n" +
+	"\vsubdivision\x18\x02 \x01(\tB\x12\xbaH\x0fr\r2\v^[a-z0-9]+$R\vsubdivision\"\xfc\x05\n" +
 	"\aCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcluster_key\x18\x02 \x01(\tR\n" +
@@ -3073,10 +3175,22 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\adomains\x18\r \x03(\tR\adomains\x12=\n" +
 	"\fsilent_since\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\vsilentSince\x12<\n" +
 	"\bcapacity\x18\x11 \x01(\v2 .loco.cluster.v1.ClusterCapacityR\bcapacity\x12%\n" +
-	"\x0ehealth_message\x18\x12 \x01(\tR\rhealthMessageB\x10\n" +
+	"\x0ehealth_message\x18\x12 \x01(\tR\rhealthMessage\x12>\n" +
+	"\fvolume_pools\x18\x13 \x03(\v2\x1b.loco.cluster.v1.VolumePoolR\vvolumePoolsB\x10\n" +
 	"\x0e_health_statusB\x10\n" +
 	"\x0e_agent_versionB\x18\n" +
-	"\x16_agent_key_fingerprint\"5\n" +
+	"\x16_agent_key_fingerprint\"\xf2\x01\n" +
+	"\n" +
+	"VolumePool\x12\x1f\n" +
+	"\x06server\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06server\x12\x1b\n" +
+	"\x04name\x18\x02 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x04name\x12&\n" +
+	"\n" +
+	"size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tsizeBytes\x12.\n" +
+	"\x0epromised_bytes\x18\x04 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\rpromisedBytes\x12&\n" +
+	"\n" +
+	"used_bytes\x18\x05 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tusedBytes\x12&\n" +
+	"\n" +
+	"room_bytes\x18\x06 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\troomBytes\"5\n" +
 	"\x0fClusterWorkload\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\"R\n" +
@@ -3343,129 +3457,131 @@ func file_loco_cluster_v1_cluster_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_cluster_v1_cluster_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_loco_cluster_v1_cluster_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
+var file_loco_cluster_v1_cluster_proto_msgTypes = make([]protoimpl.MessageInfo, 45)
 var file_loco_cluster_v1_cluster_proto_goTypes = []any{
 	(ClusterRole)(0),                         // 0: loco.cluster.v1.ClusterRole
 	(*Region)(nil),                           // 1: loco.cluster.v1.Region
 	(*NewRegion)(nil),                        // 2: loco.cluster.v1.NewRegion
 	(*Cluster)(nil),                          // 3: loco.cluster.v1.Cluster
-	(*ClusterWorkload)(nil),                  // 4: loco.cluster.v1.ClusterWorkload
-	(*ClusterWorkloads)(nil),                 // 5: loco.cluster.v1.ClusterWorkloads
-	(*JoinToken)(nil),                        // 6: loco.cluster.v1.JoinToken
-	(*CreateClusterRequest)(nil),             // 7: loco.cluster.v1.CreateClusterRequest
-	(*CreateClusterResponse)(nil),            // 8: loco.cluster.v1.CreateClusterResponse
-	(*IssueJoinTokenRequest)(nil),            // 9: loco.cluster.v1.IssueJoinTokenRequest
-	(*IssueJoinTokenResponse)(nil),           // 10: loco.cluster.v1.IssueJoinTokenResponse
-	(*ListClustersRequest)(nil),              // 11: loco.cluster.v1.ListClustersRequest
-	(*ListClustersResponse)(nil),             // 12: loco.cluster.v1.ListClustersResponse
-	(*PauseClusterRequest)(nil),              // 13: loco.cluster.v1.PauseClusterRequest
-	(*PauseClusterResponse)(nil),             // 14: loco.cluster.v1.PauseClusterResponse
-	(*ResumeClusterRequest)(nil),             // 15: loco.cluster.v1.ResumeClusterRequest
-	(*ResumeClusterResponse)(nil),            // 16: loco.cluster.v1.ResumeClusterResponse
-	(*RemoveClusterRequest)(nil),             // 17: loco.cluster.v1.RemoveClusterRequest
-	(*RemoveClusterResponse)(nil),            // 18: loco.cluster.v1.RemoveClusterResponse
-	(*RestoreClusterRequest)(nil),            // 19: loco.cluster.v1.RestoreClusterRequest
-	(*RestoreClusterResponse)(nil),           // 20: loco.cluster.v1.RestoreClusterResponse
-	(*ListRegionsRequest)(nil),               // 21: loco.cluster.v1.ListRegionsRequest
-	(*ListRegionsResponse)(nil),              // 22: loco.cluster.v1.ListRegionsResponse
-	(*ClusterCapacity)(nil),                  // 23: loco.cluster.v1.ClusterCapacity
-	(*GetClusterOperationsRequest)(nil),      // 24: loco.cluster.v1.GetClusterOperationsRequest
-	(*GetClusterOperationsResponse)(nil),     // 25: loco.cluster.v1.GetClusterOperationsResponse
-	(*ClusterWorkloadAttention)(nil),         // 26: loco.cluster.v1.ClusterWorkloadAttention
-	(*NodeCapacity)(nil),                     // 27: loco.cluster.v1.NodeCapacity
-	(*ListClusterNodesRequest)(nil),          // 28: loco.cluster.v1.ListClusterNodesRequest
-	(*ListClusterNodesResponse)(nil),         // 29: loco.cluster.v1.ListClusterNodesResponse
-	(*ListTelemetryFreshnessRequest)(nil),    // 30: loco.cluster.v1.ListTelemetryFreshnessRequest
-	(*ListTelemetryFreshnessResponse)(nil),   // 31: loco.cluster.v1.ListTelemetryFreshnessResponse
-	(*OrgTelemetryStorage)(nil),              // 32: loco.cluster.v1.OrgTelemetryStorage
-	(*ListOrgTelemetryStorageRequest)(nil),   // 33: loco.cluster.v1.ListOrgTelemetryStorageRequest
-	(*ListOrgTelemetryStorageResponse)(nil),  // 34: loco.cluster.v1.ListOrgTelemetryStorageResponse
-	(*ClusterFreshness)(nil),                 // 35: loco.cluster.v1.ClusterFreshness
-	(*ListCollectorFreshnessRequest)(nil),    // 36: loco.cluster.v1.ListCollectorFreshnessRequest
-	(*ListCollectorFreshnessResponse)(nil),   // 37: loco.cluster.v1.ListCollectorFreshnessResponse
-	(*CollectorFreshness)(nil),               // 38: loco.cluster.v1.CollectorFreshness
-	(*AllocationConsumer)(nil),               // 39: loco.cluster.v1.AllocationConsumer
-	(*GetNodeAllocationsRequest)(nil),        // 40: loco.cluster.v1.GetNodeAllocationsRequest
-	(*GetNodeAllocationsResponse)(nil),       // 41: loco.cluster.v1.GetNodeAllocationsResponse
-	(*ListWorkspaceAllocationsRequest)(nil),  // 42: loco.cluster.v1.ListWorkspaceAllocationsRequest
-	(*WorkspaceAllocation)(nil),              // 43: loco.cluster.v1.WorkspaceAllocation
-	(*ListWorkspaceAllocationsResponse)(nil), // 44: loco.cluster.v1.ListWorkspaceAllocationsResponse
-	(*timestamppb.Timestamp)(nil),            // 45: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),              // 46: google.protobuf.Duration
-	(*v1.ProblemFacts)(nil),                  // 47: loco.deployment.v1.ProblemFacts
-	(*v11.AllocationSample)(nil),             // 48: loco.capacity.v1.AllocationSample
-	(*v11.AllocationCoverage)(nil),           // 49: loco.capacity.v1.AllocationCoverage
+	(*VolumePool)(nil),                       // 4: loco.cluster.v1.VolumePool
+	(*ClusterWorkload)(nil),                  // 5: loco.cluster.v1.ClusterWorkload
+	(*ClusterWorkloads)(nil),                 // 6: loco.cluster.v1.ClusterWorkloads
+	(*JoinToken)(nil),                        // 7: loco.cluster.v1.JoinToken
+	(*CreateClusterRequest)(nil),             // 8: loco.cluster.v1.CreateClusterRequest
+	(*CreateClusterResponse)(nil),            // 9: loco.cluster.v1.CreateClusterResponse
+	(*IssueJoinTokenRequest)(nil),            // 10: loco.cluster.v1.IssueJoinTokenRequest
+	(*IssueJoinTokenResponse)(nil),           // 11: loco.cluster.v1.IssueJoinTokenResponse
+	(*ListClustersRequest)(nil),              // 12: loco.cluster.v1.ListClustersRequest
+	(*ListClustersResponse)(nil),             // 13: loco.cluster.v1.ListClustersResponse
+	(*PauseClusterRequest)(nil),              // 14: loco.cluster.v1.PauseClusterRequest
+	(*PauseClusterResponse)(nil),             // 15: loco.cluster.v1.PauseClusterResponse
+	(*ResumeClusterRequest)(nil),             // 16: loco.cluster.v1.ResumeClusterRequest
+	(*ResumeClusterResponse)(nil),            // 17: loco.cluster.v1.ResumeClusterResponse
+	(*RemoveClusterRequest)(nil),             // 18: loco.cluster.v1.RemoveClusterRequest
+	(*RemoveClusterResponse)(nil),            // 19: loco.cluster.v1.RemoveClusterResponse
+	(*RestoreClusterRequest)(nil),            // 20: loco.cluster.v1.RestoreClusterRequest
+	(*RestoreClusterResponse)(nil),           // 21: loco.cluster.v1.RestoreClusterResponse
+	(*ListRegionsRequest)(nil),               // 22: loco.cluster.v1.ListRegionsRequest
+	(*ListRegionsResponse)(nil),              // 23: loco.cluster.v1.ListRegionsResponse
+	(*ClusterCapacity)(nil),                  // 24: loco.cluster.v1.ClusterCapacity
+	(*GetClusterOperationsRequest)(nil),      // 25: loco.cluster.v1.GetClusterOperationsRequest
+	(*GetClusterOperationsResponse)(nil),     // 26: loco.cluster.v1.GetClusterOperationsResponse
+	(*ClusterWorkloadAttention)(nil),         // 27: loco.cluster.v1.ClusterWorkloadAttention
+	(*NodeCapacity)(nil),                     // 28: loco.cluster.v1.NodeCapacity
+	(*ListClusterNodesRequest)(nil),          // 29: loco.cluster.v1.ListClusterNodesRequest
+	(*ListClusterNodesResponse)(nil),         // 30: loco.cluster.v1.ListClusterNodesResponse
+	(*ListTelemetryFreshnessRequest)(nil),    // 31: loco.cluster.v1.ListTelemetryFreshnessRequest
+	(*ListTelemetryFreshnessResponse)(nil),   // 32: loco.cluster.v1.ListTelemetryFreshnessResponse
+	(*OrgTelemetryStorage)(nil),              // 33: loco.cluster.v1.OrgTelemetryStorage
+	(*ListOrgTelemetryStorageRequest)(nil),   // 34: loco.cluster.v1.ListOrgTelemetryStorageRequest
+	(*ListOrgTelemetryStorageResponse)(nil),  // 35: loco.cluster.v1.ListOrgTelemetryStorageResponse
+	(*ClusterFreshness)(nil),                 // 36: loco.cluster.v1.ClusterFreshness
+	(*ListCollectorFreshnessRequest)(nil),    // 37: loco.cluster.v1.ListCollectorFreshnessRequest
+	(*ListCollectorFreshnessResponse)(nil),   // 38: loco.cluster.v1.ListCollectorFreshnessResponse
+	(*CollectorFreshness)(nil),               // 39: loco.cluster.v1.CollectorFreshness
+	(*AllocationConsumer)(nil),               // 40: loco.cluster.v1.AllocationConsumer
+	(*GetNodeAllocationsRequest)(nil),        // 41: loco.cluster.v1.GetNodeAllocationsRequest
+	(*GetNodeAllocationsResponse)(nil),       // 42: loco.cluster.v1.GetNodeAllocationsResponse
+	(*ListWorkspaceAllocationsRequest)(nil),  // 43: loco.cluster.v1.ListWorkspaceAllocationsRequest
+	(*WorkspaceAllocation)(nil),              // 44: loco.cluster.v1.WorkspaceAllocation
+	(*ListWorkspaceAllocationsResponse)(nil), // 45: loco.cluster.v1.ListWorkspaceAllocationsResponse
+	(*timestamppb.Timestamp)(nil),            // 46: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),              // 47: google.protobuf.Duration
+	(*v1.ProblemFacts)(nil),                  // 48: loco.deployment.v1.ProblemFacts
+	(*v11.AllocationSample)(nil),             // 49: loco.capacity.v1.AllocationSample
+	(*v11.AllocationCoverage)(nil),           // 50: loco.capacity.v1.AllocationCoverage
 }
 var file_loco_cluster_v1_cluster_proto_depIdxs = []int32{
-	45, // 0: loco.cluster.v1.Cluster.removed_at:type_name -> google.protobuf.Timestamp
-	45, // 1: loco.cluster.v1.Cluster.last_heartbeat:type_name -> google.protobuf.Timestamp
+	46, // 0: loco.cluster.v1.Cluster.removed_at:type_name -> google.protobuf.Timestamp
+	46, // 1: loco.cluster.v1.Cluster.last_heartbeat:type_name -> google.protobuf.Timestamp
 	0,  // 2: loco.cluster.v1.Cluster.role:type_name -> loco.cluster.v1.ClusterRole
-	45, // 3: loco.cluster.v1.Cluster.silent_since:type_name -> google.protobuf.Timestamp
-	23, // 4: loco.cluster.v1.Cluster.capacity:type_name -> loco.cluster.v1.ClusterCapacity
-	4,  // 5: loco.cluster.v1.ClusterWorkloads.workloads:type_name -> loco.cluster.v1.ClusterWorkload
-	45, // 6: loco.cluster.v1.JoinToken.expires_at:type_name -> google.protobuf.Timestamp
-	46, // 7: loco.cluster.v1.CreateClusterRequest.ttl:type_name -> google.protobuf.Duration
-	2,  // 8: loco.cluster.v1.CreateClusterRequest.new_region:type_name -> loco.cluster.v1.NewRegion
-	6,  // 9: loco.cluster.v1.CreateClusterResponse.join_token:type_name -> loco.cluster.v1.JoinToken
-	46, // 10: loco.cluster.v1.IssueJoinTokenRequest.ttl:type_name -> google.protobuf.Duration
-	6,  // 11: loco.cluster.v1.IssueJoinTokenResponse.join_token:type_name -> loco.cluster.v1.JoinToken
-	3,  // 12: loco.cluster.v1.ListClustersResponse.clusters:type_name -> loco.cluster.v1.Cluster
-	4,  // 13: loco.cluster.v1.RemoveClusterResponse.workloads:type_name -> loco.cluster.v1.ClusterWorkload
-	1,  // 14: loco.cluster.v1.ListRegionsResponse.regions:type_name -> loco.cluster.v1.Region
-	45, // 15: loco.cluster.v1.ClusterCapacity.reported_at:type_name -> google.protobuf.Timestamp
-	26, // 16: loco.cluster.v1.GetClusterOperationsResponse.workloads:type_name -> loco.cluster.v1.ClusterWorkloadAttention
-	45, // 17: loco.cluster.v1.ClusterWorkloadAttention.updated_at:type_name -> google.protobuf.Timestamp
-	47, // 18: loco.cluster.v1.ClusterWorkloadAttention.facts:type_name -> loco.deployment.v1.ProblemFacts
-	45, // 19: loco.cluster.v1.NodeCapacity.capacity_reported_at:type_name -> google.protobuf.Timestamp
-	48, // 20: loco.cluster.v1.ListClusterNodesResponse.sample:type_name -> loco.capacity.v1.AllocationSample
-	27, // 21: loco.cluster.v1.ListClusterNodesResponse.nodes:type_name -> loco.cluster.v1.NodeCapacity
-	35, // 22: loco.cluster.v1.ListTelemetryFreshnessResponse.clusters:type_name -> loco.cluster.v1.ClusterFreshness
-	32, // 23: loco.cluster.v1.ListOrgTelemetryStorageResponse.orgs:type_name -> loco.cluster.v1.OrgTelemetryStorage
-	32, // 24: loco.cluster.v1.ListOrgTelemetryStorageResponse.unattributed:type_name -> loco.cluster.v1.OrgTelemetryStorage
-	45, // 25: loco.cluster.v1.ClusterFreshness.last_received_at:type_name -> google.protobuf.Timestamp
-	38, // 26: loco.cluster.v1.ListCollectorFreshnessResponse.clusters:type_name -> loco.cluster.v1.CollectorFreshness
-	48, // 27: loco.cluster.v1.GetNodeAllocationsResponse.sample:type_name -> loco.capacity.v1.AllocationSample
-	27, // 28: loco.cluster.v1.GetNodeAllocationsResponse.node:type_name -> loco.cluster.v1.NodeCapacity
-	39, // 29: loco.cluster.v1.GetNodeAllocationsResponse.top:type_name -> loco.cluster.v1.AllocationConsumer
-	39, // 30: loco.cluster.v1.GetNodeAllocationsResponse.remainder:type_name -> loco.cluster.v1.AllocationConsumer
-	39, // 31: loco.cluster.v1.GetNodeAllocationsResponse.consumers:type_name -> loco.cluster.v1.AllocationConsumer
-	43, // 32: loco.cluster.v1.ListWorkspaceAllocationsResponse.workspaces:type_name -> loco.cluster.v1.WorkspaceAllocation
-	49, // 33: loco.cluster.v1.ListWorkspaceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
-	7,  // 34: loco.cluster.v1.ClusterAdminService.CreateCluster:input_type -> loco.cluster.v1.CreateClusterRequest
-	9,  // 35: loco.cluster.v1.ClusterAdminService.IssueJoinToken:input_type -> loco.cluster.v1.IssueJoinTokenRequest
-	11, // 36: loco.cluster.v1.ClusterAdminService.ListClusters:input_type -> loco.cluster.v1.ListClustersRequest
-	24, // 37: loco.cluster.v1.ClusterAdminService.GetClusterOperations:input_type -> loco.cluster.v1.GetClusterOperationsRequest
-	28, // 38: loco.cluster.v1.ClusterAdminService.ListClusterNodes:input_type -> loco.cluster.v1.ListClusterNodesRequest
-	30, // 39: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:input_type -> loco.cluster.v1.ListTelemetryFreshnessRequest
-	33, // 40: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:input_type -> loco.cluster.v1.ListOrgTelemetryStorageRequest
-	36, // 41: loco.cluster.v1.ClusterAdminService.ListCollectorFreshness:input_type -> loco.cluster.v1.ListCollectorFreshnessRequest
-	40, // 42: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:input_type -> loco.cluster.v1.GetNodeAllocationsRequest
-	42, // 43: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:input_type -> loco.cluster.v1.ListWorkspaceAllocationsRequest
-	13, // 44: loco.cluster.v1.ClusterAdminService.PauseCluster:input_type -> loco.cluster.v1.PauseClusterRequest
-	15, // 45: loco.cluster.v1.ClusterAdminService.ResumeCluster:input_type -> loco.cluster.v1.ResumeClusterRequest
-	17, // 46: loco.cluster.v1.ClusterAdminService.RemoveCluster:input_type -> loco.cluster.v1.RemoveClusterRequest
-	19, // 47: loco.cluster.v1.ClusterAdminService.RestoreCluster:input_type -> loco.cluster.v1.RestoreClusterRequest
-	21, // 48: loco.cluster.v1.RegionAdminService.ListRegions:input_type -> loco.cluster.v1.ListRegionsRequest
-	8,  // 49: loco.cluster.v1.ClusterAdminService.CreateCluster:output_type -> loco.cluster.v1.CreateClusterResponse
-	10, // 50: loco.cluster.v1.ClusterAdminService.IssueJoinToken:output_type -> loco.cluster.v1.IssueJoinTokenResponse
-	12, // 51: loco.cluster.v1.ClusterAdminService.ListClusters:output_type -> loco.cluster.v1.ListClustersResponse
-	25, // 52: loco.cluster.v1.ClusterAdminService.GetClusterOperations:output_type -> loco.cluster.v1.GetClusterOperationsResponse
-	29, // 53: loco.cluster.v1.ClusterAdminService.ListClusterNodes:output_type -> loco.cluster.v1.ListClusterNodesResponse
-	31, // 54: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:output_type -> loco.cluster.v1.ListTelemetryFreshnessResponse
-	34, // 55: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:output_type -> loco.cluster.v1.ListOrgTelemetryStorageResponse
-	37, // 56: loco.cluster.v1.ClusterAdminService.ListCollectorFreshness:output_type -> loco.cluster.v1.ListCollectorFreshnessResponse
-	41, // 57: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:output_type -> loco.cluster.v1.GetNodeAllocationsResponse
-	44, // 58: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:output_type -> loco.cluster.v1.ListWorkspaceAllocationsResponse
-	14, // 59: loco.cluster.v1.ClusterAdminService.PauseCluster:output_type -> loco.cluster.v1.PauseClusterResponse
-	16, // 60: loco.cluster.v1.ClusterAdminService.ResumeCluster:output_type -> loco.cluster.v1.ResumeClusterResponse
-	18, // 61: loco.cluster.v1.ClusterAdminService.RemoveCluster:output_type -> loco.cluster.v1.RemoveClusterResponse
-	20, // 62: loco.cluster.v1.ClusterAdminService.RestoreCluster:output_type -> loco.cluster.v1.RestoreClusterResponse
-	22, // 63: loco.cluster.v1.RegionAdminService.ListRegions:output_type -> loco.cluster.v1.ListRegionsResponse
-	49, // [49:64] is the sub-list for method output_type
-	34, // [34:49] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	46, // 3: loco.cluster.v1.Cluster.silent_since:type_name -> google.protobuf.Timestamp
+	24, // 4: loco.cluster.v1.Cluster.capacity:type_name -> loco.cluster.v1.ClusterCapacity
+	4,  // 5: loco.cluster.v1.Cluster.volume_pools:type_name -> loco.cluster.v1.VolumePool
+	5,  // 6: loco.cluster.v1.ClusterWorkloads.workloads:type_name -> loco.cluster.v1.ClusterWorkload
+	46, // 7: loco.cluster.v1.JoinToken.expires_at:type_name -> google.protobuf.Timestamp
+	47, // 8: loco.cluster.v1.CreateClusterRequest.ttl:type_name -> google.protobuf.Duration
+	2,  // 9: loco.cluster.v1.CreateClusterRequest.new_region:type_name -> loco.cluster.v1.NewRegion
+	7,  // 10: loco.cluster.v1.CreateClusterResponse.join_token:type_name -> loco.cluster.v1.JoinToken
+	47, // 11: loco.cluster.v1.IssueJoinTokenRequest.ttl:type_name -> google.protobuf.Duration
+	7,  // 12: loco.cluster.v1.IssueJoinTokenResponse.join_token:type_name -> loco.cluster.v1.JoinToken
+	3,  // 13: loco.cluster.v1.ListClustersResponse.clusters:type_name -> loco.cluster.v1.Cluster
+	5,  // 14: loco.cluster.v1.RemoveClusterResponse.workloads:type_name -> loco.cluster.v1.ClusterWorkload
+	1,  // 15: loco.cluster.v1.ListRegionsResponse.regions:type_name -> loco.cluster.v1.Region
+	46, // 16: loco.cluster.v1.ClusterCapacity.reported_at:type_name -> google.protobuf.Timestamp
+	27, // 17: loco.cluster.v1.GetClusterOperationsResponse.workloads:type_name -> loco.cluster.v1.ClusterWorkloadAttention
+	46, // 18: loco.cluster.v1.ClusterWorkloadAttention.updated_at:type_name -> google.protobuf.Timestamp
+	48, // 19: loco.cluster.v1.ClusterWorkloadAttention.facts:type_name -> loco.deployment.v1.ProblemFacts
+	46, // 20: loco.cluster.v1.NodeCapacity.capacity_reported_at:type_name -> google.protobuf.Timestamp
+	49, // 21: loco.cluster.v1.ListClusterNodesResponse.sample:type_name -> loco.capacity.v1.AllocationSample
+	28, // 22: loco.cluster.v1.ListClusterNodesResponse.nodes:type_name -> loco.cluster.v1.NodeCapacity
+	36, // 23: loco.cluster.v1.ListTelemetryFreshnessResponse.clusters:type_name -> loco.cluster.v1.ClusterFreshness
+	33, // 24: loco.cluster.v1.ListOrgTelemetryStorageResponse.orgs:type_name -> loco.cluster.v1.OrgTelemetryStorage
+	33, // 25: loco.cluster.v1.ListOrgTelemetryStorageResponse.unattributed:type_name -> loco.cluster.v1.OrgTelemetryStorage
+	46, // 26: loco.cluster.v1.ClusterFreshness.last_received_at:type_name -> google.protobuf.Timestamp
+	39, // 27: loco.cluster.v1.ListCollectorFreshnessResponse.clusters:type_name -> loco.cluster.v1.CollectorFreshness
+	49, // 28: loco.cluster.v1.GetNodeAllocationsResponse.sample:type_name -> loco.capacity.v1.AllocationSample
+	28, // 29: loco.cluster.v1.GetNodeAllocationsResponse.node:type_name -> loco.cluster.v1.NodeCapacity
+	40, // 30: loco.cluster.v1.GetNodeAllocationsResponse.top:type_name -> loco.cluster.v1.AllocationConsumer
+	40, // 31: loco.cluster.v1.GetNodeAllocationsResponse.remainder:type_name -> loco.cluster.v1.AllocationConsumer
+	40, // 32: loco.cluster.v1.GetNodeAllocationsResponse.consumers:type_name -> loco.cluster.v1.AllocationConsumer
+	44, // 33: loco.cluster.v1.ListWorkspaceAllocationsResponse.workspaces:type_name -> loco.cluster.v1.WorkspaceAllocation
+	50, // 34: loco.cluster.v1.ListWorkspaceAllocationsResponse.coverage:type_name -> loco.capacity.v1.AllocationCoverage
+	8,  // 35: loco.cluster.v1.ClusterAdminService.CreateCluster:input_type -> loco.cluster.v1.CreateClusterRequest
+	10, // 36: loco.cluster.v1.ClusterAdminService.IssueJoinToken:input_type -> loco.cluster.v1.IssueJoinTokenRequest
+	12, // 37: loco.cluster.v1.ClusterAdminService.ListClusters:input_type -> loco.cluster.v1.ListClustersRequest
+	25, // 38: loco.cluster.v1.ClusterAdminService.GetClusterOperations:input_type -> loco.cluster.v1.GetClusterOperationsRequest
+	29, // 39: loco.cluster.v1.ClusterAdminService.ListClusterNodes:input_type -> loco.cluster.v1.ListClusterNodesRequest
+	31, // 40: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:input_type -> loco.cluster.v1.ListTelemetryFreshnessRequest
+	34, // 41: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:input_type -> loco.cluster.v1.ListOrgTelemetryStorageRequest
+	37, // 42: loco.cluster.v1.ClusterAdminService.ListCollectorFreshness:input_type -> loco.cluster.v1.ListCollectorFreshnessRequest
+	41, // 43: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:input_type -> loco.cluster.v1.GetNodeAllocationsRequest
+	43, // 44: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:input_type -> loco.cluster.v1.ListWorkspaceAllocationsRequest
+	14, // 45: loco.cluster.v1.ClusterAdminService.PauseCluster:input_type -> loco.cluster.v1.PauseClusterRequest
+	16, // 46: loco.cluster.v1.ClusterAdminService.ResumeCluster:input_type -> loco.cluster.v1.ResumeClusterRequest
+	18, // 47: loco.cluster.v1.ClusterAdminService.RemoveCluster:input_type -> loco.cluster.v1.RemoveClusterRequest
+	20, // 48: loco.cluster.v1.ClusterAdminService.RestoreCluster:input_type -> loco.cluster.v1.RestoreClusterRequest
+	22, // 49: loco.cluster.v1.RegionAdminService.ListRegions:input_type -> loco.cluster.v1.ListRegionsRequest
+	9,  // 50: loco.cluster.v1.ClusterAdminService.CreateCluster:output_type -> loco.cluster.v1.CreateClusterResponse
+	11, // 51: loco.cluster.v1.ClusterAdminService.IssueJoinToken:output_type -> loco.cluster.v1.IssueJoinTokenResponse
+	13, // 52: loco.cluster.v1.ClusterAdminService.ListClusters:output_type -> loco.cluster.v1.ListClustersResponse
+	26, // 53: loco.cluster.v1.ClusterAdminService.GetClusterOperations:output_type -> loco.cluster.v1.GetClusterOperationsResponse
+	30, // 54: loco.cluster.v1.ClusterAdminService.ListClusterNodes:output_type -> loco.cluster.v1.ListClusterNodesResponse
+	32, // 55: loco.cluster.v1.ClusterAdminService.ListTelemetryFreshness:output_type -> loco.cluster.v1.ListTelemetryFreshnessResponse
+	35, // 56: loco.cluster.v1.ClusterAdminService.ListOrgTelemetryStorage:output_type -> loco.cluster.v1.ListOrgTelemetryStorageResponse
+	38, // 57: loco.cluster.v1.ClusterAdminService.ListCollectorFreshness:output_type -> loco.cluster.v1.ListCollectorFreshnessResponse
+	42, // 58: loco.cluster.v1.ClusterAdminService.GetNodeAllocations:output_type -> loco.cluster.v1.GetNodeAllocationsResponse
+	45, // 59: loco.cluster.v1.ClusterAdminService.ListWorkspaceAllocations:output_type -> loco.cluster.v1.ListWorkspaceAllocationsResponse
+	15, // 60: loco.cluster.v1.ClusterAdminService.PauseCluster:output_type -> loco.cluster.v1.PauseClusterResponse
+	17, // 61: loco.cluster.v1.ClusterAdminService.ResumeCluster:output_type -> loco.cluster.v1.ResumeClusterResponse
+	19, // 62: loco.cluster.v1.ClusterAdminService.RemoveCluster:output_type -> loco.cluster.v1.RemoveClusterResponse
+	21, // 63: loco.cluster.v1.ClusterAdminService.RestoreCluster:output_type -> loco.cluster.v1.RestoreClusterResponse
+	23, // 64: loco.cluster.v1.RegionAdminService.ListRegions:output_type -> loco.cluster.v1.ListRegionsResponse
+	50, // [50:65] is the sub-list for method output_type
+	35, // [35:50] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_loco_cluster_v1_cluster_proto_init() }
@@ -3474,18 +3590,18 @@ func file_loco_cluster_v1_cluster_proto_init() {
 		return
 	}
 	file_loco_cluster_v1_cluster_proto_msgTypes[2].OneofWrappers = []any{}
-	file_loco_cluster_v1_cluster_proto_msgTypes[6].OneofWrappers = []any{
+	file_loco_cluster_v1_cluster_proto_msgTypes[7].OneofWrappers = []any{
 		(*CreateClusterRequest_Region)(nil),
 		(*CreateClusterRequest_NewRegion)(nil),
 	}
-	file_loco_cluster_v1_cluster_proto_msgTypes[26].OneofWrappers = []any{}
+	file_loco_cluster_v1_cluster_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_cluster_v1_cluster_proto_rawDesc), len(file_loco_cluster_v1_cluster_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   44,
+			NumMessages:   45,
 			NumExtensions: 0,
 			NumServices:   2,
 		},

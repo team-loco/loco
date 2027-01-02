@@ -69,6 +69,26 @@ message Cluster {
   // Last successful capacity sample; absent before the first successful sample.
   ClusterCapacity capacity = 17;
   string health_message = 18;
+  // The pools that volumes take space from, by server. Empty for a cluster whose storage reserves a volume's
+  // full size when it makes the disk, and before the first report.
+  repeated VolumePool volume_pools = 19;
+}
+
+// VolumePool is one server's storage pool. Volumes take space from it as files are written, so the sizes of its
+// volumes can add up to more than it holds.
+message VolumePool {
+  string server = 1 [(buf.validate.field).string.min_len = 1];
+  // The volume group and the pool, such as data/data_thinpool.
+  string name = 2 [(buf.validate.field).string.min_len = 1];
+  // 0 for a server whose pool has not been made.
+  int64 size_bytes = 3 [(buf.validate.field).int64.gte = 0];
+  // The full sizes of the volumes placed in the pool, without the temporary disks of backups and restores.
+  int64 promised_bytes = 4 [(buf.validate.field).int64.gte = 0];
+  // The space that is written.
+  int64 used_bytes = 5 [(buf.validate.field).int64.gte = 0];
+  // What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes
+  // no new work.
+  int64 room_bytes = 6 [(buf.validate.field).int64.gte = 0];
 }
 
 // ClusterRole is chosen when the worker is installed and reported by its agent.

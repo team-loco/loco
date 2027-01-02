@@ -59,6 +59,9 @@ message RegisterRequest {
   optional int64 volume_largest_free_bytes = 15 [(buf.validate.field).int64.gte = 0];
   // the worker chart sets volumes.backups: the region backs up its volumes every day.
   bool volume_backups = 16;
+  // set when reading the free space for volumes failed: the API keeps the cluster's stored
+  // volume_largest_free_bytes.
+  bool volume_room_unread = 17;
 }
 
 // Enrollment binds the agent's public key to the cluster that issued the join token.
@@ -455,6 +458,20 @@ message Heartbeat {
   optional int64 volume_largest_free_bytes = 10 [(buf.validate.field).int64.gte = 0];
   // see RegisterRequest.volume_backups.
   bool volume_backups = 11;
+  // set when reading the free space for volumes failed: the API keeps the cluster's stored
+  // volume_largest_free_bytes and volume_pools.
+  bool volume_room_unread = 12;
+  // the pools that volumes take space from as files are written. Unset for a storage class that reserves a
+  // volume's full size when it makes the disk.
+  VolumePools volume_pools = 13;
+}
+
+// VolumePools is what the cluster's volumes have been promised, server by server.
+message VolumePools {
+  repeated loco.cluster.v1.VolumePool pools = 1;
+  // The sizes of Loco's volumes that have a disk, on any server. A disk that is being filled from a backup
+  // counts once its volume has it.
+  int64 placed_bytes = 2 [(buf.validate.field).int64.gte = 0];
 }
 
 // AgentCapacity reports cluster resource capacity.
