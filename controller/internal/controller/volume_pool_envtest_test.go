@@ -117,12 +117,6 @@ func createClaim(key client.ObjectKey, class, server, size string, changes ...fu
 	})
 }
 
-func createCopyNamespace() {
-	GinkgoHelper()
-	err := k8sClient.Create(ctx, &corev1.Namespace{Name: volumeCopyNamespace})
-	Expect(client.IgnoreAlreadyExists(err)).To(Succeed())
-}
-
 // earlierClaims is a client whose cache still shows the claims as they were.
 type earlierClaims struct {
 	client.Client
@@ -160,7 +154,7 @@ var _ = Describe("Volumes that share a storage pool on each server", func() {
 	})
 
 	It("counts the disk a restore fills before its volume has it, and not the one a backup reads", func() {
-		createCopyNamespace()
+		createVolumeNamespace(volumeCopyNamespace, "baseline")
 		createThinClass("pool-copies")
 		createServer("pool-copies", "10Gi")
 		f := newThinVolume("pool-copies", "pool-copies", "pool-copies")
