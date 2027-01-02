@@ -20,6 +20,7 @@ export function VolumeCore({
 	levels,
 	picked,
 	lineTo,
+	lineOff,
 	valueText,
 	onPick,
 }: {
@@ -32,6 +33,8 @@ export function VolumeCore({
 	picked: number;
 	/** The height, from the top of the core, of the picked backup's row. */
 	lineTo: number;
+	/** The picked row is scrolled out of the list, so the line only points its way. */
+	lineOff: boolean;
 	valueText: string;
 	onPick: (index: number) => void;
 }) {
@@ -112,6 +115,7 @@ export function VolumeCore({
 				fill="none"
 				stroke="currentColor"
 				strokeWidth={1.6}
+				{...(lineOff ? { strokeOpacity: 0.35, strokeDasharray: "3 4" } : {})}
 				className="@max-[672px]:hidden"
 			/>
 			<g fill="none" stroke="var(--fg)" strokeWidth={2} strokeLinecap="round">

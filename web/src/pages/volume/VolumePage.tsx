@@ -253,10 +253,12 @@ export function VolumePage({
 					/>
 					<VolumeUsageChart history={history} sizeGib={shown.spec.sizeGib} nowMs={nowMs} />
 					<VolumeBackupsSection
+						key={`${resource.id}:${shown.environment.id}`}
 						resource={resource}
 						env={shown.environment}
 						spec={shown.spec}
 						readings={history.readings}
+						deleting={deleting}
 					/>
 					<VolumeDanger
 						resource={resource}

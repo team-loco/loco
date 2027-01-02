@@ -174,7 +174,7 @@ loco volume backups pgdata --env production
 loco volume create pgdata-restored --from-backup pgdata/3f9a1c2b7d40 --env production
 ```
 
-The new volume needs a name of its own. It has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the dashboard, the volume's page lists the backups, and **Fork a volume from this backup** creates the new volume. In the API, `TriggerVolumeBackup` makes a manual backup, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
+The new volume needs a name of its own. It has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the dashboard, the volume's page lists the backups, **Back up now** makes a manual one, and **Fork a volume from this backup** creates the new volume. In the API, `TriggerVolumeBackup` makes a manual backup, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
 
 `loco volume backups` shows whether each backup is `daily` or `manual`. It also says when a manual backup waits or a backup is being made, when the region makes no backups, when the last one failed and why, and when the region last reported.
 
