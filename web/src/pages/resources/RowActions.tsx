@@ -295,7 +295,6 @@ function BucketActions({ row }: { row: ResourceRow }) {
 
 function VolumeActions({ row }: { row: ResourceRow }) {
 	const { orgId, workspaceId, environments, active } = useCells();
-	const navigate = useNavigate();
 	const { holds } = useMyScopes();
 	const [confirming, setConfirming] = useState(false);
 	const { resource } = row;
@@ -307,7 +306,6 @@ function VolumeActions({ row }: { row: ResourceRow }) {
 	const user = state?.usedBy;
 	const deleting = state?.deleteAfter !== undefined;
 	const deletable = env !== undefined && user === undefined;
-	const settings = resourcePath(orgId, workspaceId, resource.id, { tab: "settings", env: env?.slug ?? null });
 
 	const confirmDelete = async () => {
 		if (await deletion.confirmDelete()) setConfirming(false);
@@ -316,11 +314,6 @@ function VolumeActions({ row }: { row: ResourceRow }) {
 	return (
 		<>
 			<RowMenu label={`Actions for ${resource.name}`}>
-				<DropdownMenuItem onClick={() => void navigate(settings)}>
-					<Settings2Icon className="text-fg3" />
-					Settings
-				</DropdownMenuItem>
-				<DropdownMenuSeparator />
 				{deleting && (
 					<DropdownMenuItem
 						disabled={!canWrite || deletion.restorePending}

@@ -12,7 +12,7 @@ import type { Environment } from "@gen/loco/environment/v1/environment_pb";
 import { useState } from "react";
 
 import { Button } from "@/components/design/Button";
-import { type DataColumn, DataTable, useDataTable } from "@/components/design/DataTable";
+import { CopyId } from "@/components/design/CopyId";
 import { PartialError } from "@/components/design/ErrorState";
 import { Notice } from "@/components/design/Notice";
 import { Section } from "@/components/design/Page";
@@ -22,14 +22,22 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { BACKUPS_REFRESH_MS, useVolumeBackups } from "@/hooks/useVolumeBackups";
 import { formatBinary } from "@/lib/bucket";
-import { reportsNoBackups, volumeRegionNote } from "@/lib/volume";
 import { formatDateTime, maybeTsMs, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
+import { cn } from "@/lib/utils";
+import { reportsNoBackups, volumeRegionNote } from "@/lib/volume";
 
 import { RestoreBackupDialog } from "./RestoreBackupDialog";
+import { coreLevels } from "./volume-core";
+import { CORE_HEIGHT, VolumeCore } from "./VolumeCore";
+import type { Reading } from "./useVolumeReadings";
+
+const ID_CHARS = 8;
+const HEAD_PX = 28;
+const ROW_PX = 32;
 
 function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
-	return formatDateTime(maybeTsMs(backup.createdAt) ?? 0, false, false, pref);
+	return formatDateTime(maybeTsMs(backup.createdAt) ?? 0, true, false, pref);
 }
 
 /** What the list can't show on its own: why it is empty, or that it won't grow. */
@@ -48,62 +56,140 @@ function listNote(response: ListVolumeBackupsResponse, offline: boolean): string
 		: null;
 }
 
-function columns(
-	pref: TimePreferences,
-	blocked: string | undefined,
-	onRestore: (backup: VolumeBackup) => void,
-): DataColumn<VolumeBackup>[] {
-	return [
-		{
-			id: "made",
-			header: "Made",
-			size: 220,
-			minSize: 140,
-			enableHiding: false,
-			enableSorting: false,
-			meta: { grow: true },
-			cell: ({ row: { original: backup } }) => madeAt(backup, pref),
-		},
-		{
-			id: "size",
-			header: "Size",
-			size: 120,
-			minSize: 90,
-			enableHiding: false,
-			enableSorting: false,
-			cell: ({ row: { original: backup } }) => formatBinary(Number(backup.sizeBytes)),
-		},
-		{
-			id: "actions",
-			enableHiding: false,
-			meta: { pinEnd: true },
-			cell: ({ row: { original: backup } }) => (
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
+	return (
+		<div className="flex flex-col gap-1">
+			<dt className="text-[12px] text-fg3">{label}</dt>
+			<dd className="m-0 text-[20px] leading-tight tracking-[-0.01em]">{children}</dd>
+		</div>
+	);
+}
+
+/** The picked backup in the volume's core, beside the list it is picked from, and the fork of it. */
+function BackupSample({
+	backups,
+	size,
+	readings,
+	used,
+	blocked,
+	onFork,
+}: {
+	/** Newest first. */
+	backups: readonly VolumeBackup[];
+	size: number;
+	readings: readonly Reading[] | undefined;
+	/** The space used when last measured. */
+	used: number | undefined;
+	blocked: string | undefined;
+	onFork: (backup: VolumeBackup) => void;
+}) {
+	const pref = useTimePreferences();
+	const [pickedId, setPickedId] = useState<string | null>(null);
+	const found = backups.findIndex((backup) => backup.id === pickedId);
+	const row = Math.max(0, found);
+	const picked = backups[row]!;
+	const oldestFirst = backups.toReversed();
+	const held = oldestFirst.map((backup) => Number(backup.sizeBytes));
+	// With no readings, the backups are what is known of the volume's writes.
+	const layers = coreLevels(readings === undefined || readings.length === 0 ? held : readings.map((r) => r.used));
+	const listTop = (CORE_HEIGHT - HEAD_PX - backups.length * ROW_PX) / 2;
+	const since = used === undefined ? undefined : used - Number(picked.sizeBytes);
+
+	return (
+		<div className="@container flex flex-col gap-5 px-5 py-5">
+			<div className="flex flex-wrap items-start gap-x-0 gap-y-4">
+				<VolumeCore
+					size={size}
+					layers={layers}
+					levels={held}
+					picked={backups.length - 1 - row}
+					lineTo={listTop + HEAD_PX + row * ROW_PX + ROW_PX / 2}
+					valueText={madeAt(picked, pref)}
+					onPick={(index) => {
+						setPickedId(oldestFirst[index]!.id);
+					}}
+				/>
+				<div
+					className="max-h-[350px] w-full max-w-[420px] min-w-[260px] overflow-y-auto @max-[672px]:!mt-0"
+					style={{ marginTop: listTop }}
+				>
+					<div
+						aria-hidden
+						className="grid grid-cols-[minmax(0,1fr)_84px_72px] items-center gap-2.5 px-3 text-[12px] text-fg3"
+						style={{ height: HEAD_PX }}
+					>
+						<span>Taken</span>
+						<span>Backup ID</span>
+						<span className="text-right">Held</span>
+					</div>
+					<ul aria-label="Backups" className="m-0 list-none p-0">
+						{backups.map((backup, i) => (
+							<li key={backup.id} className="flex items-center" style={{ height: ROW_PX }}>
+								<button
+									type="button"
+									aria-current={i === row}
+									onClick={() => {
+										setPickedId(backup.id);
+									}}
+									className={cn(
+										"grid h-7 w-full grid-cols-[minmax(0,1fr)_84px_72px] items-center gap-2.5 rounded-lg px-3 text-left text-[13px] whitespace-nowrap",
+										i === row
+											? "bg-brand/14 font-medium shadow-[inset_0_0_0_1.2px_var(--brand)]"
+											: "hover:bg-foreground/6",
+									)}
+								>
+									<span className="truncate">{madeAt(backup, pref)}</span>
+									<span className="font-mono text-[12px] text-fg3">{backup.id.slice(0, ID_CHARS)}</span>
+									<span className="text-right font-mono text-[12px] text-fg3">
+										{formatBinary(Number(backup.sizeBytes))}
+									</span>
+								</button>
+							</li>
+						))}
+					</ul>
+				</div>
+			</div>
+			<dl className="m-0 flex flex-wrap gap-x-11 gap-y-4">
+				<Fact label="Taken">{madeAt(picked, pref)}</Fact>
+				<Fact label="Backup ID">
+					<CopyId value={picked.id} title="Copy the backup ID" className="-mx-1.5 font-mono text-[20px]">
+						{picked.id.slice(0, ID_CHARS)}
+					</CopyId>
+				</Fact>
+				<Fact label="Held then">{formatBinary(Number(picked.sizeBytes))}</Fact>
+				{since !== undefined && since >= 0 && <Fact label="Written since">{formatBinary(since)}</Fact>}
+			</dl>
+			<div className="flex flex-col items-start gap-2">
 				<Button
-					variant="outline"
-					size="sm"
-					aria-label={`Restore the backup from ${madeAt(backup, pref)}`}
 					disabled={blocked !== undefined}
 					title={blocked}
 					onClick={() => {
-						onRestore(backup);
+						onFork(picked);
 					}}
 				>
-					Restore
+					Fork a volume from this backup
 				</Button>
-			),
-		},
-	];
+				<p className="m-0 text-[13px] text-fg3">
+					Taken daily. Forking creates a new volume and leaves this one as it is.
+				</p>
+			</div>
+		</div>
+	);
 }
 
-/** The volume's daily backups, newest first, each of which a new volume can be restored from. */
+/** The volume's daily backups, newest first, each of which a new volume can be forked from. */
 export function VolumeBackupsSection({
 	resource,
 	env,
 	spec,
+	readings,
+	used,
 }: {
 	resource: Resource;
 	env: Environment;
 	spec: VolumeSpec;
+	readings: readonly Reading[] | undefined;
+	used: number | undefined;
 }) {
 	const pref = useTimePreferences();
 	const { activeOrgId } = useOrgWorkspace();
@@ -135,11 +221,6 @@ export function VolumeBackupsSection({
 		const restoreOff = response?.enabled === false ? "This region can’t restore backups" : undefined;
 		return volumeRegionNote(region) ?? restoreOff;
 	};
-	const table = useDataTable("volume-backups", {
-		columns: columns(pref, blockedReason(), setRestoring),
-		data: rows,
-		getRowId: (backup) => backup.id,
-	});
 
 	return (
 		<Section title="Backups">
@@ -179,7 +260,16 @@ export function VolumeBackupsSection({
 				</p>
 			)}
 			{note !== null && <p className="m-0 px-5 py-4 text-[13.5px] text-fg3">{note}</p>}
-			{rows.length > 0 && <DataTable table={table} label="Backups" />}
+			{rows.length > 0 && (
+				<BackupSample
+					backups={rows}
+					size={spec.sizeGib * 1024 ** 3}
+					readings={readings}
+					used={used}
+					blocked={blockedReason()}
+					onFork={setRestoring}
+				/>
+			)}
 			{restoring !== null && (
 				<RestoreBackupDialog
 					source={resource}

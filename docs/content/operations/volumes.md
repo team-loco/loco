@@ -30,7 +30,7 @@ The volume is deleted when the service leaves the file. To keep it then, declare
 
 `path` is the folder where the container sees the volume's files. `user` is the numeric user and group the container runs as, which also own the files; without it the container runs as the image's user.
 
-Or create a volume without a file, and attach it under **Volume** in the settings of a service or job in the dashboard:
+Or create a volume without a file, and attach it under **Volume** in the settings of a service or job, or with **Attach to a resource** on the volume's page, in the dashboard:
 
 ```sh
 loco volume create pgdata --region us-ca-1 --size 10Gi --env production
@@ -166,7 +166,7 @@ loco volume backups pgdata --env production
 loco volume create pgdata-restored --from-backup pgdata/3f9a1c2b7d40 --env production
 ```
 
-The new volume needs a name of its own. It has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the API, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
+The new volume needs a name of its own. It has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the dashboard, the volume's page lists the backups, and **Fork a volume from this backup** creates the new volume. In the API, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
 
 `loco volume backups` also says when the region makes no backups, when the last one failed and why, and when the region last reported.
 

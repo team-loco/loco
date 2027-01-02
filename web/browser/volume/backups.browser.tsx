@@ -2,7 +2,7 @@ import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test, vi } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import {
 	ListVolumeBackupsResponseSchema,
 	RegionAvailability,
@@ -91,16 +91,56 @@ function fixture(
 	return result;
 }
 
-const restoreButtons = () => page.getByRole("button", { name: /^Restore the backup from/ });
-const dialog = () => page.getByRole("dialog", { name: "Restore a backup" });
+const rows = () => page.getByRole("list", { name: "Backups" }).getByRole("listitem");
+const row = (index: number) => rows().nth(index).getByRole("button");
+const forkButton = () => page.getByRole("button", { name: "Fork a volume from this backup", exact: true });
+const core = () => page.getByRole("slider", { name: "Backup" });
+const dialog = () => page.getByRole("dialog", { name: "Fork a volume from a backup" });
 const createButton = () => dialog().getByRole("button", { name: "Create volume", exact: true });
 
-test("backups are listed newest first with their size", async () => {
+test("backups are listed newest first with their short id, time to the second and size", async () => {
 	await renderResource(fixture(), { route: ROUTE });
-	const rows = page.getByRole("table", { name: "Backups" }).getByRole("row");
-	await expect.element(rows.nth(1)).toMatchTextContent("2 GiB");
-	await expect.element(rows.nth(2)).toMatchTextContent("1 GiB");
-	await expect.element(restoreButtons()).toHaveLength(2);
+	await expect.element(rows()).toHaveLength(2);
+	await expect.element(rows().nth(0)).toMatchTextContent(/:00:00.*bbbbbbbb.*2 GiB/);
+	await expect.element(rows().nth(1)).toMatchTextContent(/:00:00.*aaaaaaaa.*1 GiB/);
+	await expect.element(row(0)).toHaveAttribute("aria-current", "true");
+});
+
+test("a backup is picked from its row or with the arrow keys, and its facts follow", async () => {
+	const result = fixture();
+	result.api.on(ResourceService, {
+		listVolumeUsage: () => ({
+			volumes: [{ resourceId: "res-1", usedBytes: BigInt(5 * GIB), capacityBytes: BigInt(10 * GIB) }],
+		}),
+	});
+	await renderResource(result, { route: ROUTE });
+	const since = (gib: string) => page.getByRole("definition").filter({ hasText: new RegExp(`^${gib}$`) });
+	await expect.element(since("3 GiB")).toBeVisible();
+	await row(1).click();
+	await expect.element(row(1)).toHaveAttribute("aria-current", "true");
+	await expect.element(since("4 GiB")).toBeVisible();
+	core().element().focus();
+	await userEvent.keyboard("{ArrowUp}");
+	await expect.element(row(0)).toHaveAttribute("aria-current", "true");
+	await userEvent.keyboard("{ArrowDown}");
+	await expect.element(row(1)).toHaveAttribute("aria-current", "true");
+});
+
+test("pressing on the core picks the backup at that level", async () => {
+	await renderResource(fixture(), { route: ROUTE });
+	await expect.element(core()).toBeVisible();
+	const box = core().element().getBoundingClientRect();
+	await core().click({ position: { x: box.width / 2, y: box.height - 20 } });
+	await expect.element(row(1)).toHaveAttribute("aria-current", "true");
+	await core().click({ position: { x: box.width / 2, y: 60 } });
+	await expect.element(row(0)).toHaveAttribute("aria-current", "true");
+});
+
+test("the picked backup's id is copied whole", async () => {
+	const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
+	await renderResource(fixture(), { route: ROUTE });
+	await page.getByTitle("Copy the backup ID").click();
+	expect(copied).toHaveBeenCalledWith(NEW);
 });
 
 for (const [when, response, note] of [
@@ -126,15 +166,15 @@ for (const [when, response, note] of [
 	test(`when ${when}, the section says so`, async () => {
 		await renderResource(fixture(response), { route: ROUTE });
 		await expect.element(page.getByText(note, { exact: true })).toBeVisible();
-		await expect.element(page.getByRole("table", { name: "Backups" })).not.toBeInTheDocument();
+		await expect.element(page.getByRole("list", { name: "Backups" })).not.toBeInTheDocument();
 	});
 }
 
 test("backups of a region without backup storage stay listed and say why they can't be restored", async () => {
 	await renderResource(fixture({ enabled: false, backups: { backups: copies } }), { route: ROUTE });
 	await expect.element(page.getByText("This region makes no new backups.", { exact: true })).toBeVisible();
-	await expect.element(restoreButtons().first()).toBeDisabled();
-	await expect.element(restoreButtons().first()).toHaveAttribute("title", "This region can’t restore backups");
+	await expect.element(forkButton()).toBeDisabled();
+	await expect.element(forkButton()).toHaveAttribute("title", "This region can’t restore backups");
 });
 
 test("a failed backup shows why and when, and keeps the list", async () => {
@@ -143,7 +183,7 @@ test("a failed backup shows why and when, and keeps the list", async () => {
 	await expect.element(page.getByText("The last backup failed", { exact: true })).toBeVisible();
 	await expect.element(page.getByText("the store refused the upload", { exact: true })).toBeVisible();
 	await expect.element(page.getByText(/^It failed on /)).toBeVisible();
-	await expect.element(restoreButtons()).toHaveLength(2);
+	await expect.element(rows()).toHaveLength(2);
 });
 
 test("a grant on the volume alone lists its backups without reading the regions, also after Retry", async () => {
@@ -167,7 +207,7 @@ test("a grant on the volume alone lists its backups without reading the regions,
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load backups");
 	failing = false;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	await expect.element(restoreButtons()).toHaveLength(2);
+	await expect.element(rows()).toHaveLength(2);
 	await expect.element(page.getByRole("alert")).not.toBeInTheDocument();
 	expect(result.api.requests(ResourceService, "listRegions")).toHaveLength(0);
 });
@@ -175,7 +215,7 @@ test("a grant on the volume alone lists its backups without reading the regions,
 test("a region that is online has no offline line", async () => {
 	const regionReportedAt = timestampFromMs(Date.UTC(2026, 11, 31, 3));
 	await renderResource(fixture({ enabled: true, backups: { backups: copies }, regionReportedAt }), { route: ROUTE });
-	await expect.element(restoreButtons().first()).toBeEnabled();
+	await expect.element(forkButton()).toBeEnabled();
 	await expect.element(page.getByText(/Loco last heard from it/)).not.toBeInTheDocument();
 });
 
@@ -203,8 +243,8 @@ test("an offline region says when Loco last heard from it", async () => {
 		route: ROUTE,
 	});
 	await expect.element(page.getByText(/Loco last heard from it on/)).toBeVisible();
-	await expect.element(restoreButtons().first()).toBeDisabled();
-	await expect.element(restoreButtons().first()).toHaveAttribute("title", "Offline");
+	await expect.element(forkButton()).toBeDisabled();
+	await expect.element(forkButton()).toHaveAttribute("title", "Offline");
 });
 
 test("a failed read shows one banner that retries", async () => {
@@ -220,12 +260,12 @@ test("a failed read shows one banner that retries", async () => {
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load backups");
 	failing = false;
 	await page.getByRole("button", { name: "Retry", exact: true }).click();
-	await expect.element(restoreButtons()).toHaveLength(2);
+	await expect.element(rows()).toHaveLength(2);
 });
 
 test("a volume being deleted keeps its backups and says they go with it", async () => {
 	await renderResource(fixture(undefined, { deleting: true }), { route: ROUTE });
-	await expect.element(restoreButtons().first()).toBeEnabled();
+	await expect.element(forkButton()).toBeEnabled();
 	await expect.element(page.getByText(/^Loco removes its files and backups on /)).toBeVisible();
 });
 
@@ -234,10 +274,11 @@ test("a volume without backups is deleted without mention of them", async () => 
 	await expect.element(page.getByText(/^Loco removes its files on /)).toBeVisible();
 });
 
-test("restoring creates a volume from the chosen backup and opens it", async () => {
+test("forking creates a volume from the picked backup and opens it", async () => {
 	const result = fixture();
 	const { router } = await renderResource(result, { route: ROUTE });
-	await restoreButtons().first().click();
+	await row(1).click();
+	await forkButton().click();
 	await expect.element(dialog().getByRole("textbox", { name: "Size" })).toHaveValue("10");
 	await expect.element(createButton()).toBeDisabled();
 	await dialog().getByRole("textbox", { name: "Name" }).fill("pgdata-2");
@@ -256,7 +297,7 @@ test("restoring creates a volume from the chosen backup and opens it", async () 
 		spec: {
 			spec: {
 				case: "volume",
-				value: { region: "us-va-1", sizeGib: 20, restoreFrom: { volumeId: "res-1", backupId: NEW } },
+				value: { region: "us-va-1", sizeGib: 20, restoreFrom: { volumeId: "res-1", backupId: OLD } },
 			},
 		},
 	});
@@ -271,7 +312,7 @@ test("a refused restore says why in the dialog", async () => {
 		},
 	});
 	await renderResource(result, { route: ROUTE });
-	await restoreButtons().first().click();
+	await forkButton().click();
 	await dialog().getByRole("textbox", { name: "Name" }).fill("pgdata-2");
 	await createButton().click();
 	await expect.element(dialog().getByRole("alert")).toMatchTextContent("no room for a volume");
@@ -291,10 +332,10 @@ for (const [who, scopes, reason] of [
 		"Requires Write on the workspace",
 	],
 ] as const) {
-	test(`${who} sees why Restore is off`, async () => {
+	test(`${who} sees why forking is off`, async () => {
 		await renderResource(fixture(), { route: ROUTE, scopes: [...scopes] });
-		await expect.element(restoreButtons().first()).toBeDisabled();
-		await expect.element(restoreButtons().first()).toHaveAttribute("title", reason);
+		await expect.element(forkButton()).toBeDisabled();
+		await expect.element(forkButton()).toHaveAttribute("title", reason);
 	});
 }
 
@@ -336,7 +377,7 @@ test("a failed region read is named and leaves the backups listed", async () => 
 	});
 	await renderResource(result, { route: ROUTE });
 	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load the region’s status");
-	await expect.element(restoreButtons()).toHaveLength(2);
+	await expect.element(rows()).toHaveLength(2);
 });
 
 for (const [when, response, says] of [
@@ -346,8 +387,7 @@ for (const [when, response, says] of [
 ] as const) {
 	test(`deleting a volume that ${when} ${says ? "says its backups go too" : "doesn't mention backups"}`, async () => {
 		await renderResource(fixture(response), { route: ROUTE });
-		await page.getByRole("button", { name: "More actions", exact: true }).click();
-		await page.getByRole("menuitem", { name: "Delete volume", exact: true }).click();
+		await page.getByRole("button", { name: "Delete volume", exact: true }).click();
 		const ask = page.getByRole("alertdialog");
 		await expect.element(ask.getByText(/you can restore the volume until then/)).toBeVisible();
 		if (says) await expect.element(ask.getByText(/Then its backups are deleted too/)).toBeVisible();
