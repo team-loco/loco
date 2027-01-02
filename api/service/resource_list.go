@@ -78,8 +78,8 @@ facts AS (
       SELECT DISTINCT ON (d.environment_id) COALESCE(d.started_at, d.created_at) AS at FROM deployments d
       WHERE d.resource_id = ws.id AND ($10::uuid IS NULL OR d.environment_id = $10::uuid)
       ORDER BY d.environment_id, d.created_at DESC, d.id DESC) n) AS deployed_at,
-    ws.id IN (SELECT u.id FROM volumes_in_use u) AS attached
-  FROM ws
+    u.id IS NOT NULL AS attached
+  FROM ws LEFT JOIN volumes_in_use u ON u.id = ws.id
 ),
 matching AS NOT MATERIALIZED (
   SELECT * FROM facts f
