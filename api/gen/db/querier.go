@@ -88,9 +88,6 @@ type Querier interface {
 	CountStorageProblems(ctx context.Context) ([]CountStorageProblemsRow, error)
 	CountUnfinishedManualJobRuns(ctx context.Context, arg CountUnfinishedManualJobRunsParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
-	// The volumes with a disk on each cluster that makes no backups, counted up to max_volumes. Volumes that are being
-	// deleted and suspended organizations do not count.
-	CountVolumesWithoutBackups(ctx context.Context, maxVolumes int32) ([]CountVolumesWithoutBackupsRow, error)
 	CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (CountWebhookDeliveriesRow, error)
 	CountWorkspaceContents(ctx context.Context, workspaceIds []uuid.UUID) ([]CountWorkspaceContentsRow, error)
 	CountWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) (int64, error)
@@ -384,6 +381,9 @@ type Querier interface {
 	// larger one when that is less. Returns no row for any other cluster.
 	ListClusterVolumeRoom(ctx context.Context, clusterIds []uuid.UUID) ([]ListClusterVolumeRoomRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
+	// The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
+	// suspended organization does not count.
+	ListClustersWithoutBackups(ctx context.Context) ([]uuid.UUID, error)
 	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 	// region's cluster, each marked serving or not.
 	ListDNSClusters(ctx context.Context, arg ListDNSClustersParams) ([]ListDNSClustersRow, error)

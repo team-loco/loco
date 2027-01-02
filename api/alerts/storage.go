@@ -16,9 +16,6 @@ import (
 // takes for objectStore.metricsIntervalSeconds.
 const storeWindow = 3 * time.Hour
 
-// countedVolumes is how many volumes of a cluster VolumeBackupsOff counts at most.
-const countedVolumes = 100
-
 // The words for what an alert counts.
 const (
 	kindVolume = "volume"
@@ -101,21 +98,16 @@ func counted(n int64, noun string) string {
 }
 
 func (e *Evaluator) volumesWithoutBackups(ctx context.Context, ev evaluation) ([]sample, error) {
-	rows, err := e.queries.CountVolumesWithoutBackups(ctx, countedVolumes)
+	clusters, err := e.queries.ListClustersWithoutBackups(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("count volumes without backups: %w", err)
+		return nil, fmt.Errorf("list clusters without backups: %w", err)
 	}
-	samples := make([]sample, len(rows))
-	for i, row := range rows {
-		id := row.ClusterID.String()
-		count := counted(row.Volumes, kindVolume)
-		if row.Volumes == countedVolumes {
-			count = "at least " + count
-		}
+	samples := make([]sample, len(clusters))
+	for i, id := range clusters {
 		samples[i] = sample{
-			labels:  map[string]string{labelCluster: id},
-			value:   float64(row.Volumes),
-			summary: fmt.Sprintf("Cluster %s holds %s and makes no backups", ev.clusters.name(id), count),
+			labels:  map[string]string{labelCluster: id.String()},
+			value:   1,
+			summary: fmt.Sprintf("Cluster %s holds volumes and makes no backups", ev.clusters.name(id.String())),
 		}
 	}
 	return samples, nil

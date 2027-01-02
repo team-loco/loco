@@ -24,12 +24,12 @@ SELECT problem::text AS problem, cluster_id, count(*) AS problems,
 FROM storage_problems
 GROUP BY problem, cluster_id;
 
--- name: CountVolumesWithoutBackups :many
--- The volumes with a disk on each cluster that makes no backups, counted up to max_volumes. Volumes that are being
--- deleted and suspended organizations do not count.
-SELECT c.id AS cluster_id, count(*) AS volumes
+-- name: ListClustersWithoutBackups :many
+-- The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
+-- suspended organization does not count.
+SELECT c.id
 FROM clusters c
-CROSS JOIN LATERAL (
+WHERE NOT c.volume_backups AND c.removed_at IS NULL AND EXISTS (
     SELECT 1
     FROM placements p
     JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
@@ -37,7 +37,4 @@ CROSS JOIN LATERAL (
     JOIN workspaces w ON w.id = re.workspace_id
     JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
     WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
-    LIMIT sqlc.arg(max_volumes)
-) v
-WHERE NOT c.volume_backups AND c.removed_at IS NULL
-GROUP BY c.id;
+);

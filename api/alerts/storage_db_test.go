@@ -199,7 +199,7 @@ func TestBackupsAreNotOverdueRightAfterTheClusterStartsMakingThem(t *testing.T) 
 	wantOnly(t, evaluateRule(t, e, "VolumeBackupFailing", time.Now()), cluster)
 	o.exec(t, "DELETE FROM placements WHERE resource_id = $1", failing)
 	wantOnly(t, evaluateRule(t, e, "VolumeBackupOverdue", time.Now()), cluster)
-	wantOnly(t, evaluateRule(t, e, "VolumeBackupsOff", time.Now()), cluster, "1 volume")
+	wantOnly(t, evaluateRule(t, e, "VolumeBackupsOff", time.Now()), cluster, "holds volumes")
 
 	f.backUp(t, cluster, "1 day")
 	wantOnly(t, evaluateRule(t, e, "VolumeBackupOverdue", time.Now()), cluster)
@@ -267,19 +267,20 @@ func TestVolumePoolAlertsNameTheWorstServer(t *testing.T) {
 	}
 }
 
-func TestVolumesWithoutBackupsLeaveOutWhatNobodyCanFix(t *testing.T) {
+func TestVolumeBackupsOffNeedsAVolumeSomebodyUses(t *testing.T) {
 	f := newFixture(t)
 	e := f.evaluator()
 	cluster := registerClusters(t, f, 1)[0]
-	o := f.tenant(t, cluster)
-	o.add(t, "kept", kindVolume, healthyDisk)
-	deleted := o.add(t, "deleted", kindVolume, healthyDisk)
+	deleted := f.tenant(t, cluster).add(t, "deleted", kindVolume, healthyDisk)
 	f.exec(t, "UPDATE resource_environments SET volume_delete_after = now() WHERE resource_id = $1", deleted)
 	suspended := f.tenant(t, cluster)
 	suspended.add(t, "unpaid", kindVolume, healthyDisk)
 	f.exec(t, "UPDATE organizations SET suspended_at = now(), suspension_reason = 'unpaid' WHERE id = $1",
 		suspended.org)
-	wantOnly(t, evaluateRule(t, e, "VolumeBackupsOff", time.Now()), cluster, "1 volume")
+	wantOnly(t, evaluateRule(t, e, "VolumeBackupsOff", time.Now()), cluster)
+
+	f.tenant(t, cluster).add(t, "used", kindVolume, healthyDisk)
+	wantOnly(t, evaluateRule(t, e, "VolumeBackupsOff", time.Now()), cluster, "holds volumes")
 }
 
 func TestAFullObjectStoreThatGoesDownStaysNearFull(t *testing.T) {

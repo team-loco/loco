@@ -52,50 +52,6 @@ func (q *Queries) CountStorageProblems(ctx context.Context) ([]CountStorageProbl
 	return items, nil
 }
 
-const countVolumesWithoutBackups = `-- name: CountVolumesWithoutBackups :many
-SELECT c.id AS cluster_id, count(*) AS volumes
-FROM clusters c
-CROSS JOIN LATERAL (
-    SELECT 1
-    FROM placements p
-    JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
-        AND re.volume_delete_after IS NULL
-    JOIN workspaces w ON w.id = re.workspace_id
-    JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
-    WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
-    LIMIT $1
-) v
-WHERE NOT c.volume_backups AND c.removed_at IS NULL
-GROUP BY c.id
-`
-
-type CountVolumesWithoutBackupsRow struct {
-	ClusterID uuid.UUID `json:"clusterId"`
-	Volumes   int64     `json:"volumes"`
-}
-
-// The volumes with a disk on each cluster that makes no backups, counted up to max_volumes. Volumes that are being
-// deleted and suspended organizations do not count.
-func (q *Queries) CountVolumesWithoutBackups(ctx context.Context, maxVolumes int32) ([]CountVolumesWithoutBackupsRow, error) {
-	rows, err := q.db.Query(ctx, countVolumesWithoutBackups, maxVolumes)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CountVolumesWithoutBackupsRow
-	for rows.Next() {
-		var i CountVolumesWithoutBackupsRow
-		if err := rows.Scan(&i.ClusterID, &i.Volumes); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const deleteAlert = `-- name: DeleteAlert :exec
 DELETE FROM alerts WHERE fingerprint = $1
 `
@@ -145,6 +101,42 @@ func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClustersWithoutBackups = `-- name: ListClustersWithoutBackups :many
+SELECT c.id
+FROM clusters c
+WHERE NOT c.volume_backups AND c.removed_at IS NULL AND EXISTS (
+    SELECT 1
+    FROM placements p
+    JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
+        AND re.volume_delete_after IS NULL
+    JOIN workspaces w ON w.id = re.workspace_id
+    JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
+    WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
+)
+`
+
+// The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
+// suspended organization does not count.
+func (q *Queries) ListClustersWithoutBackups(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listClustersWithoutBackups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
