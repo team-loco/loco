@@ -714,7 +714,9 @@ func (q *Queries) LockResources(ctx context.Context, ids []uuid.UUID) ([]uuid.UU
 
 const setRegionStatusTime = `-- name: SetRegionStatusTime :exec
 UPDATE placements
-SET region_transition_to = $1, region_transition_at = clock_timestamp()
+SET region_transition_to = $1, region_transition_at = clock_timestamp(),
+    -- The status a cluster sends when it is back records when the region left UNKNOWN.
+    saved_status = CASE WHEN $1 = 'RESOURCE_STATUS_UNKNOWN' THEN NULL ELSE saved_status END
 WHERE resource_id = $2 AND environment_id = $3
   AND cluster_id = $4 AND NOT desired_deleted
 `

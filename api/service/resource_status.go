@@ -257,7 +257,7 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 		region.PlacedDeploymentId = row.PlacedDeploymentID.String()
 	}
 	if row.StatusUpdatedAt != nil {
-		region.ReportedAt = timestamppb.New(*row.StatusUpdatedAt)
+		region.ReportedAt = optionalTimestamp(lastHeard(row.StatusUpdatedAt, row.LastHeartbeat))
 	}
 	if decodeErr := json.Unmarshal(row.Replicas, &region.Replicas); decodeErr != nil {
 		return nil, fmt.Errorf("decode observed replicas: %w", decodeErr)
@@ -281,6 +281,15 @@ func regionStatus(row regionStatusRow) (*resourcev1.RegionStatus, error) {
 	}
 	region.StatusSince = optionalTimestamp(row.StatusSince)
 	return region, nil
+}
+
+// lastHeard is when a region last confirmed what it reported: the later of the report and its cluster's last
+// heartbeat, as a cluster sends only what changed. A cluster that is gone has no heartbeat.
+func lastHeard(reported, heartbeat *time.Time) *time.Time {
+	if reported == nil || heartbeat != nil && heartbeat.After(*reported) {
+		return heartbeat
+	}
+	return reported
 }
 
 // problemLevel is the public severity of region_problem's severity; UNSPECIFIED for none.

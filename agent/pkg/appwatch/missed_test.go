@@ -27,7 +27,7 @@ func TestJobStatusReportsTheNextRunAndTheHeldMissedTicks(t *testing.T) {
 	w := newWatcher(nil, testAgentNamespace)
 	var statuses []*agentv1.PlacementStatus
 	var missed []*agentv1.JobMissedReport
-	w.Attach(func(s *agentv1.PlacementStatus) { statuses = append(statuses, s) })
+	w.feed.Attach(func(s *agentv1.PlacementStatus) { statuses = append(statuses, s) })
 	w.AttachMissed(func(r *agentv1.JobMissedReport) { missed = append(missed, r) })
 
 	w.observe(jobApp(locoControllerV1.JobMissedTick{

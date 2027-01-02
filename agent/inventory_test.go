@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -136,7 +137,7 @@ func (b *unlistableBuilds) WithInventory(
 	return b.Disabled.WithInventory(ctx, fn)
 }
 
-func TestAStreamSendsItsInventoryAndStatusesAfterTheFirstReadsFail(t *testing.T) {
+func TestAStreamSendsItsInventoryAfterTheFirstReadsFailAndThenTheStatusesAskedFor(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cfg := testConfig()
 	cfg.InventoryInterval = time.Hour
@@ -169,14 +170,25 @@ func TestAStreamSendsItsInventoryAndStatusesAfterTheFirstReadsFail(t *testing.T)
 			return nil
 		}
 	}
-	if msg := receive(); len(msg.GetInventoryChunk().GetEntries()) != 1 {
-		t.Fatalf("first message = %v, want the inventory of one Placement", msg)
+	msg := receive()
+	entries := msg.GetInventoryChunk().GetEntries()
+	if len(entries) != 1 || len(entries[0].GetStatusFingerprint()) == 0 {
+		t.Fatalf("first message = %v, want the inventory of one Placement with its fingerprint", msg)
 	}
-	if msg := receive(); msg.GetStatus() == nil {
-		t.Fatalf("second message = %v, want the Placement's status", msg)
+	resends := make(chan *agentv1.SendStatuses, 1)
+	resends <- &agentv1.SendStatuses{PlacementIds: []string{testSyncObjectID, entries[0].GetPlacementId()}}
+	resent := make(chan struct{})
+	go func() {
+		defer close(resent)
+		a.resendStatuses(ctx, resends)
+	}()
+	msg = receive()
+	if !bytes.Equal(msg.GetStatus().GetFingerprint(), entries[0].GetStatusFingerprint()) {
+		t.Fatalf("second message = %v, want the status whose fingerprint the inventory has", msg)
 	}
 	cancel()
 	<-ended
+	<-resent
 }
 
 func TestInventorySequencesProcessedBuildStarts(t *testing.T) {

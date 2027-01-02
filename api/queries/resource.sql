@@ -144,7 +144,9 @@ WHERE r.workspace_id = $1;
 
 -- name: SetRegionStatusTime :exec
 UPDATE placements
-SET region_transition_to = sqlc.arg(region_status), region_transition_at = clock_timestamp()
+SET region_transition_to = sqlc.arg(region_status), region_transition_at = clock_timestamp(),
+    -- The status a cluster sends when it is back records when the region left UNKNOWN.
+    saved_status = CASE WHEN sqlc.arg(region_status) = 'RESOURCE_STATUS_UNKNOWN' THEN NULL ELSE saved_status END
 WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id)
   AND cluster_id = sqlc.arg(cluster_id) AND NOT desired_deleted;
 

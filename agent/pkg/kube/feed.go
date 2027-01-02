@@ -1,13 +1,15 @@
 package kube
 
 import (
+	"maps"
+	"slices"
 	"sync"
 
 	"google.golang.org/protobuf/proto"
 )
 
 // Feed keeps the latest status of every watched object and forwards each change to the attached
-// sink, so a reconnected sync stream can replay what the cluster last reported.
+// sink. A reconnected sync stream replays all of them or the ones the API asks for.
 type Feed[T proto.Message] struct {
 	// order serializes forwarding with Attach's replay and with Freeze, so a sink never receives
 	// a status out of order and an inventory sent under Freeze is never older than a status
@@ -29,20 +31,23 @@ func (f *Feed[T]) Attach(sink func(T)) func() {
 	f.order.Lock()
 	defer f.order.Unlock()
 
+	detach := f.Forward(sink)
 	f.mu.Lock()
-	f.sinkID++
-	id := f.sinkID
-	f.sink = sink
-	snapshot := make([]T, 0, len(f.statuses))
-	for _, status := range f.statuses {
-		snapshot = append(snapshot, status)
-	}
+	snapshot := slices.Collect(maps.Values(f.statuses))
 	f.mu.Unlock()
-
 	for _, status := range snapshot {
 		sink(status)
 	}
+	return detach
+}
 
+// Forward sends later changes to sink in place of the previous sink, and returns a function that detaches it.
+func (f *Feed[T]) Forward(sink func(T)) func() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sinkID++
+	id := f.sinkID
+	f.sink = sink
 	return func() {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -68,6 +73,27 @@ func (f *Feed[T]) Publish(key string, status T) {
 	f.mu.Unlock()
 
 	if sink != nil {
+		sink(status)
+	}
+}
+
+// Latest returns the latest status of key, and the zero value while it has none.
+func (f *Feed[T]) Latest(key string) T {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.statuses[key]
+}
+
+// Resend forwards the latest status of key again.
+func (f *Feed[T]) Resend(key string) {
+	f.order.Lock()
+	defer f.order.Unlock()
+
+	f.mu.Lock()
+	status, ok := f.statuses[key]
+	sink := f.sink
+	f.mu.Unlock()
+	if ok && sink != nil {
 		sink(status)
 	}
 }

@@ -529,7 +529,7 @@ func TestDeploymentHistoryKeepsVersionsTheInventoryHolds(t *testing.T) {
 	session.generation = f.generation
 	inventory := func(held ...string) {
 		t.Helper()
-		if _, _, err := session.recordPlacementInventory(ctx, &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
+		if _, err := session.recordPlacementInventory(ctx, &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
 			PlacementId: f.placementID.String(), Revision: 1, JobDeploymentIds: held,
 		}}}); err != nil {
 			t.Fatalf("record inventory: %v", err)

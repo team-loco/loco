@@ -1,6 +1,7 @@
 package appwatch
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -70,7 +71,7 @@ func TestStatusReportsTheRevisionTheControllerObserved(t *testing.T) {
 	}
 
 	var got []*agentv1.PlacementStatus
-	w.Attach(func(s *agentv1.PlacementStatus) { got = append(got, s) })
+	w.feed.Attach(func(s *agentv1.PlacementStatus) { got = append(got, s) })
 	w.observe(lagging)
 	if len(got) != 1 || got[0].GetObservedRevision() != 4 {
 		t.Fatalf("statuses = %v, want observed revision 4", got)
@@ -96,7 +97,7 @@ func TestStatusReportsAVolumesBackups(t *testing.T) {
 		},
 	}
 	var got []*agentv1.PlacementStatus
-	w.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
+	w.feed.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
 	w.observe(volume)
 	when := timestamppb.New(at.Time)
 	want := &deploymentv1.VolumeBackups{
@@ -155,7 +156,7 @@ func TestStatusForwardsReadyReplicaChanges(t *testing.T) {
 	application := app("resource-a", "p1", "5")
 	application.Status.ReadyReplicas = 1
 	var got []*agentv1.PlacementStatus
-	w.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
+	w.feed.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
 	w.observe(application)
 	application.Status.ReadyReplicas = 2
 	w.observe(application)
@@ -200,7 +201,7 @@ func TestStatusIsForwardedOnlyWhenItChanges(t *testing.T) {
 	w.observe(app("resource-a", "p1", "2"))
 
 	var got []*agentv1.PlacementStatus
-	detach := w.Attach(func(s *agentv1.PlacementStatus) { got = append(got, s) })
+	detach := w.feed.Attach(func(s *agentv1.PlacementStatus) { got = append(got, s) })
 	if len(got) != 1 || got[0].GetAvailable() || got[0].GetObservedRevision() != 2 {
 		t.Fatalf("attach replay = %v", got)
 	}
@@ -222,9 +223,36 @@ func TestStatusIsForwardedOnlyWhenItChanges(t *testing.T) {
 	deleted := app("resource-a", "p1", "3")
 	w.forget(deleted)
 	var replay []*agentv1.PlacementStatus
-	w.Attach(func(s *agentv1.PlacementStatus) { replay = append(replay, s) })
+	w.feed.Attach(func(s *agentv1.PlacementStatus) { replay = append(replay, s) })
 	if len(replay) != 0 {
 		t.Fatalf("deleted Placement still replayed: %v", replay)
+	}
+}
+
+// Every restart of the agent reads the same Placement again, and the API must not take its status for a new one.
+func TestAStatusKeepsItsFingerprintAcrossAgents(t *testing.T) {
+	serving := func(ready bool) *locoControllerV1.Placement {
+		placement := app("resource-a", "p1", "2")
+		placement.Status.Rollout = &locoControllerV1.RolloutStatus{
+			Available: ready, DesiredReplicas: 2,
+			Replicas: []locoControllerV1.ReplicaStatus{
+				{UID: "a", Name: "web-a", Ready: true, StartedAt: new(metav1.Unix(1000, 0))},
+				{UID: "b", Name: "web-b", Ready: ready, StartedAt: new(metav1.Unix(2000, 0))},
+			},
+		}
+		return placement
+	}
+	fingerprint := func(placement *locoControllerV1.Placement) []byte {
+		w := newWatcher(nil, testAgentNamespace)
+		w.observe(placement)
+		return w.feed.Latest("p1").GetFingerprint()
+	}
+	first := fingerprint(serving(true))
+	if len(first) != fingerprintBytes || !bytes.Equal(first, fingerprint(serving(true))) {
+		t.Errorf("fingerprint %x differs between two agents that read the same Placement", first)
+	}
+	if bytes.Equal(first, fingerprint(serving(false))) {
+		t.Errorf("fingerprint %x is the same after a replica stopped being ready", first)
 	}
 }
 
@@ -454,7 +482,7 @@ func TestRolloutForwarding(t *testing.T) {
 		},
 	}
 	var got []*agentv1.PlacementStatus
-	w.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
+	w.feed.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
 	w.observe(application)
 	want := &agentv1.PlacementStatus{
 		PlacementId:      testPlacementID,
@@ -510,6 +538,7 @@ func TestRolloutForwarding(t *testing.T) {
 			Since:       timestamppb.New(at.Time),
 		},
 	}
+	want.Fingerprint = fingerprint(want)
 	if len(got) != 1 || !proto.Equal(got[0], want) {
 		t.Fatalf("reports=%v want %v", got, want)
 	}
@@ -526,6 +555,7 @@ func TestRolloutForwarding(t *testing.T) {
 		DeploymentId:     observedDeploymentID,
 		ObservedRevision: 5,
 	}
+	want.Fingerprint = fingerprint(want)
 	if len(got) != 3 || !proto.Equal(got[2], want) {
 		t.Fatalf("nil rollout=%v", got)
 	}
@@ -537,7 +567,7 @@ func TestAVolumesSizeIsReportedInWholeGibibytes(t *testing.T) {
 	} {
 		w := newWatcher(nil, testAgentNamespace)
 		var got *agentv1.PlacementStatus
-		w.Attach(func(status *agentv1.PlacementStatus) { got = status })
+		w.feed.Attach(func(status *agentv1.PlacementStatus) { got = status })
 		volume := app("volume", testPlacementID, "1")
 		volume.Status.VolumeSize = size
 		w.observe(volume)
@@ -556,7 +586,7 @@ func TestStartupFailureIsReportedAsStopped(t *testing.T) {
 		Problem: &locoControllerV1.Problem{Reason: reason, Detail: "invalid startup configuration"},
 	}
 	var got *agentv1.PlacementStatus
-	w.Attach(func(status *agentv1.PlacementStatus) { got = status })
+	w.feed.Attach(func(status *agentv1.PlacementStatus) { got = status })
 	w.observe(application)
 	if got == nil || got.GetStopped().GetReason() != agentv1.StopReason_STOP_REASON_STARTUP_FAILED {
 		t.Fatalf("report = %v", got)

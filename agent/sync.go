@@ -157,6 +157,8 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	workers.Go(func() { a.runBuildOps(sessionCtx, buildOps, session) })
 	prunes := make(chan *agentv1.Prune, 1)
 	workers.Go(func() { a.runPrunes(sessionCtx, prunes) })
+	resends := make(chan *agentv1.SendStatuses, 1)
+	workers.Go(func() { a.resendStatuses(sessionCtx, resends) })
 
 	silenceLimit := silentHeartbeats * a.heartbeatInterval
 	silence := time.AfterFunc(silenceLimit, func() {
@@ -185,7 +187,9 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 				slog.InfoContext(ctx, "sync stream connected")
 			}
 		case *agentv1.SyncResponse_Prune:
-			queuePrune(prunes, m.Prune)
+			queueMerged(prunes, m.Prune)
+		case *agentv1.SyncResponse_SendStatuses:
+			queueMerged(resends, m.SendStatuses)
 		case *agentv1.SyncResponse_JobRunAck:
 			a.jobs.Acknowledge(m.JobRunAck)
 		case *agentv1.SyncResponse_JobMissedAck:
@@ -201,16 +205,29 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	}
 }
 
-// queuePrune hands prune to the prune worker, adding what a request the worker has not taken yet
+// queueMerged hands request to the worker that reads requests, adding what one the worker has not taken yet
 // names. The receive loop is the only sender, so after the drain the send finds the slot empty.
-func queuePrune(prunes chan *agentv1.Prune, prune *agentv1.Prune) {
+func queueMerged[T proto.Message](requests chan T, request T) {
 	select {
-	case waiting := <-prunes:
-		proto.Merge(waiting, prune)
-		prune = waiting
+	case waiting := <-requests:
+		proto.Merge(waiting, request)
+		request = waiting
 	default:
 	}
-	prunes <- prune
+	requests <- request
+}
+
+// resendStatuses sends the statuses the API asks for off the receive loop, which a full outbound buffer must
+// not block.
+func (a *Agent) resendStatuses(ctx context.Context, requests <-chan *agentv1.SendStatuses) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case request := <-requests:
+			a.watcher.Resend(request.GetPlacementIds())
+		}
+	}
 }
 
 // runPrunes applies Prune requests off the receive loop; a failed prune waits for the API to name
@@ -246,8 +263,14 @@ func (a *Agent) sweepUnused(ctx context.Context, session *syncSession) {
 	}
 }
 
-// reportState sends inventory before replaying statuses, while syncLoop receives pending work.
+// reportState forwards status changes, sends the inventory, whose fingerprints tell the API which statuses it
+// lacks, and then replays the job runs and builds, while syncLoop receives pending work.
 func (a *Agent) reportState(ctx context.Context, session *syncSession) {
+	// Attached before the inventory, which then holds every status this misses.
+	detach := a.watcher.Forward(func(status *agentv1.PlacementStatus) {
+		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Status{Status: status}})
+	})
+	defer detach()
 	send := func(inventory *agentv1.Inventory) error {
 		return sendInventoryChunks(inventory, func(request *agentv1.SyncRequest) error {
 			session.enqueue(request)
@@ -262,10 +285,6 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) {
 	if err != nil {
 		return
 	}
-	detach := a.watcher.Attach(func(status *agentv1.PlacementStatus) {
-		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Status{Status: status}})
-	})
-	defer detach()
 	// Runs replay first, so a missed tick's blocking run is saved before the tick names it.
 	detachRuns := a.jobs.Attach(func(report *agentv1.JobRunReport) {
 		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_JobRun{JobRun: report}})

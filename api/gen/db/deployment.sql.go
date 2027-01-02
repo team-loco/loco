@@ -215,7 +215,7 @@ func (q *Queries) FinishPendingRegion(ctx context.Context, arg FinishPendingRegi
 
 const finishPlacementRegions = `-- name: FinishPlacementRegions :exec
 WITH finishing AS (
-    SELECT p.id, p.resource_id, p.cluster_id, p.region, p.deployment_id, p.pending_deployment_id, p.status, p.deployed, p.placed_at, p.started_at, p.completed_at, p.capacity_holds, p.reported_deployment_id, p.rollout, p.environment_id, p.secret_env, p.desired_revision, p.desired_spec, p.desired_deleted, p.restarted_at, p.applied_revision, p.applied_error, p.retry_after, p.apply_attempts, p.apply_failed, p.observed_revision, p.ready_replicas, p.problem_reason, p.status_updated_at, p.region_transition_to, p.region_transition_at, p.job_next_run_at, p.job_held_deployment_ids, p.created_at, p.updated_at, p.volume_size_gib, p.volume_backup_requested_at, p.volume_promised_bytes, p.volume_disk_since, p.problem_since, p.backup_failing_since, p.last_daily_backup_at, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded') AS unstarted
+    SELECT p.id, p.resource_id, p.cluster_id, p.region, p.deployment_id, p.pending_deployment_id, p.status, p.deployed, p.placed_at, p.started_at, p.completed_at, p.capacity_holds, p.reported_deployment_id, p.rollout, p.environment_id, p.secret_env, p.desired_revision, p.desired_spec, p.desired_deleted, p.restarted_at, p.applied_revision, p.applied_error, p.retry_after, p.apply_attempts, p.apply_failed, p.observed_revision, p.ready_replicas, p.problem_reason, p.status_updated_at, p.region_transition_to, p.region_transition_at, p.job_next_run_at, p.job_held_deployment_ids, p.created_at, p.updated_at, p.volume_size_gib, p.volume_backup_requested_at, p.volume_promised_bytes, p.volume_disk_since, p.problem_since, p.backup_failing_since, p.last_daily_backup_at, p.saved_status, p.started_at IS NULL AND p.status IN ('pending','deploying','running','degraded') AS unstarted
     FROM placements p WHERE p.resource_id = $2 AND p.environment_id = $3
       AND p.cluster_id = $4 AND p.deployment_id IS NOT NULL
 ), current AS (
@@ -1419,7 +1419,7 @@ func (q *Queries) LockDeploymentIdempotencyKey(ctx context.Context, arg LockDepl
 }
 
 const lockPlacementResource = `-- name: LockPlacementResource :one
-SELECT r.id FROM resources r JOIN placements p ON p.resource_id = r.id
+SELECT r.id, p.desired_revision FROM resources r JOIN placements p ON p.resource_id = r.id
 WHERE p.id = $1 AND p.cluster_id = $2 FOR UPDATE OF r
 `
 
@@ -1428,11 +1428,16 @@ type LockPlacementResourceParams struct {
 	ClusterID uuid.UUID `json:"clusterId"`
 }
 
-func (q *Queries) LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error) {
+type LockPlacementResourceRow struct {
+	ID              uuid.UUID `json:"id"`
+	DesiredRevision int64     `json:"desiredRevision"`
+}
+
+func (q *Queries) LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (LockPlacementResourceRow, error) {
 	row := q.db.QueryRow(ctx, lockPlacementResource, arg.ID, arg.ClusterID)
-	var id uuid.UUID
-	err := row.Scan(&id)
-	return id, err
+	var i LockPlacementResourceRow
+	err := row.Scan(&i.ID, &i.DesiredRevision)
+	return i, err
 }
 
 const markPlacementDeployed = `-- name: MarkPlacementDeployed :execrows

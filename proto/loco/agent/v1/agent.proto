@@ -121,6 +121,8 @@ message InventoryEntry {
       string: {uuid: true}
     }
   }];
+  // The fingerprint of the newest PlacementStatus the agent has for the placement; empty while it has none.
+  bytes status_fingerprint = 5;
 }
 
 message InventoryBuild {
@@ -192,6 +194,9 @@ message PlacementStatus {
   optional int32 volume_size_gib = 23 [(buf.validate.field).int32.gte = 0];
   // The time in VolumeSpec.backupRequestedAt of the last backup that someone asked for and that is made or failed.
   google.protobuf.Timestamp volume_backup_answered_at = 24;
+  // Equal for equal statuses. Only the agent computes it; the API stores it with the status and compares it with
+  // the ones in an inventory.
+  bytes fingerprint = 25;
 }
 
 // JobPlacementStatus is the schedule state the controller reports for a job placement.
@@ -320,6 +325,7 @@ message SyncResponse {
     JobMissedAck job_missed_ack = 8;
     HeartbeatAck heartbeat_ack = 9;
     Prune prune = 10;
+    SendStatuses send_statuses = 11;
   }
 }
 
@@ -349,6 +355,17 @@ message Prune {
   // Placements the API deleted whose Delete failed on every attempt. The agent deletes them,
   // data included.
   repeated string failed_delete_placement_ids = 3 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {uuid: true}
+    }
+  }];
+}
+
+// SendStatuses names the placements whose status in the cluster's last inventory is not the one the API saved.
+// The agent sends the newest PlacementStatus of each.
+message SendStatuses {
+  repeated string placement_ids = 1 [(buf.validate.field).repeated = {
     max_items: 1000
     items: {
       string: {uuid: true}

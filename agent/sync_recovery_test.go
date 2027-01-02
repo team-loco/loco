@@ -75,7 +75,8 @@ func TestSyncEndsWhenTheAPIStopsAnswering(t *testing.T) {
 	}
 }
 
-// slowServer spends handling on every status before it reads the next message, and answers each.
+// slowServer asks for the status of every placement in an inventory, spends handling on every status before it
+// reads the next message, and answers each.
 type slowServer struct {
 	agentv1connect.UnimplementedAgentServiceHandler
 	handling time.Duration
@@ -89,6 +90,17 @@ func (s *slowServer) Sync(ctx context.Context, stream agentv1connect.AgentServic
 		msg, err := stream.Receive()
 		if err != nil {
 			return err
+		}
+		ask := &agentv1.SendStatuses{}
+		for _, entry := range msg.GetInventoryChunk().GetEntries() {
+			ask.PlacementIds = append(ask.PlacementIds, entry.GetPlacementId())
+		}
+		if len(ask.GetPlacementIds()) > 0 {
+			if err := stream.Send(&agentv1.SyncResponse{
+				Message: &agentv1.SyncResponse_SendStatuses{SendStatuses: ask},
+			}); err != nil {
+				return err
+			}
 		}
 		if msg.GetStatus() == nil {
 			continue

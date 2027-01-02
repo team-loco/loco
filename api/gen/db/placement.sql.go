@@ -149,6 +149,22 @@ func (q *Queries) DeleteExpiredPlacementWindows(ctx context.Context, cutoff time
 	return result.RowsAffected(), nil
 }
 
+const forgetSavedStatus = `-- name: ForgetSavedStatus :exec
+UPDATE placements SET saved_status = NULL
+WHERE resource_id = $1 AND environment_id = $2
+`
+
+type ForgetSavedStatusParams struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+}
+
+// Makes the next inventory ask for the placements' status again.
+func (q *Queries) ForgetSavedStatus(ctx context.Context, arg ForgetSavedStatusParams) error {
+	_, err := q.db.Exec(ctx, forgetSavedStatus, arg.ResourceID, arg.EnvironmentID)
+	return err
+}
+
 const getClusterSyncGeneration = `-- name: GetClusterSyncGeneration :one
 SELECT sync_generation FROM clusters WHERE id = $1 AND removed_at IS NULL
 `
@@ -186,7 +202,7 @@ func (q *Queries) GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*s
 }
 
 const getResourceEnvironmentPlacement = `-- name: GetResourceEnvironmentPlacement :one
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_backup_requested_at, volume_promised_bytes, volume_disk_since, problem_since, backup_failing_since, last_daily_backup_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_backup_requested_at, volume_promised_bytes, volume_disk_since, problem_since, backup_failing_since, last_daily_backup_at, saved_status FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3
 `
 
@@ -242,6 +258,7 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.ProblemSince,
 		&i.BackupFailingSince,
 		&i.LastDailyBackupAt,
+		&i.SavedStatus,
 	)
 	return i, err
 }
@@ -287,7 +304,7 @@ func (q *Queries) ListClusterPlacementResources(ctx context.Context, arg ListClu
 }
 
 const listClusterPlacementRevisions = `-- name: ListClusterPlacementRevisions :many
-SELECT p.id, p.desired_revision, p.desired_deleted, p.applied_revision, p.apply_failed,
+SELECT p.id, p.desired_revision, p.desired_deleted, p.applied_revision, p.apply_failed, p.saved_status,
        (p.apply_failed OR COALESCE(p.retry_after > NOW(), false))::boolean AS send_held,
        (o.suspended_at IS NOT NULL)::boolean AS suspended
 FROM placements p
@@ -303,6 +320,7 @@ type ListClusterPlacementRevisionsRow struct {
 	DesiredDeleted  bool      `json:"desiredDeleted"`
 	AppliedRevision int64     `json:"appliedRevision"`
 	ApplyFailed     bool      `json:"applyFailed"`
+	SavedStatus     *string   `json:"savedStatus"`
 	SendHeld        bool      `json:"sendHeld"`
 	Suspended       bool      `json:"suspended"`
 }
@@ -322,6 +340,7 @@ func (q *Queries) ListClusterPlacementRevisions(ctx context.Context, clusterID u
 			&i.DesiredDeleted,
 			&i.AppliedRevision,
 			&i.ApplyFailed,
+			&i.SavedStatus,
 			&i.SendHeld,
 			&i.Suspended,
 		); err != nil {
@@ -466,7 +485,7 @@ func (q *Queries) ListPendingPlacements(ctx context.Context, clusterID uuid.UUID
 }
 
 const listPlacementsByIDs = `-- name: ListPlacementsByIDs :many
-SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at, placements.volume_size_gib, placements.volume_backup_requested_at, placements.volume_promised_bytes, placements.volume_disk_since, placements.problem_since, placements.backup_failing_since, placements.last_daily_backup_at,
+SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at, placements.volume_size_gib, placements.volume_backup_requested_at, placements.volume_promised_bytes, placements.volume_disk_since, placements.problem_since, placements.backup_failing_since, placements.last_daily_backup_at, placements.saved_status,
        resource_suspended(placements.resource_id)::boolean AS suspended,
        EXISTS (
            SELECT 1 FROM resources r
@@ -551,6 +570,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.ProblemSince,
 			&i.Placement.BackupFailingSince,
 			&i.Placement.LastDailyBackupAt,
+			&i.Placement.SavedStatus,
 			&i.Suspended,
 			&i.OrgStorageFull,
 			&i.VolumeReported,
@@ -567,7 +587,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 }
 
 const listResourceEnvironmentPlacements = `-- name: ListResourceEnvironmentPlacements :many
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_backup_requested_at, volume_promised_bytes, volume_disk_since, problem_since, backup_failing_since, last_daily_backup_at FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_backup_requested_at, volume_promised_bytes, volume_disk_since, problem_since, backup_failing_since, last_daily_backup_at, saved_status FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted AND desired_spec IS NOT NULL
 ORDER BY id
 FOR UPDATE
@@ -630,6 +650,7 @@ func (q *Queries) ListResourceEnvironmentPlacements(ctx context.Context, arg Lis
 			&i.ProblemSince,
 			&i.BackupFailingSince,
 			&i.LastDailyBackupAt,
+			&i.SavedStatus,
 		); err != nil {
 			return nil, err
 		}
@@ -1061,6 +1082,8 @@ SET applied_error = $1,
         THEN NOW() ELSE placements.problem_since END,
     retry_after = CASE WHEN $2::boolean OR policy.attempts >= policy.max_attempts THEN NULL
         ELSE NOW() + policy.retry_delay END,
+    -- A healthy status that is sent again moves a region that failed here back to running.
+    saved_status = NULL,
     updated_at = NOW()
 FROM policy
 WHERE placements.id = policy.id
@@ -1156,8 +1179,8 @@ WITH previous AS MATERIALIZED (
            $1::bigint BETWEEN p.observed_revision AND p.desired_revision AS revision_in_range,
            ($1::bigint <> p.observed_revision
             OR p.reported_deployment_id IS NULL
-            OR p.reported_deployment_id = COALESCE($5::uuid,p.deployment_id)) AS same_attribution
-    FROM placements p WHERE p.id = $6 AND p.cluster_id = $7 FOR UPDATE
+            OR p.reported_deployment_id = COALESCE($6::uuid,p.deployment_id)) AS same_attribution
+    FROM placements p WHERE p.id = $7 AND p.cluster_id = $8 FOR UPDATE
 ), accepted AS (
     SELECT id, observed_revision, rollout, accepts_reports, revision_in_range, same_attribution FROM previous WHERE accepts_reports AND revision_in_range AND same_attribution
 )
@@ -1171,7 +1194,7 @@ SET observed_revision = $1, ready_replicas = $2,
         THEN placements.volume_backup_requested_at END,
     volume_disk_since = CASE WHEN $3::integer > 0
         THEN COALESCE(placements.volume_disk_since, NOW()) ELSE placements.volume_disk_since END,
-    status_updated_at = NOW(), updated_at = NOW()
+    saved_status = $5, status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id
 RETURNING deployment_id, desired_revision, resource_id, environment_id, region,
@@ -1188,6 +1211,7 @@ type UpdatePlacementStatusParams struct {
 	ReadyReplicas          int32      `json:"readyReplicas"`
 	VolumeSizeGib          *int32     `json:"volumeSizeGib"`
 	VolumeBackupAnsweredAt *time.Time `json:"volumeBackupAnsweredAt"`
+	SavedStatus            *string    `json:"savedStatus"`
 	ReportedDeploymentID   *uuid.UUID `json:"reportedDeploymentId"`
 	ID                     uuid.UUID  `json:"id"`
 	ClusterID              uuid.UUID  `json:"clusterId"`
@@ -1210,6 +1234,7 @@ func (q *Queries) UpdatePlacementStatus(ctx context.Context, arg UpdatePlacement
 		arg.ReadyReplicas,
 		arg.VolumeSizeGib,
 		arg.VolumeBackupAnsweredAt,
+		arg.SavedStatus,
 		arg.ReportedDeploymentID,
 		arg.ID,
 		arg.ClusterID,

@@ -1513,9 +1513,10 @@ type RegionStatus struct {
 	PlacementStatus v1.PlacementStatus `protobuf:"varint,10,opt,name=placement_status,json=placementStatus,proto3,enum=loco.deployment.v1.PlacementStatus" json:"placement_status,omitempty"`
 	// The deployment placed in this region, which Run now runs. Empty before the first one is placed
 	// and once the region is marked for deletion.
-	PlacedDeploymentId string                 `protobuf:"bytes,20,opt,name=placed_deployment_id,json=placedDeploymentId,proto3" json:"placed_deployment_id,omitempty"`
-	Message            *string                `protobuf:"bytes,7,opt,name=message,proto3,oneof" json:"message,omitempty"`
-	ReportedAt         *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=reported_at,json=reportedAt,proto3,oneof" json:"reported_at,omitempty"`
+	PlacedDeploymentId string  `protobuf:"bytes,20,opt,name=placed_deployment_id,json=placedDeploymentId,proto3" json:"placed_deployment_id,omitempty"`
+	Message            *string `protobuf:"bytes,7,opt,name=message,proto3,oneof" json:"message,omitempty"`
+	// When Loco last heard from the region; unset until the region reports a status.
+	ReportedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=reported_at,json=reportedAt,proto3,oneof" json:"reported_at,omitempty"`
 	// When the region entered its current status. When Loco did not see the change, the time of the
 	// last report. Unset until the first replica report.
 	StatusSince *timestamppb.Timestamp `protobuf:"bytes,12,opt,name=status_since,json=statusSince,proto3,oneof" json:"status_since,omitempty"`

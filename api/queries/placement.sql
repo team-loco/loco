@@ -79,7 +79,7 @@ ORDER BY retry_after
 LIMIT 1;
 
 -- name: ListClusterPlacementRevisions :many
-SELECT p.id, p.desired_revision, p.desired_deleted, p.applied_revision, p.apply_failed,
+SELECT p.id, p.desired_revision, p.desired_deleted, p.applied_revision, p.apply_failed, p.saved_status,
        (p.apply_failed OR COALESCE(p.retry_after > NOW(), false))::boolean AS send_held,
        (o.suspended_at IS NOT NULL)::boolean AS suspended
 FROM placements p
@@ -135,6 +135,8 @@ SET applied_error = sqlc.arg(applied_error),
         THEN NOW() ELSE placements.problem_since END,
     retry_after = CASE WHEN sqlc.arg(retrying)::boolean OR policy.attempts >= policy.max_attempts THEN NULL
         ELSE NOW() + policy.retry_delay END,
+    -- A healthy status that is sent again moves a region that failed here back to running.
+    saved_status = NULL,
     updated_at = NOW()
 FROM policy
 WHERE placements.id = policy.id
@@ -195,7 +197,7 @@ SET observed_revision = sqlc.arg(observed_revision), ready_replicas = sqlc.arg(r
         THEN placements.volume_backup_requested_at END,
     volume_disk_since = CASE WHEN sqlc.narg(volume_size_gib)::integer > 0
         THEN COALESCE(placements.volume_disk_since, NOW()) ELSE placements.volume_disk_since END,
-    status_updated_at = NOW(), updated_at = NOW()
+    saved_status = sqlc.narg(saved_status), status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id
 RETURNING deployment_id, desired_revision, resource_id, environment_id, region,
@@ -219,6 +221,11 @@ SET volume_backup_requested_at = clock_timestamp(),
     updated_at = NOW()
 WHERE resource_id = sqlc.arg(volume_id) AND environment_id = sqlc.arg(environment_id) AND NOT desired_deleted
 RETURNING volume_backup_requested_at::timestamptz AS requested_at, cluster_id;
+
+-- name: ForgetSavedStatus :exec
+-- Makes the next inventory ask for the placements' status again.
+UPDATE placements SET saved_status = NULL
+WHERE resource_id = sqlc.arg(resource_id) AND environment_id = sqlc.arg(environment_id);
 
 -- name: NotifyClusterPlacements :exec
 SELECT pg_notify('placements', sqlc.arg(cluster_id)::text);

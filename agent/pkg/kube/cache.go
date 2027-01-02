@@ -22,9 +22,10 @@ type Cache struct {
 	watching context.Context
 }
 
-// StartCache starts a cache of namespaces and returns once it has synced. observe receives every
-// added or updated object of obj's type, forget every deleted one. The cache stops when ctx ends
-// or a watch fails with an error no retry fixes (see StopOnDeadWatch); Wait reports which.
+// StartCache starts a cache of namespaces and returns once it has synced and observe has every object
+// it holds. observe receives every added or updated object of obj's type, forget every deleted one. The
+// cache stops when ctx ends or a watch fails with an error no retry fixes (see StopOnDeadWatch); Wait
+// reports which.
 func StartCache[O client.Object](
 	ctx context.Context,
 	cfg *rest.Config,
@@ -54,7 +55,7 @@ func StartCache[O client.Object](
 	if err != nil {
 		return nil, fmt.Errorf("failed to get %s informer: %w", kind, err)
 	}
-	_, err = informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
+	handler, err := informer.AddEventHandler(toolscache.ResourceEventHandlerFuncs{
 		AddFunc:    func(o any) { handle(o, observe) },
 		UpdateFunc: func(_, o any) { handle(o, observe) },
 		DeleteFunc: func(o any) {
@@ -73,7 +74,7 @@ func StartCache[O client.Object](
 			slog.ErrorContext(ctx, "cache stopped", "kind", kind, "error", startErr)
 		}
 	}()
-	if !c.WaitForCacheSync(ctx) {
+	if !c.WaitForCacheSync(ctx) || !toolscache.WaitForCacheSync(ctx.Done(), handler.HasSynced) {
 		return nil, fmt.Errorf("%s %w: %w", kind, errCacheNotSynced, context.Cause(ctx))
 	}
 	return &Cache{Cache: c, watching: ctx}, nil
