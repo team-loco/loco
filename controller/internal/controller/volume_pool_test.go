@@ -1,0 +1,136 @@
+package controller
+
+import (
+	"context"
+	"fmt"
+	"maps"
+	"testing"
+
+	corev1 "k8s.io/api/core/v1"
+	storagev1 "k8s.io/api/storage/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/resource"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+
+	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"github.com/team-loco/loco/k8sapi/volumepool"
+)
+
+const testServerLabel = "openebs.io/nodename"
+
+// poolObjects answers the reads of one growth check from memory. forbidden fails the read of LVM nodes.
+type poolObjects struct {
+	client.Client
+	class     storagev1.StorageClass
+	node      corev1.Node
+	server    unstructured.Unstructured
+	claims    []corev1.PersistentVolumeClaim
+	disks     []corev1.PersistentVolume
+	forbidden bool
+}
+
+func (o *poolObjects) Get(_ context.Context, _ client.ObjectKey, object client.Object, _ ...client.GetOption) error {
+	if disk, ok := object.(*corev1.PersistentVolume); ok {
+		*disk = o.disks[0]
+	}
+	return nil
+}
+
+func (o *poolObjects) List(_ context.Context, list client.ObjectList, options ...client.ListOption) error {
+	var applied client.ListOptions
+	applied.ApplyOptions(options)
+	switch list := list.(type) {
+	case *storagev1.StorageClassList:
+		list.Items = []storagev1.StorageClass{o.class}
+	case *corev1.NodeList:
+		list.Items = []corev1.Node{o.node}
+	case *unstructured.UnstructuredList:
+		if o.forbidden {
+			return apierrors.NewForbidden(schema.GroupResource{Resource: "lvmnodes"}, "", nil)
+		}
+		list.Items = []unstructured.Unstructured{o.server}
+	case *corev1.PersistentVolumeList:
+		list.Items = append(list.Items, o.disks...)
+	case *corev1.PersistentVolumeClaimList:
+		if applied.Namespace == "" {
+			list.Items = append(list.Items, o.claims...)
+		}
+	}
+	return nil
+}
+
+// newPoolObjects has a full pool on one server and count volumes of 1 GiB on ten servers.
+func newPoolObjects(count int) *poolObjects {
+	o := &poolObjects{
+		class: storagev1.StorageClass{
+			Name: "thin", Provisioner: volumepool.Driver,
+			Parameters: map[string]string{"volgroup": testVolumeGroup, "thinProvision": "yes"},
+		},
+		node:   corev1.Node{Name: "server-0", Labels: map[string]string{testServerLabel: "server-0"}},
+		server: *thinServer("server-0", testVolumeSize, testVolumeSize),
+	}
+	size := corev1.ResourceList{corev1.ResourceStorage: resource.MustParse(testVolumeSize)}
+	for i := range count {
+		id := fmt.Sprintf("01a2d484-2bc4-7e91-a0fa-%012d", i)
+		claim := newClaim(client.ObjectKey{
+			Namespace: "loco-ws-" + id, Name: locov1alpha1.VolumeClaimName(id),
+		}, "thin", size[corev1.ResourceStorage])
+		claim.UID, claim.Spec.VolumeName = types.UID(id), "pvc-"+id
+		claim.Status.Phase, claim.Status.Capacity = corev1.ClaimBound, size
+		o.claims = append(o.claims, *claim)
+		disk := thinDisk(claim.Spec.VolumeName, "thin", fmt.Sprintf("server-%d", i%10), testVolumeSize)
+		disk.Spec.ClaimRef = &corev1.ObjectReference{Namespace: claim.Namespace, Name: claim.Name}
+		o.disks = append(o.disks, *disk)
+	}
+	return o
+}
+
+func TestAReadThatFailsIsNoRefusalToGrow(t *testing.T) {
+	objects := newPoolObjects(1)
+	objects.forbidden = true
+	r := &PlacementReconciler{Client: objects, APIReader: objects}
+	_, refusal, err := r.requestGrow(
+		t.Context(), &locov1alpha1.Placement{}, &objects.claims[0], resource.MustParse("2Gi"),
+	)
+	if refusal != "" || !apierrors.IsForbidden(err) {
+		t.Errorf("refusal = %q, error = %v; want the read's error alone", refusal, err)
+	}
+}
+
+func TestVolumeGrowsKeepsWhatTheCacheDoesNotShow(t *testing.T) {
+	claim := func(uid types.UID, size string) corev1.PersistentVolumeClaim {
+		made := newClaim(client.ObjectKey{Name: string(uid)}, "", resource.MustParse(size))
+		made.UID = uid
+		return *made
+	}
+	var grows volumeGrows
+	for _, uid := range []types.UID{"behind", "shown", "gone"} {
+		grows.record(uid, 2<<30)
+	}
+	grows.forgetSeen([]corev1.PersistentVolumeClaim{claim("behind", "1Gi"), claim("shown", "2Gi")})
+	if want := map[types.UID]int64{"behind": 2 << 30}; !maps.Equal(grows.asked, want) {
+		t.Errorf("asked = %v, want %v", grows.asked, want)
+	}
+}
+
+// BenchmarkRefusedGrow is one growth check that finds no room, without the time of its reads from the API server.
+func BenchmarkRefusedGrow(b *testing.B) {
+	for _, disks := range []int{1000, 10000, 100000} {
+		b.Run(fmt.Sprintf("disks=%d", disks), func(b *testing.B) {
+			objects := newPoolObjects(disks)
+			r := &PlacementReconciler{Client: objects, APIReader: objects}
+			b.ReportAllocs()
+			for b.Loop() {
+				_, refusal, err := r.requestGrow(
+					b.Context(), &locov1alpha1.Placement{}, &objects.claims[0], resource.MustParse("2Gi"),
+				)
+				if err != nil || refusal != detailVolumeGrowNoRoom {
+					b.Fatalf("refusal = %q, error = %v", refusal, err)
+				}
+			}
+		})
+	}
+}

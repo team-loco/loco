@@ -93,9 +93,13 @@ func (i *Inspector) countDisks(
 	}
 	placed := int64(0)
 	for _, disk := range all {
+		owner := ptr.Deref(disk.Spec.ClaimRef, corev1.ObjectReference{})
+		if owner.Namespace == locoControllerV1.VolumeCopyNamespace {
+			// The API takes off the size of a volume that waits for its restored disk.
+			continue
+		}
 		size := disk.Spec.Capacity.Storage().Value()
 		disks.Add(disk, size)
-		owner := ptr.Deref(disk.Spec.ClaimRef, corev1.ObjectReference{})
 		volume := client.ObjectKey{
 			Namespace: owner.Namespace, Name: locoControllerV1.VolumePlacementName(owner.Name),
 		}

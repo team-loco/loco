@@ -13,8 +13,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-
-	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 const (
@@ -95,8 +93,20 @@ func ReadClass(class *storagev1.StorageClass) (*Class, error) {
 
 // PoolOf is the server and the pool that hold a thin disk. Versions of the driver up to 1.10.1 ignore thinPoolName.
 func PoolOf(disk *corev1.PersistentVolume) (server, name string) {
-	server, group := serverGroup(disk)
-	return server, poolName(group)
+	if disk.Spec.CSI != nil {
+		name = poolName(disk.Spec.CSI.VolumeAttributes[groupKey])
+	}
+	if disk.Spec.NodeAffinity == nil || disk.Spec.NodeAffinity.Required == nil {
+		return "", name
+	}
+	for _, term := range disk.Spec.NodeAffinity.Required.NodeSelectorTerms {
+		for _, expression := range term.MatchExpressions {
+			if expression.Key == serverKey && len(expression.Values) > 0 {
+				return expression.Values[0], name
+			}
+		}
+	}
+	return "", name
 }
 
 // poolName names the one pool the driver uses in a volume group.
@@ -125,6 +135,11 @@ func (c *Class) Pools(server *unstructured.Unstructured, disks *Disks, reservePe
 		}
 		pool.Reserved = pool.Size * reservePercent / wholePercent
 		pool.Promised = disks.pools[place{pool.Server, pool.Name}]
+		for _, claim := range disks.waiting {
+			if claim.server == pool.Server && claim.class.groups.MatchString(group.Name) {
+				pool.Promised += claim.size
+			}
+		}
 		pools = append(pools, pool)
 	}
 	return pools, nil
@@ -137,6 +152,14 @@ type place struct{ server, name string }
 type Disks struct {
 	classes map[string]*Class
 	pools   map[place]int64
+	waiting []waitingClaim
+}
+
+// waitingClaim is a claim whose disk the server is about to make.
+type waitingClaim struct {
+	class  *Class
+	server string
+	size   int64
 }
 
 // NewDisks counts no disk yet. classes is every storage class of the cluster.
@@ -152,10 +175,9 @@ func NewDisks(classes []storagev1.StorageClass) (*Disks, error) {
 	return disks, nil
 }
 
-// Add counts size bytes for the disk. The temporary disks of backups and restores take none, and neither does a
-// disk outside the pools.
+// Add counts size bytes for the disk, and none for a disk outside the pools.
 func (d *Disks) Add(disk *corev1.PersistentVolume, size int64) {
-	if disk.Spec.CSI == nil || disk.Spec.CSI.Driver != Driver || IsCopy(disk) {
+	if disk.Spec.CSI == nil || disk.Spec.CSI.Driver != Driver {
 		return
 	}
 	// The disk of a deleted class can be in the pool.
@@ -165,27 +187,11 @@ func (d *Disks) Add(disk *corev1.PersistentVolume, size int64) {
 	}
 }
 
-// IsCopy is whether the disk is a temporary one of a backup or a restore.
-func IsCopy(disk *corev1.PersistentVolume) bool {
-	return disk.Spec.ClaimRef != nil && disk.Spec.ClaimRef.Namespace == locov1alpha1.VolumeCopyNamespace
-}
-
-// serverGroup is the server and the volume group the driver made the disk in.
-func serverGroup(disk *corev1.PersistentVolume) (server, group string) {
-	if disk.Spec.CSI != nil {
-		group = disk.Spec.CSI.VolumeAttributes[groupKey]
+// AddWaiting counts size bytes for a claim whose disk the server is about to make, in every pool its class can use.
+func (d *Disks) AddWaiting(className, server string, size int64) {
+	if class := d.classes[className]; class != nil {
+		d.waiting = append(d.waiting, waitingClaim{class: class, server: server, size: size})
 	}
-	if disk.Spec.NodeAffinity == nil || disk.Spec.NodeAffinity.Required == nil {
-		return "", group
-	}
-	for _, term := range disk.Spec.NodeAffinity.Required.NodeSelectorTerms {
-		for _, expression := range term.MatchExpressions {
-			if expression.Key == serverKey && len(expression.Values) > 0 {
-				return expression.Values[0], group
-			}
-		}
-	}
-	return "", group
 }
 
 // Compact keeps the parts of a PersistentVolume that the counting reads, for a cache of every disk.
