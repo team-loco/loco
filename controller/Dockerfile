@@ -39,12 +39,13 @@ ARG NET_VERSION=v0.65.0
 # renovate: datasource=go depName=github.com/pkg/sftp
 ARG SFTP_VERSION=v1.13.13
 WORKDIR /restic
+# One go get for all versions: it fails when restic needs a newer module than these.
 RUN go mod init restic \
- && go get -tool github.com/restic/restic/cmd/restic@${RESTIC_VERSION} \
- && go get golang.org/x/crypto@${CRYPTO_VERSION} golang.org/x/net@${NET_VERSION} github.com/pkg/sftp@${SFTP_VERSION}
+ && go get github.com/restic/restic/cmd/restic@${RESTIC_VERSION} golang.org/x/crypto@${CRYPTO_VERSION} \
+    golang.org/x/net@${NET_VERSION} github.com/pkg/sftp@${SFTP_VERSION}
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH} go build -tags disable_grpc_modules \
-    -ldflags "-s -w -X main.version=${RESTIC_VERSION#v}" -o /restic/restic github.com/restic/restic/cmd/restic
+    -ldflags "-s -w" -o /restic/restic github.com/restic/restic/cmd/restic
 
 FROM gcr.io/distroless/static:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 WORKDIR /
