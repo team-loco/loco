@@ -14,6 +14,7 @@ import {
 	ORGS_PATH,
 	SYSTEM_AUDIT_PATH,
 	SYSTEM_WEBHOOKS_PATH,
+	STORAGE_PATH,
 	SYSTEM_PATH,
 	SYSTEM_VIEW_TITLE,
 	USERS_PATH,
@@ -23,6 +24,7 @@ const PEOPLE_PAGES: Record<string, string> = {
 	[OPERATORS_PATH]: "Operators",
 	[USERS_PATH]: "Users",
 	[SYSTEM_WEBHOOKS_PATH]: "Webhooks",
+	[STORAGE_PATH]: "Storage",
 };
 
 const CRUMB = "flex h-6.5 items-center rounded-[5px] px-1.5 font-mono text-[12.5px] whitespace-nowrap";
@@ -33,9 +35,11 @@ function Slash() {
 
 function Crumb({ to, children }: { to?: string; children: string }) {
 	return (
-		<BreadcrumbItem className="min-w-0">
+		<BreadcrumbItem className={to === undefined ? "min-w-0" : "shrink-0"}>
 			{to === undefined ? (
-				<span className={`${CRUMB} truncate text-foreground`}>{children}</span>
+				<span className={`${CRUMB} min-w-0 text-foreground`}>
+					<span className="truncate">{children}</span>
+				</span>
 			) : (
 				<Link
 					to={to}
