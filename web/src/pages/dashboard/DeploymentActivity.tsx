@@ -4,7 +4,7 @@ import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import { formatHourMinute, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
-import { type ActivityBar, DEPLOYMENT_STATES, HALF_HOUR_MS, barHeight, barTotal } from "./deployment-rows";
+import { type ActivityBar, DEPLOYMENT_STATES, HALF_HOUR_MS, barHeight } from "./deployment-rows";
 
 const PLOT_HEIGHT = 56;
 
@@ -57,7 +57,7 @@ export function DeploymentActivity({
 	const pick = (bar: ActivityBar | undefined) => {
 		if (bar === undefined) return;
 		if (bar.startMs === selected) onSelect(null);
-		else if (barTotal(bar) > 0) onSelect(bar.startMs);
+		else if (bar.counts.size > 0) onSelect(bar.startMs);
 	};
 	return (
 		<div className="px-3 pt-3">

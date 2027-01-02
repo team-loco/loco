@@ -63,14 +63,10 @@ export function shiftBuckets(buckets: readonly DeploymentBucket[], passed: numbe
 	return buckets.map((b) => ({ ...b, index: b.index - passed })).filter((b) => b.index >= 0);
 }
 
-export function barTotal({ counts }: ActivityBar): number {
-	return [...counts.values()].reduce((sum, count) => sum + count, 0);
-}
-
 /** How tall a state of a bar is: the whole bar is the square root of its total, split by count. */
-export function barHeight(bar: ActivityBar, state: DeploymentState): number {
-	const count = bar.counts.get(state) ?? 0;
-	return count === 0 ? 0 : count / Math.sqrt(barTotal(bar));
+export function barHeight({ counts }: ActivityBar, state: DeploymentState): number {
+	const total = [...counts.values()].reduce((sum, count) => sum + count, 0);
+	return total === 0 ? 0 : (counts.get(state) ?? 0) / Math.sqrt(total);
 }
 
 export function activityBars(buckets: readonly DeploymentBucket[], startMs: number): ActivityBar[] {
