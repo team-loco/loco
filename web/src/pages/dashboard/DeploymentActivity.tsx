@@ -15,10 +15,12 @@ export function halfHourLabel(startMs: number, pref: TimePreferences): string {
 function ActivityTooltip({
 	active,
 	payload,
+	filtered,
 	pref,
 }: {
 	active?: boolean;
 	payload?: { payload: ActivityBar }[];
+	filtered: boolean;
 	pref: TimePreferences;
 }) {
 	const bar = payload?.[0]?.payload;
@@ -30,7 +32,9 @@ function ActivityTooltip({
 			className="flex flex-col gap-1 rounded-md border border-line2 bg-raise px-2.5 py-2 text-[12px] shadow-md"
 		>
 			<span className="font-mono text-fg3">{halfHourLabel(bar.startMs, pref)}</span>
-			{present.length === 0 && <span className="text-fg2">No deployments</span>}
+			{present.length === 0 && (
+				<span className="text-fg2">{filtered ? "No deployments with this status" : "No deployments"}</span>
+			)}
 			{present.map((s) => (
 				<span key={s.value} className="flex items-center gap-1.5">
 					<i aria-hidden className="size-2.5 rounded-[2px]" style={{ backgroundColor: s.color }} />
@@ -45,10 +49,13 @@ function ActivityTooltip({
 /** Deployments per half hour by status; a click picks a half hour, a second click drops it. */
 export function DeploymentActivity({
 	bars,
+	filtered,
 	selected,
 	onSelect,
 }: {
 	bars: ActivityBar[];
+	/** Whether the bars count only some statuses. */
+	filtered: boolean;
 	/** Where the picked half hour starts; null when none is. */
 	selected: number | null;
 	onSelect: (startMs: number | null) => void;
@@ -86,7 +93,7 @@ export function DeploymentActivity({
 					<YAxis hide domain={[0, "dataMax"]} />
 					{selected !== null && <ReferenceArea x1={selected} x2={selected} fill="var(--fg)" fillOpacity={0.09} />}
 					{/* Above the table's pinned header, which the tooltip hangs over. */}
-					<ChartTooltip content={<ActivityTooltip pref={pref} />} wrapperStyle={{ zIndex: 10 }} />
+					<ChartTooltip content={<ActivityTooltip filtered={filtered} pref={pref} />} wrapperStyle={{ zIndex: 10 }} />
 					{/* The first bar is the bottom of the stack. */}
 					{DEPLOYMENT_STATES.toReversed().map((s) => (
 						<Bar

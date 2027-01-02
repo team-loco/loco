@@ -287,6 +287,36 @@ test("the activity chart names the deployments of a half hour by status", async 
 	expect(tooltip.contains(document.elementFromPoint(last.x + last.width / 2, last.y + last.height / 2))).toBe(true);
 });
 
+test("the activity chart counts only the deployments of the picked status", async () => {
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => ({ deployments: rollout }),
+		queryDeploymentBuckets: () => ({
+			buckets: [
+				{
+					index: 0,
+					deploymentCount: 3,
+					statusCounts: [
+						{ status: DeploymentStatus.RUNNING, count: 2 },
+						{ status: DeploymentStatus.FAILED, count: 1 },
+					],
+				},
+				{ index: 1, deploymentCount: 4, statusCounts: [{ status: DeploymentStatus.RUNNING, count: 4 }] },
+			],
+		}),
+	});
+	await setup("dashboard", desktop, api);
+	await deployments()
+		.getByRole("button", { name: /^Failed/ })
+		.click();
+	const chart = page.getByRole("group", { name: "Deployments per half hour" });
+	await expect.poll(() => chart.element().querySelector("svg[tabindex]")).not.toBeNull();
+	chart.element().querySelector<SVGElement>("svg[tabindex]")!.focus();
+	await expect.element(chart).toMatchTextContent("Failed1");
+	await expect.element(chart).not.toHaveTextContent("Running");
+	await userEvent.keyboard("{ArrowRight}");
+	await expect.element(chart).toMatchTextContent("No deployments with this status");
+});
+
 test("error events show the environment's last day and open in Events", async () => {
 	const api = dashboardApi().on(EventService, {
 		listEvents: (request) =>

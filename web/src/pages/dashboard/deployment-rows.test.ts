@@ -79,7 +79,7 @@ describe("activity", () => {
 				{ status: DeploymentStatus.RUNNING, count: 3 },
 			],
 		});
-		const bars = activityBars([bucket], 0);
+		const bars = activityBars([bucket], 0, ALL_DEPLOYMENTS);
 		expect(bars).toHaveLength(ACTIVITY_BARS);
 		expect(bars[2]).toEqual({
 			startMs: 2 * HALF_HOUR_MS,
@@ -90,6 +90,7 @@ describe("activity", () => {
 			]),
 		});
 		expect(bars[3]).toEqual({ startMs: 3 * HALF_HOUR_MS, counts: new Map() });
+		expect(activityBars([bucket], 0, "failed")[2]!.counts).toEqual(new Map([["failed", 2]]));
 	});
 
 	test("a bar is as tall as the root of its total, split by count", () => {
@@ -108,8 +109,8 @@ describe("activity", () => {
 	test("kept buckets stay on their half hour when the window moves on", () => {
 		const statusCounts = [{ status: DeploymentStatus.RUNNING, count: 1 }];
 		const buckets = [0, 48].map((index) => create(DeploymentBucketSchema, { index, statusCounts }));
-		const before = activityBars(buckets, 0);
-		const after = activityBars(shiftBuckets(buckets, 1), HALF_HOUR_MS);
+		const before = activityBars(buckets, 0, ALL_DEPLOYMENTS);
+		const after = activityBars(shiftBuckets(buckets, 1), HALF_HOUR_MS, ALL_DEPLOYMENTS);
 		expect(after.find((bar) => bar.counts.size > 0)).toEqual(before[48]);
 		expect(after.filter((bar) => bar.counts.size > 0)).toHaveLength(1);
 	});
