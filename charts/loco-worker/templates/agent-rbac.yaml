@@ -67,7 +67,15 @@ rules:
   {{- if .Values.volumes.storageClassName }}
   # Report the free space for volumes, which a storage driver publishes in its own namespace.
   - apiGroups: ["storage.k8s.io"]
-    resources: ["csistoragecapacities"]
+    resources: ["csistoragecapacities", "storageclasses"]
+    verbs: ["list"]
+  # Add up the sizes of the disks on each server.
+  - apiGroups: [""]
+    resources: ["persistentvolumes"]
+    verbs: ["list", "watch"]
+  # Read the storage pools of servers with OpenEBS LVM.
+  - apiGroups: ["local.openebs.io"]
+    resources: ["lvmnodes"]
     verbs: ["list"]
   {{- end }}
 ---

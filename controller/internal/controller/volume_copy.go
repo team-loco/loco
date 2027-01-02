@@ -24,11 +24,10 @@ import (
 )
 
 const (
-	componentVolumeCopy = "volume-copy"
-	labelVolumeTask     = "loco.io/volume-task"
-	volumeCopyPrefix    = "volume-copy-"
-	// volumeCopyNamespace holds the temporary disks and the Jobs. charts/loco-worker makes it.
-	volumeCopyNamespace  = "loco-volume-copies"
+	componentVolumeCopy  = "volume-copy"
+	labelVolumeTask      = "loco.io/volume-task"
+	volumeCopyPrefix     = "volume-copy-"
+	volumeCopyNamespace  = locov1alpha1.VolumeCopyNamespace
 	volumeCopyAccount    = "loco-volume-copy"
 	volumeCopySource     = "/volume"
 	volumeCopyScratch    = "/scratch"

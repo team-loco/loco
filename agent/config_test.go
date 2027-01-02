@@ -58,6 +58,7 @@ func agentEnv() map[string]string {
 		envObjectStore:              strconv.FormatBool(true),
 		envObjectStoreHostname:      testStoreHostname,
 		envVolumeStorageClass:       testStorageClass,
+		envVolumeReservePercent:     "20",
 		envVolumeBackups:            strconv.FormatBool(true),
 		envRegistryAuth:             locoControllerV1.RegistryAuthToken,
 		envRegistryCheckInterval:    "6m",
@@ -119,6 +120,7 @@ func TestParseAgentConfigReadsTheEnvironment(t *testing.T) {
 		ObjectStore:              true,
 		ObjectStoreHostname:      testStoreHostname,
 		VolumeStorageClass:       testStorageClass,
+		VolumeReservePercent:     20,
 		VolumeBackups:            true,
 	}
 	if !reflect.DeepEqual(*cfg, want) {
@@ -320,6 +322,18 @@ func TestParseAgentConfigRejectsInvalidIntegers(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestParseAgentConfigRejectsInvalidVolumeReserves(t *testing.T) {
+	for _, value := range []string{"some", "-1", "91", "1.5"} {
+		t.Run(value, func(t *testing.T) {
+			env := agentEnv()
+			env[envVolumeReservePercent] = value
+			if _, err := parseAgentConfig(lookup(env), testAgentVersion); !errors.Is(err, errInvalidPercent) {
+				t.Errorf("parseAgentConfig with a reserve of %q = %v, want errInvalidPercent", value, err)
+			}
+		})
 	}
 }
 

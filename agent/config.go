@@ -57,6 +57,7 @@ const (
 	envObjectStore              = "LOCO_OBJECT_STORE"
 	envObjectStoreHostname      = "LOCO_OBJECT_STORE_HOSTNAME"
 	envVolumeStorageClass       = "LOCO_VOLUME_STORAGE_CLASS"
+	envVolumeReservePercent     = "LOCO_VOLUME_RESERVE_PERCENT"
 	envVolumeBackups            = "LOCO_VOLUME_BACKUPS"
 	listSeparator               = ","
 	envIngestTokenSecret        = "LOCO_INGEST_TOKEN_SECRET"     //nolint:gosec
@@ -70,10 +71,14 @@ const (
 	envOTLPMetricsEndpoint      = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
 )
 
+// maxReservePercent leaves a storage pool some room for volumes.
+const maxReservePercent = 90
+
 var (
 	errMissingEnv      = errors.New("is required")
 	errInvalidDuration = errors.New("must be a positive duration")
 	errInvalidInteger  = errors.New("must be a positive integer")
+	errInvalidPercent  = errors.New("must be a whole number from 0 to 90")
 	errInvalidAuth     = errors.New("must be static or token")
 	errInvalidRole     = errors.New("must be apps, builds or all")
 	errInvalidAddress  = errors.New(
@@ -140,6 +145,8 @@ type Config struct {
 	ObjectStoreHostname string
 	// VolumeStorageClass is the storage class volumes get their disks from, empty for a cluster without volumes.
 	VolumeStorageClass string
+	// VolumeReservePercent is the share of each storage pool that volumes are never promised.
+	VolumeReservePercent int64
 	// VolumeBackups is whether the cluster copies its volumes to backup storage.
 	VolumeBackups bool
 }
@@ -223,11 +230,10 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 	if cfg.ObjectStore, err = requireBool(getenv, envObjectStore); err != nil {
 		return nil, err
 	}
-	if cfg.VolumeBackups, err = requireBool(getenv, envVolumeBackups); err != nil {
+	cfg.ObjectStoreHostname = getenv(envObjectStoreHostname)
+	if err = parseVolumeStorage(getenv, cfg); err != nil {
 		return nil, err
 	}
-	cfg.ObjectStoreHostname = getenv(envObjectStoreHostname)
-	cfg.VolumeStorageClass = getenv(envVolumeStorageClass)
 	if certificates := getenv(envCertificates); certificates != "" {
 		cfg.Certificates = strings.Split(certificates, listSeparator)
 	}
@@ -311,6 +317,18 @@ func parseAgentConfig(getenv func(string) string, agentVersion string) (*Config,
 	return cfg, nil
 }
 
+func parseVolumeStorage(getenv func(string) string, cfg *Config) error {
+	var err error
+	if cfg.VolumeBackups, err = requireBool(getenv, envVolumeBackups); err != nil {
+		return err
+	}
+	if cfg.VolumeStorageClass = getenv(envVolumeStorageClass); cfg.VolumeStorageClass == "" {
+		return nil
+	}
+	cfg.VolumeReservePercent, err = requirePercent(getenv, envVolumeReservePercent)
+	return err
+}
+
 func parseIngestTokenSecret(getenv func(string) string) (telemetrytoken.Secret, error) {
 	secret := telemetrytoken.Secret{Name: getenv(envIngestTokenSecret)}
 	if secret.Name == "" {
@@ -336,6 +354,18 @@ func requireBool(getenv func(string) string, name string) (bool, error) {
 	value, err := strconv.ParseBool(raw)
 	if err != nil {
 		return false, fmt.Errorf("%s %q: %w", name, raw, err)
+	}
+	return value, nil
+}
+
+func requirePercent(getenv func(string) string, name string) (int64, error) {
+	raw, err := requireEnv(getenv, name)
+	if err != nil {
+		return 0, err
+	}
+	value, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || value < 0 || value > maxReservePercent {
+		return 0, fmt.Errorf("%s %q %w", name, raw, errInvalidPercent)
 	}
 	return value, nil
 }

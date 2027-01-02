@@ -91,7 +91,7 @@ func testConfig() *Config {
 }
 
 func TestSendHeartbeatsEnqueuesOneAtOnceAndOneEveryInterval(t *testing.T) {
-	inspector := volumeInspector(t, fake.NewClientset(testVolumeRoom()), testAgentNamespace, "loco-controller")
+	inspector := volumeInspector(t, fake.NewClientset(testVolumeRoom()...), testAgentNamespace, "loco-controller")
 	a := &Agent{
 		inspector:         inspector,
 		domains:           testDomains(t),

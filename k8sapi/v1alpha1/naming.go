@@ -7,6 +7,10 @@ const (
 	volumeClaimNamePrefix = "volume-"
 )
 
+// VolumeCopyNamespace holds the temporary disks and the Jobs of volume backups and restores. charts/loco-worker
+// makes it.
+const VolumeCopyNamespace = "loco-volume-copies"
+
 // RolloutSurgePercent is the share of a Placement's replicas, rounded up, a rollout starts
 // beyond the replica count before it stops an old replica. The API admits that room before a
 // deployment.
@@ -20,6 +24,11 @@ func PlacementName(resourceID string) string {
 // VolumeClaimName names the claim that holds a volume's disk within its environment namespace.
 func VolumeClaimName(volumeID string) string {
 	return volumeClaimNamePrefix + volumeID
+}
+
+// IsVolumeClaim is whether a claim's name is that of a volume.
+func IsVolumeClaim(name string) bool {
+	return strings.HasPrefix(name, volumeClaimNamePrefix)
 }
 
 // ReplicaName names a replica of a resource's Deployment by its pod name after the Deployment's

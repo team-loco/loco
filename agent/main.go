@@ -42,7 +42,7 @@ import (
 
 // agentLoops is the number of goroutines Agent.Run starts. Each gets a slot in errCh so none
 // blocks on its send after Run has returned.
-const agentLoops = 6
+const agentLoops = 7
 
 // serviceName names the agent in its own telemetry.
 const serviceName = "loco-agent"
@@ -206,6 +206,14 @@ func main() {
 		os.Exit(1)
 	}
 	defer inspector.StopCapacity()
+	if cfg.VolumeStorageClass != "" {
+		if err = inspector.StartVolumes(ctx, &inspectorConfig, cluster.VolumeConfig{
+			StorageClass: cfg.VolumeStorageClass, ReservePercent: cfg.VolumeReservePercent,
+		}); err != nil {
+			slog.Error("failed to watch the cluster's disks", "error", err)
+			os.Exit(1)
+		}
+	}
 	if cfg.CapacityMetricsAddress != "" {
 		capacity := http.NewServeMux()
 		capacity.Handle(capacitymetrics.Path, inspector.CapacityMetrics())
@@ -378,6 +386,10 @@ func (a *Agent) Run(ctx context.Context) error {
 
 	go func() {
 		errCh <- a.inspector.WaitCapacity(ctx)
+	}()
+
+	go func() {
+		errCh <- a.inspector.WaitVolumes(ctx)
 	}()
 
 	go func() {

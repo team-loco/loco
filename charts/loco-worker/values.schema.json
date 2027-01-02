@@ -1077,6 +1077,11 @@
           },
           "additionalProperties": false
         },
+        "reservePercent": {
+          "type": "integer",
+          "maximum": 90,
+          "minimum": 0
+        },
         "storageClassName": {
           "type": "string",
           "pattern": "^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$",
