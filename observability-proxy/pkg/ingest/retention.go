@@ -17,7 +17,7 @@ type fetchRetention func(ctx context.Context, ids []string) (map[string]*ingestv
 
 // retentionCache holds each workspace's effective retention for ttl. A lookup fetches the IDs it
 // has no fresh entry for in one call, which concurrent lookups of the same IDs wait on. While the
-// API is unreachable it uses entries younger than maxOutage and asks again once per retryInterval.
+// API is unreachable it uses entries younger than maxOutage, and one lookup per retryInterval asks again.
 type retentionCache struct {
 	ttl           time.Duration
 	retryInterval time.Duration
@@ -25,7 +25,7 @@ type retentionCache struct {
 	mu      sync.Mutex
 	entries map[string]retentionEntry
 	pending map[string]*retentionFetch
-	// outage is the last failure to reach the API, which answers every fetch before retryAt.
+	// outage is why the last call could not reach the API, nil when it could. The next call waits until retryAt.
 	outage  error
 	retryAt time.Time
 }
@@ -60,6 +60,13 @@ func (c *retentionCache) lookup(ctx context.Context, ids []string, fetch fetchRe
 	var own *retentionFetch
 	var missing []string
 	c.mu.Lock()
+	paused := c.outage != nil && time.Now().Before(c.retryAt)
+	if paused || (c.outage != nil && len(c.pending) > 0) {
+		if days, ok := c.held(ids); ok {
+			c.mu.Unlock()
+			return days, nil
+		}
+	}
 	for _, id := range ids {
 		if entry, ok := c.entries[id]; ok && time.Since(entry.fetchedAt) < c.ttl {
 			found[id] = entry.days
@@ -69,10 +76,10 @@ func (c *retentionCache) lookup(ctx context.Context, ids []string, fetch fetchRe
 			waits[shared] = struct{}{}
 			continue
 		}
-		if time.Now().Before(c.retryAt) {
+		if paused {
 			outage := c.outage
 			c.mu.Unlock()
-			return c.held(ids, outage)
+			return nil, outage
 		}
 		if own == nil {
 			own = &retentionFetch{done: make(chan struct{})}
@@ -95,7 +102,12 @@ func (c *retentionCache) lookup(ctx context.Context, ids []string, fetch fetchRe
 			return nil, fmt.Errorf("%w: %w", ErrAuthUnavailable, ctx.Err())
 		}
 		if unreachable(shared.err) {
-			return c.held(ids, shared.err)
+			c.mu.Lock()
+			days, ok := c.held(ids)
+			c.mu.Unlock()
+			if ok {
+				return days, nil
+			}
 		}
 		if shared.err != nil {
 			return nil, shared.err
@@ -105,19 +117,17 @@ func (c *retentionCache) lookup(ctx context.Context, ids []string, fetch fetchRe
 	return found, nil
 }
 
-// held returns the entry of each of ids during an outage, or the outage when one is missing or too old.
-func (c *retentionCache) held(ids []string, outage error) (map[string]*ingestv1.Retention, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
+// held returns the entry of each of ids, or false when one is missing or older than maxOutage. The caller holds mu.
+func (c *retentionCache) held(ids []string) (map[string]*ingestv1.Retention, bool) {
 	found := make(map[string]*ingestv1.Retention, len(ids))
 	for _, id := range ids {
 		entry, ok := c.entries[id]
 		if !ok || time.Since(entry.fetchedAt) >= maxOutage {
-			return nil, outage
+			return nil, false
 		}
 		found[id] = entry.days
 	}
-	return found, nil
+	return found, true
 }
 
 func (c *retentionCache) store(ids []string, fetched *retentionFetch) {
@@ -128,6 +138,7 @@ func (c *retentionCache) store(ids []string, fetched *retentionFetch) {
 		c.entries,
 		func(_ string, entry retentionEntry) bool { return now.Sub(entry.fetchedAt) >= maxOutage },
 	)
+	c.outage = nil
 	if unreachable(fetched.err) {
 		c.outage, c.retryAt = fetched.err, now.Add(c.retryInterval)
 	}

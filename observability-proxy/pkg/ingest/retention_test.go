@@ -296,3 +296,44 @@ func TestRetentionCacheRefusesAStaleEntryWhenTheControlPlaneAnswers(t *testing.T
 		}
 	})
 }
+
+func TestRetentionCacheLookupsUseTheirEntriesWhileOneAsksInAnOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := newRetentionCache(testRetentionTTL, testRetentionRetry)
+		if _, err := cache.lookup(t.Context(), []string{"a", "b"}, (&countingFetch{}).fetch); err != nil {
+			t.Fatal(err)
+		}
+		down := connect.NewError(connect.CodeUnavailable, "down")
+		release := make(chan struct{})
+		calls := 0
+		hanging := func(context.Context, []string) (map[string]*ingestv1.Retention, error) {
+			calls++
+			<-release
+			return nil, down
+		}
+		time.Sleep(testRetentionTTL)
+		if _, err := cache.lookup(t.Context(), []string{"a"},
+			func(context.Context, []string) (map[string]*ingestv1.Retention, error) { return nil, down }); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(testRetentionRetry)
+
+		var asking sync.WaitGroup
+		asking.Go(func() {
+			if _, err := cache.lookup(t.Context(), []string{"a"}, hanging); err != nil {
+				t.Errorf("asking lookup: %v", err)
+			}
+		})
+		synctest.Wait()
+		for _, ids := range [][]string{{"a"}, {"b"}, {"a", "b"}} {
+			if got, err := cache.lookup(t.Context(), ids, hanging); err != nil || len(got) != len(ids) {
+				t.Fatalf("lookup %v during the hanging call = %v, %v", ids, got, err)
+			}
+		}
+		if calls != 1 {
+			t.Fatalf("%d calls, want only the hanging one", calls)
+		}
+		close(release)
+		asking.Wait()
+	})
+}

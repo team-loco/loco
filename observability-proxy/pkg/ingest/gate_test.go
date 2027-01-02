@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -767,7 +768,9 @@ func TestRevocationSeenOnRefetchFailsTheRequest(t *testing.T) {
 // age makes everything the gate holds for the test cluster look fetched that long ago.
 func age(gate *Gate, by time.Duration) {
 	cluster := gate.cluster(testClusterID)
-	cluster.snapshot.fetchedAt = cluster.snapshot.fetchedAt.Add(-by)
+	state := *cluster.state.Load()
+	state.fetchedAt = state.fetchedAt.Add(-by)
+	cluster.state.Store(&state)
 	for id, entry := range gate.retention.entries {
 		entry.fetchedAt = entry.fetchedAt.Add(-by)
 		gate.retention.entries[id] = entry
@@ -874,6 +877,128 @@ func TestOutageAsksTheControlPlaneOncePerRefetchInterval(t *testing.T) {
 			list,
 			len(cp.RetentionCalls()),
 		)
+	}
+}
+
+// hangingTransport holds each call until release is closed or the call's context ends, and then sends it.
+type hangingTransport struct {
+	entered chan struct{}
+	release chan struct{}
+}
+
+// hang makes the gate's calls to the control plane hang.
+func hang(gate *Gate) *hangingTransport {
+	transport := &hangingTransport{entered: make(chan struct{}, 10), release: make(chan struct{})}
+	gate.http.Transport = transport
+	return transport
+}
+
+func (h *hangingTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	h.entered <- struct{}{}
+	select {
+	case <-h.release:
+		return http.DefaultTransport.RoundTrip(request)
+	case <-request.Context().Done():
+		return nil, request.Context().Err()
+	}
+}
+
+func TestOnlyTheAskingRequestWaitsForAHangingControlPlaneInAnOutage(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	gate.cfg.PlacementTTL = time.Minute
+	token := cp.bearer()
+	if _, err := gate.Admit(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	cp.Update(func(s *ingesttest.State) { s.Outage = true })
+	age(gate, 2*time.Minute)
+	if _, err := gate.Admit(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+
+	gate.http.Timeout = 0
+	calls := hang(gate)
+	asking := make(chan error, 1)
+	go func() {
+		_, err := gate.Admit(t.Context(), token)
+		asking <- err
+	}()
+	<-calls.entered
+	var others sync.WaitGroup
+	for range 3 {
+		others.Go(func() {
+			if _, err := gate.Admit(t.Context(), token); err != nil {
+				t.Errorf("request during the hanging call: %v", err)
+			}
+		})
+	}
+	others.Wait()
+	select {
+	case err := <-asking:
+		t.Fatalf("the asking request ended before its call: %v", err)
+	default:
+	}
+	close(calls.release)
+	if err := <-asking; err != nil {
+		t.Fatalf("asking request: %v", err)
+	}
+	if len(calls.entered) != 0 {
+		t.Fatalf("%d more calls during the hanging one, want none", len(calls.entered))
+	}
+}
+
+func TestRequestsWithoutASnapshotShareOneFailedCall(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	gate.cfg.RefetchInterval = time.Hour
+	if _, _, err := gate.keySet(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	cp.Update(func(s *ingesttest.State) { s.Outage = true })
+	calls := hang(gate)
+	token := cp.bearer()
+	var requests sync.WaitGroup
+	for range 3 {
+		requests.Go(func() {
+			if _, err := gate.Admit(t.Context(), token); !errors.Is(err, ErrAuthUnavailable) {
+				t.Errorf("admit without a snapshot = %v, want a retryable failure", err)
+			}
+		})
+	}
+	<-calls.entered
+	close(calls.release)
+	requests.Wait()
+	if list, _ := cp.Calls(); list != 1 {
+		t.Fatalf("list calls = %d, want one shared call", list)
+	}
+}
+
+func TestACanceledRequestFinishesTheFetchOthersShare(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	if _, _, err := gate.keySet(t.Context(), false); err != nil {
+		t.Fatal(err)
+	}
+	calls := hang(gate)
+	token := cp.bearer()
+	ctx, cancel := context.WithCancel(t.Context())
+	asking := make(chan error, 1)
+	go func() {
+		_, err := gate.Admit(ctx, token)
+		asking <- err
+	}()
+	<-calls.entered
+	cancel()
+	close(calls.release)
+	if err := <-asking; err != nil {
+		t.Fatalf("fetch of a canceled request: %v", err)
+	}
+	if _, err := gate.Admit(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ := cp.Calls(); list != 1 {
+		t.Fatalf("list calls = %d, want the canceled request's fetch reused", list)
 	}
 }
 

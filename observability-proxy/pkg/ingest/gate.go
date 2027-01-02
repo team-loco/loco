@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"connectrpc.com/connect/v2"
@@ -89,13 +90,21 @@ type snapshot struct {
 	fingerprint []byte
 	// fetchedAt is when the last ListPlacementWindows call that returned or confirmed the snapshot started.
 	fetchedAt time.Time
+	// revoked reports that the API answered that the cluster may not send telemetry.
+	revoked bool
 }
 
 type clusterPlacements struct {
-	mu       sync.Mutex
-	snapshot snapshot
-	revoked  bool
-	// outage is the last failure to reach the API, which answers every fetch before retryAt.
+	// asking is held during a ListPlacementWindows call, and only its holder stores state.
+	asking sync.Mutex
+	state  atomic.Pointer[placementState]
+}
+
+// placementState is the last snapshot and how the last call to the API ended. It is never changed once stored.
+type placementState struct {
+	snapshot
+
+	// outage is why the last call could not reach the API, nil when it could. The next call waits until retryAt.
 	outage  error
 	retryAt time.Time
 }
@@ -240,51 +249,94 @@ func (g *Gate) cluster(id string) *clusterPlacements {
 	cluster, ok := g.clusters[id]
 	if !ok {
 		cluster = &clusterPlacements{}
+		cluster.state.Store(&placementState{})
 		g.clusters[id] = cluster
 	}
 	return cluster
 }
 
+// load returns the cluster's snapshot, asking the API once it is older than maxAge. While the API is unreachable it
+// returns the last one for up to maxOutage.
 func (c *clusterPlacements) load(ctx context.Context, g *Gate, token string, maxAge time.Duration) (snapshot, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.snapshot.fetchedAt.IsZero() || time.Since(c.snapshot.fetchedAt) >= maxAge {
-		if err := c.fetch(ctx, g, token); err != nil {
-			return snapshot{}, err
-		}
-	}
-	if c.revoked {
-		return snapshot{}, ErrClusterRevoked
-	}
-	return c.snapshot, nil
+	return c.fetchedSince(ctx, g, token, time.Now().Add(-maxAge), true)
 }
 
 // loadSince returns a snapshot fetched at or after since, fetching at most once per refetch interval. It fails while
-// the API is unreachable: the workspace may have been placed after the held snapshot.
+// the API is unreachable: the workspace may have been placed after the last snapshot.
 func (c *clusterPlacements) loadSince(ctx context.Context, g *Gate, token string, since time.Time) (snapshot, error) {
-	c.mu.Lock()
-	stale := c.snapshot.fetchedAt.Before(since)
-	wait := time.Until(c.snapshot.fetchedAt.Add(g.cfg.RefetchInterval))
-	c.mu.Unlock()
-	if stale {
-		if err := sleep(ctx, wait); err != nil {
+	if fetchedAt := c.state.Load().fetchedAt; fetchedAt.Before(since) {
+		if err := sleep(ctx, time.Until(fetchedAt.Add(g.cfg.RefetchInterval))); err != nil {
 			return snapshot{}, err
 		}
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.snapshot.fetchedAt.Before(since) {
-		if err := c.fetch(ctx, g, token); err != nil {
+	return c.fetchedSince(ctx, g, token, since, false)
+}
+
+// fetchedSince returns a snapshot fetched at or after since, or with orLast the last one when the API is unreachable.
+func (c *clusterPlacements) fetchedSince(
+	ctx context.Context, g *Gate, token string, since time.Time, orLast bool,
+) (snapshot, error) {
+	state := c.state.Load()
+	if state.due(since) && c.startAsking(orLast && state.outage != nil && state.usable()) {
+		var err error
+		state, err = c.ask(ctx, g, token, since)
+		c.asking.Unlock()
+		if err != nil {
 			return snapshot{}, err
 		}
 	}
-	if c.revoked {
+	stale := state.fetchedAt.Before(since)
+	if stale && !state.usable() {
+		return snapshot{}, state.outage
+	}
+	if state.revoked {
 		return snapshot{}, ErrClusterRevoked
 	}
-	if c.snapshot.fetchedAt.Before(since) {
-		return snapshot{}, c.outage
+	if stale && !orLast {
+		return snapshot{}, state.outage
 	}
-	return c.snapshot, nil
+	return state.snapshot, nil
+}
+
+// due reports whether the API has to be asked for a snapshot fetched at or after since.
+func (s *placementState) due(since time.Time) bool {
+	return s.fetchedAt.Before(since) && !time.Now().Before(s.retryAt)
+}
+
+// usable reports whether the snapshot is young enough to use while the API is unreachable.
+func (s *placementState) usable() bool { return time.Since(s.fetchedAt) < maxOutage }
+
+// startAsking locks asking. With skipBusy it reports false when another request holds it.
+func (c *clusterPlacements) startAsking(skipBusy bool) bool {
+	if skipBusy {
+		return c.asking.TryLock()
+	}
+	c.asking.Lock()
+	return true
+}
+
+// ask stores and returns the state after a call to the API, or the current one when a request that held asking before
+// made the call. An unreachable API is the state's outage, not an error. The caller holds asking.
+func (c *clusterPlacements) ask(
+	ctx context.Context, g *Gate, token string, since time.Time,
+) (*placementState, error) {
+	state := c.state.Load()
+	if !state.due(since) {
+		return state, nil
+	}
+	fetched, err := g.fetchPlacements(ctx, token, state.snapshot)
+	if !unreachable(err) {
+		next := &placementState{snapshot: fetched}
+		c.state.Store(next)
+		return next, err
+	}
+	next := &placementState{snapshot: state.snapshot, outage: err, retryAt: time.Now().Add(g.cfg.RefetchInterval)}
+	c.state.Store(next)
+	if state.usable() {
+		slog.WarnContext(ctx, "using the last placements while the API is unreachable",
+			"error", err, "fetched_at", state.fetchedAt, feedbackLogAttribute, true)
+	}
+	return next, nil
 }
 
 func sleep(ctx context.Context, d time.Duration) error {
@@ -298,59 +350,38 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
-// fetch brings the snapshot up to date. While the API is unreachable it keeps a snapshot younger than maxOutage and
-// asks again at most once per refetch interval.
-func (c *clusterPlacements) fetch(ctx context.Context, g *Gate, token string) error {
-	held := time.Since(c.snapshot.fetchedAt) < maxOutage
-	if !time.Now().Before(c.retryAt) {
-		err := c.ask(ctx, g, token)
-		if !unreachable(err) {
-			return err
-		}
-		c.outage, c.retryAt = err, time.Now().Add(g.cfg.RefetchInterval)
-		if held {
-			slog.WarnContext(ctx, "using the last placements while the API is unreachable",
-				"error", err, "fetched_at", c.snapshot.fetchedAt, feedbackLogAttribute, true)
-		}
-	}
-	if held {
-		return nil
-	}
-	return c.outage
-}
-
 // unreachable reports whether an API call failed without an answer about its caller.
 func unreachable(err error) bool {
 	code := connect.CodeOf(err)
 	return code == connect.CodeUnavailable || code == connect.CodeDeadlineExceeded
 }
 
-func (c *clusterPlacements) ask(ctx context.Context, g *Gate, token string) error {
+// fetchPlacements asks the API for the placements of the token's cluster and returns them, or last when it returns an
+// error. Other requests wait on the call, so it outlives this caller's cancellation.
+func (g *Gate) fetchPlacements(ctx context.Context, token string, last snapshot) (snapshot, error) {
 	started := time.Now()
-	ctx, info := connect.NewClientContext(ctx)
+	ctx, info := connect.NewClientContext(context.WithoutCancel(ctx))
 	info.RequestHeader().Set("Authorization", bearer.Header(token))
 	since := time.Now().Add(-g.cfg.MaxRecordLateness - g.cfg.ClockSkew)
 	resp, err := g.placements.ListPlacementWindows(ctx, &ingestv1.ListPlacementWindowsRequest{
 		Since:       timestamppb.New(since),
-		Fingerprint: c.snapshot.fingerprint,
+		Fingerprint: last.fingerprint,
 	})
 	if err != nil && connect.CodeOf(err) == connect.CodePermissionDenied {
-		c.revoked = true
-		c.snapshot = snapshot{fetchedAt: started}
-		return nil
+		return snapshot{fetchedAt: started, revoked: true}, nil
 	}
 	if err != nil && connect.CodeOf(err) == connect.CodeUnauthenticated {
-		return fmt.Errorf("%w: %w", ErrUnauthenticated, err)
+		return last, fmt.Errorf("%w: %w", ErrUnauthenticated, err)
 	}
 	if err != nil {
-		return fmt.Errorf("%w: list placement windows: %w", ErrAuthUnavailable, err)
+		return last, fmt.Errorf("%w: list placement windows: %w", ErrAuthUnavailable, err)
 	}
 	if resp.GetUnchanged() {
-		c.snapshot.fetchedAt = started
-		return nil
+		last.fetchedAt = started
+		return last, nil
 	}
 	if err = checkRetention(resp.GetRetention()); err != nil {
-		return err
+		return last, err
 	}
 	windows := map[string][]window{}
 	for _, w := range resp.GetWindows() {
@@ -360,12 +391,10 @@ func (c *clusterPlacements) ask(ctx context.Context, g *Gate, token string) erro
 		}
 		windows[w.GetWorkspaceId()] = append(windows[w.GetWorkspaceId()], entry)
 	}
-	c.snapshot = snapshot{
+	return snapshot{
 		windows: windows, retention: resp.GetRetention(), workspaces: resp.GetResourceWorkspaces(),
 		fingerprint: resp.GetFingerprint(), fetchedAt: started,
-	}
-	c.revoked = false
-	return nil
+	}, nil
 }
 
 type Admission struct {
