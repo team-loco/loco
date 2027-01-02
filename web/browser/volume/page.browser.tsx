@@ -147,19 +147,21 @@ for (const [usedGib, warns] of [
 test("growing a volume sends the new size and says the most it can be", async () => {
 	const fixture = volumeFixture({ sizeGib: 10 });
 	fixture.api.on(OrgService, {
-		getOrgLimits: () => ({ limits: { limits: { volumeStorageGib: 100 }, volumeSizeGib: 40n } }),
+		getOrgLimits: () => ({
+			limits: { limits: { volumeStorageGib: 100, maxVolumeSizeGib: 50 }, volumeSizeGib: 40n },
+		}),
 	});
 	await renderResource(fixture, { route: ROUTE });
 	await button("Grow").click();
 	const size = dialog().getByRole("textbox", { name: "Size" });
 	const submit = dialog().getByRole("button", { name: "Grow", exact: true });
-	await expect.element(dialog().getByText("Max 70 GiB")).toBeVisible();
+	await expect.element(dialog().getByText("Max 50 GiB")).toBeVisible();
 	await expect.element(submit).toBeDisabled();
 	await size.fill("9");
 	await expect.element(text("A disk never shrinks. Enter at least 10 GiB.")).toBeVisible();
 	await expect.element(submit).toBeDisabled();
-	await size.fill("71");
-	await expect.element(text("The most it can be is 70 GiB.")).toBeVisible();
+	await size.fill("51");
+	await expect.element(text("The most it can be is 50 GiB.")).toBeVisible();
 	await expect.element(submit).toBeDisabled();
 	await size.fill("20");
 	await submit.click();
