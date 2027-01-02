@@ -68,6 +68,7 @@ function Attach({ drop, environmentId, onClose }: { drop: Drop; environmentId: s
 					</>
 				)
 			}
+			confirmVariant="default"
 			confirmLabel="Attach volume"
 			pendingLabel="Attaching…"
 			pending={attach.pending}

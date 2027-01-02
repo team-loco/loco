@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { Button } from "@/components/design/Button";
 import { RetentionRing } from "@/components/design/RetentionRing";
 import { VolumeTank } from "@/components/design/VolumeTank";
+import { NEEDS_WRITE } from "@/hooks/useMyScopes";
 import { useNow } from "@/hooks/useNow";
 import { resourcePath } from "@/lib/routes";
 import { maybeTsMs } from "@/lib/time";
@@ -35,16 +36,16 @@ function Ghost({
 	const deletion = useVolumeDeletion(volume, env);
 	return (
 		<li className={cn(CHIP, "border-dashed border-line2 bg-transparent")}>
-			<RetentionRing remaining={left.remaining} strokeWidth={7} className="size-6">
+			<RetentionRing remaining={left?.remaining} strokeWidth={7} className="size-6">
 				<VolumeTank deleting strokeWidth={2.4} className="w-2.5 text-fg3" />
 			</RetentionRing>
 			<span className="font-mono text-[11.5px] text-fg3">{volume.name}</span>
-			<span className="text-[11.5px] text-fg3">{left.text}</span>
+			<span className="text-[11.5px] text-fg3">{left?.text}</span>
 			<Button
 				variant="outline"
 				size="sm"
 				disabled={!canWrite || deletion.restorePending}
-				title={canWrite ? undefined : "Needs write access"}
+				title={canWrite ? undefined : NEEDS_WRITE}
 				onClick={() => {
 					void deletion.confirmRestore();
 				}}
