@@ -105,7 +105,7 @@ func (p *StoragePlacer) createVolume(
 	); err != nil {
 		return uuid.Nil, err
 	}
-	if err = p.checkVolumeStorage(ctx, qtx, resource.WorkspaceID, spec.GetSizeGib()); err != nil {
+	if err = p.checkVolumeLimits(ctx, qtx, resource.WorkspaceID, spec.GetSizeGib(), spec.GetSizeGib()); err != nil {
 		return uuid.Nil, err
 	}
 	target := placementTarget{region: cluster.Region, clusterID: cluster.ID}
@@ -144,21 +144,33 @@ func (p *StoragePlacer) resizeVolume(
 		return uuid.Nil, err
 	}
 	if added > 0 {
-		if err := p.checkVolumeStorage(ctx, qtx, resource.WorkspaceID, added); err != nil {
+		if err := p.checkVolumeLimits(ctx, qtx, resource.WorkspaceID, sizeGiB, added); err != nil {
 			return uuid.Nil, err
 		}
 	}
 	return p.replaceStorage(ctx, qtx, resource, environmentID)
 }
 
-// checkVolumeStorage refuses the addedGiB the transaction stored when they take the organization
-// past its volume storage limit. Its lock makes concurrent creates and resizes count each other.
-func (p *StoragePlacer) checkVolumeStorage(
-	ctx context.Context, qtx *genDb.Queries, workspaceID uuid.UUID, addedGiB int32,
+// checkVolumeLimits refuses a volume of sizeGiB past the organization's largest volume, and the
+// addedGiB of it the transaction stored when they take the organization past its volume storage
+// limit. Its lock makes concurrent creates and resizes count each other.
+func (p *StoragePlacer) checkVolumeLimits(
+	ctx context.Context, qtx *genDb.Queries, workspaceID uuid.UUID, sizeGiB, addedGiB int32,
 ) error {
 	organizationID, counts, err := workspaceLimits(ctx, qtx, p.counts, workspaceID)
 	if err != nil {
 		return err
+	}
+	largest, err := limits.MaxVolumeSizeGiB.Get(counts)
+	if err != nil {
+		return err
+	}
+	if sizeGiB > largest {
+		return limits.ErrLimitReached.Detail(
+			"a volume can have at most %d GiB, and this one would have %d GiB; "+
+				"choose a smaller size or ask a Loco administrator to raise %s",
+			largest, sizeGiB, limits.MaxVolumeSizeGiB.Env,
+		)
 	}
 	if err = qtx.LockOrg(ctx, genDb.LockOrgParams{
 		Class: advisorylock.OrgVolumes, OrgID: organizationID,

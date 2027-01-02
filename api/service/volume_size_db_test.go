@@ -199,3 +199,27 @@ func TestAVolumeStaysAsLargeAsItsSourceDuringARestore(t *testing.T) {
 	})
 	f.wantSize(t, 20, testVolumeSize)
 }
+
+func TestAVolumeStaysWithinTheLargestSizeOfItsOrganization(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	limit := func(sizeGiB int32) {
+		f.exec(t, `INSERT INTO org_limit_overrides (org_id, max_volume_size_gib, reason)
+SELECT org_id, $2, 'test' FROM workspaces WHERE id = $1
+ON CONFLICT (org_id) DO UPDATE SET max_volume_size_gib = EXCLUDED.max_volume_size_gib`, f.workspaceID(t), sizeGiB)
+	}
+	limit(20)
+	_, err := f.createVolume(t, "large", 21, f.envID)
+	wantDetail(t, err, connect.CodeResourceExhausted, "at most 20 GiB", "LOCO_LIMIT_MAX_VOLUME_SIZE_GIB")
+	if _, err = f.createVolume(t, "fits", 20, f.envID); err != nil {
+		t.Errorf("create a volume of the largest size: %v", err)
+	}
+	wantDetail(t, f.grow(t, 21, f.environment(t).GetRevision()), connect.CodeResourceExhausted, "at most 20 GiB")
+	f.reportSize(t, f.volumePlacement(t), testVolumeSize)
+	f.wantSize(t, testVolumeSize, testVolumeSize)
+	f.resize(t, 20)
+
+	limit(5)
+	f.resize(t, 15)
+	wantCode(t, f.grow(t, 16, f.environment(t).GetRevision()), connect.CodeResourceExhausted)
+}

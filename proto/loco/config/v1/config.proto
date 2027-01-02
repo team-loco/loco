@@ -144,6 +144,8 @@ message CountLimits {
   // volume_storage_gib is how many gibibytes the sizes of every volume of the organization may add up
   // to, across its workspaces, environments and regions. A volume counts until its disk is deleted.
   int32 volume_storage_gib = 22;
+  // max_volume_size_gib is the largest size in gibibytes one volume may be created with or grow to.
+  int32 max_volume_size_gib = 23;
 }
 
 // SizeLimits are the inclusive bounds a service's CPU, memory and replica counts must

@@ -190,6 +190,7 @@ export function LimitsSection({
 		...limitRows.map((row) => limitRow(row, limits)),
 		bucketStorageRow(limits),
 		volumeStorageRow(limits),
+		limitRow({ key: "maxVolumeSizeGib", label: "Largest volume", per: "Volume", unit: "GiB" }, limits),
 		limitRow({ key: "deploymentHistory", label: "Deployments", per: "Resource, per environment" }, limits, HISTORY),
 		limitRow({ key: "buildHistory", label: "Builds", per: "Resource" }, limits, HISTORY),
 		limitRow({ key: "jobRunHistory", label: "Job runs", per: "Job, per environment" }, limits, HISTORY),

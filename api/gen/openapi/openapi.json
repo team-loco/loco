@@ -18068,6 +18068,12 @@
             "title": "volume_storage_gib",
             "format": "int32",
             "description": "volume_storage_gib is how many gibibytes the sizes of every volume of the organization may add up\n to, across its workspaces, environments and regions. A volume counts until its disk is deleted."
+          },
+          "maxVolumeSizeGib": {
+            "type": "integer",
+            "title": "max_volume_size_gib",
+            "format": "int32",
+            "description": "max_volume_size_gib is the largest size in gibibytes one volume may be created with or grow to."
           }
         },
         "title": "CountLimits",

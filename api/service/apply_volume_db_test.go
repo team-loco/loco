@@ -481,7 +481,8 @@ func TestPlanRefusesAVolumeWhereTheRegionHasNoStorage(t *testing.T) {
 func TestApplyRefusesAVolumePastTheOrganizationsLimit(t *testing.T) {
 	t.Parallel()
 	f := newVolumeApplyFixture(t)
-	_, err := f.tryApply(t, volumeFile(2000, volumeService(fileRival, "")), uuid.Nil)
+	f.limitStorage(t, testVolumeSize-1)
+	_, err := f.tryApply(t, volumeFile(testVolumeSize, volumeService(fileRival, "")), uuid.Nil)
 	wantDetail(t, err, connect.CodeResourceExhausted, "LOCO_LIMIT_VOLUME_STORAGE_GIB")
 	if f.hasResource(t, testVolumeSlug) || f.hasResource(t, fileRival) {
 		t.Error("the refused apply created something")
