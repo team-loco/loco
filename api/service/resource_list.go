@@ -78,8 +78,8 @@ facts AS (
       SELECT DISTINCT ON (d.environment_id) COALESCE(d.started_at, d.created_at) AS at FROM deployments d
       WHERE d.resource_id = ws.id AND ($10::uuid IS NULL OR d.environment_id = $10::uuid)
       ORDER BY d.environment_id, d.created_at DESC, d.id DESC) n) AS deployed_at,
-    u.id IS NOT NULL AS attached
-  FROM ws LEFT JOIN volumes_in_use u ON u.id = ws.id
+    ws.id IN (SELECT u.id FROM volumes_in_use u) AS attached
+  FROM ws
 ),
 matching AS NOT MATERIALIZED (
   SELECT * FROM facts f
@@ -502,9 +502,11 @@ func (s *ResourceServer) resourceFacets(
 	byType := filter
 	byType.resourceType = ""
 	types, err := s.facetCounts(ctx, "CountWorkspaceResourcesByType", byType,
-		` SELECT t, count(*) FROM matching m CROSS JOIN LATERAL (
-	    SELECT m.type UNION ALL SELECT '' WHERE m.attached) x (t)
-	  GROUP BY t ORDER BY t`)
+		// The attached volumes come back as the type ''.
+		` SELECT x.t, x.n FROM (
+	    SELECT type, count(*) AS n, count(*) FILTER (WHERE attached) AS in_use FROM matching GROUP BY type) g
+	  CROSS JOIN LATERAL (VALUES (g.type, g.n), ('', g.in_use)) x (t, n)
+	  WHERE x.n > 0 ORDER BY x.t`)
 	if err != nil {
 		return nil, fmt.Errorf("count resources by type: %w", err)
 	}
