@@ -10,18 +10,14 @@ export function LineDetails({ caller, target, edge }: { caller: string; target: 
 			<span className="text-[13px] font-medium break-words">
 				{caller} {verb} {target}
 			</span>
-			<LineNote line={edge} target={target} />
+			{edge.kind === "variables" && <ReferenceList references={edge.references} />}
+			<LineProblem line={edge} target={target} />
 		</>
 	);
 }
 
-/** What is wrong with a line, and what it stands for when that is more than its two ends. */
-export function LineNote({ line, target }: { line: MapEdge; target: string }) {
-	if (line.kind !== "variables") return null;
-	return (
-		<>
-			<ReferenceList references={line.references} />
-			{line.unresolved.length > 0 && <Unresolved target={target} regions={line.unresolved} />}
-		</>
-	);
+/** What is wrong with a line. */
+export function LineProblem({ line, target }: { line: MapEdge; target: string }) {
+	if (line.kind !== "variables" || line.unresolved.length === 0) return null;
+	return <Unresolved target={target} regions={line.unresolved} />;
 }
