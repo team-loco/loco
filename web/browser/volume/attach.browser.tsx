@@ -23,6 +23,7 @@ import { WEST, field, renderSettings, settingsFixture } from "../settings/settin
 
 const VOLUME_REGION = "us-va-1";
 const OTHER_REGION = "eu-west-1";
+const DEFAULT_NAME = "web-volume";
 
 /** A service in the west with a free volume in the east. */
 function attachFixture(type = ResourceType.SERVICE) {
@@ -173,7 +174,7 @@ test("a refused attach of a new volume says it was created and offers it", async
 	});
 	await renderSettings(fixture, "compute");
 	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
-	await field("Name").fill("scratch");
+	await expect.element(field("Name")).toHaveValue(DEFAULT_NAME);
 	await page
 		.getByRole("form", { name: "Attach a volume" })
 		.getByRole("button", { name: new RegExp(VOLUME_REGION) })
@@ -183,6 +184,7 @@ test("a refused attach of a new volume says it was created and offers it", async
 	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
 	await confirmMove();
 	await expect.element(page.getByText("was created and isn't attached", { exact: false })).toBeVisible();
+	expect(fixture.api.requests(ResourceService, "createResource")[0]).toMatchObject({ name: DEFAULT_NAME });
 	await expect
 		.element(page.getByRole("button", { name: "Existing volume", exact: true }))
 		.toHaveAttribute("aria-pressed", "true");
@@ -264,6 +266,20 @@ test("a service already in the volume's region only is asked about its replicas,
 	expect(updates(fixture)[0]?.regions?.targets).toMatchObject({
 		[VOLUME_REGION]: { minReplicas: 1, maxReplicas: 1 },
 	});
+});
+
+test("a new volume has no name filled in when the default one is taken", async () => {
+	const fixture = attachFixture();
+	fixture.volume.name = DEFAULT_NAME;
+	fixture.volume.slug = DEFAULT_NAME;
+	fixture.api.on(ResourceService, {
+		getResource: ({ key }) => ({ resource: key.case === "slugKey" ? fixture.volume : fixture.state.resource }),
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await expect.element(field("Name")).toHaveValue("");
+	await expect.element(page.getByText("already exists in this workspace", { exact: false })).not.toBeInTheDocument();
 });
 
 async function submitNewVolume() {

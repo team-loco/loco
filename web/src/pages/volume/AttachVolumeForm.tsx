@@ -110,7 +110,10 @@ export function AttachVolumeForm({
 	/** The volume this form created that the attach then left unattached. */
 	const [leftover, setLeftover] = useState<string | null>(null);
 	const [form, setForm] = useState<Partial<MountForm>>({});
-	const taken = useTakenKeys(resource.workspaceId, form.name === undefined ? [] : [form.name], []);
+	const defaultName = `${resource.slug}-volume`;
+	const taken = useTakenKeys(resource.workspaceId, [form.name ?? defaultName], []);
+	const defaultProblem = nameError(defaultName, taken.names) ?? derivedSlugError(defaultName, taken.slugs);
+	const name = form.name ?? (defaultProblem === null ? defaultName : "");
 
 	const loading = <Skeleton role="status" aria-label="Loading volumes" className="h-20 w-full" />;
 	if (list.data === undefined)
@@ -140,7 +143,6 @@ export function AttachVolumeForm({
 	const volumeId = form.volumeId ?? mount?.volumeId ?? "";
 	const path = form.path ?? mount?.path ?? "";
 	const user = form.user ?? mount?.user?.toString() ?? "";
-	const name = form.name ?? "";
 	const size = form.size ?? "";
 	const regions = regionsQuery.data?.regions ?? [];
 	const runsIn = configuredRegions(resource, env.id);
@@ -253,7 +255,6 @@ export function AttachVolumeForm({
 						<Field label="Name" error={name !== "" || tried ? nameProblem : null}>
 							<Input
 								value={name}
-								placeholder="pgdata"
 								autoComplete="off"
 								disabled={busy}
 								onChange={(e) => {

@@ -24,7 +24,7 @@ import (
 
 const (
 	databaseName   = "orders-db"
-	databaseVolume = "orders-db-data"
+	databaseVolume = "orders-db-volume"
 	databaseSecret = "ORDERS_DB_PASSWORD" //nolint:gosec // the name of a secret
 )
 
@@ -248,8 +248,8 @@ func TestARefusedDatabaseLeavesNothing(t *testing.T) {
 			code: connect.CodeAlreadyExists, detail: databaseSecret,
 		},
 		"the name is too long": {
-			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = strings.Repeat("d", 59) },
-			code:   connect.CodeInvalidArgument, detail: "58 characters",
+			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = strings.Repeat("d", 57) },
+			code:   connect.CodeInvalidArgument, detail: "56 characters",
 		},
 		"the name has no Latin letter": {
 			change: func(req *databasev1.CreateDatabaseRequest) { req.Name = "база" },
@@ -364,7 +364,7 @@ func TestAnEnginesImageIsReadOncePerProcess(t *testing.T) {
 	f.resolver.err = errors.New("registry down")
 	wantCode(t, create(databaseName), connect.CodeUnavailable)
 	f.resolver.err = nil
-	for _, name := range []string{databaseName, "other-db", strings.Repeat("d", 58)} {
+	for _, name := range []string{databaseName, "other-db", strings.Repeat("d", 56)} {
 		if err := create(name); err != nil {
 			t.Fatalf("create %s: %v", name, err)
 		}

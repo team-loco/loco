@@ -118,7 +118,7 @@ func testRedis(t *testing.T) {
 	d.client.waitOutput(t, d.read, "kept")
 	d.deleteServices(t)
 	d.deleteVolume(t)
-	other.DeleteVolume(t, added.volumeID, databaseName+"-data")
+	other.DeleteVolume(t, added.volumeID, databaseName+"-volume")
 }
 
 func testMongoDB(t *testing.T) {
@@ -215,7 +215,7 @@ func (d *databaseApp) deleteServices(t *testing.T) {
 
 func (d *databaseApp) deleteVolume(t *testing.T) {
 	t.Helper()
-	d.server.w.DeleteVolume(t, d.server.volumeID, databaseName+"-data")
+	d.server.w.DeleteVolume(t, d.server.volumeID, databaseName+"-volume")
 }
 
 func deleteService(t *testing.T, id string) {

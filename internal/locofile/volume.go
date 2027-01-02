@@ -61,13 +61,18 @@ func (m *VolumeMount) Defines() bool {
 	return m != nil && m.Size != ""
 }
 
-// named returns the mount with the name of the volume it defines filled in: <owner>-data by default.
+// VolumeName is the name of a volume made together with owner, when nobody chose another.
+func VolumeName(owner string) string {
+	return owner + "-volume"
+}
+
+// named returns the mount with the name of the volume it defines filled in: VolumeName by default.
 func (m *VolumeMount) named(owner string) *VolumeMount {
 	if !m.Defines() || m.Name != "" {
 		return m
 	}
 	mount := *m
-	mount.Name = owner + "-data"
+	mount.Name = VolumeName(owner)
 	return &mount
 }
 

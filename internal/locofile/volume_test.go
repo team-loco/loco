@@ -142,7 +142,7 @@ jobs:
 `
 
 const (
-	defaultVolume      = "postgres-data"
+	defaultVolume      = "postgres-volume"
 	jobVolume          = "reports"
 	postgresVolumeName = "services.postgres.volume.name"
 	reportVolumeName   = "jobs.report.volume.name"
@@ -189,16 +189,18 @@ func TestParseRejectsVolumesAServiceDefines(t *testing.T) {
 		"neither a name nor a size": {"size: 10Gi, ", "", "services.postgres.volume", ErrVolumeMount},
 		"the volume of a service that is off": {
 			"jobs:\n", "  other:\n    image: busybox:1\n    regions:\n" + strings.TrimSuffix(regions, "    environments") +
-				"    environments: { preview: { volume: { name: postgres-data, path: /data } } }\njobs:\n",
+				"    environments: { preview: { volume: { name: postgres-volume, path: /data } } }\njobs:\n",
 			"services.other.volume.name (environment preview)", ErrVolumeUnknown,
 		},
 		"two regions": {
 			regions, "      us-va-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }\n" + regions,
 			"services.postgres.regions", ErrVolumeOneRegion,
 		},
-		"a name a job has":           {size, "name: report" + sized, postgresVolumeName, ErrNameTaken},
-		"a name of another volume":   {size, "name: reports" + sized, reportVolumeName, ErrNameTaken},
-		"the volume of a service":    {"name: reports, size: 2Gi", "name: postgres-data", reportVolumeName, ErrVolumeUnknown},
+		"a name a job has":         {size, "name: report" + sized, postgresVolumeName, ErrNameTaken},
+		"a name of another volume": {size, "name: reports" + sized, reportVolumeName, ErrNameTaken},
+		"the volume of a service": {
+			"name: reports, size: 2Gi", "name: postgres-volume", reportVolumeName, ErrVolumeUnknown,
+		},
 		"a name that is not a label": {size, "name: Data" + sized, postgresVolumeName, ErrInvalidName},
 	} {
 		t.Run(name, func(t *testing.T) {
