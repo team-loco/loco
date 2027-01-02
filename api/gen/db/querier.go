@@ -212,6 +212,8 @@ type Querier interface {
 	FireAlert(ctx context.Context, arg FireAlertParams) error
 	// Counts a repeat on the principal's denied record of the same action and target from the last minute.
 	FoldDeniedAuditRecord(ctx context.Context, arg FoldDeniedAuditRecordParams) (int64, error)
+	// Makes the next inventory ask for the placements' status again.
+	ForgetSavedStatus(ctx context.Context, arg ForgetSavedStatusParams) error
 	GetAPIToken(ctx context.Context, tokenHash string) (GetAPITokenRow, error)
 	GetAPITokenIDByNameAndEntity(ctx context.Context, arg GetAPITokenIDByNameAndEntityParams) (uuid.UUID, error)
 	GetActiveSystemElevation(ctx context.Context, userID uuid.UUID) (SystemElevation, error)
@@ -597,7 +599,7 @@ type Querier interface {
 	LockOrgForUpdate(ctx context.Context, id uuid.UUID) (Organization, error)
 	LockOrgResources(ctx context.Context, orgID uuid.UUID) error
 	LockOrgWorkspacesForDeletion(ctx context.Context, orgID uuid.UUID) error
-	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (uuid.UUID, error)
+	LockPlacementResource(ctx context.Context, arg LockPlacementResourceParams) (LockPlacementResourceRow, error)
 	// Held for the session: a pull request's preview update spans transactions and GitHub calls.
 	LockPullRequestPreviews(ctx context.Context, arg LockPullRequestPreviewsParams) error
 	LockResourceDomain(ctx context.Context, id uuid.UUID) (ResourceDomain, error)

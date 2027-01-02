@@ -141,10 +141,10 @@ func TestSyncStreamOutlivesAPruneTheClusterRefuses(t *testing.T) {
 
 func TestQueuePruneAddsToARequestNotYetTaken(t *testing.T) {
 	prunes := make(chan *agentv1.Prune, 1)
-	queuePrune(prunes, &agentv1.Prune{
+	queueMerged(prunes, &agentv1.Prune{
 		OrphanPlacementIds: []string{"first"}, FailedDeletePlacementIds: []string{"failed"},
 	})
-	queuePrune(prunes, &agentv1.Prune{EnvironmentIds: []string{"empty"}, OrphanPlacementIds: []string{"second"}})
+	queueMerged(prunes, &agentv1.Prune{EnvironmentIds: []string{"empty"}, OrphanPlacementIds: []string{"second"}})
 	got := <-prunes
 	want := &agentv1.Prune{
 		EnvironmentIds:           []string{"empty"},

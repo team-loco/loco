@@ -405,6 +405,7 @@ message RegionStatus {
   // and once the region is marked for deletion.
   string placed_deployment_id = 20;
   optional string message = 7;
+  // When Loco last heard from the region; unset until the region reports a status.
   optional google.protobuf.Timestamp reported_at = 8;
   // When the region entered its current status. When Loco did not see the change, the time of the
   // last report. Unset until the first replica report.

@@ -786,7 +786,7 @@ func (ss *syncSession) applyInventoryChunk(ctx context.Context, chunk *agentv1.I
 
 // applyInventory records what the cluster holds; its settleFunc resends what it lacks and reconciles its builds.
 func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.Inventory) (settleFunc, error) {
-	toSend, unlisted, err := ss.recordPlacementInventory(ctx, inventory)
+	placements, err := ss.recordPlacementInventory(ctx, inventory)
 	if err != nil {
 		return nil, err
 	}
@@ -801,17 +801,61 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 	}
 	buildStartSequence := inventory.GetBuildStartSequence()
 	return func(ctx context.Context) error {
-		if len(toSend) > 0 {
-			if err := ss.sendPlacements(ctx, toSend); err != nil {
+		if len(placements.toSend) > 0 {
+			if err := ss.sendPlacements(ctx, placements.toSend); err != nil {
 				return err
 			}
 		}
-		if err := ss.prunePlacements(unlisted); err != nil {
+		if err := ss.prunePlacements(placements.unlisted); err != nil {
+			return err
+		}
+		if err := ss.askStatuses(placements.unsavedStatuses); err != nil {
 			return err
 		}
 		ss.builds.track(builds, buildStartSequence)
 		return ss.reconcileBuilds(ctx)
 	}, nil
+}
+
+// Matches the list limit of the SendStatuses message.
+const statusChunkEntries = 1000
+
+// askStatuses asks the agent for the status of each placement.
+func (ss *syncSession) askStatuses(placementIDs []string) error {
+	for ids := range slices.Chunk(placementIDs, statusChunkEntries) {
+		if err := ss.sendFn(&agentv1.SyncResponse{Message: &agentv1.SyncResponse_SendStatuses{
+			SendStatuses: &agentv1.SendStatuses{PlacementIds: ids},
+		}}); err != nil {
+			return fmt.Errorf("ask for placement statuses: %w", err)
+		}
+	}
+	return nil
+}
+
+// savedStatus identifies a status saved at a desired revision; nil for a status without a fingerprint. A new desired
+// revision makes the same status count as unsaved, because the API handles it differently.
+func savedStatus(desiredRevision int64, fingerprint []byte) *string {
+	if len(fingerprint) == 0 {
+		return nil
+	}
+	return new(fmt.Sprintf("%d:%x", desiredRevision, fingerprint))
+}
+
+// statusUnsaved is whether the cluster holds a status that is not the saved one, of a placement whose statuses the
+// API accepts.
+func statusUnsaved(row genDb.ListClusterPlacementRevisionsRow, entry *agentv1.InventoryEntry) bool {
+	current := savedStatus(row.DesiredRevision, entry.GetStatusFingerprint())
+	if current == nil || row.DesiredDeleted || row.Suspended {
+		return false
+	}
+	return row.SavedStatus == nil || *row.SavedStatus != *current
+}
+
+// placementInventory is what the API sends the cluster after an inventory.
+type placementInventory struct {
+	toSend          []uuid.UUID
+	unsavedStatuses []string
+	unlisted        unlistedPlacements
 }
 
 // unlistedPlacements are the placements a cluster holds that no message of the sync stream covers.
@@ -822,13 +866,12 @@ type unlistedPlacements struct {
 	failedDeletes []string
 }
 
-// recordPlacementInventory records the placements the inventory shows applied and identifies the
-// unlisted ones.
+// recordPlacementInventory records the placements the inventory shows applied.
 func (ss *syncSession) recordPlacementInventory(
 	ctx context.Context,
 	inventory *agentv1.Inventory,
-) ([]uuid.UUID, unlistedPlacements, error) {
-	var unlisted unlistedPlacements
+) (placementInventory, error) {
+	var result placementInventory
 	observed := make(map[uuid.UUID]*agentv1.InventoryEntry, len(inventory.GetEntries()))
 	for _, entry := range inventory.GetEntries() {
 		id, err := uuid.Parse(entry.GetPlacementId())
@@ -843,7 +886,6 @@ func (ss *syncSession) recordPlacementInventory(
 	}
 
 	var rows []genDb.ListClusterPlacementRevisionsRow
-	var toSend []uuid.UUID
 	err := withTx(ctx, ss.server.db, func(qtx *genDb.Queries) error {
 		if err := lockSyncGeneration(ctx, qtx, ss.clusterID, ss.generation); err != nil {
 			return err
@@ -853,37 +895,40 @@ func (ss *syncSession) recordPlacementInventory(
 		if listErr != nil {
 			return fmt.Errorf("list placements for inventory: %w", listErr)
 		}
-		toSend = make([]uuid.UUID, 0)
+		result.toSend = nil
 		for _, row := range rows {
 			resend, recordErr := ss.recordInventoryEntry(ctx, qtx, row, observed[row.ID])
 			if recordErr != nil {
 				return recordErr
 			}
 			if resend {
-				toSend = append(toSend, row.ID)
+				result.toSend = append(result.toSend, row.ID)
 			}
 		}
 		return ss.recordJobHeldDeployments(ctx, qtx, observed)
 	})
 	if err != nil {
-		return nil, unlisted, err
+		return placementInventory{}, err
 	}
 	slog.InfoContext(ctx, "inventory reconciled",
 		"cluster_id", ss.clusterID,
 		"entries", len(observed),
 		"placements", len(rows),
-		"to_send", len(toSend),
+		"to_send", len(result.toSend),
 	)
 	for _, row := range rows {
 		if observed[row.ID] != nil && row.DesiredDeleted && row.ApplyFailed {
-			unlisted.failedDeletes = append(unlisted.failedDeletes, row.ID.String())
+			result.unlisted.failedDeletes = append(result.unlisted.failedDeletes, row.ID.String())
+		}
+		if statusUnsaved(row, observed[row.ID]) {
+			result.unsavedStatuses = append(result.unsavedStatuses, row.ID.String())
 		}
 		delete(observed, row.ID)
 	}
 	for id := range observed {
-		unlisted.orphans = append(unlisted.orphans, id.String())
+		result.unlisted.orphans = append(result.unlisted.orphans, id.String())
 	}
-	return toSend, unlisted, nil
+	return result, nil
 }
 
 // recordInventoryEntry records what one placement's inventory entry shows and reports whether to resend it.
@@ -1079,10 +1124,13 @@ func (s *AgentServer) saveStatus(
 	var saved genDb.UpdatePlacementStatusRow
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
-		placement := genDb.LockPlacementResourceParams{ID: placementID, ClusterID: clusterID}
-		if _, resourceErr := qtx.LockPlacementResource(ctx, placement); errors.Is(resourceErr, pgx.ErrNoRows) {
+		placement, resourceErr := qtx.LockPlacementResource(ctx, genDb.LockPlacementResourceParams{
+			ID: placementID, ClusterID: clusterID,
+		})
+		if errors.Is(resourceErr, pgx.ErrNoRows) {
 			return nil
-		} else if resourceErr != nil {
+		}
+		if resourceErr != nil {
 			return fmt.Errorf("lock status resource: %w", resourceErr)
 		}
 		current, lockErr := qtx.LockClusterSyncGeneration(ctx, clusterID)
@@ -1109,6 +1157,7 @@ func (s *AgentServer) saveStatus(
 			ReadyReplicas:          status.GetReadyReplicas(),
 			VolumeSizeGib:          status.VolumeSizeGib,
 			VolumeBackupAnsweredAt: optionalTime(status.GetVolumeBackupAnsweredAt()),
+			SavedStatus:            savedStatus(placement.DesiredRevision, status.GetFingerprint()),
 			ID:                     placementID,
 			ClusterID:              clusterID,
 		})
@@ -1119,6 +1168,14 @@ func (s *AgentServer) saveStatus(
 			return fmt.Errorf("update placement status: %w", updateErr)
 		}
 		saved = row
+		if row.VolumeOutgrewSize {
+			// Raising the stored size can fail after this transaction.
+			if forgetErr := qtx.ForgetSavedStatus(ctx, genDb.ForgetSavedStatusParams{
+				ResourceID: row.ResourceID, EnvironmentID: row.EnvironmentID,
+			}); forgetErr != nil {
+				return fmt.Errorf("forget status of an outgrown volume: %w", forgetErr)
+			}
+		}
 		if job := status.GetJob(); job != nil {
 			if setErr := qtx.SetPlacementJobNextRun(ctx, genDb.SetPlacementJobNextRunParams{
 				ID: placementID, ClusterID: clusterID, NextRunAt: optionalTime(job.GetNextRunAt()),
@@ -1144,7 +1201,7 @@ func (s *AgentServer) saveStatus(
 	}
 	if saved.VolumeOutgrewSize {
 		if raiseErr := s.raiseVolumeSize(ctx, saved.ResourceID, saved.EnvironmentID); raiseErr != nil {
-			// The next report tries again. An error would end the stream that serves the whole cluster.
+			// The next inventory asks for the status again. An error would end the stream that serves the whole cluster.
 			slog.ErrorContext(ctx, "could not store the size of a volume's disk",
 				"resource_id", saved.ResourceID, "environment_id", saved.EnvironmentID, "error", raiseErr)
 		}

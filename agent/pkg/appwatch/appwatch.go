@@ -2,9 +2,12 @@ package appwatch
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
+	"log/slog"
 	"time"
 
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -86,9 +89,16 @@ func (w *Watcher) WithInventory(ctx context.Context, fn func(*agentv1.Inventory)
 	})
 }
 
-// Attach replays every known placement status to sink and forwards later changes to it.
-func (w *Watcher) Attach(sink func(*agentv1.PlacementStatus)) func() {
-	return w.feed.Attach(sink)
+// Forward sends later status changes to sink; Resend sends it the ones it lacks.
+func (w *Watcher) Forward(sink func(*agentv1.PlacementStatus)) func() {
+	return w.feed.Forward(sink)
+}
+
+// Resend forwards the newest status of each placement again.
+func (w *Watcher) Resend(placementIDs []string) {
+	for _, id := range placementIDs {
+		w.feed.Resend(id)
+	}
 }
 
 const inventoryPageSize = 500
@@ -152,7 +162,8 @@ func (w *Watcher) inventory(ctx context.Context) (*agentv1.Inventory, error) {
 	for _, placement := range placements {
 		entries = append(entries, &agentv1.InventoryEntry{
 			PlacementId: placement.id, Revision: placement.revision,
-			EnvSecretPending: !envSecretStaged(placement.envSecretName, placement.envSecretRevision, staged),
+			EnvSecretPending:  !envSecretStaged(placement.envSecretName, placement.envSecretRevision, staged),
+			StatusFingerprint: w.feed.Latest(placement.id).GetFingerprint(),
 		})
 	}
 	return &agentv1.Inventory{Entries: entries}, nil
@@ -310,7 +321,22 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 			}
 		}
 	}
+	status.Fingerprint = fingerprint(status)
 	w.feed.Publish(placementID, status)
+}
+
+const fingerprintBytes = 8
+
+// fingerprint is equal for equal statuses. Every field counts: each comes from the stored Placement, where the
+// controller keeps the replicas in order, so a status read again after a restart has the same one.
+func fingerprint(status *agentv1.PlacementStatus) []byte {
+	encoded, err := proto.MarshalOptions{Deterministic: true}.Marshal(status)
+	if err != nil {
+		slog.Error("failed to fingerprint a placement status", "placement_id", status.GetPlacementId(), "error", err)
+		return nil
+	}
+	sum := sha256.Sum256(encoded)
+	return sum[:fingerprintBytes]
 }
 
 // problemFacts is a problem's numbers on the wire; nil when it has none.

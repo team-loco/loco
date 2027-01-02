@@ -2,6 +2,7 @@ package kube
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -44,6 +45,29 @@ func TestFeedForwardsOnlyChangedStatuses(t *testing.T) {
 	feed.Attach(func(s *agentv1.BuildStatus) { replay = append(replay, s) })
 	if len(replay) != 0 {
 		t.Fatalf("forgotten status still replayed: %v", replay)
+	}
+}
+
+func TestFeedForwardsChangesAndResendsTheStatusesAskedFor(t *testing.T) {
+	feed := NewFeed[*agentv1.BuildStatus]()
+	feed.Publish(testBuildID, buildStatus(agentv1.BuildPhase_BUILD_PHASE_PENDING))
+
+	var got []agentv1.BuildPhase
+	detach := feed.Forward(func(s *agentv1.BuildStatus) { got = append(got, s.GetPhase()) })
+	if len(got) != 0 {
+		t.Fatalf("forwarded %v before a change", got)
+	}
+	feed.Publish(testBuildID, buildStatus(agentv1.BuildPhase_BUILD_PHASE_RUNNING))
+	feed.Resend(testBuildID)
+	feed.Resend("unknown")
+	running := agentv1.BuildPhase_BUILD_PHASE_RUNNING
+	if !slices.Equal(got, []agentv1.BuildPhase{running, running}) {
+		t.Fatalf("forwarded %v, want the change and the newest status again", got)
+	}
+	detach()
+	feed.Resend(testBuildID)
+	if len(got) != 2 {
+		t.Fatal("status resent after detach")
 	}
 }
 

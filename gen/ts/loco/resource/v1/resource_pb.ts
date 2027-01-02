@@ -1221,6 +1221,8 @@ export type RegionStatus = Message<"loco.resource.v1.RegionStatus"> & {
   message?: string | undefined;
 
   /**
+   * When Loco last heard from the region; unset until the region reports a status.
+   *
    * @generated from field: optional google.protobuf.Timestamp reported_at = 8;
    */
   reportedAt?: Timestamp | undefined;
@@ -1342,6 +1344,8 @@ export type RegionStatusJson = {
   message?: string;
 
   /**
+   * When Loco last heard from the region; unset until the region reports a status.
+   *
    * @generated from field: optional google.protobuf.Timestamp reported_at = 8;
    */
   reportedAt?: TimestampJson;

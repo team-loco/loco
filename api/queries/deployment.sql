@@ -381,7 +381,7 @@ WHERE d.id IN (
   AND NOT EXISTS (SELECT 1 FROM referenced_deployments used WHERE used.id = d.id);
 
 -- name: LockPlacementResource :one
-SELECT r.id FROM resources r JOIN placements p ON p.resource_id = r.id
+SELECT r.id, p.desired_revision FROM resources r JOIN placements p ON p.resource_id = r.id
 WHERE p.id = $1 AND p.cluster_id = $2 FOR UPDATE OF r;
 
 -- name: ListBuildingDeployments :many

@@ -14694,6 +14694,12 @@
             "title": "job_deployment_ids",
             "maxItems": 100,
             "description": "The deployments of a job placement that a Job still holding its run-report finalizer runs;\n the control plane keeps them while they are listed."
+          },
+          "statusFingerprint": {
+            "type": "string",
+            "title": "status_fingerprint",
+            "format": "byte",
+            "description": "The fingerprint of the newest PlacementStatus the agent has for the placement; empty while it has none."
           }
         },
         "title": "InventoryEntry",
@@ -15071,6 +15077,12 @@
             "title": "volume_backup_answered_at",
             "description": "The time in VolumeSpec.backupRequestedAt of the last backup that someone asked for and that is made or failed.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "fingerprint": {
+            "type": "string",
+            "title": "fingerprint",
+            "format": "byte",
+            "description": "Equal for equal statuses. Only the agent computes it; the API stores it with the status and compares it with\n the ones in an inventory."
           }
         },
         "title": "PlacementStatus",
@@ -15266,6 +15278,23 @@
         "title": "RegisterResponse",
         "additionalProperties": false,
         "description": "RegisterResponse contains the assigned cluster ID."
+      },
+      "loco.agent.v1.SendStatuses": {
+        "type": "object",
+        "properties": {
+          "placementIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "placement_ids",
+            "maxItems": 1000
+          }
+        },
+        "title": "SendStatuses",
+        "additionalProperties": false,
+        "description": "SendStatuses names the placements whose status in the cluster's last inventory is not the one the API saved.\n The agent sends the newest PlacementStatus of each."
       },
       "loco.agent.v1.StartBuild": {
         "type": "object",
@@ -15586,6 +15615,11 @@
                   "required": [
                     "prune"
                   ]
+                },
+                {
+                  "required": [
+                    "sendStatuses"
+                  ]
                 }
               ]
             },
@@ -15631,6 +15665,11 @@
                     "required": [
                       "prune"
                     ]
+                  },
+                  {
+                    "required": [
+                      "sendStatuses"
+                    ]
                   }
                 ]
               }
@@ -15669,11 +15708,15 @@
           "prune": {
             "title": "prune",
             "$ref": "#/components/schemas/loco.agent.v1.Prune"
+          },
+          "sendStatuses": {
+            "title": "send_statuses",
+            "$ref": "#/components/schemas/loco.agent.v1.SendStatuses"
           }
         },
         "title": "SyncResponse",
         "additionalProperties": false,
-        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `jobRunAck`, `jobMissedAck`, `heartbeatAck`, `prune` may be set."
+        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `jobRunAck`, `jobMissedAck`, `heartbeatAck`, `prune`, `sendStatuses` may be set."
       },
       "loco.agent.v1.VolumePools": {
         "type": "object",
@@ -27855,7 +27898,8 @@
                 "type": "null"
               }
             ],
-            "title": "reported_at"
+            "title": "reported_at",
+            "description": "When Loco last heard from the region; unset until the region reports a status."
           },
           "statusSince": {
             "oneOf": [

@@ -1587,6 +1587,7 @@ type Placement struct {
 	ProblemSince            *time.Time        `json:"problemSince"`
 	BackupFailingSince      *time.Time        `json:"backupFailingSince"`
 	LastDailyBackupAt       *time.Time        `json:"lastDailyBackupAt"`
+	SavedStatus             *string           `json:"savedStatus"`
 }
 
 type PlacementObservation struct {

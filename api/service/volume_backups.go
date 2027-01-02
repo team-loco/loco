@@ -75,17 +75,10 @@ func (s *ResourceServer) ListVolumeBackups(
 	if err != nil {
 		return nil, err
 	}
-	// A report that changes nothing is not stored, and a cluster that is gone has no heartbeat.
-	reportedAt := row.LastHeartbeat
-	switch {
-	case reportedAt == nil:
-		reportedAt = row.ReportedAt
-	case row.ReportedAt != nil && row.ReportedAt.After(*reportedAt):
-		reportedAt = row.ReportedAt
-	}
 	return &resourcev1.ListVolumeBackupsResponse{
-		Enabled: row.Enabled, Backups: backups, RegionReportedAt: optionalTimestamp(reportedAt),
-		RequestedAt: optionalTimestamp(pendingBackupRequest(row.RequestedAt)),
+		Enabled: row.Enabled, Backups: backups,
+		RegionReportedAt: optionalTimestamp(lastHeard(row.ReportedAt, row.LastHeartbeat)),
+		RequestedAt:      optionalTimestamp(pendingBackupRequest(row.RequestedAt)),
 	}, nil
 }
 

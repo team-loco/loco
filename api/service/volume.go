@@ -308,6 +308,12 @@ func (s *ResourceServer) RestoreVolume(
 		}); restoreErr != nil {
 			return fmt.Errorf("restore volume: %w", restoreErr)
 		}
+		// A problem reported during the deletion was not recorded.
+		if forgetErr := qtx.ForgetSavedStatus(ctx, genDb.ForgetSavedStatusParams{
+			ResourceID: target.resource.ID, EnvironmentID: target.env.ID,
+		}); forgetErr != nil {
+			return fmt.Errorf("forget saved volume status: %w", forgetErr)
+		}
 		if statusErr := recordRegionStatuses(ctx, tx, target.resource.ID, s.clusterSilentAfter); statusErr != nil {
 			return statusErr
 		}
