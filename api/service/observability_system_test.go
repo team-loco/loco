@@ -41,7 +41,7 @@ func systemResource(component, cluster string) map[string]string {
 		workspaceAttribute:     systemtenant.WorkspaceID,
 		retentionAttribute:     "1",
 		systemServiceAttribute: component,
-		"loco.cluster.id":      cluster,
+		syncClusterIDAttr:      cluster,
 	}
 }
 

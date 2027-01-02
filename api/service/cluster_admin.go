@@ -291,6 +291,19 @@ func (s *ClusterAdminServer) ListClusters(
 }
 
 func volumePoolsProto(stored []byte) ([]*clusterv1.VolumePool, error) {
+	pools, err := storedVolumePools(stored)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]*clusterv1.VolumePool, len(pools))
+	for i, pool := range pools {
+		result[i] = volumePoolProto(pool)
+	}
+	return result, nil
+}
+
+// storedVolumePools decodes what reportedVolumePools stored, and is empty for a cluster that reported no pools.
+func storedVolumePools(stored []byte) ([]capacity.VolumePool, error) {
 	if stored == nil {
 		return nil, nil
 	}
@@ -298,15 +311,14 @@ func volumePoolsProto(stored []byte) ([]*clusterv1.VolumePool, error) {
 	if err := json.Unmarshal(stored, &pools); err != nil {
 		return nil, fmt.Errorf("decode volume pools: %w", err)
 	}
-	result := make([]*clusterv1.VolumePool, 0, len(pools))
-	for _, pool := range pools {
-		result = append(result, &clusterv1.VolumePool{
-			Server: pool.Server, Name: pool.Name, SizeBytes: pool.Size,
-			PromisedBytes: pool.Promised, UsedBytes: pool.Used, RoomBytes: pool.Room,
-			ReserveBytes: pool.Reserve,
-		})
+	return pools, nil
+}
+
+func volumePoolProto(pool capacity.VolumePool) *clusterv1.VolumePool {
+	return &clusterv1.VolumePool{
+		Server: pool.Server, Name: pool.Name, SizeBytes: pool.Size,
+		PromisedBytes: pool.Promised, UsedBytes: pool.Used, RoomBytes: pool.Room, ReserveBytes: pool.Reserve,
 	}
-	return result, nil
 }
 
 func clusterWorkloads(rows []genDb.ListClusterWorkloadsRow) []*clusterv1.ClusterWorkload {

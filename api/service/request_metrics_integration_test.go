@@ -29,7 +29,7 @@ func TestPathBreakdownLimitReturnsAnActionableError(t *testing.T) {
 		"loco.workspace.id":          f.workspace.String(),
 		"loco.resource.id":           f.resource.String(),
 		"loco.environment.id":        testEnvironmentIDForRequestMetrics,
-		"loco.retention.days":        "1",
+		retentionAttribute:           "1",
 		testTelemetryRegionAttribute: testRegion,
 		"loco.platform.component":    "loco-gateway",
 	}

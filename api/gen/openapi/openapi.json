@@ -965,6 +965,130 @@
         }
       }
     },
+    "/loco.admin.v1.StorageAdminService/ListClusterStorage": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.StorageAdminService"
+        ],
+        "summary": "ListClusterStorage",
+        "description": "ListClusterStorage returns the storage totals of every cluster that is not removed, as last counted.\n ListStorageProblems reads the current state, so the two can differ until the next count.",
+        "operationId": "loco.admin.v1.StorageAdminService.ListClusterStorage",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ListClusterStorageRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ListClusterStorageResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.admin.v1.StorageAdminService/ListStorageProblems": {
+      "post": {
+        "tags": [
+          "loco.admin.v1.StorageAdminService"
+        ],
+        "summary": "ListStorageProblems",
+        "description": "ListStorageProblems lists what is wrong with volumes and buckets, one entry per volume or bucket,\n environment and problem.\n It leaves out a volume that is being deleted and everything of a suspended organization.",
+        "operationId": "loco.admin.v1.StorageAdminService.ListStorageProblems",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.admin.v1.ListStorageProblemsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.admin.v1.ListStorageProblemsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.admin.v1.SystemRoleService/EndSystemElevation": {
       "post": {
         "tags": [
@@ -13153,6 +13277,152 @@
         ],
         "description": "Any JSON value: `null`, number, string, boolean, array, or object."
       },
+      "loco.admin.v1.ClusterStorage": {
+        "type": "object",
+        "properties": {
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id"
+          },
+          "clusterName": {
+            "type": "string",
+            "title": "cluster_name"
+          },
+          "region": {
+            "type": "string",
+            "title": "region"
+          },
+          "volumesEnabled": {
+            "type": "boolean",
+            "title": "volumes_enabled",
+            "description": "Whether the cluster has storage for volumes, and whether it backs them up."
+          },
+          "backupsEnabled": {
+            "type": "boolean",
+            "title": "backups_enabled"
+          },
+          "volumeCount": {
+            "type": "string",
+            "title": "volume_count",
+            "format": "int64",
+            "description": "The volumes the cluster holds and the size of their disks together."
+          },
+          "volumeBytes": {
+            "type": "string",
+            "title": "volume_bytes",
+            "format": "int64"
+          },
+          "failingBackupCount": {
+            "type": "string",
+            "title": "failing_backup_count",
+            "format": "int64"
+          },
+          "overdueBackupCount": {
+            "type": "string",
+            "title": "overdue_backup_count",
+            "format": "int64"
+          },
+          "bucketCount": {
+            "type": "string",
+            "title": "bucket_count",
+            "format": "int64"
+          },
+          "problemCount": {
+            "type": "string",
+            "title": "problem_count",
+            "format": "int64",
+            "description": "The entries ListStorageProblems has for the cluster, of every type."
+          },
+          "objectStore": {
+            "title": "object_store",
+            "description": "Unset when the cluster runs no object store.",
+            "$ref": "#/components/schemas/loco.admin.v1.ObjectStore"
+          },
+          "silentSince": {
+            "title": "silent_since",
+            "description": "When the cluster was last heard from; unset while it reports.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "volumePools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.admin.v1.ClusterVolumePool"
+            },
+            "title": "volume_pools",
+            "description": "The pools of the cluster's servers, those with a warning first; empty for storage that takes a volume's full\n size at once, and for a cluster without a pool."
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.admin.v1.ClusterStorageWarning"
+            },
+            "title": "warnings",
+            "description": "What is wrong with the cluster's storage itself, at most one entry per type. Each type has an alert on the\n same condition. Of a silent cluster, they are what it last reported, and its alerts neither start nor end."
+          },
+          "countedAt": {
+            "title": "counted_at",
+            "description": "When Loco last counted the cluster's volumes, buckets and problems. Unset before its first count, when every\n count is 0. Loco counts once a minute; an older time means that its counts fail.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "ClusterStorage",
+        "additionalProperties": false,
+        "description": "ClusterStorage is the totals of one cluster."
+      },
+      "loco.admin.v1.ClusterStorageWarning": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "title": "type",
+            "$ref": "#/components/schemas/loco.admin.v1.ClusterStorageWarningType"
+          },
+          "count": {
+            "type": "integer",
+            "title": "count",
+            "format": "int32",
+            "description": "How many servers a warning about pools counts, 0 when no server can hold a pool; 1 for the other types."
+          }
+        },
+        "title": "ClusterStorageWarning",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ClusterStorageWarningType": {
+        "type": "string",
+        "title": "ClusterStorageWarningType",
+        "enum": [
+          "CLUSTER_STORAGE_WARNING_TYPE_UNSPECIFIED",
+          "CLUSTER_STORAGE_WARNING_TYPE_POOL_NEAR_FULL",
+          "CLUSTER_STORAGE_WARNING_TYPE_POOL_OVERPROMISED",
+          "CLUSTER_STORAGE_WARNING_TYPE_POOL_MISSING",
+          "CLUSTER_STORAGE_WARNING_TYPE_BACKUPS_OFF",
+          "CLUSTER_STORAGE_WARNING_TYPE_OBJECT_STORE_DOWN",
+          "CLUSTER_STORAGE_WARNING_TYPE_OBJECT_STORE_DEGRADED",
+          "CLUSTER_STORAGE_WARNING_TYPE_OBJECT_STORE_NEAR_FULL",
+          "CLUSTER_STORAGE_WARNING_TYPE_COUNT_STALE"
+        ]
+      },
+      "loco.admin.v1.ClusterVolumePool": {
+        "type": "object",
+        "properties": {
+          "pool": {
+            "title": "pool",
+            "$ref": "#/components/schemas/loco.cluster.v1.VolumePool"
+          },
+          "nearFull": {
+            "type": "boolean",
+            "title": "near_full",
+            "description": "The files in the pool take the share of its size at which Loco alerts."
+          },
+          "overpromised": {
+            "type": "boolean",
+            "title": "overpromised",
+            "description": "The volumes may grow past what the pool holds outside its reserve."
+          }
+        },
+        "title": "ClusterVolumePool",
+        "additionalProperties": false,
+        "description": "ClusterVolumePool is one server's pool and what Loco alerts on about it."
+      },
       "loco.admin.v1.EndSystemElevationRequest": {
         "type": "object",
         "title": "EndSystemElevationRequest",
@@ -13419,6 +13689,30 @@
         "title": "ListAuditResponse",
         "additionalProperties": false
       },
+      "loco.admin.v1.ListClusterStorageRequest": {
+        "type": "object",
+        "title": "ListClusterStorageRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListClusterStorageResponse": {
+        "type": "object",
+        "properties": {
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.admin.v1.ClusterStorage"
+            },
+            "title": "clusters"
+          },
+          "objectStoreMetricsUnavailable": {
+            "type": "boolean",
+            "title": "object_store_metrics_unavailable",
+            "description": "Loco could not read the object stores' metrics, so every object_store is empty."
+          }
+        },
+        "title": "ListClusterStorageResponse",
+        "additionalProperties": false
+      },
       "loco.admin.v1.ListEventsRequest": {
         "type": "object",
         "properties": {
@@ -13673,6 +13967,97 @@
         "title": "ListOrgsResponse",
         "additionalProperties": false
       },
+      "loco.admin.v1.ListStorageProblemsRequest": {
+        "type": "object",
+        "properties": {
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32",
+            "description": "default: 50, max: 200"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 1024,
+            "description": "next_page_token from the previous page, with the same order; empty for the first page."
+          },
+          "clusterId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "cluster_id",
+            "description": "Only this cluster's; empty for every cluster."
+          },
+          "kind": {
+            "title": "kind",
+            "$ref": "#/components/schemas/loco.admin.v1.StorageKind"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.admin.v1.StorageProblemType"
+            },
+            "title": "types",
+            "maxItems": 20,
+            "description": "Only these types; empty for every type."
+          },
+          "query": {
+            "type": "string",
+            "title": "query",
+            "maxLength": 200,
+            "description": "Matches part of the name of the volume or bucket, its organization or its workspace, ignoring case."
+          },
+          "orderBy": {
+            "title": "order_by",
+            "$ref": "#/components/schemas/loco.admin.v1.StorageProblemOrder"
+          },
+          "descending": {
+            "type": "boolean",
+            "title": "descending"
+          },
+          "includeTotalCount": {
+            "type": "boolean",
+            "title": "include_total_count",
+            "description": "Sets total_count in the response."
+          }
+        },
+        "title": "ListStorageProblemsRequest",
+        "additionalProperties": false
+      },
+      "loco.admin.v1.ListStorageProblemsResponse": {
+        "type": "object",
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.admin.v1.StorageProblem"
+            },
+            "title": "problems"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "Empty on the last page."
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "total_count",
+            "format": "int32",
+            "description": "The problems the filters match, ignoring page_token; set when include_total_count is. Exact up to 10,000;\n 10,001 means more than 10,000."
+          }
+        },
+        "title": "ListStorageProblemsResponse",
+        "additionalProperties": false
+      },
       "loco.admin.v1.ListSystemRolesRequest": {
         "type": "object",
         "title": "ListSystemRolesRequest",
@@ -13768,6 +14153,74 @@
         },
         "title": "ListUsersResponse",
         "additionalProperties": false
+      },
+      "loco.admin.v1.ObjectStore": {
+        "type": "object",
+        "properties": {
+          "sizeBytes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "size_bytes",
+            "format": "int64",
+            "description": "What the store can hold after its redundancy, and what of it is in use. Unset without metrics of the last\n three hours."
+          },
+          "usedBytes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "used_bytes",
+            "format": "int64"
+          },
+          "offlineDiskCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "title": "offline_disk_count",
+            "format": "int32",
+            "description": "The disks the store cannot reach."
+          },
+          "measuredAt": {
+            "title": "measured_at",
+            "description": "When the newest metrics were measured; unset when there are none.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "state": {
+            "title": "state",
+            "$ref": "#/components/schemas/loco.admin.v1.ObjectStoreState"
+          },
+          "readyPodCount": {
+            "type": "integer",
+            "title": "ready_pod_count",
+            "format": "int32"
+          },
+          "desiredPodCount": {
+            "type": "integer",
+            "title": "desired_pod_count",
+            "format": "int32"
+          },
+          "nearFull": {
+            "type": "boolean",
+            "title": "near_full",
+            "description": "The store's use reached the share of its size at which Loco alerts. False while the store is down."
+          }
+        },
+        "title": "ObjectStore",
+        "additionalProperties": false,
+        "description": "ObjectStore is the state of a cluster's shared store for buckets, from its newest metrics."
+      },
+      "loco.admin.v1.ObjectStoreState": {
+        "type": "string",
+        "title": "ObjectStoreState",
+        "enum": [
+          "OBJECT_STORE_STATE_UNSPECIFIED",
+          "OBJECT_STORE_STATE_OK",
+          "OBJECT_STORE_STATE_DEGRADED",
+          "OBJECT_STORE_STATE_DOWN"
+        ]
       },
       "loco.admin.v1.QueryLogBucketsRequest": {
         "type": "object",
@@ -14071,6 +14524,120 @@
         },
         "title": "StartSystemElevationResponse",
         "additionalProperties": false
+      },
+      "loco.admin.v1.StorageKind": {
+        "type": "string",
+        "title": "StorageKind",
+        "enum": [
+          "STORAGE_KIND_UNSPECIFIED",
+          "STORAGE_KIND_VOLUME",
+          "STORAGE_KIND_BUCKET"
+        ]
+      },
+      "loco.admin.v1.StorageProblem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "title": "type",
+            "$ref": "#/components/schemas/loco.admin.v1.StorageProblemType"
+          },
+          "kind": {
+            "title": "kind",
+            "$ref": "#/components/schemas/loco.admin.v1.StorageKind"
+          },
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
+          "name": {
+            "type": "string",
+            "title": "name"
+          },
+          "orgId": {
+            "type": "string",
+            "title": "org_id"
+          },
+          "orgName": {
+            "type": "string",
+            "title": "org_name"
+          },
+          "workspaceId": {
+            "type": "string",
+            "title": "workspace_id"
+          },
+          "workspaceName": {
+            "type": "string",
+            "title": "workspace_name"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id"
+          },
+          "environmentName": {
+            "type": "string",
+            "title": "environment_name"
+          },
+          "clusterId": {
+            "type": "string",
+            "title": "cluster_id"
+          },
+          "clusterName": {
+            "type": "string",
+            "title": "cluster_name"
+          },
+          "region": {
+            "type": "string",
+            "title": "region"
+          },
+          "message": {
+            "type": "string",
+            "title": "message",
+            "description": "What is wrong, in one sentence."
+          },
+          "detail": {
+            "type": "string",
+            "title": "detail",
+            "description": "The cause as the cluster reported it; empty when it gave none."
+          },
+          "since": {
+            "title": "since",
+            "description": "When the problem began. For BACKUP_OVERDUE, the latest of the last daily backup, or the first disk of a volume\n that has none, and the time the cluster began to make backups.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "clusterSilentSince": {
+            "title": "cluster_silent_since",
+            "description": "When the cluster was last heard from; unset while it reports. The problem is as old as that report.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "StorageProblem",
+        "additionalProperties": false,
+        "description": "StorageProblem is one problem of one volume or bucket, as its cluster last reported it."
+      },
+      "loco.admin.v1.StorageProblemOrder": {
+        "type": "string",
+        "title": "StorageProblemOrder",
+        "enum": [
+          "STORAGE_PROBLEM_ORDER_UNSPECIFIED",
+          "STORAGE_PROBLEM_ORDER_NAME",
+          "STORAGE_PROBLEM_ORDER_ORGANIZATION"
+        ]
+      },
+      "loco.admin.v1.StorageProblemType": {
+        "type": "string",
+        "title": "StorageProblemType",
+        "enum": [
+          "STORAGE_PROBLEM_TYPE_UNSPECIFIED",
+          "STORAGE_PROBLEM_TYPE_VOLUME_LOST",
+          "STORAGE_PROBLEM_TYPE_VOLUME_NOT_CREATED",
+          "STORAGE_PROBLEM_TYPE_VOLUME_NOT_UPDATED",
+          "STORAGE_PROBLEM_TYPE_VOLUME_UNREACHABLE",
+          "STORAGE_PROBLEM_TYPE_RESTORE_FAILED",
+          "STORAGE_PROBLEM_TYPE_BACKUP_FAILED",
+          "STORAGE_PROBLEM_TYPE_BACKUP_OVERDUE",
+          "STORAGE_PROBLEM_TYPE_BUCKET_NOT_READY"
+        ],
+        "description": "StorageProblemType is what is wrong with a volume or bucket."
       },
       "loco.admin.v1.SuspendOrgRequest": {
         "type": "object",
@@ -32417,6 +32984,17 @@
       "description": "SecretAdminService holds installation-only secret operations."
     },
     {
+      "name": "loco.cluster.v1.ClusterAdminService"
+    },
+    {
+      "name": "loco.cluster.v1.RegionAdminService",
+      "description": "RegionAdminService lists the regions clusters run in. A region is the region code its clusters\n carry; CreateCluster builds new codes."
+    },
+    {
+      "name": "loco.admin.v1.StorageAdminService",
+      "description": "StorageAdminService shows the state of the installation's volumes, backups and buckets. Every RPC requires\n system read, and none returns a file name, an object name or a key."
+    },
+    {
       "name": "loco.token.v1.TokenService",
       "description": "TokenService manages personal access tokens and fine-grained tokens."
     },
@@ -32427,13 +33005,6 @@
     {
       "name": "loco.admin.v1.UserAdminService",
       "description": "UserAdminService holds installation-only user operations."
-    },
-    {
-      "name": "loco.cluster.v1.ClusterAdminService"
-    },
-    {
-      "name": "loco.cluster.v1.RegionAdminService",
-      "description": "RegionAdminService lists the regions clusters run in. A region is the region code its clusters\n carry; CreateCluster builds new codes."
     },
     {
       "name": "loco.agent.v1.AgentService",

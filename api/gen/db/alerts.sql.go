@@ -110,21 +110,37 @@ func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
 }
 
 const listClusterStorage = `-- name: ListClusterStorage :many
-SELECT c.id, c.created_at, COALESCE(s.backups_off, false)::boolean AS backups_off, s.problems, s.counted_at
+SELECT c.id, c.created_at, c.name, c.region, c.volumes, c.volume_backups, c.object_store, h.silent_since, h.volume_pools,
+       COALESCE(s.volumes, 0)::bigint AS volume_count, (COALESCE(s.volume_gib, 0) * 1073741824)::bigint AS volume_bytes,
+       COALESCE(s.buckets, 0)::bigint AS bucket_count, COALESCE(s.backups_off, false)::boolean AS backups_off,
+       s.problems, s.counted_at
 FROM clusters c
+LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
 LEFT JOIN cluster_storage s ON s.cluster_id = c.id
 WHERE c.removed_at IS NULL
+ORDER BY c.region, c.name, c.id
 `
 
 type ListClusterStorageRow struct {
-	ID         uuid.UUID  `json:"id"`
-	CreatedAt  time.Time  `json:"createdAt"`
-	BackupsOff bool       `json:"backupsOff"`
-	Problems   []byte     `json:"problems"`
-	CountedAt  *time.Time `json:"countedAt"`
+	ID            uuid.UUID  `json:"id"`
+	CreatedAt     time.Time  `json:"createdAt"`
+	Name          string     `json:"name"`
+	Region        string     `json:"region"`
+	Volumes       bool       `json:"volumes"`
+	VolumeBackups bool       `json:"volumeBackups"`
+	ObjectStore   bool       `json:"objectStore"`
+	SilentSince   *time.Time `json:"silentSince"`
+	VolumePools   []byte     `json:"volumePools"`
+	VolumeCount   int64      `json:"volumeCount"`
+	VolumeBytes   int64      `json:"volumeBytes"`
+	BucketCount   int64      `json:"bucketCount"`
+	BackupsOff    bool       `json:"backupsOff"`
+	Problems      []byte     `json:"problems"`
+	CountedAt     *time.Time `json:"countedAt"`
 }
 
-// The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
+// The last count of every cluster that is not removed, by region and name. Before the first count,
+// counted_at is NULL, problems NULL or empty, and every count 0.
 func (q *Queries) ListClusterStorage(ctx context.Context) ([]ListClusterStorageRow, error) {
 	rows, err := q.db.Query(ctx, listClusterStorage)
 	if err != nil {
@@ -137,6 +153,16 @@ func (q *Queries) ListClusterStorage(ctx context.Context) ([]ListClusterStorageR
 		if err := rows.Scan(
 			&i.ID,
 			&i.CreatedAt,
+			&i.Name,
+			&i.Region,
+			&i.Volumes,
+			&i.VolumeBackups,
+			&i.ObjectStore,
+			&i.SilentSince,
+			&i.VolumePools,
+			&i.VolumeCount,
+			&i.VolumeBytes,
+			&i.BucketCount,
 			&i.BackupsOff,
 			&i.Problems,
 			&i.CountedAt,

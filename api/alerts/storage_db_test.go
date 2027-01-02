@@ -429,6 +429,28 @@ func TestAFullObjectStoreThatGoesDownStaysNearFull(t *testing.T) {
 	f.assertDelivered(t, "alert.firing", "alert.resolved")
 }
 
+func TestAnObjectStoreWithoutPodMetricsKeepsItsAlert(t *testing.T) {
+	f := newFixture(t)
+	e := withClickHouse(t, f)
+	e.rules = slices.DeleteFunc(e.ruleList(), func(r rule) bool { return r.name != ruleStoreDown })
+	cluster := registerClusters(t, f, 1)[0]
+	start := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	for steps, metrics := range []map[string]float64{
+		{metricDesiredPods: 2, metricReadyPods: 0, metricStoreSize: 100, metricStoreFree: 90},
+		{metricDesiredPods: 2, metricReadyPods: 0},
+		{},
+		{},
+		{},
+	} {
+		at := start.Add(time.Duration(steps) * 2 * testPendingFor)
+		storeObjectStore(t, e, cluster, at, metrics)
+		if err := e.Evaluate(t.Context(), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.assertDelivered(t, "alert.firing")
+}
+
 // storeObjectStore writes what the two pods of a cluster's object store and its StatefulSet report.
 func storeObjectStore(t *testing.T, e *Evaluator, cluster string, at time.Time, metrics map[string]float64) {
 	t.Helper()

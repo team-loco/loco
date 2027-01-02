@@ -1,0 +1,218 @@
+syntax = "proto3";
+
+package loco.admin.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "loco/cluster/v1/cluster.proto";
+
+option go_package = "github.com/team-loco/loco/gen/go/loco/admin/v1;adminv1";
+
+// StorageAdminService shows the state of the installation's volumes, backups and buckets. Every RPC requires
+// system read, and none returns a file name, an object name or a key.
+service StorageAdminService {
+  // ListStorageProblems lists what is wrong with volumes and buckets, one entry per volume or bucket,
+  // environment and problem.
+  // It leaves out a volume that is being deleted and everything of a suspended organization.
+  rpc ListStorageProblems(ListStorageProblemsRequest) returns (ListStorageProblemsResponse);
+  // ListClusterStorage returns the storage totals of every cluster that is not removed, as last counted.
+  // ListStorageProblems reads the current state, so the two can differ until the next count.
+  rpc ListClusterStorage(ListClusterStorageRequest) returns (ListClusterStorageResponse);
+}
+
+enum StorageKind {
+  STORAGE_KIND_UNSPECIFIED = 0;
+  STORAGE_KIND_VOLUME = 1;
+  STORAGE_KIND_BUCKET = 2;
+}
+
+// StorageProblemType is what is wrong with a volume or bucket.
+enum StorageProblemType {
+  STORAGE_PROBLEM_TYPE_UNSPECIFIED = 0;
+  // The volume had a disk, and it is gone from the cluster with its files.
+  STORAGE_PROBLEM_TYPE_VOLUME_LOST = 1;
+  // The cluster could not set up the volume's first disk.
+  STORAGE_PROBLEM_TYPE_VOLUME_NOT_CREATED = 2;
+  // The volume's disk works, and the cluster could not change it, such as grow it.
+  STORAGE_PROBLEM_TYPE_VOLUME_NOT_UPDATED = 3;
+  // No server can run the service with its volume: the server that holds the disk is down, gone or full.
+  STORAGE_PROBLEM_TYPE_VOLUME_UNREACHABLE = 4;
+  // The new volume still waits for the files of the backup it starts with, and the last attempt failed.
+  STORAGE_PROBLEM_TYPE_RESTORE_FAILED = 5;
+  // The last backup failed, or it succeeded and its temporary disk could not be removed.
+  STORAGE_PROBLEM_TYPE_BACKUP_FAILED = 6;
+  // The volume has files, its cluster makes backups, and none was made for two days, without a reported failure.
+  STORAGE_PROBLEM_TYPE_BACKUP_OVERDUE = 7;
+  // The cluster could not set up the bucket or its keys.
+  STORAGE_PROBLEM_TYPE_BUCKET_NOT_READY = 8;
+}
+
+// StorageProblem is one problem of one volume or bucket, as its cluster last reported it.
+message StorageProblem {
+  StorageProblemType type = 1;
+  StorageKind kind = 2;
+  string resource_id = 3;
+  string name = 4;
+  string org_id = 5;
+  string org_name = 6;
+  string workspace_id = 7;
+  string workspace_name = 8;
+  string environment_id = 9;
+  string environment_name = 10;
+  string cluster_id = 11;
+  string cluster_name = 12;
+  string region = 13;
+  // What is wrong, in one sentence.
+  string message = 14;
+  // The cause as the cluster reported it; empty when it gave none.
+  string detail = 15;
+  // When the problem began. For BACKUP_OVERDUE, the latest of the last daily backup, or the first disk of a volume
+  // that has none, and the time the cluster began to make backups.
+  google.protobuf.Timestamp since = 16;
+  // When the cluster was last heard from; unset while it reports. The problem is as old as that report.
+  google.protobuf.Timestamp cluster_silent_since = 17;
+}
+
+enum StorageProblemOrder {
+  // since
+  STORAGE_PROBLEM_ORDER_UNSPECIFIED = 0;
+  STORAGE_PROBLEM_ORDER_NAME = 1;
+  STORAGE_PROBLEM_ORDER_ORGANIZATION = 2;
+}
+
+message ListStorageProblemsRequest {
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  // next_page_token from the previous page, with the same order; empty for the first page.
+  string page_token = 2 [(buf.validate.field).string.max_len = 1024];
+  // Only this cluster's; empty for every cluster.
+  string cluster_id = 3 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  StorageKind kind = 4 [(buf.validate.field).enum.defined_only = true];
+  // Only these types; empty for every type.
+  repeated StorageProblemType types = 5 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.enum = {
+      defined_only: true
+      not_in: [0]
+    }
+  ];
+  // Matches part of the name of the volume or bucket, its organization or its workspace, ignoring case.
+  string query = 6 [(buf.validate.field).string.max_len = 200];
+  StorageProblemOrder order_by = 7 [(buf.validate.field).enum.defined_only = true];
+  bool descending = 8;
+  // Sets total_count in the response.
+  bool include_total_count = 9;
+}
+
+message ListStorageProblemsResponse {
+  repeated StorageProblem problems = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+  // The problems the filters match, ignoring page_token; set when include_total_count is. Exact up to 10,000;
+  // 10,001 means more than 10,000.
+  int32 total_count = 3;
+}
+
+// ClusterStorage is the totals of one cluster.
+message ClusterStorage {
+  string cluster_id = 1;
+  string cluster_name = 2;
+  string region = 3;
+  // Whether the cluster has storage for volumes, and whether it backs them up.
+  bool volumes_enabled = 4;
+  bool backups_enabled = 5;
+  // The volumes the cluster holds and the size of their disks together.
+  int64 volume_count = 6;
+  int64 volume_bytes = 7;
+  int64 failing_backup_count = 8;
+  int64 overdue_backup_count = 9;
+  int64 bucket_count = 10;
+  // The entries ListStorageProblems has for the cluster, of every type.
+  int64 problem_count = 11;
+  // Unset when the cluster runs no object store.
+  ObjectStore object_store = 12;
+  // When the cluster was last heard from; unset while it reports.
+  google.protobuf.Timestamp silent_since = 13;
+  // The pools of the cluster's servers, those with a warning first; empty for storage that takes a volume's full
+  // size at once, and for a cluster without a pool.
+  repeated ClusterVolumePool volume_pools = 14;
+  // What is wrong with the cluster's storage itself, at most one entry per type. Each type has an alert on the
+  // same condition. Of a silent cluster, they are what it last reported, and its alerts neither start nor end.
+  repeated ClusterStorageWarning warnings = 15;
+  // When Loco last counted the cluster's volumes, buckets and problems. Unset before its first count, when every
+  // count is 0. Loco counts once a minute; an older time means that its counts fail.
+  google.protobuf.Timestamp counted_at = 16;
+}
+
+enum ClusterStorageWarningType {
+  CLUSTER_STORAGE_WARNING_TYPE_UNSPECIFIED = 0;
+  // The files in a server's pool take the share of its size at which Loco alerts.
+  CLUSTER_STORAGE_WARNING_TYPE_POOL_NEAR_FULL = 1;
+  // The volumes of a server may grow past what its pool holds outside its reserve.
+  CLUSTER_STORAGE_WARNING_TYPE_POOL_OVERPROMISED = 2;
+  // A server reports no pool, or no server of a cluster whose volumes share pools can hold one.
+  CLUSTER_STORAGE_WARNING_TYPE_POOL_MISSING = 3;
+  // The cluster holds volumes and makes no backups.
+  CLUSTER_STORAGE_WARNING_TYPE_BACKUPS_OFF = 4;
+  CLUSTER_STORAGE_WARNING_TYPE_OBJECT_STORE_DOWN = 5;
+  CLUSTER_STORAGE_WARNING_TYPE_OBJECT_STORE_DEGRADED = 6;
+  // The files in the object store take the share of its size at which Loco alerts.
+  CLUSTER_STORAGE_WARNING_TYPE_OBJECT_STORE_NEAR_FULL = 7;
+  // Loco has not counted the cluster's volumes, buckets and problems for ten minutes.
+  CLUSTER_STORAGE_WARNING_TYPE_COUNT_STALE = 8;
+}
+
+message ClusterStorageWarning {
+  ClusterStorageWarningType type = 1;
+  // How many servers a warning about pools counts, 0 when no server can hold a pool; 1 for the other types.
+  int32 count = 2;
+}
+
+// ClusterVolumePool is one server's pool and what Loco alerts on about it.
+message ClusterVolumePool {
+  loco.cluster.v1.VolumePool pool = 1;
+  // The files in the pool take the share of its size at which Loco alerts.
+  bool near_full = 2;
+  // The volumes may grow past what the pool holds outside its reserve.
+  bool overpromised = 3;
+}
+
+enum ObjectStoreState {
+  // Nothing recent says how many pods are ready, or Loco could not read the metrics.
+  OBJECT_STORE_STATE_UNSPECIFIED = 0;
+  OBJECT_STORE_STATE_OK = 1;
+  // The store works without some of its pods or disks.
+  OBJECT_STORE_STATE_DEGRADED = 2;
+  // The store has no ready pod, or cannot store an object.
+  OBJECT_STORE_STATE_DOWN = 3;
+}
+
+// ObjectStore is the state of a cluster's shared store for buckets, from its newest metrics.
+message ObjectStore {
+  // What the store can hold after its redundancy, and what of it is in use. Unset without metrics of the last
+  // three hours.
+  optional int64 size_bytes = 1;
+  optional int64 used_bytes = 2;
+  // The disks the store cannot reach.
+  optional int32 offline_disk_count = 3;
+  // When the newest metrics were measured; unset when there are none.
+  google.protobuf.Timestamp measured_at = 4;
+  ObjectStoreState state = 5;
+  int32 ready_pod_count = 6;
+  int32 desired_pod_count = 7;
+  // The store's use reached the share of its size at which Loco alerts. False while the store is down.
+  bool near_full = 8;
+}
+
+message ListClusterStorageRequest {}
+
+message ListClusterStorageResponse {
+  repeated ClusterStorage clusters = 1;
+  // Loco could not read the object stores' metrics, so every object_store is empty.
+  bool object_store_metrics_unavailable = 2;
+}

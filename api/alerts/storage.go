@@ -5,17 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/capacity"
 	"github.com/team-loco/loco/api/storagecount"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 )
-
-// storeWindow is how old an object store's newest metrics may be: three of the longest interval the worker chart
-// takes for objectStore.metricsIntervalSeconds.
-const storeWindow = 3 * time.Hour
 
 // The words for what an alert counts.
 const (
@@ -157,14 +152,24 @@ func volumesWithoutBackups(_ context.Context, ev evaluation) ([]sample, error) {
 	})
 }
 
+// VolumePoolNearFull reports whether the files in a pool take the share of it at which Loco alerts.
+func (c Config) VolumePoolNearFull(pool capacity.VolumePool) bool {
+	return pool.UsedShare() >= share(c.VolumePoolPercent)
+}
+
+// ObjectStoreNearFull reports whether the files in a store take the share of it at which Loco alerts.
+func (c Config) ObjectStoreNearFull(store chClient.ObjectStore) bool {
+	used, known := store.UsedShare()
+	return known && used >= share(c.ObjectStorePercent)
+}
+
 func (e *Evaluator) volumePoolsNearFull(_ context.Context, ev evaluation) ([]sample, error) {
 	return volumePools(
 		ev,
 		"A volume pool is nearly full",
 		"%.0f%% full",
 		func(pool capacity.VolumePool) (float64, bool) {
-			used := float64(pool.Used) / float64(pool.Size)
-			return used, used >= share(e.cfg.VolumePoolPercent)
+			return pool.UsedShare(), e.cfg.VolumePoolNearFull(pool)
 		},
 	)
 }
@@ -174,8 +179,7 @@ func (e *Evaluator) volumePoolsNearFull(_ context.Context, ev evaluation) ([]sam
 func volumePoolsOverpromised(_ context.Context, ev evaluation) ([]sample, error) {
 	return volumePools(ev, "The volumes' sizes exceed the volume pool", "%.0f%% promised",
 		func(pool capacity.VolumePool) (float64, bool) {
-			promised := float64(pool.Promised) / float64(max(pool.Size-pool.Reserve, 1))
-			return promised, promised > 1
+			return pool.PromisedShare(), pool.Overpromised()
 		})
 }
 
@@ -265,7 +269,10 @@ func reportedPools(row genDb.ListAdminClustersRow) ([]capacity.VolumePool, error
 // objectStoresDown holds for each object store without a ready pod, or that reports it can store nothing.
 func (*Evaluator) objectStoresDown(_ context.Context, ev evaluation) ([]sample, error) {
 	return objectStores(ev, func(store chClient.ObjectStore, cluster string) *sample {
-		if !store.Down() {
+		if store.State() == chClient.ObjectStoreUnknown {
+			return &sample{unknown: true}
+		}
+		if store.State() != chClient.ObjectStoreDown {
 			return nil
 		}
 		return &sample{
@@ -279,8 +286,10 @@ func (*Evaluator) objectStoresDown(_ context.Context, ev evaluation) ([]sample, 
 // objectStoresDegraded holds for each object store that works without some of its pods or disks.
 func (*Evaluator) objectStoresDegraded(_ context.Context, ev evaluation) ([]sample, error) {
 	return objectStores(ev, func(store chClient.ObjectStore, cluster string) *sample {
-		missing := store.ReadyPods < store.DesiredPods || store.OfflineDisks > 0
-		if store.Down() || !missing {
+		if store.State() == chClient.ObjectStoreUnknown {
+			return &sample{unknown: true}
+		}
+		if store.State() != chClient.ObjectStoreDegraded {
 			return nil
 		}
 		return &sample{
@@ -294,11 +303,11 @@ func (*Evaluator) objectStoresDegraded(_ context.Context, ev evaluation) ([]samp
 // objectStoresNearFull cannot tell for a store that is down or has not measured its size.
 func (e *Evaluator) objectStoresNearFull(_ context.Context, ev evaluation) ([]sample, error) {
 	return objectStores(ev, func(store chClient.ObjectStore, cluster string) *sample {
-		if store.Down() || store.SizeBytes == 0 {
+		used, known := store.UsedShare()
+		if !known {
 			return &sample{unknown: true}
 		}
-		used := float64(store.UsedBytes) / float64(store.SizeBytes)
-		if used < share(e.cfg.ObjectStorePercent) {
+		if !e.cfg.ObjectStoreNearFull(store) {
 			return nil
 		}
 		return &sample{

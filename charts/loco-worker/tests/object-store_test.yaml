@@ -587,6 +587,24 @@ tests:
           errorPattern: "global.region to be one DNS label"
         template: templates/object-store.yaml
 
+  - it: reports the store's metrics at most an hour apart
+    template: templates/object-store.yaml
+    documentSelector: {path: kind, value: StatefulSet}
+    set:
+      global.platformTelemetry.enabled: true
+      objectStore.metricsIntervalSeconds: 3600
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: RUSTFS_OBS_METER_INTERVAL, value: "3600"}
+
+  - it: refuses an hour and a second between the store's metrics
+    set:
+      objectStore.metricsIntervalSeconds: 3601
+    asserts:
+      - failedTemplate:
+          errorPattern: "/objectStore/metricsIntervalSeconds"
+
   - it: tells the controller where the pool is
     template: templates/controller/deployment.yaml
     asserts:

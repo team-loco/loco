@@ -70,7 +70,9 @@ The ClickHouse user the API reads with needs `SELECT` on `system.metric_log` for
 
 The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. They leave out volumes that are being deleted and suspended organizations. One API replica counts each cluster once a minute. When a cluster's last count is older than ten minutes, these alerts neither start nor end there, and [`StorageCountStale`](#storagecountstale) fires. `VolumeBackupsOff` names only the cluster, and its value is always 1.
 
-The two pool alerts give the number of servers and name the worst pool. Their value is that pool's share.
+`VolumePoolNearFull` and `VolumePoolOverpromised` give the number of servers and name the worst pool. Their value is that pool's share. The value of `VolumePoolMissing` is the number of servers without a pool, 0 when no server can hold one.
+
+`loco.admin.v1.StorageAdminService.ListStorageProblems` lists every volume and bucket with a problem, and `ListClusterStorage` the totals of each cluster, which one API replica counts once a minute, with a warning while the condition of a pool, object store or backups-off rule holds. A warning can differ from its alert while the cluster is silent: the alert does not change until the cluster reports again. Both need the system read role.
 
 ## Volume and bucket alerts
 

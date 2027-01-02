@@ -331,6 +331,7 @@ type deps struct {
 	auth          *service.AuthServer
 	event         *service.EventServer
 	eventAdmin    *service.EventAdminServer
+	storageAdmin  *service.StorageAdminServer
 	audit         *service.AuditServer
 	webhook       *service.WebhookServer
 	org           *service.OrgServer
@@ -618,13 +619,14 @@ func newDeps(
 			ac.Agent.JoinTokenMaxTTL,
 			ac.HeartbeatInterval, clickhouse,
 		),
-		regionAdmin: service.NewRegionAdminServer(queries),
-		systemRole:  service.NewSystemRoleServer(pool, queries),
-		user:        service.NewUserServer(pool, queries, machine, ac.DeploymentMode),
-		auth:        authServiceHandler,
-		event:       service.NewEventServer(pool, queries),
-		eventAdmin:  service.NewEventAdminServer(pool, queries),
-		audit:       service.NewAuditServer(pool, queries),
+		regionAdmin:  service.NewRegionAdminServer(queries),
+		storageAdmin: service.NewStorageAdminServer(pool, queries, clickhouse, ac.Alerts),
+		systemRole:   service.NewSystemRoleServer(pool, queries),
+		user:         service.NewUserServer(pool, queries, machine, ac.DeploymentMode),
+		auth:         authServiceHandler,
+		event:        service.NewEventServer(pool, queries),
+		eventAdmin:   service.NewEventAdminServer(pool, queries),
+		audit:        service.NewAuditServer(pool, queries),
 		webhook: service.NewWebhookServer(
 			pool, queries, secretKeyProvider, ac.WebhooksAllowPrivate, ac.CountLimits,
 		),
@@ -718,6 +720,7 @@ func registerHandlers(mux *http.ServeMux, baseServer, authenticatedServer *conne
 
 	clusterv1connect.RegisterClusterAdminServiceHandler(authenticatedServer, d.clusterAdmin)
 	clusterv1connect.RegisterRegionAdminServiceHandler(authenticatedServer, d.regionAdmin)
+	adminv1connect.RegisterStorageAdminServiceHandler(authenticatedServer, d.storageAdmin)
 	adminv1connect.RegisterSystemRoleServiceHandler(authenticatedServer, d.systemRole)
 	userv1connect.RegisterUserServiceHandler(authenticatedServer, d.user)
 	adminv1connect.RegisterUserAdminServiceHandler(authenticatedServer, d.user)

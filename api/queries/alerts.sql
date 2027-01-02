@@ -66,8 +66,14 @@ SET volumes = EXCLUDED.volumes, volume_gib = EXCLUDED.volume_gib, buckets = EXCL
     counted_at = EXCLUDED.counted_at;
 
 -- name: ListClusterStorage :many
--- The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
-SELECT c.id, c.created_at, COALESCE(s.backups_off, false)::boolean AS backups_off, s.problems, s.counted_at
+-- The last count of every cluster that is not removed, by region and name. Before the first count,
+-- counted_at is NULL, problems NULL or empty, and every count 0.
+SELECT c.id, c.created_at, c.name, c.region, c.volumes, c.volume_backups, c.object_store, h.silent_since, h.volume_pools,
+       COALESCE(s.volumes, 0)::bigint AS volume_count, (COALESCE(s.volume_gib, 0) * 1073741824)::bigint AS volume_bytes,
+       COALESCE(s.buckets, 0)::bigint AS bucket_count, COALESCE(s.backups_off, false)::boolean AS backups_off,
+       s.problems, s.counted_at
 FROM clusters c
+LEFT JOIN cluster_heartbeats h ON h.cluster_id = c.id
 LEFT JOIN cluster_storage s ON s.cluster_id = c.id
-WHERE c.removed_at IS NULL;
+WHERE c.removed_at IS NULL
+ORDER BY c.region, c.name, c.id;

@@ -18,6 +18,13 @@ const (
 	storeStatefulSet = "loco-object-store"
 )
 
+// How old the newest metrics may be: of the StatefulSet, which reports every minute, and of the store itself, three
+// of the longest interval the worker chart takes for objectStore.metricsIntervalSeconds.
+const (
+	storePodsWindow = 5 * time.Minute
+	storeWindow     = 3 * time.Hour
+)
+
 // ObjectStore is the state of one cluster's object store.
 type ObjectStore struct {
 	// SizeBytes is what the store holds after its redundancy, 0 when it reported none.
@@ -30,19 +37,47 @@ type ObjectStore struct {
 	Unwritable bool
 }
 
-// Down reports whether the store has no ready pod or cannot store an object.
-func (s ObjectStore) Down() bool {
+// ObjectStoreState is how well a store works.
+type ObjectStoreState int
+
+const (
+	// ObjectStoreUnknown is a store that no recent metric says is running.
+	ObjectStoreUnknown ObjectStoreState = iota
+	ObjectStoreOK
+	// ObjectStoreDegraded works without some of its pods or disks.
+	ObjectStoreDegraded
+	// ObjectStoreDown has no ready pod or cannot store an object.
+	ObjectStoreDown
+)
+
+func (s ObjectStore) State() ObjectStoreState {
 	stopped := s.DesiredPods > 0 && s.ReadyPods == 0
-	return stopped || s.Unwritable
+	switch {
+	case stopped || s.Unwritable:
+		return ObjectStoreDown
+	case s.DesiredPods == 0:
+		return ObjectStoreUnknown
+	case s.ReadyPods < s.DesiredPods || s.OfflineDisks > 0:
+		return ObjectStoreDegraded
+	default:
+		return ObjectStoreOK
+	}
 }
 
-// ObjectStores reads each cluster's object store: its pods from the newest metrics since podsSince, and the rest
-// from the store's own newest metrics since storeSince. Every pod reports the whole store, so the newest sample of
-// any pod counts.
-func (c *Client) ObjectStores(ctx context.Context, podsSince, storeSince time.Time) (map[string]ObjectStore, error) {
+// UsedShare is the part of the store in use, and false for a store that is down or has not measured its size.
+func (s ObjectStore) UsedShare() (float64, bool) {
+	if s.SizeBytes == 0 || s.State() == ObjectStoreDown {
+		return 0, false
+	}
+	return float64(s.UsedBytes) / float64(s.SizeBytes), true
+}
+
+// ObjectStores reads each cluster's object store as its newest metrics at now show it. Every pod reports the whole
+// store, so the newest sample of any pod counts.
+func (c *Client) ObjectStores(ctx context.Context, now time.Time) (map[string]ObjectStore, error) {
 	b := &positionalBinder{}
-	store := systemSamples(b, storeSince, storeSize, storeFree, storeOfflineDisks, storeWritable)
-	pods := systemSamples(b, podsSince, storeDesiredPods, storeReadyPods)
+	store := systemSamples(b, now.Add(-storeWindow), storeSize, storeFree, storeOfflineDisks, storeWritable)
+	pods := systemSamples(b, now.Add(-storePodsWindow), storeDesiredPods, storeReadyPods)
 	query := fmt.Sprintf(`SELECT ClusterId,
  toInt64(anyIf(Newest, MetricName = '%[1]s')) AS Size,
  Size - toInt64(anyIf(Newest, MetricName = '%[2]s')) AS Used,
