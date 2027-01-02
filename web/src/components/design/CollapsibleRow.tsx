@@ -11,7 +11,7 @@ export function CollapsibleRow({
 	children,
 }: {
 	title: string;
-	summary: string;
+	summary: ReactNode;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 	children: ReactNode;

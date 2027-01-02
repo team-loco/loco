@@ -9,7 +9,6 @@ import {
 	CopyIcon,
 	DatabaseIcon,
 	GitBranchIcon,
-	HardDriveIcon,
 	ZapIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -36,7 +35,6 @@ import {
 	newDatabasePath,
 	newJobPath,
 	newResourcePath,
-	newVolumePath,
 } from "@/lib/routes";
 import { AGENT_PROMPT, DOCS_GET_STARTED, INSTALL_COMMAND } from "@/pages/splash/links";
 
@@ -105,12 +103,6 @@ export function EmptyWorkspace() {
 							title="Bucket"
 							description="Store files with an S3-compatible API"
 							href={newBucketPath(orgId, workspaceId, env)}
-						/>
-						<TypeRow
-							icon={<HardDriveIcon />}
-							title="Volume"
-							description="A disk that keeps files for a service or job"
-							href={newVolumePath(orgId, workspaceId, env)}
 						/>
 					</ul>
 				</div>

@@ -7,7 +7,6 @@ import {
 	draftsKey,
 	editBucketDraft,
 	editDatabaseDraft,
-	editVolumeDraft,
 	editDraft,
 	editJobDraft,
 	parseDrafts,
@@ -18,10 +17,10 @@ import {
 	setDraftProgress,
 	setDraftRetained,
 	storedProgress,
+	storedVolume,
 	type Draft,
 	type BucketEdits,
 	type DatabaseEdits,
-	type VolumeEdits,
 	type DraftEdits,
 	type JobEdits,
 	type RetainedJob,
@@ -45,7 +44,6 @@ export function useDrafts(orgId: string, workspaceId: string, environmentId: str
 		create: (draft: Draft) => change((all) => addDraft(all, draft)),
 		edit: (id: string, edits: DraftEdits) => change((all) => editDraft(all, id, edits)),
 		editBucket: (id: string, edits: BucketEdits) => change((all) => editBucketDraft(all, id, edits)),
-		editVolume: (id: string, edits: VolumeEdits) => change((all) => editVolumeDraft(all, id, edits)),
 		editDatabase: (id: string, edits: DatabaseEdits) => change((all) => editDatabaseDraft(all, id, edits)),
 		editJob: (id: string, edits: JobEdits) => change((all) => editJobDraft(all, id, edits)),
 		setRetained: (id: string, retained: RetainedJob | undefined) =>
@@ -56,6 +54,7 @@ export function useDrafts(orgId: string, workspaceId: string, environmentId: str
 		setProgress: (id: string, progress: SourceProgress) => change((all) => setDraftProgress(all, id, progress)),
 		/** The progress saved now, which another tab may have moved on since this one loaded the draft. */
 		savedProgress: (id: string) => (key === null ? undefined : storedProgress(readStorage(key), id)),
+		savedVolume: (id: string) => (key === null ? undefined : storedVolume(readStorage(key), id)),
 		discard: (id: string) => change((all) => removeDraft(all, id)),
 	};
 }

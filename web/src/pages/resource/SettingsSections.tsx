@@ -547,7 +547,8 @@ export function RegionsSection({
 	available,
 }: SectionProps & { available: RegionInfo[] }) {
 	const defaultRegion = useQuery(getConfig, {}).data?.defaultRegion;
-	const names = [...new Set([...available.map((r) => r.region), ...Object.keys(base.regions)])].toSorted();
+	const known = [...available.map((r) => r.region), ...Object.keys(base.regions), ...Object.keys(draft.regions ?? {})];
+	const names = [...new Set(known)].toSorted();
 	const hasDeployment = Object.keys(base.scaling).length > 0;
 	const selected = names.filter((name) => draft.regions?.[name] ?? base.regions[name] === true);
 	return (

@@ -41,8 +41,11 @@ import { envError, envVars, imageError, type EnvRow } from "@/lib/new-resource";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { environmentStatus } from "@/lib/resource-status";
 import { sizeOptions } from "@/lib/sizing";
-import { mountedVolume } from "@/lib/volume";
-import { VolumeAttachment } from "@/pages/volume/VolumeAttachment";
+import type { VolumeEdit } from "@/lib/volume-draft";
+import { mountOf, useVolumeSave } from "@/pages/volume/useVolumeSave";
+import { useVolumeEditor } from "@/pages/volume/useVolumeEditor";
+import { VolumeEditor } from "@/pages/volume/VolumeEditor";
+import { invalidateResourceSettings } from "@/hooks/workspace-resources";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
 import { ChangedNotice } from "@/pages/resource/ChangedNotice";
@@ -225,10 +228,27 @@ export function JobSettingsView({
 	// The image is the user's to edit only once the API says no repository builds it.
 	const imageEditable = sourceQuery.isSuccess && source === undefined;
 	const managed = resource.partial !== undefined;
+	const [volumeEdit, setVolumeEdit] = useState<VolumeEdit | undefined>();
+	const [volumeGrowth, setVolumeGrowth] = useState<string | undefined>();
+	const [volumeTried, setVolumeTried] = useState(false);
+	const volumeSave = useVolumeSave();
+	const volume = useVolumeEditor({
+		resource,
+		environmentId,
+		env,
+		edit: managed ? undefined : volumeEdit,
+		growth: managed ? undefined : volumeGrowth,
+	});
+	const savesVolume = volume.edit !== undefined;
+	const attaches = volume.edit !== undefined && volume.edit !== null;
+	const grows = volumeGrowth !== undefined && volume.values.size !== volume.savedSize?.toString();
 	// An edit made before loco.yaml took the job over is neither shown nor saved, apart from the name.
-	const form: JobSettingsForm = managed
+	const typed: JobSettingsForm = managed
 		? { ...base, name: edited.name }
 		: { ...edited, ...(imageEditable ? {} : { image: base.image }) };
+	// A job with no region stays without one.
+	const pinned = typed.regions.length === 0 ? undefined : volume.attach?.region;
+	const form = pinned === undefined ? typed : { ...typed, regions: [pinned] };
 	const droppedImageEdit = source !== undefined && edits.image !== undefined && edits.image !== base.image;
 	const imageEdited = form.image !== base.image;
 	const imageCheck = useImageCheck(resource.workspaceId, imageEdited ? form.image : "");
@@ -245,6 +265,8 @@ export function JobSettingsView({
 		...settingsChanges,
 		...containerChanges,
 		...(varsChanged ? ["variables"] : []),
+		...(savesVolume ? ["volume"] : []),
+		...(grows && !savesVolume ? ["volume size"] : []),
 	];
 	const jobDefaults = configQuery.data?.jobDefaults;
 	// An empty time limit passes as the default it stands for.
@@ -266,7 +288,7 @@ export function JobSettingsView({
 	else if (problems.some(Boolean)) blocked = "Fix the highlighted fields first.";
 	// Variables and the command of a running job are saved by deploying its build.
 	const needsBuild = build === undefined && !imageEdited && !nothingRuns;
-	if (needsBuild && (containerChanges.length > 0 || varsChanged)) {
+	if (needsBuild && !savesVolume && (containerChanges.length > 0 || varsChanged)) {
 		blocked = imageEditable
 			? "Enter an image to deploy these changes."
 			: "This job has no deployment, so its command and variables can't be saved here.";
@@ -325,43 +347,52 @@ export function JobSettingsView({
 			setGeneration((g) => g + 1);
 			return;
 		}
+		setVolumeTried(true);
+		if ((savesVolume || grows) && volume.problem !== null) return;
 		setSaving(true);
 		setError(null);
+		volumeSave.reset();
 		const containerChanged = containerChanges.length > 0 || varsChanged;
-		const storesContainer = containerChanged && nothingRuns && !imageEdited;
+		// A save that attaches or detaches a volume rolls the container settings out through the stored run settings.
+		const storesContainer = !savesVolume && containerChanged && nothingRuns && !imageEdited;
 		let updated = false;
 		try {
 			const settingsChanged = settingsChanges.length > 0;
-			const updates = nameEdited || descriptionEdited || settingsChanged;
+			const savesSettings = settingsChanged && !attaches;
+			const updates = nameEdited || descriptionEdited || savesSettings;
 			let editing = liveDeployment(resource);
 			// The API refuses an edit of a replaced deployment. The page checks where it can't, and before settings save without one.
-			if (containerChanged && (editing === "" || updates)) await readUnchanged(editing);
+			if (!savesVolume && containerChanged && (editing === "" || updates)) await readUnchanged(editing);
 			const sizes = regionSizes(form, existing, settingsChanges.includes("cpu") || settingsChanges.includes("memory"));
+			const jobSettings = () => ({
+				environmentId,
+				revision: configuration?.revision ?? 0n,
+				job: {
+					...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
+					schedule: form.schedule.trim(),
+					timeZone: form.timeZone.trim() === "" ? "UTC" : form.timeZone.trim(),
+					...(form.timeoutSeconds === "" ? {} : { timeoutSeconds: Number(form.timeoutSeconds) }),
+					retries: Number(form.retries),
+					regions: Object.fromEntries(
+						Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
+					),
+				},
+			});
+			const { grow } = volume.plan();
+			if (grow !== undefined) {
+				await volumeSave.grow(grow, environmentId);
+				setVolumeGrowth(undefined);
+			}
 			if (updates) {
 				await update.mutateAsync({
 					resourceId: resource.id,
 					...(nameEdited ? { name: form.name.trim() } : {}),
 					...(descriptionEdited ? { description: form.description.trim() } : {}),
-					...(settingsChanged
-						? {
-								environmentId,
-								revision: configuration?.revision ?? 0n,
-								job: {
-									...(config === undefined ? {} : { paused: config.paused, observability: config.observability }),
-									schedule: form.schedule.trim(),
-									timeZone: form.timeZone.trim() === "" ? "UTC" : form.timeZone.trim(),
-									...(form.timeoutSeconds === "" ? {} : { timeoutSeconds: Number(form.timeoutSeconds) }),
-									retries: Number(form.retries),
-									regions: Object.fromEntries(
-										Object.entries(sizes).map(([region, size]) => [region, { enabled: true, ...size }]),
-									),
-								},
-							}
-						: {}),
+					...(savesSettings ? jobSettings() : {}),
 				});
 				updated = true;
 				await onSaved();
-				drop(["name", "description", ...SETTINGS_KEYS]);
+				drop(["name", "description", ...(savesSettings ? SETTINGS_KEYS : [])]);
 			}
 			// Saved settings roll out as a new version of the job, which the deployment then edits.
 			if (containerChanged && updated) editing = await readUnchanged();
@@ -371,7 +402,45 @@ export function JobSettingsView({
 					from.vars,
 					form.vars,
 				);
-			if (storesContainer) {
+			if (savesVolume) {
+				const plan = volume.plan();
+				let picked = volume.edit;
+				if (picked) {
+					picked = await volumeSave.create(plan, picked);
+					// A failure past this point leaves the created volume picked.
+					setVolumeEdit(picked);
+				}
+				const mount = mountOf(picked);
+				try {
+					await update.mutateAsync({
+						resourceId: resource.id,
+						environmentId,
+						...(attaches && settingsChanged ? jobSettings() : {}),
+						runRevision: configuration?.runRevision ?? 0n,
+						run: {
+							...(imageEdited
+								? {
+										build: {
+											type: "image",
+											image: (await resolveDraftImage(queryClient, transport, resource.workspaceId, form.image)).image,
+										},
+									}
+								: {}),
+							env: varsChanged ? await readEnv() : (configuration?.run?.env ?? {}),
+							command: containerChanged ? form.command : (configuration?.run?.command ?? []),
+							args: containerChanged ? form.args : (configuration?.run?.args ?? []),
+							// The API detaches a volume that `run` leaves out.
+							...(mount === undefined ? {} : { volume: mount }),
+						},
+					});
+				} catch (err) {
+					throw volumeSave.refused(err, plan, mount?.path ?? "");
+				} finally {
+					await invalidateResourceSettings(queryClient, transport, resource.workspaceId);
+				}
+				setVolumeEdit(undefined);
+				await onSaved();
+			} else if (storesContainer) {
 				await update.mutateAsync({
 					resourceId: resource.id,
 					environmentId,
@@ -428,6 +497,9 @@ export function JobSettingsView({
 			if (storesContainer && editing === "")
 				toast.success(withCode`Saved ${form.name.trim()}`, { description: NO_REDEPLOY });
 			else toast.success("Saved");
+			setVolumeEdit(undefined);
+			setVolumeGrowth(undefined);
+			setVolumeTried(false);
 			clear();
 		} catch (err) {
 			if (isRevisionConflict(err)) await onSaved();
@@ -443,7 +515,8 @@ export function JobSettingsView({
 	};
 
 	const disabled = managed || !canWrite || saving;
-	const mounted = mountedVolume(resource, environmentId) !== undefined;
+	// Attached until a save detaches it.
+	const held = volume.mount !== undefined || volume.attached;
 	const { repository, reference } = splitImage(form.image);
 	const setImage = (nextRepository: string, nextReference: string) => {
 		patch({ image: joinImage(nextRepository, nextReference) });
@@ -567,30 +640,32 @@ export function JobSettingsView({
 								onRetry={regionsQuery.refetch}
 							/>
 						)}
-						{mounted && (
-							<Notice tone="lock">
-								A volume is attached, so the job runs in the volume's region only. Detach it to change this.
-							</Notice>
-						)}
+						{held && <Notice tone="lock">One region while a volume is attached.</Notice>}
 						<RegionFields
 							healthUnknown={regionsQuery.isError}
 							value={form}
 							errors={errors}
 							regions={regions}
 							envName="this environment"
-							disabled={disabled || mounted}
+							disabled={disabled || held}
 							onChange={patch}
 						/>
 					</SettingsBlock>
-					<SettingsBlock id="set-volume" title="Volume" hint="A disk that keeps its files between runs.">
-						<VolumeAttachment
+					<SettingsBlock id="set-volume" title="Volume">
+						<VolumeEditor
 							resource={resource}
 							env={env}
+							volume={volume}
 							canWrite={canWrite}
 							disabled={saving}
-							discards={settingsChanges.includes("regions")}
-							onAttached={() => {
-								drop(["regions"]);
+							tried={volumeTried}
+							refusedFolder={volumeSave.refusedFolder}
+							leftover={volumeSave.leftover}
+							onEdit={setVolumeEdit}
+							onGrow={setVolumeGrowth}
+							onRemove={(next) => {
+								setVolumeEdit(next);
+								setVolumeGrowth(undefined);
 							}}
 						/>
 					</SettingsBlock>
@@ -676,6 +751,9 @@ export function JobSettingsView({
 							saving={saving}
 							disabledReason={blocked}
 							onDiscard={() => {
+								setVolumeEdit(undefined);
+								setVolumeGrowth(undefined);
+								setVolumeTried(false);
 								clear();
 								setGeneration((g) => g + 1);
 								setError(null);

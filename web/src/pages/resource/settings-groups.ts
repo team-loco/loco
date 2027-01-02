@@ -1,3 +1,4 @@
+import { volumeFacts } from "@/lib/volume";
 import type { SizeOptions } from "@/lib/sizing";
 import type { RailpackQuery } from "@/hooks/useRailpackStart";
 import { startSummary } from "@/lib/start-command";
@@ -24,8 +25,8 @@ export interface SummaryInput {
 	variables: readonly string[];
 	/** Names of the regions the resource runs in. */
 	regions: readonly string[];
-	/** The folder the attached volume appears in. */
-	volumePath: string | undefined;
+	/** The volume the settings hold once saved. */
+	volume: { name: string | undefined; sizeGib: string; path: string } | undefined;
 }
 
 interface RowSpec {
@@ -74,7 +75,8 @@ export const ROWS = {
 		label: "Scaling",
 		fields: ["scaling"],
 		errors: ["scaling"],
-		summary: ({ want }) => {
+		summary: ({ want, volume }) => {
+			if (volume !== undefined) return "One replica, fixed by the volume";
 			const scaling = Object.values(want.scaling)[0];
 			if (scaling === undefined) return "Available once deployed";
 			if (scaling.maxReplicas > scaling.replicas)
@@ -109,9 +111,14 @@ export const ROWS = {
 	},
 	volume: {
 		label: "Volume",
-		fields: [],
-		errors: [],
-		summary: ({ volumePath }) => (volumePath === undefined ? "None" : `At ${volumePath}`),
+		fields: ["volume", "volumeSize"],
+		errors: ["volume"],
+		summary: ({ volume }) =>
+			volume === undefined
+				? "None"
+				: volumeFacts(volume)
+						.map((fact) => fact.value)
+						.join(" "),
 	},
 	env: {
 		label: "Variables",

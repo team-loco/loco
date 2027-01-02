@@ -27,6 +27,7 @@ import {
 	mountPathError,
 	mountUserError,
 	type ReplicaDefaults,
+	volumeMount,
 	volumeState,
 } from "@/lib/volume";
 
@@ -92,7 +93,7 @@ function MountForm({
 	const submit = async () => {
 		setTried(true);
 		if (pathProblem !== null || userProblem !== null || attach.pending) return;
-		const mount = { volumeId, path: fields.path, ...(fields.user === "" ? {} : { user: BigInt(fields.user) }) };
+		const mount = volumeMount(volumeId, fields);
 		onPending(true);
 		const saved = await attach.save({ moveTo: moves ? region : undefined, mount });
 		onPending(false);

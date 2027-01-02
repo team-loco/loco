@@ -1,7 +1,7 @@
 import type { MessageInitShape } from "@bufbuild/protobuf";
-import { createClient } from "@connectrpc/connect";
+import { createClient, type Transport } from "@connectrpc/connect";
 import { useTransport } from "@connectrpc/connect-query";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { DatabaseService, type DatabaseEngine } from "@gen/loco/database/v1/database_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
@@ -20,6 +20,41 @@ export interface StorageCreateForm {
 
 const TYPES = { bucket: ResourceType.BUCKET, volume: ResourceType.VOLUME };
 
+/** Creates a bucket, volume or database in the environment and returns the id of the resource to open. */
+export async function createStorage(
+	transport: Transport,
+	queryClient: QueryClient,
+	workspaceId: string,
+	env: Environment,
+	form: StorageCreateForm,
+): Promise<string> {
+	const name = form.name.trim();
+	let resourceId: string;
+	if (form.spec.case === "database") {
+		const { serviceId } = await createClient(DatabaseService, transport).createDatabase({
+			environmentId: env.id,
+			name,
+			...form.spec.value,
+		});
+		resourceId = serviceId;
+		// The database's volume is a resource of its own.
+		countCreatedResource(queryClient, transport, workspaceId);
+	} else {
+		const description = form.description.trim();
+		({ resourceId } = await createClient(ResourceService, transport).createResource({
+			workspaceId,
+			environmentId: env.id,
+			name,
+			type: TYPES[form.spec.case],
+			...(description === "" ? {} : { description }),
+			spec: { spec: form.spec },
+		}));
+	}
+	countCreatedResource(queryClient, transport, workspaceId);
+	void invalidateDeploys(queryClient, transport, workspaceId, resourceId);
+	return resourceId;
+}
+
 /**
  * Creates a bucket, volume or database in the environment; resolves to the id of the resource to open, or undefined
  * with `error` set.
@@ -34,31 +69,7 @@ export function useStorageCreate(workspaceId: string, env: Environment) {
 		setError(null);
 		setIsPending(true);
 		try {
-			const name = form.name.trim();
-			let resourceId: string;
-			if (form.spec.case === "database") {
-				const { serviceId } = await createClient(DatabaseService, transport).createDatabase({
-					environmentId: env.id,
-					name,
-					...form.spec.value,
-				});
-				resourceId = serviceId;
-				// The database's volume is a resource of its own.
-				countCreatedResource(queryClient, transport, workspaceId);
-			} else {
-				const description = form.description.trim();
-				({ resourceId } = await createClient(ResourceService, transport).createResource({
-					workspaceId,
-					environmentId: env.id,
-					name,
-					type: TYPES[form.spec.case],
-					...(description === "" ? {} : { description }),
-					spec: { spec: form.spec },
-				}));
-			}
-			countCreatedResource(queryClient, transport, workspaceId);
-			void invalidateDeploys(queryClient, transport, workspaceId, resourceId);
-			return resourceId;
+			return await createStorage(transport, queryClient, workspaceId, env, form);
 		} catch (err) {
 			setError(getErrorMessage(err, `Couldn't create the ${form.spec.case}`));
 			return undefined;

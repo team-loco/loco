@@ -24,6 +24,7 @@ import type { SizeOptions } from "@/lib/sizing";
 import { DrawerSection, FooterError, SECTION_GROUP_CLASS } from "./DrawerSection";
 import { LimitFields, RegionFields, ScheduleFields, SizeFields } from "./JobSettingsFields";
 import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
+import { useDraftVolume, VolumeDraftSection } from "./VolumeDraftSection";
 
 function limitsSummary({ retries, timeoutSeconds }: JobSettings): string {
 	return `${retries} ${retries === "1" ? "retry" : "retries"}, ${timeoutSeconds} seconds`;
@@ -80,7 +81,11 @@ export function JobForm({
 	const [commandOpen, setCommandOpen] = useState(false);
 	const [limitsOpen, setLimitsOpen] = useState(false);
 	const imageCheck = useImageCheck(env.workspaceId, draft.image);
-	const settings = jobSettings(draft, defaults, defaultRegion);
+	const typed = jobSettings(draft, defaults, defaultRegion);
+	// A volume holds the job to one region.
+	const settings = draft.edits.volume === undefined ? typed : { ...typed, regions: typed.regions.slice(0, 1) };
+	const volume = useDraftVolume(env.workspaceId, "job", draft, draft.edits.volume, settings.regions[0], regions);
+	const [volumeOpen, setVolumeOpen] = useState(false);
 	const vars = draft.edits.vars ?? [];
 	const errors = jobSettingsErrors(settings, defaults);
 	const shownErrors = tried ? errors : {};
@@ -114,7 +119,9 @@ export function JobForm({
 				if (errors.retries !== undefined || errors.timeoutSeconds !== undefined) setLimitsOpen(true);
 				if (varsProblem !== null) setVarsOpen(true);
 				const invalid = problem !== null || imageProblem !== null;
-				if (invalid || deployHeld) return;
+				const volumeInvalid = (volume?.problem ?? null) !== null;
+				if (volumeInvalid) setVolumeOpen(true);
+				if (invalid || deployHeld || volumeInvalid) return;
 				const form = {
 					...settings,
 					name: draft.name.trim(),
@@ -122,7 +129,8 @@ export function JobForm({
 					image: draft.image,
 					vars,
 				};
-				void deploy(jobPlan(env.workspaceId, env, form, source)).then(({ error, resourceId }) => {
+				const plan = jobPlan(env.workspaceId, env, form, source, volume?.plan(settings.regions[0] ?? ""));
+				void deploy(plan).then(({ error, resourceId }) => {
 					if (error === null && resourceId !== undefined) {
 						onDeployed(resourceId);
 						return;
@@ -172,7 +180,12 @@ export function JobForm({
 							errors={shownErrors}
 							regions={regions}
 							envName={env.name}
-							onChange={onEdit}
+							onChange={(edits) => {
+								// With a volume, picking a region moves the job there.
+								const added = edits.regions?.filter((region) => !settings.regions.includes(region));
+								if (volume === undefined || added === undefined) onEdit(edits);
+								else if (added.length > 0) onEdit({ ...edits, regions: added });
+							}}
 						/>
 					</DrawerSection>
 				</div>
@@ -185,6 +198,18 @@ export function JobForm({
 					>
 						<SizeFields value={settings} sizes={sizes} onChange={onEdit} />
 					</CollapsibleRow>
+				</div>
+				<div inert={locked} className={SECTION_GROUP_CLASS}>
+					<VolumeDraftSection
+						noun="job"
+						volume={volume}
+						open={volumeOpen}
+						tried={tried}
+						onOpenChange={setVolumeOpen}
+						onChange={(next) => {
+							onEdit({ volume: next });
+						}}
+					/>
 				</div>
 				<div inert={held || requestLocked} className={SECTION_GROUP_CLASS}>
 					<EnvSection

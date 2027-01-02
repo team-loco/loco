@@ -17,6 +17,7 @@ function SaveBar({
 	onSave,
 	saving,
 	disabledReason,
+	note,
 }: {
 	count?: number | undefined;
 	names?: readonly string[] | undefined;
@@ -27,6 +28,8 @@ function SaveBar({
 	onSave: () => void;
 	saving: boolean;
 	disabledReason: string | null;
+	/** What saving does that the names don't say. */
+	note?: string | undefined;
 }) {
 	const save = (
 		<Button disabled={disabledReason !== null || saving} onClick={onSave}>
@@ -38,10 +41,9 @@ function SaveBar({
 			<span className="flex min-w-0 flex-1 flex-col">
 				<span>{unsavedLabel(count)}</span>
 				{names !== undefined && names.length > 0 && (
-					<span className="truncate text-[12px] text-fg3" title={names.join(", ")}>
-						{names.join(", ")}
-					</span>
+					<span className="text-[12px] break-words text-fg3">{names.join(", ")}</span>
 				)}
+				{note !== undefined && <span className="text-[12px] text-warn">{note}</span>}
 			</span>
 			{children}
 			<Button variant="destructive-outline" size="sm" disabled={saving} onClick={onDiscard}>

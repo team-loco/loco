@@ -1,3 +1,5 @@
+import { FactChips } from "@/components/design/FactChips";
+import { volumeFacts } from "@/lib/volume";
 import { useQuery } from "@connectrpc/connect-query";
 import { ArrowLeftIcon } from "lucide-react";
 import { use, useEffect, useRef, useState, type ReactNode } from "react";
@@ -25,8 +27,8 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { servedDomains } from "@/lib/new-resource";
 import { isWorker, resourceConfiguration } from "@/lib/resource-regions";
 import { sizeOptions } from "@/lib/sizing";
-import { mountedVolume } from "@/lib/volume";
-import { VolumeAttachment } from "@/pages/volume/VolumeAttachment";
+import { useVolumeEditor, type VolumeSave } from "@/pages/volume/useVolumeEditor";
+import { VolumeEditor } from "@/pages/volume/VolumeEditor";
 import { VolumeWarnings } from "@/pages/volume/VolumeWarnings";
 
 import { ServingBanner } from "./Banners";
@@ -36,8 +38,8 @@ import { regionsWithDifferentVariables } from "./variables";
 import { NetworkingSection } from "./NetworkingSection";
 import {
 	effectiveDraft,
-	omit,
 	plainEnv,
+	pinToVolume,
 	changedFields,
 	domainsChange,
 	LIVE_ERROR_KEYS,
@@ -111,6 +113,8 @@ export function SettingsView({
 	onDelete,
 	onSaved,
 	saving,
+	refusedFolder,
+	leftover,
 	onSave,
 }: {
 	resource: Resource;
@@ -129,9 +133,13 @@ export function SettingsView({
 	onSaved: (notice: NoticeState) => void;
 	/** Whether a save, and the reload after it, is still running. */
 	saving: boolean;
+	/** Why the API refused the volume's folder, and the volume it was left holding, after the last save. */
+	refusedFolder: { path: string; message: string } | null;
+	leftover: string | null;
 	/** Saves the draft; `validate` checks it against the variables and plan the save uses. */
 	onSave: (
 		draft: SettingsDraft,
+		volume: VolumeSave,
 		validate: (env: Record<string, string>, hasDeployments: boolean) => DraftErrors,
 	) => Promise<Record<string, string>>;
 }) {
@@ -176,7 +184,6 @@ export function SettingsView({
 	const managed = resource.partial !== undefined;
 	const { environments } = useEnvironments();
 	const environment = environments.find((candidate) => candidate.id === environmentId);
-	const mount = mountedVolume(resource, environmentId);
 	// A source and run settings are saved per environment the resource is configured in.
 	const sourceConfigured = resourceConfiguration(resource, environmentId) !== undefined;
 	const sourceQuery = useQuery(
@@ -187,7 +194,16 @@ export function SettingsView({
 	const savedSource = sourceQuery.data?.source;
 	// The image is the user's to edit only once the API says no repository builds it.
 	const imageEditable = sourceQuery.isSuccess && savedSource === undefined;
-	const draft = savableDraft(edited, savedSource);
+	const stored = savableDraft(edited, savedSource);
+	const volume = useVolumeEditor({
+		resource,
+		environmentId,
+		env: environment,
+		edit: stored.volume,
+		growth: stored.volumeSize,
+	});
+	// An attach shows the regions and scaling it leaves.
+	const draft = pinToVolume(stored, base, volume.attach);
 	const droppedImageEdit = savedSource !== undefined && edited.image !== undefined && edited.image !== base.image;
 	const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
 	const worker = isWorker(
@@ -223,7 +239,17 @@ export function SettingsView({
 		resource.id,
 	);
 	const validate = (variables: Record<string, string>, hasDeployments: boolean) =>
-		validateDraft(effective, base, regions, served, replicaLimit, variables, hasDeployments, taken.names);
+		validateDraft(
+			effective,
+			base,
+			regions,
+			served,
+			replicaLimit,
+			variables,
+			hasDeployments,
+			taken.names,
+			volume.problem,
+		);
 	const planned = planSave(regions, effective, base, plainEnv(env, effective));
 	const namesUnavailable = effective.name !== undefined && !taken.ready;
 	const errors = validate(env, planned.length > 0);
@@ -245,9 +271,13 @@ export function SettingsView({
 	const regionsRollOut = regionMapChanged(draft, base) && runs;
 	// Variables saved where the service runs roll out, through the deployments planned or the API.
 	const variablesRollOut = variablesChanged(effective) && runs;
-	const redeploys = regionsRollOut || variablesRollOut || planned.length > 0;
+	const volumeRollsOut = changed.has("volume") && runs;
+	const redeploys = regionsRollOut || variablesRollOut || volumeRollsOut || planned.length > 0;
 	const saveErrors = use(SettingsSaveErrorsContext);
 
+	const volumeSummary = volume.attached
+		? { name: volume.name, sizeGib: volume.values.size, path: volume.values.path }
+		: undefined;
 	const summaries = Object.fromEntries(
 		(Object.keys(ROWS) as RowId[]).map((row) => [
 			row,
@@ -260,7 +290,7 @@ export function SettingsView({
 				worker,
 				variables: Object.keys(plainEnv(env, effective)).toSorted(),
 				regions: onRegions.toSorted(),
-				volumePath: mount?.path,
+				volume: volumeSummary,
 			}),
 		]),
 	) as Record<RowId, string>;
@@ -299,7 +329,7 @@ export function SettingsView({
 		section.scrollIntoView({ block: "start", behavior: "instant" });
 	}, [revealed, group]);
 	const submit = async () => {
-		const failed = await onSave(draft, validate);
+		const failed = await onSave(stored, volume.plan(), validate);
 		setTried(false);
 		const first = SECTION_ORDER.find((id) => failed[sectionId(id)] !== undefined);
 		if (first !== undefined) reveal(first);
@@ -313,7 +343,7 @@ export function SettingsView({
 		void submit();
 	};
 	const change = (patch: Partial<SettingsDraft>) => {
-		onDraft({ ...draft, ...patch });
+		onDraft({ ...stored, ...patch });
 	};
 	const shownErrors: DraftErrors = tried
 		? errors
@@ -321,11 +351,9 @@ export function SettingsView({
 	const props = { draft, base, errors: shownErrors, locked, describedBy, onChange: change };
 	const deployed = regions.some(isDeployed);
 
-	const pinned = mount !== undefined && (
-		<Notice tone="lock">
-			A volume is attached, so the service runs as one replica in the volume's region. Detach it to change this.
-		</Notice>
-	);
+	// Attached until a save detaches it.
+	const held = volume.mount !== undefined || volume.attached;
+	const lockNotice = (text: string) => held && <Notice tone="lock">{text}</Notice>;
 
 	const bodies: Record<RowId, ReactNode> = {
 		image: (
@@ -351,23 +379,32 @@ export function SettingsView({
 		command: <CommandSection {...props} workspaceId={resource.workspaceId} railpack={railpack} />,
 		volume:
 			environment === undefined ? null : (
-				<VolumeAttachment
+				<VolumeEditor
 					resource={resource}
 					env={environment}
+					volume={volume}
 					canWrite={canWrite}
 					disabled={saving}
-					discards={changed.has("regions") || changed.has("scaling")}
-					onAttached={() => {
-						onDraft(omit(edited, ["regions", "scaling"]));
+					tried={tried}
+					refusedFolder={refusedFolder}
+					leftover={leftover}
+					onEdit={(next) => {
+						change({ volume: next });
+					}}
+					onGrow={(volumeSize) => {
+						change({ volumeSize });
+					}}
+					onRemove={(next) => {
+						change({ volume: next, volumeSize: undefined });
 					}}
 				/>
 			),
 		regions: (
 			<>
-				{pinned}
+				{lockNotice("One region while a volume is attached.")}
 				<RegionsSection
 					{...props}
-					locked={locked || mount !== undefined}
+					locked={locked || held}
 					errors={errors}
 					available={regionsQuery.data?.regions ?? []}
 				/>
@@ -375,8 +412,8 @@ export function SettingsView({
 		),
 		scaling: (
 			<>
-				{pinned}
-				<ScalingSection {...props} locked={locked || mount !== undefined} sizes={sizes} />
+				{lockNotice("One replica while a volume is attached.")}
+				<ScalingSection {...props} locked={locked || held} sizes={sizes} />
 			</>
 		),
 		size: <SizeSection {...props} sizes={sizes} />,
@@ -525,7 +562,13 @@ export function SettingsView({
 											hidden={!rowShown(id, row)}
 											id={sectionId(row)}
 											label={ROWS[row].label}
-											summary={summaries[row]}
+											summary={
+												row === "volume" && volumeSummary !== undefined ? (
+													<FactChips facts={volumeFacts(volumeSummary)} />
+												) : (
+													summaries[row]
+												)
+											}
 											unsaved={groupChange[id].rows.has(row)}
 											open={rowOpen(row)}
 											describedBy={saveErrors[sectionId(row)] === undefined ? undefined : `${sectionId(row)}-error`}
@@ -546,6 +589,7 @@ export function SettingsView({
 							count={changes.count}
 							names={[changes.text]}
 							saveLabel={redeploys ? "Save & redeploy" : "Save"}
+							note={redeploys && held ? "With a volume, the resource is down briefly while it redeploys." : undefined}
 							saving={saving}
 							disabledReason={disabledReason}
 							onDiscard={() => {

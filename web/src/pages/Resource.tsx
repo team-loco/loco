@@ -76,6 +76,7 @@ import {
 	type Notice,
 } from "@/pages/resource/model";
 import { MetricsPanel } from "@/pages/resource/MetricsPanel";
+import { VolumeLine } from "@/pages/volume/VolumeLine";
 import { ResourceHeader } from "@/pages/resource/ResourceHeader";
 import { ResourceSkeleton } from "@/pages/resource/ResourceSkeleton";
 import { ConnectSection } from "@/pages/resource/ConnectSection";
@@ -174,6 +175,8 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 		save: saveSettings,
 		saving,
 		saveErrors,
+		refusedFolder,
+		leftover,
 		clearSaveErrors,
 	} = useSaveSettings(async (next, saved) => {
 		setNotice(saved);
@@ -588,6 +591,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							/>
 						</Section>
 					)}
+					{environmentId !== undefined && (
+						<VolumeLine resource={resource} environmentId={environmentId} envName={env} />
+					)}
 					<DeploymentsSection
 						sourceConfigured={configuration !== undefined}
 						resourceName={resource.name}
@@ -634,7 +640,9 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 							void refresh();
 						}}
 						saving={saving}
-						onSave={async (saved, validate) => {
+						refusedFolder={refusedFolder}
+						leftover={leftover}
+						onSave={async (saved, volume, validate) => {
 							return await saveSettings({
 								resource,
 								environmentId: environmentId ?? "",
@@ -642,6 +650,7 @@ function ResourcePage({ resourceId }: { resourceId: string }) {
 								base,
 								defaults,
 								draft: saved,
+								volume,
 								validate,
 							});
 						}}

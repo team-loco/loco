@@ -58,6 +58,7 @@ import { DeploymentsSection } from "@/pages/resource/DeploymentsSection";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { NotInEnvironment } from "@/pages/resource/NotInEnvironment";
 import { RollbackDialogContent } from "@/pages/resource/Dialogs";
+import { VolumeLine } from "@/pages/volume/VolumeLine";
 import { type RegionView, buildRegions, rollbackChoices, specChoices } from "@/pages/resource/model";
 import { createDeployments } from "@/pages/resource/redeploy";
 import { Switcher } from "@/pages/resource/ResourceHeader";
@@ -473,6 +474,9 @@ export function JobPage({
 								onOpenRun={(id) => void setParams({ run: id })}
 							/>
 						</>
+					)}
+					{environmentId !== undefined && (
+						<VolumeLine resource={resource} environmentId={environmentId} envName={env} />
 					)}
 					<DeploymentsSection
 						runs={

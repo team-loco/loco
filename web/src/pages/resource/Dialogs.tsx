@@ -159,6 +159,12 @@ function RollbackPicker({
 	);
 }
 
+function holdsVolume(deployment: Deployment | undefined): boolean {
+	const spec = deployment?.spec?.spec;
+	if (spec?.case !== "service" && spec?.case !== "job") return false;
+	return spec.value.volume !== undefined;
+}
+
 export function RollbackDialogContent({
 	resourceName,
 	target,
@@ -186,9 +192,11 @@ export function RollbackDialogContent({
 	const rows = current === undefined ? [] : specRows(current, target);
 	const changes = rows.filter((r) => !r.same);
 	const shown = everything ? rows : changes;
+	const keepsData = [current, target].some(holdsVolume);
 	return (
 		<DialogContent size="wide" title={withCode`Roll back ${resourceName}`} showCloseButton={false}>
 			<DialogBody className="gap-3.5 leading-normal text-fg2">
+				{keepsData && <p className="m-0">The data on the volume stays as it is now.</p>}
 				{options.length > 1 && onTarget !== undefined && (
 					<RollbackPicker target={target} options={options} onTarget={onTarget} />
 				)}

@@ -61,7 +61,7 @@ test("the menu offers a bucket and the dialog asks only for a name that is free"
 	await renderService(bucketFixture(), undefined, `${base}/resources?env=production`);
 	await page.getByRole("button", { name: "New resource", exact: true }).click();
 	const items = page.getByRole("menu", { name: "Resource types", exact: true }).getByRole("menuitem");
-	const labels = ["New service", "New job", "New database", "New cache", "New bucket", "New volume", /Queue\s*Soon/];
+	const labels = ["New service", "New job", "New database", "New cache", "New bucket", /Queue\s*Soon/];
 	await expect.element(items).toHaveLength(labels.length);
 	for (const [index, label] of labels.entries()) await expect.element(items.nth(index)).toMatchTextContent(label);
 	await page.getByRole("menuitem", { name: "New bucket", exact: true }).click();

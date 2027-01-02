@@ -9,7 +9,9 @@ import { slug } from "@/lib/slug";
 import { suggestedVolumeRegion } from "@/lib/volume";
 import { RegionAvailability, type RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
-export type DraftEdits = Partial<Omit<NewResourceForm, "image" | "name" | "slug">>;
+export type DraftEdits = Partial<Omit<NewResourceForm, "image" | "name" | "slug">> & {
+	volume?: DraftVolume | undefined;
+};
 
 export interface BucketEdits {
 	description?: string;
@@ -18,6 +20,7 @@ export interface BucketEdits {
 }
 
 export type JobEdits = Partial<JobSettings> & {
+	volume?: DraftVolume | undefined;
 	description?: string;
 	vars?: EnvRow[];
 	source?: SourceForm | undefined;
@@ -45,6 +48,17 @@ interface ImageDraftBase extends DraftBase {
 	progress?: SourceProgress;
 }
 
+/** The volume a service or job draft creates and mounts, as typed. */
+export interface DraftVolume {
+	/** Set once a deploy of the draft created the volume, with the name and region it was created with. */
+	id?: string;
+	region?: string;
+	name?: string;
+	sizeGib?: string;
+	path?: string;
+	user?: string;
+}
+
 export interface ServiceDraft extends ImageDraftBase {
 	type: "service";
 	edits: DraftEdits;
@@ -59,18 +73,6 @@ export interface JobDraft extends ImageDraftBase {
 export interface BucketDraft extends DraftBase {
 	type: "bucket";
 	edits: BucketEdits;
-}
-
-export interface VolumeEdits {
-	description?: string;
-	region?: string;
-	/** As typed. */
-	sizeGib?: string;
-}
-
-export interface VolumeDraft extends DraftBase {
-	type: "volume";
-	edits: VolumeEdits;
 }
 
 export interface DatabaseEdits {
@@ -89,12 +91,12 @@ export interface DatabaseDraft extends DraftBase {
 export type ImageDraft = ServiceDraft | JobDraft;
 
 /** A draft of a resource that stores data, whose image the user does not choose. */
-export type StorageDraft = BucketDraft | VolumeDraft | DatabaseDraft;
+export type StorageDraft = BucketDraft | DatabaseDraft;
 
 export type Draft = ImageDraft | StorageDraft;
 
 export function isStorageDraft(draft: Draft): draft is StorageDraft {
-	return draft.type === "bucket" || draft.type === "volume" || draft.type === "database";
+	return draft.type === "bucket" || draft.type === "database";
 }
 
 /** The group of the resource list a draft shows in: a database is a service. */
@@ -114,9 +116,9 @@ function isEntries(value: unknown): boolean {
 	return value === undefined || (Array.isArray(value) && value.every((entry) => typeof entry === "string"));
 }
 
-/** A bucket, volume or database, or a service or job with the image it runs. */
+/** A bucket or database, or a service or job with the image it runs. */
 function hasTypeFields({ type, image }: Record<string, unknown>): boolean {
-	if (type === "bucket" || type === "volume" || type === "database") return true;
+	if (type === "bucket" || type === "database") return true;
 	const runsImage = type === "service" || type === "job";
 	return runsImage && typeof image === "string";
 }
@@ -157,10 +159,6 @@ export function editBucketDraft(drafts: readonly Draft[], id: string, edits: Buc
 	return mapDraft(drafts, id, (d) => (d.type === "bucket" ? { ...d, edits: { ...d.edits, ...edits } } : d));
 }
 
-export function editVolumeDraft(drafts: readonly Draft[], id: string, edits: VolumeEdits): Draft[] {
-	return mapDraft(drafts, id, (d) => (d.type === "volume" ? { ...d, edits: { ...d.edits, ...edits } } : d));
-}
-
 export function editDatabaseDraft(drafts: readonly Draft[], id: string, edits: DatabaseEdits): Draft[] {
 	return mapDraft(drafts, id, (d) => (d.type === "database" ? { ...d, edits: { ...d.edits, ...edits } } : d));
 }
@@ -189,15 +187,24 @@ export function setDraftProgress(drafts: readonly Draft[], id: string, progress:
 	return mapDraft(drafts, id, (d) => (isStorageDraft(d) ? d : { ...d, progress }));
 }
 
-/** The progress a draft has in a stored drafts value, read when an attempt starts. */
-export function storedProgress(raw: string | null, id: string): SourceProgress | undefined {
+function storedDraft(raw: string | null, id: string): ServiceDraft | JobDraft | undefined {
 	if (raw === null) return undefined;
 	try {
 		const found = parseDrafts(JSON.parse(raw)).find((d) => d.id === id);
-		return found === undefined || isStorageDraft(found) ? undefined : found.progress;
+		return found === undefined || isStorageDraft(found) ? undefined : found;
 	} catch {
 		return undefined;
 	}
+}
+
+/** The progress a draft has in a stored drafts value, read when an attempt starts. */
+export function storedProgress(raw: string | null, id: string): SourceProgress | undefined {
+	return storedDraft(raw, id)?.progress;
+}
+
+/** The volume a draft has in a stored drafts value, read when an attempt starts. */
+export function storedVolume(raw: string | null, id: string): DraftVolume | undefined {
+	return storedDraft(raw, id)?.edits.volume;
 }
 
 export function removeDraft(drafts: readonly Draft[], id: string): Draft[] {

@@ -9,7 +9,7 @@ import { Mono, plainCells, useCells, type SharedCellValues } from "./cells";
 import { storageColumns, withResourceColumns } from "./columns";
 import { GroupTable } from "./GroupTable";
 import type { ResourceGroup } from "./query";
-import { isDraftRow, type DraftRow, type ListRow } from "./table";
+import { isDraftRow, type ListRow } from "./table";
 import { NO_BUCKET_USAGE } from "./useBucketUsage";
 import type { ResourceView } from "./useResourceView";
 
@@ -67,21 +67,17 @@ function columns(environmentId: string): DataColumn<ListRow>[] {
 	];
 }
 
-/** The volumes matching the view, and its volume drafts, with their status, region, size and user; nothing while there are none. */
+/** The volumes matching the view, with their status, region, size and user; nothing while there are none. */
 export function VolumesGroup({
 	view,
 	cells,
 	group,
-	drafts,
 }: {
 	view: ResourceView;
 	cells: SharedCellValues;
 	group: ResourceGroup;
-	drafts: DraftRow[];
 }) {
 	const environmentId = cells.active?.id ?? "";
 	const cols = useMemo(() => withResourceColumns(columns(environmentId)), [environmentId]);
-	return (
-		<GroupTable view={view} group={group} drafts={drafts} columns={cols} cells={plainCells(cells, NO_BUCKET_USAGE)} />
-	);
+	return <GroupTable view={view} group={group} drafts={[]} columns={cols} cells={plainCells(cells, NO_BUCKET_USAGE)} />;
 }

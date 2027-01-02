@@ -22,10 +22,14 @@ import type { DefaultServiceConfig } from "@gen/loco/config/v1/config_pb";
 import { resourceConfiguration } from "@/lib/resource-regions";
 import { environmentStatus } from "@/lib/resource-status";
 import { getErrorMessage } from "@/lib/error-handler";
+import { onePlacement } from "@/pages/volume/useAttachVolume";
+import { mountOf, useVolumeSave } from "@/pages/volume/useVolumeSave";
+import type { VolumeSave } from "@/pages/volume/useVolumeEditor";
 
 import { GROUPS, ROWS, sectionId, type RowId } from "./settings-groups";
 import { useKeyedDeployment } from "@/hooks/useKeyedDeployment";
 import { currentSources } from "./redeploy";
+import { invalidateResourceSettings } from "@/hooks/workspace-resources";
 import { refreshVariables } from "./variables";
 
 import { isDeployed, type Notice, type RegionView } from "./model";
@@ -47,6 +51,7 @@ import {
 	type DraftErrors,
 	type SettingsDraft,
 	omit,
+	pinToVolume,
 	variablesChanged,
 } from "./settings-draft";
 
@@ -82,6 +87,8 @@ export interface SaveRequest {
 	/** The service defaults a region takes when nothing saved or running gives it a size. */
 	defaults: DefaultServiceConfig;
 	draft: SettingsDraft;
+	/** What the save does about the volume. */
+	volume: VolumeSave;
 	/** Validates the draft against the variables and plan this save uses. */
 	validate: (env: Record<string, string>, hasDeployments: boolean) => DraftErrors;
 }
@@ -93,6 +100,7 @@ export interface SaveRequest {
 export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) => Promise<void>) {
 	const [saving, setSaving] = useState(false);
 	const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
+	const volumeSave = useVolumeSave();
 	const update = useMutation(updateResource);
 	const addDomain = useMutation(createResourceDomain);
 	const removeDomain = useMutation(deleteResourceDomain);
@@ -121,12 +129,16 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		base,
 		defaults,
 		draft: raw,
+		volume,
 		validate,
 	}: SaveRequest): Promise<Record<string, string>> => {
 		const resourceId = resource.id;
 		const configuration = resourceConfiguration(resource, environmentId);
 		const domains = resource.domains.filter((domain) => domain.environmentId === environmentId);
-		const draft = effectiveDraft(raw, base);
+		let draft = effectiveDraft(raw, base);
+		// A volume being attached takes the run settings, regions and policy in one request.
+		const attaches = draft.volume !== undefined && draft.volume !== null;
+		const savesVolume = draft.volume !== undefined;
 		const changedElsewhere: Notice = {
 			tone: "warn",
 			title: withCode`${resource.name} changed since you opened it`,
@@ -219,11 +231,42 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			});
 		}
 
+		const { grow } = volume;
+		if (grow !== undefined) {
+			await attempt("Volume size", ["volumeSize"], async () => {
+				await volumeSave.grow(grow, environmentId);
+			});
+		}
+
+		if (draft.volume) {
+			try {
+				const picked = await volumeSave.create(volume, draft.volume);
+				if (picked !== draft.volume) {
+					draft = { ...draft, volume: picked };
+					next = { ...next, volume: picked };
+				}
+			} catch (err) {
+				failed("Volume", ["volume"], err);
+				await onDone(next, {
+					tone: "bad",
+					title: withCode`Couldn't save ${resource.name}`,
+					message: failures.join("\n"),
+				});
+				setSaveErrors(sectionErrors);
+				return sectionErrors;
+			}
+		}
+
 		const spec = configuration?.spec?.spec;
-		const targets = regionTargets(spec?.case === "service" ? spec.value.regions : {}, draft, base, defaults);
+		const targets = regionTargets(
+			spec?.case === "service" ? spec.value.regions : {},
+			pinToVolume(draft, base, volume.attach),
+			base,
+			defaults,
+		);
 		const policy = failurePolicyChanged(draft, base) ? failurePolicyFrom(resolved(draft, base)) : undefined;
 		// One request carries both, and the regions roll out with the new policy.
-		if (targets !== undefined || policy !== undefined) {
+		if (!attaches && (targets !== undefined || policy !== undefined)) {
 			const keys = [
 				...(targets === undefined ? [] : REGION_MAP_KEYS),
 				...(policy === undefined ? [] : FAILURE_POLICY_KEYS),
@@ -284,35 +327,54 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 				failed(planned.regions.join(", "), [...SPEC_KEYS, ...DOMAIN_KEYS, ...RUN_KEYS], err);
 			}
 		}
-		// Variables, images and commands no deployment carries save as the stored settings, which the API rolls out where something runs.
-		const storesRun = sent.length === 0 && (variablesChanged(draft) || containerStored);
+		// Variables, images, commands and the volume no deployment carries save as the stored settings, which the
+		// API rolls out where something runs.
+		const storesRun = sent.length === 0 && (savesVolume || variablesChanged(draft) || containerStored);
 		if (storesRun) {
+			const keys = [
+				...RUN_KEYS,
+				...(savesVolume ? (["volume"] as const) : []),
+				...(attaches ? [...REGION_MAP_KEYS, ...FAILURE_POLICY_KEYS] : []),
+			];
+			const mount = draft.volume === undefined ? configuration?.run?.volume : mountOf(draft.volume);
 			try {
 				if (configuration === undefined)
 					throw new Error(`${resource.name} has no settings in this environment. Reload the page and try again.`);
+				let placed = {};
+				if (attaches && volume.moveTo !== undefined) placed = onePlacement(configuration, volume.moveTo, draft);
+				else if (attaches && targets !== undefined) placed = { regions: { targets }, revision: configuration.revision };
 				await update.mutateAsync({
 					resourceId,
 					environmentId,
+					...placed,
+					...(attaches && policy !== undefined
+						? { failurePolicy: policy, baseFailurePolicy: configuration.failurePolicy }
+						: {}),
 					runRevision: configuration.runRevision,
 					run: {
 						...(draft.image === undefined ? {} : { build: imageBuild(draft.image) }),
-						env: plainEnv(current?.env ?? {}, draft),
+						env: current === undefined ? (configuration.run?.env ?? {}) : plainEnv(current.env, draft),
 						command: draft.command ?? configuration.run?.command ?? [],
 						args: draft.args ?? configuration.run?.args ?? [],
 						// The API detaches a volume that `run` leaves out.
-						...(configuration.run?.volume === undefined ? {} : { volume: configuration.run.volume }),
+						...(mount === undefined ? {} : { volume: mount }),
 					},
 				});
-				next = omit(next, RUN_KEYS);
+				next = omit(next, keys);
 			} catch (err) {
 				const latest = await latestAfterRefusal(err, resource);
 				const stored = latest && resourceConfiguration(latest, environmentId);
-				if (stored !== undefined && stored.runRevision !== configuration?.runRevision) {
+				const moved = attaches && stored?.revision !== configuration?.revision;
+				if (stored !== undefined && (stored.runRevision !== configuration?.runRevision || moved)) {
 					await onDone(next, changedElsewhere);
 					return {};
 				}
-				failed(containerStored ? "Image, start command and variables" : "Variables", RUN_KEYS, err);
+				const reported = volumeSave.refused(err, volume, mount?.path ?? "");
+				let label = containerStored ? "Image, start command and variables" : "Variables";
+				if (savesVolume) label = "Volume";
+				failed(label, keys, reported);
 			}
+			if (savesVolume) await invalidateResourceSettings(queryClient, transport, resource.workspaceId);
 		}
 		// Deployment settings clear once every deployment saved; what the stored settings carry clears once they saved.
 		const deployedKeys = storesRun ? SPEC_KEYS : [...SPEC_KEYS, ...RUN_KEYS];
@@ -337,11 +399,18 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 			setSaveErrors(sectionErrors);
 			return sectionErrors;
 		}
-		const deployedRegions = storesRun
+		let deployedRegions = storesRun
 			? currentSources(regions).flatMap((source) => source.regions)
 			: sent.flatMap((d) => d.regions);
+		let stoppedRegions: string[] = [];
+		if (runs && volume.moveTo !== undefined && attaches) {
+			stoppedRegions = deployedRegions.filter((region) => region !== volume.moveTo);
+			deployedRegions = [volume.moveTo];
+		}
 		const { rolling, stopping } =
-			targets !== undefined && runs ? regionChanges(draft, base) : { rolling: deployedRegions, stopping: [] };
+			targets !== undefined && runs && !attaches
+				? regionChanges(draft, base)
+				: { rolling: deployedRegions, stopping: stoppedRegions };
 		const message =
 			rolling.length + stopping.length === 0 ? (
 				NO_REDEPLOY
@@ -367,6 +436,7 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 	// Saving lasts until the page has reloaded what runs, so the next edit starts from it.
 	const save = async (request: SaveRequest) => {
 		setSaveErrors({});
+		volumeSave.reset();
 		setSaving(true);
 		try {
 			return await saveAll(request);
@@ -379,6 +449,8 @@ export function useSaveSettings(onDone: (next: SettingsDraft, notice: Notice) =>
 		save,
 		saving,
 		saveErrors,
+		refusedFolder: volumeSave.refusedFolder,
+		leftover: volumeSave.leftover,
 		clearSaveErrors: () => {
 			setSaveErrors({});
 		},

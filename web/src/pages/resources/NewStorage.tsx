@@ -21,12 +21,11 @@ const MAX_NAME_LENGTH = 63;
 
 const KINDS = {
 	bucket: { title: "New bucket", placeholder: "uploads" },
-	volume: { title: "New volume", placeholder: "pgdata" },
 	database: { title: "New database", placeholder: "orders-db" },
 	cache: { title: "New cache", placeholder: "sessions" },
 };
 
-/** Names a new bucket, volume or database and saves its draft. */
+/** Names a new bucket or database and saves its draft. */
 export function NewStorage({
 	type,
 	cache = false,
