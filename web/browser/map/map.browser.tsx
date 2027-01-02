@@ -89,6 +89,10 @@ test("a private address the caller's region cannot reach is flagged", async () =
 	const details = page.getByRole("dialog");
 	await expect.element(details.getByText("eu-de-1", { exact: true })).toBeVisible();
 	await expect.element(details.getByRole("listitem")).toHaveTextContent("API_URL reads PRIVATE_URL");
+	await userEvent.keyboard("{Escape}");
+	await box("web").click();
+	const readsFrom = page.getByRole("region", { name: "Reads from" });
+	await expect.element(readsFrom.getByText("eu-de-1", { exact: true })).toBeVisible();
 });
 
 test("filtering and picking a region count the matching resources", async () => {
