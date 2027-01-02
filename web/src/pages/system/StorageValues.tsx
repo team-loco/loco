@@ -47,8 +47,9 @@ export function Backups({ cluster }: { cluster: ClusterStorage }) {
 /** When a cluster that stopped reporting was last heard from. */
 export function SilentSince({ ts }: { ts: Timestamp }) {
 	return (
-		<span className="block text-[12px] text-warn-fg">
-			Last heard from <SystemTime ts={ts} />
+		<span className="flex flex-col text-[12px] text-warn-fg">
+			<span>Last heard from</span>
+			<SystemTime ts={ts} />
 		</span>
 	);
 }
