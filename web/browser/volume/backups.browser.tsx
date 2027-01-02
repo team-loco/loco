@@ -12,6 +12,8 @@ import {
 	ResourceType,
 } from "@gen/loco/resource/v1/resource_pb";
 import { EntityType, Scope } from "@gen/loco/token/v1/token_pb";
+import { NEEDS_WRITE } from "@/hooks/useMyScopes";
+import { REQUESTED_REFRESH_MS } from "@/hooks/useVolumeBackups";
 import { REFRESH_MS } from "@/pages/resource/model";
 
 import { holdIntervals } from "../fixture";
@@ -439,7 +441,7 @@ test("Back up now asks the region, and waits while one is on its way", async () 
 	});
 	await renderResource(result, { route: ROUTE });
 	await backUpNow().click();
-	await expect.element(page.getByText("Your backup is waiting to start.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("A manual backup is waiting to start.", { exact: true })).toBeVisible();
 	await expect.element(backUpNow()).toBeDisabled();
 	expect(result.api.requests(ResourceService, "triggerVolumeBackup")).toMatchObject([
 		{ resourceId: "res-1", environmentId: "env-1" },
@@ -449,7 +451,7 @@ test("Back up now asks the region, and waits while one is on its way", async () 
 test("a requested backup that is being made says so", async () => {
 	const backups = { backups: [], runningSince: timestampFromMs(Date.now()), runningManual: true };
 	await renderResource(fixture({ enabled: true, backups, requestedAt: timestampFromMs(Date.now()) }), { route: ROUTE });
-	await expect.element(page.getByText("Your backup is being made.", { exact: true })).toBeVisible();
+	await expect.element(page.getByText("A manual backup is being made.", { exact: true })).toBeVisible();
 });
 
 test("a refused backup shows the reason", async () => {
@@ -464,7 +466,64 @@ test("a refused backup shows the reason", async () => {
 	await expect.element(page.getByRole("alert")).toMatchTextContent("The volume has no disk yet");
 });
 
+const offWith = async (reason: string) => {
+	await expect.element(backUpNow()).toHaveAttribute("title", reason);
+	await expect.element(backUpNow()).toBeDisabled();
+};
+
 test("Back up now is off in a region that makes no new backups", async () => {
 	await renderResource(fixture({ enabled: false, backups: {} }), { route: ROUTE });
-	await expect.element(backUpNow()).toBeDisabled();
+	await offWith("This region makes no new backups");
+});
+
+test("Back up now is off for a caller who can only read", async () => {
+	await renderResource(fixture(), { route: ROUTE, scope: Scope.READ });
+	await offWith(NEEDS_WRITE);
+});
+
+test("Back up now is off while the volume is being deleted", async () => {
+	await renderResource(fixture(undefined, { deleting: true }), { route: ROUTE });
+	await offWith("The volume is being deleted");
+});
+
+test("Back up now is off while the region is offline", async () => {
+	await renderResource(fixture(undefined, { offline: true }), { route: ROUTE });
+	await offWith("The region is offline");
+});
+
+for (const [title, response, options] of [
+	["an offline region", { enabled: true, backups: {} }, { offline: true }],
+	["a region with backups turned off", { enabled: false, backups: {} }, {}],
+] as const) {
+	test(`a manual backup still waits in ${title}, read once a minute`, async () => {
+		holdIntervals();
+		const result = fixture({ ...response, requestedAt: timestampFromMs(Date.now()) }, options);
+		await renderResource(result, { route: ROUTE });
+		await expect.element(page.getByText("A manual backup is waiting to start.", { exact: true })).toBeVisible();
+		await offWith(response.enabled ? "The region is offline" : "This region makes no new backups");
+		const reads = () => result.api.requests(ResourceService, "listVolumeBackups").length;
+		const before = reads();
+		await vi.advanceTimersByTimeAsync(REQUESTED_REFRESH_MS * 2);
+		expect(reads()).toBe(before);
+	});
+}
+
+test("the requested backup shows up a few seconds after it is made", async () => {
+	holdIntervals();
+	const result = fixture();
+	let made = false;
+	result.api.on(ResourceService, {
+		listVolumeBackups: () =>
+			made
+				? { enabled: true, backups: { backups: many(1) } }
+				: { enabled: true, backups: {}, requestedAt: timestampFromMs(Date.now()) },
+	});
+	await renderResource(result, { route: ROUTE });
+	const note = page.getByText("A manual backup is waiting to start.", { exact: true });
+	await expect.element(note).toBeVisible();
+	made = true;
+	await vi.advanceTimersByTimeAsync(REQUESTED_REFRESH_MS);
+	await expect.element(note).not.toBeInTheDocument();
+	await expect.element(rows().nth(0)).toMatchTextContent("Manual");
+	await expect.element(backUpNow()).toBeEnabled();
 });

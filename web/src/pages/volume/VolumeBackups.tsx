@@ -53,15 +53,15 @@ function listNote(response: ListVolumeBackupsResponse, offline: boolean): string
 	const { enabled, backups: report } = response;
 	const noneMade = "This region makes no backups.";
 	if (report === undefined) {
-		if (response.requestedAt !== undefined) return "Your backup is waiting to start.";
+		if (response.requestedAt !== undefined) return "A manual backup is waiting to start.";
 		return reportsNoBackups(response) ? noneMade : "The region hasn't reported this volume's backups yet.";
 	}
 	const empty = report.backups.length === 0;
+	if (response.requestedAt !== undefined) {
+		return report.runningManual ? "A manual backup is being made." : "A manual backup is waiting to start.";
+	}
 	if (!enabled) return empty ? noneMade : "This region makes no new backups.";
 	if (offline) return null;
-	if (response.requestedAt !== undefined) {
-		return report.runningManual ? "Your backup is being made." : "Your backup is waiting to start.";
-	}
 	if (report.runningSince !== undefined) return "A backup is being made.";
 	return empty && report.failure === undefined
 		? "No backups yet. Loco makes the first one within a day after the volume gets its first files."
@@ -224,21 +224,21 @@ export function VolumeBackupsSection({
 	const { activeOrgId } = useOrgWorkspace();
 	const { holds } = useMyScopes();
 	const [restoring, setRestoring] = useState<VolumeBackup | null>(null);
-	const query = useVolumeBackups(resource.id, env.id);
 	const canReadWorkspace = activeOrgId !== null && holds(activeOrgId, resource.workspaceId, Scope.READ);
 	const regionsQuery = useQuery(
 		listRegions,
 		{ environmentId: env.id },
 		{ enabled: canReadWorkspace, refetchInterval: BACKUPS_REFRESH_MS },
 	);
+	const region: RegionInfo | undefined = regionsQuery.data?.regions.find((r) => r.region === spec.region);
+	const offline = region?.availability === RegionAvailability.OFFLINE;
+	const query = useVolumeBackups(resource.id, env.id, true, !offline);
 	const backupsError = useHeldRead(query);
 	const regionError = useHeldRead(regionsQuery);
 	const error = backupsError ?? regionError;
 	const response = query.data;
-	const region: RegionInfo | undefined = regionsQuery.data?.regions.find((r) => r.region === spec.region);
 	const report = response?.backups;
 	const rows = report?.backups.toReversed() ?? [];
-	const offline = region?.availability === RegionAvailability.OFFLINE;
 	const note = response === undefined ? null : listNote(response, offline);
 	const heardMs = maybeTsMs(response?.regionReportedAt);
 	const mayMissBackups = response?.enabled === true;
@@ -255,6 +255,8 @@ export function VolumeBackupsSection({
 		return undefined;
 	};
 	const backupReason = backupBlocked();
+	/** The list is not read yet, or the request is on its way to the API. */
+	const busy = response === undefined || trigger.isPending;
 	const backUp = () => {
 		trigger.mutate(
 			{ resourceId: resource.id, environmentId: env.id },
@@ -281,7 +283,7 @@ export function VolumeBackupsSection({
 				<Button
 					variant="outline"
 					size="sm"
-					disabled={response === undefined || backupReason !== undefined || trigger.isPending}
+					disabled={busy || backupReason !== undefined}
 					title={backupReason}
 					onClick={backUp}
 				>
