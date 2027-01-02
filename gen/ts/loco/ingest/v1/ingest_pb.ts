@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/ingest/v1/ingest.proto.
  */
 export const file_loco_ingest_v1_ingest: GenFile = /*@__PURE__*/
-  fileDesc("Chtsb2NvL2luZ2VzdC92MS9pbmdlc3QucHJvdG8SDmxvY28uaW5nZXN0LnYxIhMKEUlzc3VlVG9rZW5SZXF1ZXN0IlMKEklzc3VlVG9rZW5SZXNwb25zZRINCgV0b2tlbhgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJIChtMaXN0UGxhY2VtZW50V2luZG93c1JlcXVlc3QSKQoFc2luY2UYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpwCChxMaXN0UGxhY2VtZW50V2luZG93c1Jlc3BvbnNlEjAKB3dpbmRvd3MYASADKAsyHy5sb2NvLmluZ2VzdC52MS5QbGFjZW1lbnRXaW5kb3cSLAoJcmV0ZW50aW9uGAIgASgLMhkubG9jby5pbmdlc3QudjEuUmV0ZW50aW9uEmEKE3Jlc291cmNlX3dvcmtzcGFjZXMYAyADKAsyRC5sb2NvLmluZ2VzdC52MS5MaXN0UGxhY2VtZW50V2luZG93c1Jlc3BvbnNlLlJlc291cmNlV29ya3NwYWNlc0VudHJ5GjkKF1Jlc291cmNlV29ya3NwYWNlc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEihgEKD1BsYWNlbWVudFdpbmRvdxIUCgx3b3Jrc3BhY2VfaWQYASABKAkSLQoJcGxhY2VkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgpyZW1vdmVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJGCglSZXRlbnRpb24SEAoIbG9nX2RheXMYASABKAUSEgoKdHJhY2VfZGF5cxgCIAEoBRITCgttZXRyaWNfZGF5cxgDIAEoBSIsChNHZXRSZXRlbnRpb25SZXF1ZXN0EhUKDXdvcmtzcGFjZV9pZHMYASADKAkiqwEKFEdldFJldGVudGlvblJlc3BvbnNlEkYKCXJldGVudGlvbhgBIAMoCzIzLmxvY28uaW5nZXN0LnYxLkdldFJldGVudGlvblJlc3BvbnNlLlJldGVudGlvbkVudHJ5GksKDlJldGVudGlvbkVudHJ5EgsKA2tleRgBIAEoCRIoCgV2YWx1ZRgCIAEoCzIZLmxvY28uaW5nZXN0LnYxLlJldGVudGlvbjoCOAEysgIKDUluZ2VzdFNlcnZpY2USUwoKSXNzdWVUb2tlbhIhLmxvY28uaW5nZXN0LnYxLklzc3VlVG9rZW5SZXF1ZXN0GiIubG9jby5pbmdlc3QudjEuSXNzdWVUb2tlblJlc3BvbnNlEnEKFExpc3RQbGFjZW1lbnRXaW5kb3dzEisubG9jby5pbmdlc3QudjEuTGlzdFBsYWNlbWVudFdpbmRvd3NSZXF1ZXN0GiwubG9jby5pbmdlc3QudjEuTGlzdFBsYWNlbWVudFdpbmRvd3NSZXNwb25zZRJZCgxHZXRSZXRlbnRpb24SIy5sb2NvLmluZ2VzdC52MS5HZXRSZXRlbnRpb25SZXF1ZXN0GiQubG9jby5pbmdlc3QudjEuR2V0UmV0ZW50aW9uUmVzcG9uc2VCOlo4Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9pbmdlc3QvdjE7aW5nZXN0djFiBnByb3RvMw", [file_google_protobuf_timestamp]);
+  fileDesc("Chtsb2NvL2luZ2VzdC92MS9pbmdlc3QucHJvdG8SDmxvY28uaW5nZXN0LnYxIhMKEUlzc3VlVG9rZW5SZXF1ZXN0IlMKEklzc3VlVG9rZW5SZXNwb25zZRINCgV0b2tlbhgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCJdChtMaXN0UGxhY2VtZW50V2luZG93c1JlcXVlc3QSKQoFc2luY2UYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2ZpbmdlcnByaW50GAIgASgMIsQCChxMaXN0UGxhY2VtZW50V2luZG93c1Jlc3BvbnNlEjAKB3dpbmRvd3MYASADKAsyHy5sb2NvLmluZ2VzdC52MS5QbGFjZW1lbnRXaW5kb3cSLAoJcmV0ZW50aW9uGAIgASgLMhkubG9jby5pbmdlc3QudjEuUmV0ZW50aW9uEmEKE3Jlc291cmNlX3dvcmtzcGFjZXMYAyADKAsyRC5sb2NvLmluZ2VzdC52MS5MaXN0UGxhY2VtZW50V2luZG93c1Jlc3BvbnNlLlJlc291cmNlV29ya3NwYWNlc0VudHJ5EhMKC2ZpbmdlcnByaW50GAQgASgMEhEKCXVuY2hhbmdlZBgFIAEoCBo5ChdSZXNvdXJjZVdvcmtzcGFjZXNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIoYBCg9QbGFjZW1lbnRXaW5kb3cSFAoMd29ya3NwYWNlX2lkGAEgASgJEi0KCXBsYWNlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmVtb3ZlZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiRgoJUmV0ZW50aW9uEhAKCGxvZ19kYXlzGAEgASgFEhIKCnRyYWNlX2RheXMYAiABKAUSEwoLbWV0cmljX2RheXMYAyABKAUiLAoTR2V0UmV0ZW50aW9uUmVxdWVzdBIVCg13b3Jrc3BhY2VfaWRzGAEgAygJIqsBChRHZXRSZXRlbnRpb25SZXNwb25zZRJGCglyZXRlbnRpb24YASADKAsyMy5sb2NvLmluZ2VzdC52MS5HZXRSZXRlbnRpb25SZXNwb25zZS5SZXRlbnRpb25FbnRyeRpLCg5SZXRlbnRpb25FbnRyeRILCgNrZXkYASABKAkSKAoFdmFsdWUYAiABKAsyGS5sb2NvLmluZ2VzdC52MS5SZXRlbnRpb246AjgBMrICCg1Jbmdlc3RTZXJ2aWNlElMKCklzc3VlVG9rZW4SIS5sb2NvLmluZ2VzdC52MS5Jc3N1ZVRva2VuUmVxdWVzdBoiLmxvY28uaW5nZXN0LnYxLklzc3VlVG9rZW5SZXNwb25zZRJxChRMaXN0UGxhY2VtZW50V2luZG93cxIrLmxvY28uaW5nZXN0LnYxLkxpc3RQbGFjZW1lbnRXaW5kb3dzUmVxdWVzdBosLmxvY28uaW5nZXN0LnYxLkxpc3RQbGFjZW1lbnRXaW5kb3dzUmVzcG9uc2USWQoMR2V0UmV0ZW50aW9uEiMubG9jby5pbmdlc3QudjEuR2V0UmV0ZW50aW9uUmVxdWVzdBokLmxvY28uaW5nZXN0LnYxLkdldFJldGVudGlvblJlc3BvbnNlQjpaOGdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vaW5nZXN0L3YxO2luZ2VzdHYxYgZwcm90bzM", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message loco.ingest.v1.IssueTokenRequest
@@ -80,6 +80,13 @@ export type ListPlacementWindowsRequest = Message<"loco.ingest.v1.ListPlacementW
    * @generated from field: google.protobuf.Timestamp since = 1;
    */
   since?: Timestamp | undefined;
+
+  /**
+   * fingerprint is the fingerprint of the answer the caller holds; empty asks for the whole answer.
+   *
+   * @generated from field: bytes fingerprint = 2;
+   */
+  fingerprint: Uint8Array;
 };
 
 /**
@@ -92,6 +99,13 @@ export type ListPlacementWindowsRequestJson = {
    * @generated from field: google.protobuf.Timestamp since = 1;
    */
   since?: TimestampJson;
+
+  /**
+   * fingerprint is the fingerprint of the answer the caller holds; empty asks for the whole answer.
+   *
+   * @generated from field: bytes fingerprint = 2;
+   */
+  fingerprint?: string;
 };
 
 /**
@@ -123,6 +137,20 @@ export type ListPlacementWindowsResponse = Message<"loco.ingest.v1.ListPlacement
    * @generated from field: map<string, string> resource_workspaces = 3;
    */
   resourceWorkspaces: { [key: string]: string };
+
+  /**
+   * fingerprint identifies windows, retention and resource_workspaces. Only the API computes or interprets it.
+   *
+   * @generated from field: bytes fingerprint = 4;
+   */
+  fingerprint: Uint8Array;
+
+  /**
+   * unchanged reports that the answer matches the request's fingerprint; every other field is then unset.
+   *
+   * @generated from field: bool unchanged = 5;
+   */
+  unchanged: boolean;
 };
 
 /**
@@ -147,6 +175,20 @@ export type ListPlacementWindowsResponseJson = {
    * @generated from field: map<string, string> resource_workspaces = 3;
    */
   resourceWorkspaces?: { [key: string]: string };
+
+  /**
+   * fingerprint identifies windows, retention and resource_workspaces. Only the API computes or interprets it.
+   *
+   * @generated from field: bytes fingerprint = 4;
+   */
+  fingerprint?: string;
+
+  /**
+   * unchanged reports that the answer matches the request's fingerprint; every other field is then unset.
+   *
+   * @generated from field: bool unchanged = 5;
+   */
+  unchanged?: boolean;
 };
 
 /**

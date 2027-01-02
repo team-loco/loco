@@ -1,8 +1,10 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -126,11 +129,21 @@ func (s *IngestServer) ListPlacementWindows(
 	for _, row := range resources {
 		workspaces[row.ID] = row.WorkspaceID
 	}
-	return &ingestv1.ListPlacementWindowsResponse{
+	resp := &ingestv1.ListPlacementWindowsResponse{
 		Windows:            windows,
 		Retention:          install,
 		ResourceWorkspaces: workspaces,
-	}, nil
+	}
+	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(resp)
+	if err != nil {
+		return nil, fmt.Errorf("encode placement windows: %w", err)
+	}
+	fingerprint := sha256.Sum256(content)
+	if bytes.Equal(req.GetFingerprint(), fingerprint[:]) {
+		return &ingestv1.ListPlacementWindowsResponse{Unchanged: true}, nil
+	}
+	resp.Fingerprint = fingerprint[:]
+	return resp, nil
 }
 
 func (s *IngestServer) GetRetention(

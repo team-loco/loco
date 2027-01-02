@@ -113,7 +113,9 @@ func (x *IssueTokenResponse) GetExpiresAt() *timestamppb.Timestamp {
 type ListPlacementWindowsRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// since is required; windows closed at or before it are left out.
-	Since         *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=since,proto3" json:"since,omitempty"`
+	Since *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=since,proto3" json:"since,omitempty"`
+	// fingerprint is the fingerprint of the answer the caller holds; empty asks for the whole answer.
+	Fingerprint   []byte `protobuf:"bytes,2,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -155,6 +157,13 @@ func (x *ListPlacementWindowsRequest) GetSince() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *ListPlacementWindowsRequest) GetFingerprint() []byte {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return nil
+}
+
 type ListPlacementWindowsResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Windows []*PlacementWindow     `protobuf:"bytes,1,rep,name=windows,proto3" json:"windows,omitempty"`
@@ -162,8 +171,12 @@ type ListPlacementWindowsResponse struct {
 	Retention *Retention `protobuf:"bytes,2,opt,name=retention,proto3" json:"retention,omitempty"`
 	// resource_workspaces maps every resource of the workspaces in windows to its workspace; a deleted resource is left out.
 	ResourceWorkspaces map[string]string `protobuf:"bytes,3,rep,name=resource_workspaces,json=resourceWorkspaces,proto3" json:"resource_workspaces,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// fingerprint identifies windows, retention and resource_workspaces. Only the API computes or interprets it.
+	Fingerprint []byte `protobuf:"bytes,4,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"`
+	// unchanged reports that the answer matches the request's fingerprint; every other field is then unset.
+	Unchanged     bool `protobuf:"varint,5,opt,name=unchanged,proto3" json:"unchanged,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ListPlacementWindowsResponse) Reset() {
@@ -215,6 +228,20 @@ func (x *ListPlacementWindowsResponse) GetResourceWorkspaces() map[string]string
 		return x.ResourceWorkspaces
 	}
 	return nil
+}
+
+func (x *ListPlacementWindowsResponse) GetFingerprint() []byte {
+	if x != nil {
+		return x.Fingerprint
+	}
+	return nil
+}
+
+func (x *ListPlacementWindowsResponse) GetUnchanged() bool {
+	if x != nil {
+		return x.Unchanged
+	}
+	return false
 }
 
 // PlacementWindow is the interval [placed_at, removed_at) during which a workspace had a placement on the cluster;
@@ -438,13 +465,16 @@ const file_loco_ingest_v1_ingest_proto_rawDesc = "" +
 	"\x12IssueTokenResponse\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x129\n" +
 	"\n" +
-	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"O\n" +
+	"expires_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampR\texpiresAt\"q\n" +
 	"\x1bListPlacementWindowsRequest\x120\n" +
-	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\"\xd0\x02\n" +
+	"\x05since\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x12 \n" +
+	"\vfingerprint\x18\x02 \x01(\fR\vfingerprint\"\x90\x03\n" +
 	"\x1cListPlacementWindowsResponse\x129\n" +
 	"\awindows\x18\x01 \x03(\v2\x1f.loco.ingest.v1.PlacementWindowR\awindows\x127\n" +
 	"\tretention\x18\x02 \x01(\v2\x19.loco.ingest.v1.RetentionR\tretention\x12u\n" +
-	"\x13resource_workspaces\x18\x03 \x03(\v2D.loco.ingest.v1.ListPlacementWindowsResponse.ResourceWorkspacesEntryR\x12resourceWorkspaces\x1aE\n" +
+	"\x13resource_workspaces\x18\x03 \x03(\v2D.loco.ingest.v1.ListPlacementWindowsResponse.ResourceWorkspacesEntryR\x12resourceWorkspaces\x12 \n" +
+	"\vfingerprint\x18\x04 \x01(\fR\vfingerprint\x12\x1c\n" +
+	"\tunchanged\x18\x05 \x01(\bR\tunchanged\x1aE\n" +
 	"\x17ResourceWorkspacesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\xa8\x01\n" +

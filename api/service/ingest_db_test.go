@@ -365,6 +365,65 @@ func TestPlacementWindowsListTheResourcesOfPlacedWorkspaces(t *testing.T) {
 	}
 }
 
+func TestPlacementWindowsAnswerUnchangedForAMatchingFingerprint(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	key := newIngestKey(t, testCurrentIngestKey)
+	server := newIngestServer(f, signingWith(key))
+	client := ingestClient(server)
+	ctx, info := connect.NewClientContext(t.Context())
+	info.RequestHeader().Set("Authorization", "Bearer "+signedIngestToken(t, key, f.clusterID, time.Now()))
+	if _, err := f.deploy(ctx, staticSpec); err != nil {
+		t.Fatal(err)
+	}
+	var held []byte
+	list := func(age time.Duration) *ingestv1.ListPlacementWindowsResponse {
+		t.Helper()
+		resp, err := client.ListPlacementWindows(ctx, &ingestv1.ListPlacementWindowsRequest{
+			Since: timestamppb.New(time.Now().Add(-age)), Fingerprint: held,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	requireChanged := func(change string, age time.Duration) {
+		t.Helper()
+		resp := list(age)
+		if resp.GetUnchanged() || len(resp.GetFingerprint()) == 0 || resp.GetRetention() == nil {
+			t.Fatalf("after %s: %v, want the whole answer", change, resp)
+		}
+		held = resp.GetFingerprint()
+		unchanged := &ingestv1.ListPlacementWindowsResponse{Unchanged: true}
+		if resp = list(age - time.Millisecond); !proto.Equal(resp, unchanged) {
+			t.Fatalf("asking again after %s: %v, want %v", change, resp, unchanged)
+		}
+	}
+	requireChanged("the first call", time.Hour)
+
+	other := f.tenant.workspace(t, "other")
+	now := time.Now()
+	if _, err := f.pool.Exec(ctx, `
+INSERT INTO placement_windows (environment_id, resource_id, cluster_id, workspace_id, placed_at, removed_at)
+VALUES (uuidv7(), $1, $2, $3, $4, $5)`,
+		uuid.New(), f.clusterID, other, now.Add(-time.Hour), now.Add(-30*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	requireChanged("a new window", time.Hour)
+	requireChanged("the closed window left the range", 20*time.Minute)
+	if _, err := f.pool.Exec(
+		ctx,
+		"UPDATE placement_windows SET removed_at = NOW() WHERE cluster_id = $1 AND removed_at IS NULL",
+		f.clusterID,
+	); err != nil {
+		t.Fatal(err)
+	}
+	requireChanged("a window closed", 20*time.Minute)
+	server.counts = limits.Defaults()
+	server.counts.LogRetentionDays = 3
+	requireChanged("the install retention changed", 20*time.Minute)
+}
+
 func TestIngestKeysUnavailableWhileTheSignerIs(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
@@ -508,6 +567,7 @@ VALUES (uuidv7(), $1, $2, $3, $4, $5)`, uuid.New(), cluster, workspace, placed, 
 		},
 		Retention:          resp.GetRetention(),
 		ResourceWorkspaces: map[string]string{f.resourceID.String(): first.String()},
+		Fingerprint:        resp.GetFingerprint(),
 	}
 	if !proto.Equal(resp, want) {
 		t.Fatalf("response = %v\nwant %v", resp, want)
