@@ -192,4 +192,5 @@ Each [preview environment](../deployment/previews.md) gets its own empty volume 
 - **Backups depend on the region.** A region without [backup storage](#backups) makes no backups. Back a database up yourself there, for example with a [job](../deployment/loco-yaml.md#jobs) that runs `pg_dump` and uploads the result to a bucket.
 - **The cluster's disk.** The service runs where its volume is. While that cluster takes no deploys, a deploy of the service fails and says so; Loco never starts it in another place with an empty disk.
 - **Not every region has volumes.** Creating one in a region whose operator has not [turned volumes on](../reference/installation.md#volumes) is refused.
+- **A region can run out of room.** Loco refuses a new or larger volume that the region's disks have no room for, and says how much fits. Every volume counts with its full size, however few files it has, and so does one that waits for its first service.
 - **Suspension keeps the files.** While the organization is [suspended](access.md#suspend-an-organization), its services stop and its volumes stay.
