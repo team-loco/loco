@@ -20,8 +20,21 @@ export function VolumePools({ pools, alertPercent }: { pools: VolumePool[]; aler
 	);
 }
 
+const RESERVE_HATCH = "bg-[repeating-linear-gradient(135deg,var(--fg4)_0_2px,transparent_2px_5px)]";
+
+/** A value with the mark that shows it in the pool's bar. */
+function Keyed({ swatch, children }: { swatch: string; children: string }) {
+	return (
+		<span className="flex items-center gap-1.5">
+			<span aria-hidden="true" className={cn("size-2.5 rounded-[2px]", swatch)} />
+			{children}
+		</span>
+	);
+}
+
 function PoolRow({ pool, alertPercent }: { pool: VolumePool; alertPercent: number }) {
 	const problems = poolProblems(pool, alertPercent);
+	const warn = problems.length > 0;
 	return (
 		<>
 			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -39,12 +52,18 @@ function PoolRow({ pool, alertPercent }: { pool: VolumePool; alertPercent: numbe
 				</p>
 			) : (
 				<>
-					<PoolBar pool={pool} warn={problems.length > 0} />
+					<PoolBar pool={pool} warn={warn} />
 					<dl className="m-0 flex flex-wrap gap-x-8 gap-y-2">
 						<Fact label="Size">{formatBinary(Number(pool.sizeBytes))}</Fact>
-						<Fact label="Promised to volumes">{formatBinary(Number(pool.promisedBytes))}</Fact>
-						<Fact label="Used">{formatBinary(Number(pool.usedBytes))}</Fact>
-						<Fact label="Reserved">{formatBinary(Number(pool.reserveBytes))}</Fact>
+						<Fact label="Promised to volumes">
+							<Keyed swatch={warn ? "bg-warn-bg" : "bg-line2"}>{formatBinary(Number(pool.promisedBytes))}</Keyed>
+						</Fact>
+						<Fact label="Used">
+							<Keyed swatch={warn ? "bg-warn-fg" : "bg-fg3"}>{formatBinary(Number(pool.usedBytes))}</Keyed>
+						</Fact>
+						<Fact label="Reserved">
+							<Keyed swatch={RESERVE_HATCH}>{formatBinary(Number(pool.reserveBytes))}</Keyed>
+						</Fact>
 					</dl>
 				</>
 			)}
@@ -68,7 +87,7 @@ function PoolBar({ pool, warn }: { pool: VolumePool; warn: boolean }) {
 			/>
 			<div
 				data-slot="pool-reserve"
-				className="absolute inset-y-0 border-l-2 border-foreground bg-[repeating-linear-gradient(135deg,var(--fg4)_0_2px,transparent_2px_5px)]"
+				className={cn("absolute inset-y-0 border-l-2 border-foreground", RESERVE_HATCH)}
 				style={{ left: width(share.reserveStart), width: width(share.reserve) }}
 			/>
 		</div>

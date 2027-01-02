@@ -57,7 +57,9 @@ function ProblemDetail({ problem: p }: { problem: StorageProblem }) {
 					<section className="flex flex-col items-start gap-1.5">
 						<h3 className="m-0 text-[12.5px] font-normal text-fg3">What to do</h3>
 						<p className="m-0 text-[13.5px]">{style.advice}</p>
-						<DocsButton href={problemDocs(style.alert)} />
+						<div className="-ml-2.5">
+							<DocsButton href={problemDocs(style.alert)} />
+						</div>
 					</section>
 				)}
 				<dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-4">

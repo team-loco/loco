@@ -82,7 +82,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number)
 		header: "Volumes",
 		size: 90,
 		minSize: 80,
-		meta: { align: "end", cellClassName: COUNT_CELL },
+		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) =>
 			c.volumesEnabled ? formatCount(Number(c.volumeCount)) : <span className="text-fg3">Off</span>,
 	},
@@ -91,7 +91,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number)
 		header: "Volume size",
 		size: 105,
 		minSize: 100,
-		meta: { align: "end", cellClassName: COUNT_CELL },
+		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) =>
 			c.volumesEnabled ? formatBinary(Number(c.volumeBytes)) : <span className="text-fg3">—</span>,
 	},
@@ -141,7 +141,7 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "name",
 		header: "Name",
-		size: 160,
+		size: 140,
 		minSize: 110,
 		accessorFn: (p) => p.name,
 		meta: { grow: true, primary: true },
@@ -150,7 +150,7 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "problem",
 		header: "Problem",
-		size: 160,
+		size: 150,
 		minSize: 130,
 		cell: ({ row: { original: p } }) => (
 			<span className="text-warn-fg">{problemStyle(p.type)?.label ?? "Unknown problem"}</span>
@@ -159,7 +159,7 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "since",
 		header: "Since",
-		size: 175,
+		size: 165,
 		minSize: 165,
 		accessorFn: (p) => p.since?.seconds,
 		cell: ({ row: { original: p } }) => <SystemTime ts={p.since} />,
@@ -167,8 +167,8 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "organization",
 		header: "Organization",
-		size: 140,
-		minSize: 110,
+		size: 125,
+		minSize: 100,
 		accessorFn: (p) => p.orgName,
 		meta: { hideOnMobile: true },
 		cell: ({ row: { original: p } }) => <CellText text={p.orgName} />,
@@ -176,15 +176,15 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "workspace",
 		header: "Workspace",
-		size: 120,
-		minSize: 100,
+		size: 110,
+		minSize: 90,
 		meta: { hideOnMobile: true },
 		cell: ({ row: { original: p } }) => <CellText text={p.workspaceName} />,
 	},
 	{
 		id: "environment",
 		header: "Environment",
-		size: 120,
+		size: 110,
 		minSize: 100,
 		meta: { hideOnMobile: true },
 		cell: ({ row: { original: p } }) => <CellText text={p.environmentName} />,
@@ -192,8 +192,8 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "cluster",
 		header: "Cluster",
-		size: 120,
-		minSize: 100,
+		size: 100,
+		minSize: 90,
 		meta: { hideOnMobile: true },
 		cell: ({ row: { original: p } }) => <CellText text={p.clusterName} className="font-mono text-[12.5px]" />,
 	},
