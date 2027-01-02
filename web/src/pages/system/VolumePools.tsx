@@ -1,3 +1,4 @@
+import type { ClusterVolumePool } from "@gen/loco/admin/v1/storage_pb";
 import type { VolumePool } from "@gen/loco/cluster/v1/cluster_pb";
 
 import { Badge } from "@/components/design/Badge";
@@ -8,12 +9,12 @@ import { Fact } from "./shared";
 import { poolProblems, poolShare } from "./volume-pool-model";
 
 /** The storage pool of each server, which volumes take space from. */
-export function VolumePools({ pools, alertPercent }: { pools: VolumePool[]; alertPercent: number }) {
+export function VolumePools({ pools }: { pools: ClusterVolumePool[] }) {
 	return (
 		<ul aria-label="Server pools" className="m-0 list-none divide-y divide-line border-t border-line p-0">
-			{pools.map((pool) => (
-				<li key={`${pool.server}/${pool.name}`} className="flex flex-col gap-2.5 px-5 py-4">
-					<PoolRow pool={pool} alertPercent={alertPercent} />
+			{pools.map((reported) => (
+				<li key={`${reported.pool?.server}/${reported.pool?.name}`} className="flex flex-col gap-2.5 px-5 py-4">
+					<PoolRow reported={reported} />
 				</li>
 			))}
 		</ul>
@@ -32,8 +33,10 @@ function Keyed({ swatch, children }: { swatch: string; children: string }) {
 	);
 }
 
-function PoolRow({ pool, alertPercent }: { pool: VolumePool; alertPercent: number }) {
-	const problems = poolProblems(pool, alertPercent);
+function PoolRow({ reported }: { reported: ClusterVolumePool }) {
+	const { pool } = reported;
+	if (pool === undefined) return null;
+	const problems = poolProblems(reported);
 	const warn = problems.length > 0;
 	return (
 		<>

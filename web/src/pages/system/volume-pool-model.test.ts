@@ -1,25 +1,26 @@
 import { create } from "@bufbuild/protobuf";
+import { ClusterVolumePoolSchema } from "@gen/loco/admin/v1/storage_pb";
 import { VolumePoolSchema } from "@gen/loco/cluster/v1/cluster_pb";
 import { expect, test } from "bun:test";
 
 import { poolProblems, poolShare } from "./volume-pool-model";
 
-const pool = (size: bigint, promised: bigint, used: bigint, reserve = 0n) =>
-	create(VolumePoolSchema, { sizeBytes: size, promisedBytes: promised, usedBytes: used, reserveBytes: reserve });
+const reported = (sizeBytes: bigint, flags: { nearFull?: boolean; overpromised?: boolean } = {}) =>
+	create(ClusterVolumePoolSchema, { pool: { sizeBytes }, ...flags });
 
-test("a pool is nearly full from the alert percent on", () => {
-	expect(poolProblems(pool(100n, 50n, 79n), 80)).toEqual([]);
-	expect(poolProblems(pool(100n, 50n, 80n), 80)).toEqual(["Nearly full"]);
-});
-
-test("promising more than the pool holds is said", () => {
-	expect(poolProblems(pool(100n, 101n, 10n), 80)).toEqual(["More promised than it holds"]);
+test("a pool's warnings are the ones the API raises", () => {
+	expect(poolProblems(reported(100n))).toEqual([]);
+	expect(poolProblems(reported(100n, { nearFull: true, overpromised: true }))).toEqual([
+		"Nearly full",
+		"Promised into the reserve",
+	]);
 });
 
 test("a server without a pool says only that", () => {
-	expect(poolProblems(pool(0n, 10n, 0n), 80)).toEqual(["No pool"]);
+	expect(poolProblems(reported(0n, { overpromised: true }))).toEqual(["No pool"]);
 });
 
 test("the bar scales to the promises when they exceed the pool", () => {
-	expect(poolShare(pool(100n, 200n, 50n, 20n))).toEqual({ used: 25, promised: 100, reserveStart: 40, reserve: 10 });
+	const pool = create(VolumePoolSchema, { sizeBytes: 100n, promisedBytes: 200n, usedBytes: 50n, reserveBytes: 20n });
+	expect(poolShare(pool)).toEqual({ used: 25, promised: 100, reserveStart: 40, reserve: 10 });
 });

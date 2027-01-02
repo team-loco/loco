@@ -14,8 +14,7 @@ export function useClusterStorage() {
 	return {
 		clusters: query.data?.clusters ?? NONE,
 		metricsUnavailable: query.data?.objectStoreMetricsUnavailable ?? false,
-		poolAlertPercent: query.data?.volumePoolAlertPercent ?? 0,
-		storeAlertPercent: query.data?.objectStoreAlertPercent ?? 0,
+		counted: query.data?.countedAt !== undefined,
 		isLoading: query.isLoading && error === null,
 		error,
 		refetch: query.refetch,

@@ -1,8 +1,11 @@
-import { create } from "@bufbuild/protobuf";
+import { create, type MessageInitShape } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
 	ClusterStorageSchema,
+	ClusterVolumePoolSchema,
+	ObjectStoreSchema,
+	ObjectStoreState,
 	StorageAdminService,
 	StorageKind,
 	StorageProblemOrder,
@@ -64,12 +67,13 @@ const healthyInit = {
 	objectStore: {},
 };
 const healthy = create(ClusterStorageSchema, healthyInit);
+const countedAt = { seconds: 1_800_000_000n };
 
 function storageApi(problems = [lost, notReady], clusters = [healthy]) {
 	return systemApi()
 		.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) })
 		.on(StorageAdminService, {
-			listClusterStorage: () => ({ clusters, volumePoolAlertPercent: 80, objectStoreAlertPercent: 80 }),
+			listClusterStorage: () => ({ clusters, countedAt }),
 			listStorageProblems: () => ({ problems, totalCount: problems.length }),
 		});
 }
@@ -162,14 +166,49 @@ test("a cluster row says when there are no metrics and links its failing backups
 		.toMatchObject({ clusterId: "cluster-1", types: [StorageProblemType.BACKUP_FAILED] });
 });
 
-test("a full object store shows what it uses and its offline disks", async () => {
-	const full = create(ClusterStorageSchema, {
-		...healthyInit,
-		objectStore: { sizeBytes: 10n * 1024n ** 3n, usedBytes: 9n * 1024n ** 3n, offlineDiskCount: 2 },
+const storeRow = async (objectStore: MessageInitShape<typeof ObjectStoreSchema>) => {
+	const cluster = create(ClusterStorageSchema, { ...healthyInit, objectStore });
+	await setup(storageApi([], [cluster]));
+	return page.getByRole("table", { name: "Storage by cluster" }).getByRole("row", { name: /us-ca-1/ });
+};
+const sizes = { sizeBytes: 10n * 1024n ** 3n, usedBytes: 9n * 1024n ** 3n };
+
+test("a full object store shows what it uses", async () => {
+	const row = await storeRow({ ...sizes, state: ObjectStoreState.OK, nearFull: true });
+	await expect.element(row).toMatchTextContent(/9 GiB of 10 GiB used.*Nearly full/);
+});
+
+test("an object store that is down says so", async () => {
+	const row = await storeRow({ ...sizes, state: ObjectStoreState.DOWN, desiredPodCount: 3 });
+	await expect.element(row).toMatchTextContent(/Down.*0 of 3 pods ready/);
+});
+
+test("a degraded object store says what it is missing", async () => {
+	const row = await storeRow({
+		...sizes,
+		state: ObjectStoreState.DEGRADED,
+		readyPodCount: 2,
+		desiredPodCount: 3,
+		offlineDiskCount: 2,
 	});
-	await setup(storageApi([], [full]));
+	await expect.element(row).toMatchTextContent(/Degraded.*2 of 3 pods ready.*2 disks offline/);
+});
+
+test("a cluster that stopped reporting says when it was last heard from", async () => {
+	const silent = create(ClusterStorageSchema, { ...healthyInit, silentSince: countedAt });
+	await setup(storageApi([], [silent]));
 	const row = page.getByRole("table", { name: "Storage by cluster" }).getByRole("row", { name: /us-ca-1/ });
-	await expect.element(row).toMatchTextContent(/9 GiB of 10 GiB used.*Nearly full.*2 disks offline/);
+	await expect.element(row).toMatchTextContent(/Last heard from.*Jan/);
+});
+
+test("before the first count, a cluster shows no totals", async () => {
+	await setup(
+		clusterPageApi().on(StorageAdminService, { listClusterStorage: () => ({ clusters: [healthy] }) }),
+		"/system/clusters/cluster-1",
+	);
+	const section = page.getByRole("region", { name: "Storage" });
+	await expect.element(section).toMatchTextContent("BucketsNot counted yet");
+	await expect.element(section).toMatchTextContent("ProblemsNot counted yet");
 });
 
 test("without object store metrics, a cluster without a store still says it has none", async () => {
@@ -181,7 +220,7 @@ test("without object store metrics, a cluster without a store still says it has 
 	});
 	await setup(
 		storageApi([], [healthy, bare]).on(StorageAdminService, {
-			listClusterStorage: () => ({ clusters: [healthy, bare], objectStoreMetricsUnavailable: true }),
+			listClusterStorage: () => ({ clusters: [healthy, bare], objectStoreMetricsUnavailable: true, countedAt }),
 		}),
 	);
 	const table = page.getByRole("table", { name: "Storage by cluster" });
@@ -205,26 +244,37 @@ test("the overview says nothing when there is no storage problem", async () => {
 
 const GiB = 1024n ** 3n;
 
-function clusterPageApi(
-	volumePools: { server: string; sizeBytes: bigint; promisedBytes: bigint; usedBytes: bigint }[],
-) {
+const reported = (server: string, size: bigint, promised: bigint, used: bigint) => ({
+	pool: {
+		server,
+		name: "data/data_thinpool",
+		sizeBytes: size * GiB,
+		promisedBytes: promised * GiB,
+		usedBytes: used * GiB,
+		reserveBytes: 10n * GiB,
+	},
+});
+
+function clusterPageApi(volumePools: MessageInitShape<typeof ClusterVolumePoolSchema>[] = []) {
 	const cluster = create(ClusterSchema, {
 		id: "cluster-1",
 		name: "us-ca-1",
 		region: "us-ca-1",
 		role: ClusterRole.ALL,
 		isActive: true,
-		volumePools: volumePools.map((pool) => ({ ...pool, name: "data/data_thinpool", reserveBytes: 10n * GiB })),
 	});
-	return storageApi().on(ClusterAdminService, { listClusters: () => ({ clusters: [cluster] }) });
+	return storageApi([lost, notReady], [create(ClusterStorageSchema, { ...healthyInit, volumePools })]).on(
+		ClusterAdminService,
+		{ listClusters: () => ({ clusters: [cluster] }) },
+	);
 }
 
 test("the cluster page lists each server's pool and says in words which is in trouble", async () => {
 	await setup(
 		clusterPageApi([
-			{ server: "fine", sizeBytes: 100n * GiB, promisedBytes: 50n * GiB, usedBytes: 20n * GiB },
-			{ server: "filled", sizeBytes: 100n * GiB, promisedBytes: 150n * GiB, usedBytes: 85n * GiB },
-			{ server: "unmade", sizeBytes: 0n, promisedBytes: 0n, usedBytes: 0n },
+			reported("fine", 100n, 50n, 20n),
+			{ ...reported("filled", 100n, 95n, 85n), nearFull: true, overpromised: true },
+			reported("unmade", 0n, 0n, 0n),
 		]),
 		"/system/clusters/cluster-1",
 	);
@@ -233,16 +283,16 @@ test("the cluster page lists each server's pool and says in words which is in tr
 	await expect.element(pool("fine")).toMatchTextContent(/Size100 GiB.*Used20 GiB.*Reserved10 GiB/);
 	expect(
 		pool("fine")
-			.getByText(/Nearly full|More promised/)
+			.getByText(/Nearly full|Promised into/)
 			.query(),
 	).toBeNull();
 	await expect.element(pool("filled").getByText("Nearly full")).toBeVisible();
-	await expect.element(pool("filled").getByText("More promised than it holds")).toBeVisible();
+	await expect.element(pool("filled").getByText("Promised into the reserve")).toBeVisible();
 	await expect.element(pool("unmade")).toMatchTextContent("The pool hasn’t been made.");
 });
 
 test("a cluster without pools shows its totals and no pool rows", async () => {
-	await setup(clusterPageApi([]), "/system/clusters/cluster-1");
+	await setup(clusterPageApi(), "/system/clusters/cluster-1");
 	await expect.element(page.getByRole("region", { name: "Storage" })).toMatchTextContent("3 volumes");
 	expect(page.getByRole("list", { name: "Server pools" }).query()).toBeNull();
 });

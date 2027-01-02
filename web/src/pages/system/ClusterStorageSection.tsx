@@ -1,5 +1,3 @@
-import type { VolumePool } from "@gen/loco/cluster/v1/cluster_pb";
-
 import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -8,12 +6,12 @@ import { formatCount, pluralize } from "@/lib/format";
 import { storageProblemsPath } from "@/lib/system";
 
 import { Fact } from "./shared";
-import { Backups, ObjectStoreState, ProblemLink } from "./StorageValues";
+import { Backups, ObjectStoreSummary, ProblemLink, SilentSince } from "./StorageValues";
 import { useClusterStorage } from "./useStorage";
 import { VolumePools } from "./VolumePools";
 
 /** The volumes, backups and buckets of one cluster. A removed cluster has none. */
-export function ClusterStorageSection({ clusterId, pools }: { clusterId: string; pools: VolumePool[] }) {
+export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 	const storage = useClusterStorage();
 	const cluster = storage.clusters.find((c) => c.clusterId === clusterId);
 	if (storage.isLoading) {
@@ -39,32 +37,43 @@ export function ClusterStorageSection({ clusterId, pools }: { clusterId: string;
 	if (cluster === undefined) return null;
 	return (
 		<Section title="Storage">
+			{cluster.silentSince !== undefined && (
+				<div className="px-5 pt-4">
+					<SilentSince ts={cluster.silentSince} />
+				</div>
+			)}
 			<dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-5 p-5">
 				<Fact label="Volumes">
-					{cluster.volumesEnabled ? (
+					{!cluster.volumesEnabled ? (
+						<span className="text-fg3">Off</span>
+					) : !storage.counted ? (
+						<span className="text-fg3">Not counted yet</span>
+					) : (
 						<>
 							{pluralize(Number(cluster.volumeCount), "volume")}
 							{cluster.volumeCount > 0n && (
 								<span className="block text-[12.5px] text-fg3">{formatBinary(Number(cluster.volumeBytes))}</span>
 							)}
 						</>
-					) : (
-						<span className="text-fg3">Off</span>
 					)}
 				</Fact>
 				<Fact label="Backups">
 					<Backups cluster={cluster} />
 				</Fact>
-				<Fact label="Buckets">{formatCount(Number(cluster.bucketCount))}</Fact>
+				<Fact label="Buckets">
+					{storage.counted ? (
+						formatCount(Number(cluster.bucketCount))
+					) : (
+						<span className="text-fg3">Not counted yet</span>
+					)}
+				</Fact>
 				<Fact label="Object store">
-					<ObjectStoreState
-						cluster={cluster}
-						unavailable={storage.metricsUnavailable}
-						alertPercent={storage.storeAlertPercent}
-					/>
+					<ObjectStoreSummary cluster={cluster} unavailable={storage.metricsUnavailable} />
 				</Fact>
 				<Fact label="Problems">
-					{cluster.problemCount === 0n ? (
+					{!storage.counted ? (
+						<span className="text-fg3">Not counted yet</span>
+					) : cluster.problemCount === 0n ? (
 						<span className="text-fg3">None</span>
 					) : (
 						<ProblemLink to={storageProblemsPath({ cluster: clusterId })}>
@@ -73,7 +82,7 @@ export function ClusterStorageSection({ clusterId, pools }: { clusterId: string;
 					)}
 				</Fact>
 			</dl>
-			{pools.length > 0 && <VolumePools pools={pools} alertPercent={storage.poolAlertPercent} />}
+			{cluster.volumePools.length > 0 && <VolumePools pools={cluster.volumePools} />}
 		</Section>
 	);
 }

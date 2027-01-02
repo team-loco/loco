@@ -1,13 +1,14 @@
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
 import type { ClusterStorage } from "@gen/loco/admin/v1/storage_pb";
-import { StorageProblemType } from "@gen/loco/admin/v1/storage_pb";
+import { ObjectStoreState, StorageProblemType } from "@gen/loco/admin/v1/storage_pb";
 import { Link } from "react-router";
 
 import { formatBinary } from "@/lib/bucket";
 import { formatCount, pluralize } from "@/lib/format";
 import { storageProblemsPath } from "@/lib/system";
 
+import { SystemTime } from "./shared";
 import { PROBLEMS } from "./storage-model";
-import { nearlyFull } from "./volume-pool-model";
 
 export function ProblemLink({ to, children }: { to: string; children: string }) {
 	return (
@@ -43,29 +44,41 @@ export function Backups({ cluster }: { cluster: ClusterStorage }) {
 	);
 }
 
-/** How full the cluster's object store is and which of its disks it cannot reach. */
-export function ObjectStoreState({
-	cluster,
-	unavailable,
-	alertPercent,
-}: {
-	cluster: ClusterStorage;
-	unavailable: boolean;
-	alertPercent: number;
-}) {
+/** When a cluster that stopped reporting was last heard from. */
+export function SilentSince({ ts }: { ts: Timestamp }) {
+	return (
+		<span className="block text-[12px] text-warn-fg">
+			Last heard from <SystemTime ts={ts} />
+		</span>
+	);
+}
+
+/** Whether the cluster's object store works, how full it is and what it is missing. */
+export function ObjectStoreSummary({ cluster, unavailable }: { cluster: ClusterStorage; unavailable: boolean }) {
 	const store = cluster.objectStore;
 	if (store === undefined) return <span className="text-fg3">None</span>;
 	if (unavailable) return <span className="text-warn-fg">Metrics unavailable</span>;
-	const { sizeBytes, usedBytes, offlineDiskCount } = store;
-	if (sizeBytes === undefined || usedBytes === undefined) return <span className="text-fg3">No metrics</span>;
-	const offline = offlineDiskCount ?? 0;
-	const full = nearlyFull(usedBytes, sizeBytes, alertPercent);
+	const { sizeBytes, usedBytes, state, nearFull, readyPodCount, desiredPodCount } = store;
+	const sized = sizeBytes !== undefined && usedBytes !== undefined;
+	if (state === ObjectStoreState.UNSPECIFIED || (state === ObjectStoreState.OK && !sized)) {
+		return <span className="text-fg3">No metrics</span>;
+	}
+	const offline = store.offlineDiskCount ?? 0;
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-			<span className={full ? "text-warn-fg" : ""}>
-				{formatBinary(Number(usedBytes))} of {formatBinary(Number(sizeBytes))} used
-			</span>
-			{full && <span className="text-warn-fg">Nearly full</span>}
+			{state === ObjectStoreState.DOWN && <span className="text-warn-fg">Down</span>}
+			{state === ObjectStoreState.DEGRADED && <span className="text-warn-fg">Degraded</span>}
+			{sized && (
+				<span className={nearFull ? "text-warn-fg" : ""}>
+					{formatBinary(Number(usedBytes))} of {formatBinary(Number(sizeBytes))} used
+				</span>
+			)}
+			{nearFull && <span className="text-warn-fg">Nearly full</span>}
+			{readyPodCount < desiredPodCount && (
+				<span className="text-warn-fg">
+					{readyPodCount} of {pluralize(desiredPodCount, "pod")} ready
+				</span>
+			)}
 			{offline > 0 && <span className="text-warn-fg">{pluralize(offline, "disk")} offline</span>}
 		</span>
 	);

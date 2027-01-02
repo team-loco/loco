@@ -29,7 +29,7 @@ import { clusterPath, storageProblemsPath } from "@/lib/system";
 import { SystemTime } from "./shared";
 import { PROBLEMS, PROBLEM_TYPES, problemKey, problemStyle, problemType } from "./storage-model";
 import { StorageProblemSheet } from "./StorageProblemSheet";
-import { Backups, ObjectStoreState, ProblemLink } from "./StorageValues";
+import { Backups, ObjectStoreSummary, ProblemLink, SilentSince } from "./StorageValues";
 import { STORAGE_POLL_MS, useClusterStorage } from "./useStorage";
 
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -68,14 +68,21 @@ const PROBLEM_OPTIONS = [
 	...PROBLEM_TYPES.map((type) => ({ value: PROBLEMS[type].slug, label: PROBLEMS[type].label })),
 ];
 
-const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number): DataColumn<ClusterStorage>[] => [
+const NOT_COUNTED = <span className="text-fg3">—</span>;
+
+const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataColumn<ClusterStorage>[] => [
 	{
 		id: "name",
 		header: "Cluster",
 		size: 130,
 		minSize: 110,
 		meta: { primary: true, fit: true, fitMax: 240 },
-		cell: ({ row: { original: c } }) => <CellText text={c.clusterName} className="font-mono text-[13px]" />,
+		cell: ({ row: { original: c } }) => (
+			<span className="flex min-w-0 flex-col">
+				<CellText text={c.clusterName} className="font-mono text-[13px]" />
+				{c.silentSince !== undefined && <SilentSince ts={c.silentSince} />}
+			</span>
+		),
 	},
 	{
 		id: "volumes",
@@ -83,8 +90,10 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number)
 		size: 90,
 		minSize: 80,
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
-		cell: ({ row: { original: c } }) =>
-			c.volumesEnabled ? formatCount(Number(c.volumeCount)) : <span className="text-fg3">Off</span>,
+		cell: ({ row: { original: c } }) => {
+			if (!c.volumesEnabled) return <span className="text-fg3">Off</span>;
+			return counted ? formatCount(Number(c.volumeCount)) : NOT_COUNTED;
+		},
 	},
 	{
 		id: "volume-size",
@@ -93,7 +102,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number)
 		minSize: 100,
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) =>
-			c.volumesEnabled ? formatBinary(Number(c.volumeBytes)) : <span className="text-fg3">—</span>,
+			c.volumesEnabled && counted ? formatBinary(Number(c.volumeBytes)) : NOT_COUNTED,
 	},
 	{
 		id: "backups",
@@ -108,7 +117,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number)
 		size: 80,
 		minSize: 80,
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
-		cell: ({ row: { original: c } }) => formatCount(Number(c.bucketCount)),
+		cell: ({ row: { original: c } }) => (counted ? formatCount(Number(c.bucketCount)) : NOT_COUNTED),
 	},
 	{
 		id: "store",
@@ -116,9 +125,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number)
 		size: 180,
 		minSize: 150,
 		meta: { grow: true, hideOnMobile: true },
-		cell: ({ row: { original: c } }) => (
-			<ObjectStoreState cluster={c} unavailable={metricsUnavailable} alertPercent={storeAlertPercent} />
-		),
+		cell: ({ row: { original: c } }) => <ObjectStoreSummary cluster={c} unavailable={metricsUnavailable} />,
 	},
 	{
 		id: "problems",
@@ -126,14 +133,15 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number)
 		size: 90,
 		minSize: 90,
 		meta: { align: "end", cellClassName: COUNT_CELL },
-		cell: ({ row: { original: c } }) =>
-			c.problemCount === 0n ? (
-				<span className="text-fg3">0</span>
-			) : (
+		cell: ({ row: { original: c } }) => {
+			if (!counted) return NOT_COUNTED;
+			if (c.problemCount === 0n) return <span className="text-fg3">0</span>;
+			return (
 				<ProblemLink to={storageProblemsPath({ cluster: c.clusterId })}>
 					{formatCount(Number(c.problemCount))}
 				</ProblemLink>
-			),
+			);
+		},
 	},
 ];
 
@@ -195,7 +203,12 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 		size: 100,
 		minSize: 90,
 		meta: { hideOnMobile: true },
-		cell: ({ row: { original: p } }) => <CellText text={p.clusterName} className="font-mono text-[12.5px]" />,
+		cell: ({ row: { original: p } }) => (
+			<span className="flex min-w-0 flex-col">
+				<CellText text={p.clusterName} className="font-mono text-[12.5px]" />
+				{p.clusterSilentSince !== undefined && <span className="text-[12px] text-warn-fg">Not reporting</span>}
+			</span>
+		),
 	},
 ];
 
@@ -238,7 +251,7 @@ export function SystemStorage() {
 		[storage.clusters],
 	);
 	const clusterTable = useDataTable("system-storage-clusters", {
-		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.storeAlertPercent),
+		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.counted),
 		data: clusters,
 		getRowId: (c) => c.clusterId,
 	});

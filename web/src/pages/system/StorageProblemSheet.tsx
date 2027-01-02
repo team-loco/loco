@@ -78,6 +78,11 @@ function ProblemDetail({ problem: p }: { problem: StorageProblem }) {
 							{p.clusterName}
 						</Link>
 					</Fact>
+					{p.clusterSilentSince !== undefined && (
+						<Fact label="Cluster last heard from">
+							<SystemTime ts={p.clusterSilentSince} />
+						</Fact>
+					)}
 					<Fact label="Region">
 						<span className="font-mono">{p.region}</span>
 					</Fact>
