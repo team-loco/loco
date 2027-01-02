@@ -26,10 +26,11 @@ GROUP BY problem, cluster_id;
 
 -- name: ListClustersWithoutBackups :many
 -- The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
--- suspended organization does not count.
+-- suspended organization does not count. The LIMIT stops at the first volume of each cluster. PostgreSQL turns
+-- an EXISTS into a join that reads every volume.
 SELECT c.id
 FROM clusters c
-WHERE NOT c.volume_backups AND c.removed_at IS NULL AND EXISTS (
+CROSS JOIN LATERAL (
     SELECT 1
     FROM placements p
     JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
@@ -37,4 +38,6 @@ WHERE NOT c.volume_backups AND c.removed_at IS NULL AND EXISTS (
     JOIN workspaces w ON w.id = re.workspace_id
     JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
     WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
-);
+    LIMIT 1
+) used
+WHERE NOT c.volume_backups AND c.removed_at IS NULL;

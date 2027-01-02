@@ -382,7 +382,8 @@ type Querier interface {
 	ListClusterVolumeRoom(ctx context.Context, clusterIds []uuid.UUID) ([]ListClusterVolumeRoomRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
 	// The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
-	// suspended organization does not count.
+	// suspended organization does not count. The LIMIT stops at the first volume of each cluster. PostgreSQL turns
+	// an EXISTS into a join that reads every volume.
 	ListClustersWithoutBackups(ctx context.Context) ([]uuid.UUID, error)
 	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 	// region's cluster, each marked serving or not.
