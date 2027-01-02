@@ -35,6 +35,14 @@
               "maximum": 100,
               "minimum": 1
             },
+            "objectStorePercent": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 100,
+              "minimum": 1
+            },
             "pendingFor": {
               "not": {
                 "pattern": "^[+]?([0]*([.][0]*)?(ns|us|µs|μs|ms|s|m|h))+$"
@@ -50,6 +58,14 @@
               "minimum": 1
             },
             "postgresConnectionsPercent": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "maximum": 100,
+              "minimum": 1
+            },
+            "volumePoolPercent": {
               "type": [
                 "integer",
                 "null"

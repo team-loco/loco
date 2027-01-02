@@ -1,0 +1,123 @@
+-- +goose Up
+-- When the cluster first reported a disk for the volume; NULL while it never has. A report never clears it.
+ALTER TABLE placements ADD COLUMN volume_disk_since TIMESTAMPTZ;
+
+UPDATE placements SET volume_disk_since = COALESCE(started_at, created_at) WHERE volume_had_disk;
+
+ALTER TABLE placements ALTER COLUMN volume_promised_bytes SET EXPRESSION AS (
+    CASE WHEN desired_deleted THEN volume_size_gib * 1073741824::bigint
+         WHEN volume_disk_since IS NOT NULL AND volume_size_gib IS NULL THEN NULL
+         WHEN desired_spec->'app_spec' ? 'volumeSpec' THEN memory_bytes(desired_spec #>> '{app_spec,volumeSpec,size}')
+    END);
+
+ALTER TABLE placements DROP COLUMN volume_had_disk;
+
+-- When the problem of problem_reason or apply_failed began; it keeps its last value once neither holds.
+ALTER TABLE placements ADD COLUMN problem_since TIMESTAMPTZ;
+
+UPDATE placements SET problem_since = COALESCE(status_updated_at, updated_at) WHERE problem_reason <> '' OR apply_failed;
+
+-- Since when the last backup attempts failed, NULL once one succeeds, and the time of the newest daily backup.
+ALTER TABLE volume_backups
+    ADD COLUMN failing_since TIMESTAMPTZ,
+    ADD COLUMN last_daily_backup_at TIMESTAMPTZ;
+
+UPDATE volume_backups SET
+    failing_since = (report->'failure'->>'failedAt')::timestamptz,
+    last_daily_backup_at = (report->'backups'->-1->>'createdAt')::timestamptz;
+
+-- Since when the cluster makes backups of its volumes, NULL while it makes none.
+ALTER TABLE clusters ADD COLUMN volume_backups_since TIMESTAMPTZ;
+
+UPDATE clusters SET volume_backups_since = NOW() WHERE volume_backups;
+
+CREATE INDEX idx_placements_problem ON placements (cluster_id)
+WHERE
+    (problem_reason <> '' OR apply_failed) AND NOT desired_deleted;
+
+-- The volumes of each cluster and the sizes of their disks.
+CREATE INDEX idx_placements_volumes ON placements (cluster_id) INCLUDE (volume_size_gib)
+WHERE
+    volume_size_gib IS NOT NULL AND NOT desired_deleted;
+
+CREATE INDEX idx_volume_backups_failing ON volume_backups (failing_since) WHERE failing_since IS NOT NULL;
+
+CREATE INDEX idx_volume_backups_last_daily ON volume_backups (last_daily_backup_at) WHERE failing_since IS NULL;
+
+-- What is wrong with each volume and bucket as its cluster last reported it, one row per problem; placement_id is the
+-- placement whose report says so. Volumes that are being deleted, suspended organizations and removed clusters have none.
+CREATE VIEW storage_problems AS
+SELECT found.*, r.name, r.type AS kind, w.org_id, r.workspace_id
+FROM (
+    SELECT CASE
+               WHEN r.type = 'bucket' THEN 'bucket_not_ready'
+               WHEN p.volume_size_gib IS NULL AND p.volume_disk_since IS NOT NULL
+                   AND p.problem_reason = 'volume_not_ready' THEN 'volume_lost'
+               WHEN p.volume_disk_since IS NOT NULL THEN 'volume_not_updated'
+               WHEN re.spec ? 'restoreFrom' THEN 'restore_failed'
+               ELSE 'volume_not_created'
+           END AS problem,
+           p.id AS placement_id, p.cluster_id, p.region, p.resource_id, p.environment_id, p.problem_since AS since
+    FROM placements p
+    JOIN resources r ON r.id = p.resource_id AND r.type IN ('volume', 'bucket')
+    JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
+    WHERE (p.problem_reason <> '' OR p.apply_failed) AND NOT p.desired_deleted
+    UNION ALL
+    -- A service that no server can run with its volume.
+    SELECT 'volume_unreachable', p.id, p.cluster_id, p.region, m.volume_id, p.environment_id, p.problem_since
+    FROM placements p
+    JOIN volume_mounts m ON m.resource_id = p.resource_id AND m.environment_id = p.environment_id
+    WHERE p.problem_reason = 'unschedulable' AND NOT p.desired_deleted
+    UNION ALL
+    -- A volume without a disk reports its failed restore the same way, and is restore_failed already.
+    SELECT 'backup_failed', p.id, p.cluster_id, p.region, p.resource_id, p.environment_id, b.failing_since
+    FROM volume_backups b
+    JOIN placements p ON p.resource_id = b.resource_id AND p.environment_id = b.environment_id AND NOT p.desired_deleted
+    JOIN clusters c ON c.id = p.cluster_id AND c.volume_backups
+    WHERE b.failing_since IS NOT NULL AND p.volume_disk_since IS NOT NULL
+    UNION ALL
+    -- Two days without a daily backup, counted from the last one or, for a volume without one, from its disk, and
+    -- never from before the cluster made backups.
+    SELECT 'backup_overdue', p.id, p.cluster_id, p.region, p.resource_id, p.environment_id,
+           GREATEST(b.last_daily_backup_at, c.volume_backups_since)
+    FROM volume_backups b
+    JOIN placements p ON p.resource_id = b.resource_id AND p.environment_id = b.environment_id AND NOT p.desired_deleted
+    JOIN clusters c ON c.id = p.cluster_id
+    WHERE b.failing_since IS NULL AND b.last_daily_backup_at < NOW() - INTERVAL '2 days'
+      AND c.volume_backups_since < NOW() - INTERVAL '2 days' AND p.volume_size_gib > 0
+    UNION ALL
+    SELECT 'backup_overdue', p.id, p.cluster_id, p.region, p.resource_id, p.environment_id,
+           GREATEST(p.volume_disk_since, c.volume_backups_since)
+    FROM volume_backups b
+    JOIN placements p ON p.resource_id = b.resource_id AND p.environment_id = b.environment_id AND NOT p.desired_deleted
+    JOIN clusters c ON c.id = p.cluster_id
+    WHERE b.failing_since IS NULL AND b.last_daily_backup_at IS NULL AND p.volume_disk_since < NOW() - INTERVAL '2 days'
+      AND c.volume_backups_since < NOW() - INTERVAL '2 days' AND p.volume_size_gib > 0
+) found
+JOIN resource_environments re ON re.resource_id = found.resource_id AND re.environment_id = found.environment_id
+    AND re.volume_delete_after IS NULL
+JOIN resources r ON r.id = found.resource_id
+JOIN workspaces w ON w.id = r.workspace_id
+JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
+JOIN clusters c ON c.id = found.cluster_id AND c.removed_at IS NULL;
+
+-- +goose Down
+DROP VIEW storage_problems;
+DROP INDEX idx_placements_volumes;
+DROP INDEX idx_placements_problem;
+ALTER TABLE clusters DROP COLUMN volume_backups_since;
+ALTER TABLE volume_backups
+    DROP COLUMN last_daily_backup_at,
+    DROP COLUMN failing_since;
+ALTER TABLE placements ADD COLUMN volume_had_disk BOOLEAN NOT NULL DEFAULT false;
+UPDATE placements SET volume_had_disk = volume_disk_since IS NOT NULL;
+
+ALTER TABLE placements ALTER COLUMN volume_promised_bytes SET EXPRESSION AS (
+    CASE WHEN desired_deleted THEN volume_size_gib * 1073741824::bigint
+         WHEN volume_had_disk AND volume_size_gib IS NULL THEN NULL
+         WHEN desired_spec->'app_spec' ? 'volumeSpec' THEN memory_bytes(desired_spec #>> '{app_spec,volumeSpec,size}')
+    END);
+
+ALTER TABLE placements
+    DROP COLUMN problem_since,
+    DROP COLUMN volume_disk_since;

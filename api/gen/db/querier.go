@@ -84,8 +84,12 @@ type Querier interface {
 	CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
 	CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error)
+	// The volumes and buckets of each cluster that have the problem, and the names of two of them.
+	CountStorageProblems(ctx context.Context, problem string) ([]CountStorageProblemsRow, error)
 	CountUnfinishedManualJobRuns(ctx context.Context, arg CountUnfinishedManualJobRunsParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
+	// The volumes with a disk on each cluster that makes no backups.
+	CountVolumesWithoutBackups(ctx context.Context) ([]CountVolumesWithoutBackupsRow, error)
 	CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (CountWebhookDeliveriesRow, error)
 	CountWorkspaceContents(ctx context.Context, workspaceIds []uuid.UUID) ([]CountWorkspaceContentsRow, error)
 	CountWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) (int64, error)

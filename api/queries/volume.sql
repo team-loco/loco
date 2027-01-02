@@ -32,13 +32,18 @@ ORDER BY r.slug;
 -- name: SaveVolumeBackups :exec
 -- An unchanged report writes nothing. A volume that lost its disk reports no copies until the next one, and keeps the
 -- ones it had. Stores nothing for a volume that has been deleted.
-INSERT INTO volume_backups AS b (resource_id, environment_id, report)
-SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || sqlc.arg(report)::jsonb
+INSERT INTO volume_backups AS b (resource_id, environment_id, report, failing_since, last_daily_backup_at)
+SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || sqlc.arg(report)::jsonb,
+       (sqlc.arg(report)::jsonb->'failure'->>'failedAt')::timestamptz,
+       (SELECT max((backup->>'createdAt')::timestamptz) FROM jsonb_array_elements(sqlc.arg(report)::jsonb->'backups') backup
+        WHERE NOT COALESCE((backup->>'manual')::boolean, false))
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 WHERE re.resource_id = sqlc.arg(resource_id) AND re.environment_id = sqlc.arg(environment_id) AND r.type = 'volume'
 ON CONFLICT (resource_id, environment_id) DO UPDATE
-SET report = jsonb_build_object('backups', b.report->'backups') || sqlc.arg(report)::jsonb, reported_at = NOW()
+SET report = jsonb_build_object('backups', b.report->'backups') || sqlc.arg(report)::jsonb, reported_at = NOW(),
+    failing_since = CASE WHEN EXCLUDED.failing_since IS NOT NULL THEN COALESCE(b.failing_since, EXCLUDED.failing_since) END,
+    last_daily_backup_at = COALESCE(EXCLUDED.last_daily_backup_at, b.last_daily_backup_at)
 WHERE b.report IS DISTINCT FROM jsonb_build_object('backups', b.report->'backups') || sqlc.arg(report)::jsonb;
 
 -- name: GetVolumeBackups :one

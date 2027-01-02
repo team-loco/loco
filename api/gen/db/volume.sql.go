@@ -732,13 +732,18 @@ func (q *Queries) LockVolume(ctx context.Context, arg LockVolumeParams) (LockVol
 }
 
 const saveVolumeBackups = `-- name: SaveVolumeBackups :exec
-INSERT INTO volume_backups AS b (resource_id, environment_id, report)
-SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || $1::jsonb
+INSERT INTO volume_backups AS b (resource_id, environment_id, report, failing_since, last_daily_backup_at)
+SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || $1::jsonb,
+       ($1::jsonb->'failure'->>'failedAt')::timestamptz,
+       (SELECT max((backup->>'createdAt')::timestamptz) FROM jsonb_array_elements($1::jsonb->'backups') backup
+        WHERE NOT COALESCE((backup->>'manual')::boolean, false))
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 WHERE re.resource_id = $2 AND re.environment_id = $3 AND r.type = 'volume'
 ON CONFLICT (resource_id, environment_id) DO UPDATE
-SET report = jsonb_build_object('backups', b.report->'backups') || $1::jsonb, reported_at = NOW()
+SET report = jsonb_build_object('backups', b.report->'backups') || $1::jsonb, reported_at = NOW(),
+    failing_since = CASE WHEN EXCLUDED.failing_since IS NOT NULL THEN COALESCE(b.failing_since, EXCLUDED.failing_since) END,
+    last_daily_backup_at = COALESCE(EXCLUDED.last_daily_backup_at, b.last_daily_backup_at)
 WHERE b.report IS DISTINCT FROM jsonb_build_object('backups', b.report->'backups') || $1::jsonb
 `
 

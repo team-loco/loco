@@ -54,17 +54,22 @@ func registerClusters(t *testing.T, f *fixture, n int) []string {
 	return ids
 }
 
+// systemAttributes are the resource attributes of every system sample of a cluster.
+func systemAttributes(cluster string) map[string]string {
+	return map[string]string{
+		"loco.workspace.id":   systemtenant.WorkspaceID,
+		"loco.retention.days": "1",
+		"loco.cluster.id":     cluster,
+	}
+}
+
 // reportTelemetry stores a system node gauge from each cluster at the given time, collected every minute.
 func reportTelemetry(t *testing.T, e *Evaluator, at time.Time, clusters ...string) {
 	t.Helper()
 	for _, cluster := range clusters {
-		attrs := map[string]string{
-			"loco.workspace.id":        systemtenant.WorkspaceID,
-			"loco.retention.days":      "1",
-			"loco.cluster.id":          cluster,
-			"k8s.node.name":            "node",
-			"loco.collection.interval": "60s",
-		}
+		attrs := systemAttributes(cluster)
+		attrs["k8s.node.name"] = "node"
+		attrs["loco.collection.interval"] = "60s"
 		if err := e.clickhouse.Conn().Exec(t.Context(),
 			"INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, 1)",
 			attrs, "k8s.node.cpu.usage", at); err != nil {
@@ -118,14 +123,10 @@ func TestTelemetryStaleFiresOnceWhenManyClustersStopReporting(t *testing.T) {
 // one start time.
 func store(t *testing.T, e *Evaluator, sum bool, cluster, pod, metric string, at time.Time, value float64) {
 	t.Helper()
-	attrs := map[string]string{
-		"loco.workspace.id":   systemtenant.WorkspaceID,
-		"loco.retention.days": "1",
-		"loco.cluster.id":     cluster,
-		"loco.replica":        pod,
-		"k8s.pod.uid":         cluster + "/" + pod,
-		"k8s.container.name":  "main",
-	}
+	attrs := systemAttributes(cluster)
+	attrs["loco.replica"] = pod
+	attrs["k8s.pod.uid"] = cluster + "/" + pod
+	attrs["k8s.container.name"] = "main"
 	query := "INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)"
 	args := []any{attrs, metric, at, value}
 	if sum {

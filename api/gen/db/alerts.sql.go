@@ -8,7 +8,77 @@ package db
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
+
+const countStorageProblems = `-- name: CountStorageProblems :many
+SELECT cluster_id, count(*) AS problems, ((array_agg(name ORDER BY since, resource_id))[1:2])::text[] AS examples
+FROM storage_problems
+WHERE problem = $1::text
+GROUP BY cluster_id
+`
+
+type CountStorageProblemsRow struct {
+	ClusterID uuid.UUID `json:"clusterId"`
+	Problems  int64     `json:"problems"`
+	Examples  []string  `json:"examples"`
+}
+
+// The volumes and buckets of each cluster that have the problem, and the names of two of them.
+func (q *Queries) CountStorageProblems(ctx context.Context, problem string) ([]CountStorageProblemsRow, error) {
+	rows, err := q.db.Query(ctx, countStorageProblems, problem)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountStorageProblemsRow
+	for rows.Next() {
+		var i CountStorageProblemsRow
+		if err := rows.Scan(&i.ClusterID, &i.Problems, &i.Examples); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const countVolumesWithoutBackups = `-- name: CountVolumesWithoutBackups :many
+SELECT c.id AS cluster_id, count(*) AS volumes
+FROM clusters c
+JOIN placements p ON p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
+WHERE NOT c.volume_backups AND c.removed_at IS NULL
+GROUP BY c.id
+`
+
+type CountVolumesWithoutBackupsRow struct {
+	ClusterID uuid.UUID `json:"clusterId"`
+	Volumes   int64     `json:"volumes"`
+}
+
+// The volumes with a disk on each cluster that makes no backups.
+func (q *Queries) CountVolumesWithoutBackups(ctx context.Context) ([]CountVolumesWithoutBackupsRow, error) {
+	rows, err := q.db.Query(ctx, countVolumesWithoutBackups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountVolumesWithoutBackupsRow
+	for rows.Next() {
+		var i CountVolumesWithoutBackupsRow
+		if err := rows.Scan(&i.ClusterID, &i.Volumes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
 
 const deleteAlert = `-- name: DeleteAlert :exec
 DELETE FROM alerts WHERE fingerprint = $1

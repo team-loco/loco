@@ -238,7 +238,9 @@ See [installation alerts](../operations/alerts.md) for the rules these threshold
 | `LOCO_ALERT_POD_LIMIT_PERCENT` | `90` | CPU or memory use of a Loco pod, in percent of its limit, that alerts. |
 | `LOCO_ALERT_AGENT_RECONNECTS` | `3` | Sync stream reconnects of one agent within the 5-minute lookback that alert. |
 | `LOCO_ALERT_CLICKHOUSE_DISK_PERCENT` | `85` | Share of a ClickHouse disk in use, in percent, that alerts. |
+| `LOCO_ALERT_OBJECT_STORE_PERCENT` | `80` | Share of a cluster's object store in use, in percent, that alerts. |
 | `LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT` | `80` | Connections open to the database server, in percent of `max_connections`, that alerts. |
+| `LOCO_ALERT_VOLUME_POOL_PERCENT` | `80` | Share of a server's volume pool in use, in percent, that alerts. |
 
 ## CLI and dashboard
 

@@ -61,8 +61,9 @@ func (q *Queries) BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, er
 }
 
 const changePlacementProblemReason = `-- name: ChangePlacementProblemReason :execrows
-UPDATE placements p SET problem_reason = $1
-WHERE p.id = $2 AND p.problem_reason <> $1 AND NOT EXISTS (
+UPDATE placements p SET problem_reason = $1,
+    problem_since = CASE WHEN $1 <> '' THEN $2::timestamptz ELSE p.problem_since END
+WHERE p.id = $3 AND p.problem_reason <> $1 AND NOT EXISTS (
     SELECT 1 FROM resource_environments re
     WHERE re.resource_id = p.resource_id AND re.environment_id = p.environment_id AND re.volume_delete_after IS NOT NULL
 )
@@ -70,12 +71,13 @@ WHERE p.id = $2 AND p.problem_reason <> $1 AND NOT EXISTS (
 
 type ChangePlacementProblemReasonParams struct {
 	Reason string    `json:"reason"`
+	Since  time.Time `json:"since"`
 	ID     uuid.UUID `json:"id"`
 }
 
 // Changes nothing while the placement's volume is being deleted.
 func (q *Queries) ChangePlacementProblemReason(ctx context.Context, arg ChangePlacementProblemReasonParams) (int64, error) {
-	result, err := q.db.Exec(ctx, changePlacementProblemReason, arg.Reason, arg.ID)
+	result, err := q.db.Exec(ctx, changePlacementProblemReason, arg.Reason, arg.Since, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -184,7 +186,7 @@ func (q *Queries) GetPlacementTraceparent(ctx context.Context, id uuid.UUID) (*s
 }
 
 const getResourceEnvironmentPlacement = `-- name: GetResourceEnvironmentPlacement :one
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_had_disk, volume_backup_requested_at, volume_promised_bytes FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_backup_requested_at, volume_promised_bytes, volume_disk_since, problem_since FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND cluster_id = $3
 `
 
@@ -234,9 +236,10 @@ func (q *Queries) GetResourceEnvironmentPlacement(ctx context.Context, arg GetRe
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.VolumeSizeGib,
-		&i.VolumeHadDisk,
 		&i.VolumeBackupRequestedAt,
 		&i.VolumePromisedBytes,
+		&i.VolumeDiskSince,
+		&i.ProblemSince,
 	)
 	return i, err
 }
@@ -461,7 +464,7 @@ func (q *Queries) ListPendingPlacements(ctx context.Context, clusterID uuid.UUID
 }
 
 const listPlacementsByIDs = `-- name: ListPlacementsByIDs :many
-SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at, placements.volume_size_gib, placements.volume_had_disk, placements.volume_backup_requested_at, placements.volume_promised_bytes,
+SELECT placements.id, placements.resource_id, placements.cluster_id, placements.region, placements.deployment_id, placements.pending_deployment_id, placements.status, placements.deployed, placements.placed_at, placements.started_at, placements.completed_at, placements.capacity_holds, placements.reported_deployment_id, placements.rollout, placements.environment_id, placements.secret_env, placements.desired_revision, placements.desired_spec, placements.desired_deleted, placements.restarted_at, placements.applied_revision, placements.applied_error, placements.retry_after, placements.apply_attempts, placements.apply_failed, placements.observed_revision, placements.ready_replicas, placements.problem_reason, placements.status_updated_at, placements.region_transition_to, placements.region_transition_at, placements.job_next_run_at, placements.job_held_deployment_ids, placements.created_at, placements.updated_at, placements.volume_size_gib, placements.volume_backup_requested_at, placements.volume_promised_bytes, placements.volume_disk_since, placements.problem_since,
        resource_suspended(placements.resource_id)::boolean AS suspended,
        EXISTS (
            SELECT 1 FROM resources r
@@ -540,9 +543,10 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 			&i.Placement.CreatedAt,
 			&i.Placement.UpdatedAt,
 			&i.Placement.VolumeSizeGib,
-			&i.Placement.VolumeHadDisk,
 			&i.Placement.VolumeBackupRequestedAt,
 			&i.Placement.VolumePromisedBytes,
+			&i.Placement.VolumeDiskSince,
+			&i.Placement.ProblemSince,
 			&i.Suspended,
 			&i.OrgStorageFull,
 			&i.VolumeReported,
@@ -559,7 +563,7 @@ func (q *Queries) ListPlacementsByIDs(ctx context.Context, arg ListPlacementsByI
 }
 
 const listResourceEnvironmentPlacements = `-- name: ListResourceEnvironmentPlacements :many
-SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_had_disk, volume_backup_requested_at, volume_promised_bytes FROM placements
+SELECT id, resource_id, cluster_id, region, deployment_id, pending_deployment_id, status, deployed, placed_at, started_at, completed_at, capacity_holds, reported_deployment_id, rollout, environment_id, secret_env, desired_revision, desired_spec, desired_deleted, restarted_at, applied_revision, applied_error, retry_after, apply_attempts, apply_failed, observed_revision, ready_replicas, problem_reason, status_updated_at, region_transition_to, region_transition_at, job_next_run_at, job_held_deployment_ids, created_at, updated_at, volume_size_gib, volume_backup_requested_at, volume_promised_bytes, volume_disk_since, problem_since FROM placements
 WHERE resource_id = $1 AND environment_id = $2 AND NOT desired_deleted AND desired_spec IS NOT NULL
 ORDER BY id
 FOR UPDATE
@@ -616,9 +620,10 @@ func (q *Queries) ListResourceEnvironmentPlacements(ctx context.Context, arg Lis
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.VolumeSizeGib,
-			&i.VolumeHadDisk,
 			&i.VolumeBackupRequestedAt,
 			&i.VolumePromisedBytes,
+			&i.VolumeDiskSince,
+			&i.ProblemSince,
 		); err != nil {
 			return nil, err
 		}
@@ -1046,6 +1051,8 @@ UPDATE placements
 SET applied_error = $1,
     apply_attempts = policy.attempts,
     apply_failed = policy.attempts >= policy.max_attempts,
+    problem_since = CASE WHEN policy.attempts >= policy.max_attempts AND NOT placements.apply_failed
+        THEN NOW() ELSE placements.problem_since END,
     retry_after = CASE WHEN $2::boolean OR policy.attempts >= policy.max_attempts THEN NULL
         ELSE NOW() + policy.retry_delay END,
     updated_at = NOW()
@@ -1153,10 +1160,11 @@ SET observed_revision = $1, ready_replicas = $2,
     -- A late report does not lower the size; a cluster that reports none has none.
     volume_size_gib = CASE WHEN $3::integer IS NOT NULL
         THEN GREATEST(placements.volume_size_gib, $3) END,
-    volume_had_disk = placements.volume_had_disk OR COALESCE($3::integer, 0) > 0,
     volume_backup_requested_at = CASE WHEN placements.volume_backup_requested_at
         > COALESCE($4::timestamptz, '-infinity')
         THEN placements.volume_backup_requested_at END,
+    volume_disk_since = CASE WHEN $3::integer > 0
+        THEN COALESCE(placements.volume_disk_since, NOW()) ELSE placements.volume_disk_since END,
     status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id
@@ -1233,7 +1241,7 @@ SET region = EXCLUDED.region,
     secret_env = EXCLUDED.secret_env,
     -- A volume created again while its deletion is under way gets a new disk.
     volume_backup_requested_at = CASE WHEN NOT placements.desired_deleted THEN placements.volume_backup_requested_at END,
-    volume_had_disk = placements.volume_had_disk AND NOT placements.desired_deleted,
+    volume_disk_since = CASE WHEN NOT placements.desired_deleted THEN placements.volume_disk_since END,
     volume_size_gib = CASE WHEN NOT placements.desired_deleted THEN placements.volume_size_gib END,
     desired_deleted = false,
     desired_revision = placements.desired_revision + 1,

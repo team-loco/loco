@@ -1219,6 +1219,7 @@ type Cluster struct {
 	Volumes                bool        `json:"volumes"`
 	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
 	VolumeBackups          bool        `json:"volumeBackups"`
+	VolumeBackupsSince     *time.Time  `json:"volumeBackupsSince"`
 }
 
 type ClusterAssertion struct {
@@ -1569,9 +1570,10 @@ type Placement struct {
 	CreatedAt               time.Time         `json:"createdAt"`
 	UpdatedAt               time.Time         `json:"updatedAt"`
 	VolumeSizeGib           *int32            `json:"volumeSizeGib"`
-	VolumeHadDisk           bool              `json:"volumeHadDisk"`
 	VolumeBackupRequestedAt *time.Time        `json:"volumeBackupRequestedAt"`
 	VolumePromisedBytes     *int64            `json:"volumePromisedBytes"`
+	VolumeDiskSince         *time.Time        `json:"volumeDiskSince"`
+	ProblemSince            *time.Time        `json:"problemSince"`
 }
 
 type PlacementObservation struct {
@@ -1736,6 +1738,20 @@ type SessionToken struct {
 	CreatedAt        time.Time   `json:"createdAt"`
 }
 
+type StorageProblem struct {
+	Problem       string       `json:"problem"`
+	PlacementID   uuid.UUID    `json:"placementId"`
+	ClusterID     uuid.UUID    `json:"clusterId"`
+	Region        string       `json:"region"`
+	ResourceID    uuid.UUID    `json:"resourceId"`
+	EnvironmentID uuid.UUID    `json:"environmentId"`
+	Since         *time.Time   `json:"since"`
+	Name          string       `json:"name"`
+	Kind          ResourceType `json:"kind"`
+	OrgID         uuid.UUID    `json:"orgId"`
+	WorkspaceID   uuid.UUID    `json:"workspaceId"`
+}
+
 type SystemElevation struct {
 	ID        uuid.UUID `json:"id"`
 	UserID    uuid.UUID `json:"userId"`
@@ -1797,10 +1813,12 @@ type UserScope struct {
 }
 
 type VolumeBackup struct {
-	ResourceID    uuid.UUID `json:"resourceId"`
-	EnvironmentID uuid.UUID `json:"environmentId"`
-	Report        []byte    `json:"report"`
-	ReportedAt    time.Time `json:"reportedAt"`
+	ResourceID        uuid.UUID  `json:"resourceId"`
+	EnvironmentID     uuid.UUID  `json:"environmentId"`
+	Report            []byte     `json:"report"`
+	ReportedAt        time.Time  `json:"reportedAt"`
+	FailingSince      *time.Time `json:"failingSince"`
+	LastDailyBackupAt *time.Time `json:"lastDailyBackupAt"`
 }
 
 type VolumeMount struct {
