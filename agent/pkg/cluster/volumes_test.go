@@ -59,7 +59,7 @@ func volumeInspector(t *testing.T, client kubernetes.Interface, lvm ...runtime.O
 	}
 	kinds := map[schema.GroupVersionResource]string{lvmNodes: "LVMNodeList"}
 	nodes := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, lvm...)
-	// Each disk of a test is of a volume with a Placement, and the claim called tracked-nowhere has none.
+	// Every disk but untrackedDisk is of a volume with a Placement.
 	disks, err := client.CoreV1().PersistentVolumes().List(t.Context(), metav1.ListOptions{})
 	if err != nil {
 		t.Fatal(err)
