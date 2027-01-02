@@ -21,8 +21,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/design/Too
 import { useEnvironmentCreateBlock } from "@/hooks/useEnvironmentCreateBlock";
 import { useHeldRead } from "@/hooks/useHeldError";
 import { useHeldWhileClosed } from "@/hooks/useHeldWhileClosed";
+import { useVolumeRetention } from "@/hooks/useVolumeRetention";
 import { toastConnectError } from "@/lib/error-handler";
-import { pluralize } from "@/lib/format";
 import { standardEnvironments } from "@/lib/previews";
 import { resourcesPath, secretsPath, withEnv } from "@/lib/routes";
 import { toast } from "@/lib/toast";
@@ -150,6 +150,7 @@ export function EnvironmentsSection({
 	canAdmin: boolean;
 }) {
 	const queryClient = useQueryClient();
+	const retention = useVolumeRetention();
 	const envsQuery = useQuery(listEnvironments, { workspaceId });
 	const envsError = useHeldRead(envsQuery);
 	const unknown = envsError !== null && envsQuery.data === undefined;
@@ -177,7 +178,10 @@ export function EnvironmentsSection({
 	const deleteBlocked = (env: Environment): string | null => {
 		if (!canAdmin) return `Requires Admin on ${workspaceName}`;
 		if (env.deletable) return null;
-		return `${env.name} has deployments of ${pluralize(Number(env.deployedResourceCount), "resource")}`;
+		const count = Number(env.deployedResourceCount);
+		const held = count === 1 ? "service, job, volume or bucket" : "services, jobs, volumes or buckets";
+		const deleted = retention === undefined ? "" : `. A deleted volume counts for ${retention}.`;
+		return `${env.name} still has ${count.toString()} ${held}${deleted}`;
 	};
 
 	const table = useDataTable("environments", {

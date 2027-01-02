@@ -6,7 +6,7 @@ const SHOWN_SECRETS = 5;
 
 /** Names the secrets that deleting an environment also deletes; null while they are unknown. */
 export function deleteDescription(workspaceName: string, secretNames: string[] | null): ReactNode {
-	const base = withCode`This removes the environment from ${workspaceName}. Loco refuses while it still has deployments or volumes, including deleted volumes that can be restored.`;
+	const base = withCode`This removes the environment from ${workspaceName}. Loco refuses while it still has deployments.`;
 	if (secretNames === null) return <>{base} It also permanently deletes its secrets.</>;
 	if (secretNames.length === 0) return base;
 	const more = secretNames.length - SHOWN_SECRETS;
