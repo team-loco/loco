@@ -109,3 +109,23 @@ test("a day of readings is labelled with its UTC date west of UTC", async () => 
 	const day = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
 	await expect.element(page.getByText(day.format(today), { exact: true })).toBeVisible();
 });
+
+test("a reading with no reading the day before or after gets a dot", async () => {
+	const fixture = volumeFixture();
+	const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
+	fixture.api.on(ObservabilityService, {
+		queryMetrics: ({ params }) => {
+			const gib = params!.metricName === "k8s.volume.capacity" ? 10 : 9;
+			const points = [9, 5, 1, 0].map((ago) => ({
+				timestamp: timestampFromMs(today - ago * DAY_MS),
+				value: gib * GIB,
+			}));
+			return { series: [{ resourceId: "res-1", points }] };
+		},
+	});
+	await renderResource(fixture, { route: ROUTE });
+	await expect.element(chart()).toBeVisible();
+	const dots = () =>
+		[...document.querySelectorAll('[data-slot="lone-reading"]')].filter((dot) => dot.getAttribute("r") !== "0");
+	await expect.poll(() => dots().length).toBe(2);
+});

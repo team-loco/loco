@@ -188,6 +188,7 @@ test("the dialog stays open while attaching and keeps a refusal", async () => {
 	await dialog().getByRole("textbox", { name: "Folder" }).fill("/data");
 	await attach().click();
 	await expect.poll(() => updates(fixture)).toHaveLength(1);
+	await expect.element(dialog().getByRole("button", { name: "Resource" })).toBeDisabled();
 	await userEvent.keyboard("{Escape}");
 	refuse();
 	await expect.element(dialog().getByRole("alert")).toMatchTextContent("The volume is being deleted");

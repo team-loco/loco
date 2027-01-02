@@ -207,3 +207,21 @@ test("a failed request-metrics read hides only the request charts", async () => 
 	await expect.element(page.getByRole("group", { name: "Stored size, last 24h" })).toBeVisible();
 	await expect.element(page.getByRole("group", { name: "Requests, last 24h" })).not.toBeInTheDocument();
 });
+
+test("a reading with none in the step before or after gets a dot", async () => {
+	const api = usageApi({});
+	api.on(ObservabilityService, {
+		queryMetrics: (request) => {
+			const params = request.params!;
+			if (params.metricName !== BUCKET_METRICS.sizeBytes) return { series: [] };
+			const stepMs = params.intervalSeconds * 1000;
+			const end = readingTime(params.startTime, params.endTime, stepMs);
+			const points = [9, 5].map((ago) => ({ timestamp: timestampFromMs(end - ago * stepMs), value: 2 ** 30 }));
+			return { series: [{ resourceId: bucket.id, points }] };
+		},
+	});
+	await renderSections(api, { query: "?range=24h" });
+	const size = page.getByRole("group", { name: "Stored size, last 24h" });
+	await expect.element(size).toBeVisible();
+	await expect.poll(() => size.element().querySelectorAll('[data-slot="lone-reading"]').length).toBe(2);
+});

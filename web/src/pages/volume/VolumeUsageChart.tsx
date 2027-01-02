@@ -6,7 +6,7 @@ import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { formatBinary } from "@/lib/bucket";
-import { loneSampleDot } from "@/lib/chart-dot";
+import { isolatedDots } from "@/lib/chart-dot";
 import { DAY_MS, formatMonthDayYear } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { sizeLabel } from "@/lib/volume";
@@ -56,7 +56,7 @@ export function VolumeUsageChart({
 		const t = from + i * DAY_MS;
 		return { t, used: byDay.get(t) ?? null };
 	});
-	const measured = points.filter((point) => point.used !== null).length;
+	const measured = points.some((point) => point.used !== null);
 	const top = Math.max(size, ...points.map((point) => point.used ?? 0));
 
 	const body = () => {
@@ -64,7 +64,7 @@ export function VolumeUsageChart({
 			return readingsError !== null ? null : (
 				<Skeleton role="status" aria-label="Loading usage history" className="h-40 w-full" />
 			);
-		if (measured === 0)
+		if (!measured)
 			return (
 				<p className="m-0 text-[13.5px] text-fg3">
 					No readings in the last 30 days. Loco measures a volume while a service or job uses it.
@@ -106,7 +106,10 @@ export function VolumeUsageChart({
 						strokeWidth={2}
 						fill="var(--brand)"
 						fillOpacity={0.12}
-						dot={loneSampleDot(measured, "var(--brand)")}
+						dot={isolatedDots(
+							points.map((point) => point.used),
+							"var(--brand)",
+						)}
 						isAnimationActive={false}
 						connectNulls={false}
 					/>

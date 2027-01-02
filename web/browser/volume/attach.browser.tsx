@@ -190,6 +190,46 @@ test("a refused attach of a new volume says it was created and offers it", async
 		.toHaveAttribute("aria-pressed", "true");
 });
 
+test("a new volume's form stays busy from the create to the attach", async () => {
+	const fixture = attachFixture();
+	let created = false;
+	let list = () => {};
+	fixture.api.on(ResourceService, {
+		listRegions: () => ({
+			regions: [{ region: VOLUME_REGION, availability: RegionAvailability.AVAILABLE, volumes: true }],
+		}),
+		listWorkspaceResources: async () => {
+			if (created)
+				await new Promise<void>((resolve) => {
+					list = resolve;
+				});
+			return { resources: [fixture.state.resource] };
+		},
+		createResource: () => {
+			created = true;
+			return { resourceId: fixture.volume.id };
+		},
+		updateResource: () => ({}),
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await field("Name").fill("cache");
+	await page
+		.getByRole("form", { name: "Attach a volume" })
+		.getByRole("button", { name: new RegExp(VOLUME_REGION) })
+		.click();
+	await field("Size").fill("5");
+	await field("Folder").fill("/data");
+	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
+	await confirmMove();
+	const submit = page.getByRole("button", { name: "Attach volume", exact: true });
+	await expect.poll(() => fixture.api.requests(ResourceService, "createResource")).toHaveLength(1);
+	await expect.element(submit).toBeDisabled();
+	list();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
+});
+
 test("changing to a volume in another region says the files stay and scales in the same request", async () => {
 	const fixture = attachFixture();
 	fixture.state.resource.environments[0]!.run!.volume = create(RunSettingsSchema, {

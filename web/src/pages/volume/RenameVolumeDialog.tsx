@@ -8,10 +8,12 @@ import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter } from "@/
 import { Field } from "@/components/design/Field";
 import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
+import { useFieldEdits } from "@/hooks/useFieldEdits";
 import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { getErrorMessage } from "@/lib/error-handler";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
+import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 
 const MAX_NAME_LENGTH = 63;
 
@@ -26,14 +28,18 @@ export function RenameVolumeDialog({
 	onClose: () => void;
 }) {
 	const saved = { name: resource.name, description: resource.description ?? "" };
-	const [name, setName] = useState(saved.name);
-	const [description, setDescription] = useState(saved.description);
+	// A field nobody typed in follows what is saved, and one someone else changed meanwhile is not overwritten.
+	const { form, edits, patch, changed, yieldConflicts } = useFieldEdits(saved, {
+		name: "Name",
+		description: "Description",
+	});
+	const { name, description } = form;
 	const [error, setError] = useState<string | null>(null);
 	const update = useMutation(updateResource);
 	const taken = useTakenKeys(resource.workspaceId, [name.trim()], [], resource.id);
 
-	const nameEdited = name.trim() !== saved.name;
-	const descriptionEdited = description.trim() !== saved.description;
+	const nameEdited = edits.name !== undefined && name.trim() !== saved.name;
+	const descriptionEdited = edits.description !== undefined && description.trim() !== saved.description;
 	const nameProblem = nameEdited
 		? (nameError(name.trim(), taken.names) ?? derivedSlugError(name.trim(), taken.slugs) ?? taken.problem)
 		: null;
@@ -43,6 +49,7 @@ export function RenameVolumeDialog({
 
 	const submit = async () => {
 		setError(null);
+		if (yieldConflicts()) return;
 		try {
 			await update.mutateAsync({
 				resourceId: resource.id,
@@ -83,7 +90,7 @@ export function RenameVolumeDialog({
 								aria-invalid={nameProblem !== null}
 								onChange={(e) => {
 									setError(null);
-									setName(e.target.value);
+									patch({ name: e.target.value });
 								}}
 							/>
 						</Field>
@@ -93,10 +100,11 @@ export function RenameVolumeDialog({
 								placeholder="No description"
 								onChange={(e) => {
 									setError(null);
-									setDescription(e.target.value);
+									patch({ description: e.target.value });
 								}}
 							/>
 						</Field>
+						{changed.length > 0 && <ChangedNotice name={resource.name} sections={changed} />}
 						{error !== null && <Notice tone="bad">{error}</Notice>}
 					</DialogBody>
 					<DialogFooter>
