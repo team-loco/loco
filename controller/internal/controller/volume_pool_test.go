@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -21,7 +23,10 @@ import (
 
 const testServerLabel = "openebs.io/nodename"
 
-// poolObjects answers the reads of one growth check from memory. forbidden fails the read of LVM nodes.
+var errClaimRead = errors.New("the claim cannot be read")
+
+// poolObjects answers the reads of one growth check from memory. It takes every apply and reads back no claim.
+// forbidden fails the read of LVM nodes.
 type poolObjects struct {
 	client.Client
 	class     storagev1.StorageClass
@@ -33,9 +38,16 @@ type poolObjects struct {
 }
 
 func (o *poolObjects) Get(_ context.Context, _ client.ObjectKey, object client.Object, _ ...client.GetOption) error {
-	if disk, ok := object.(*corev1.PersistentVolume); ok {
-		*disk = o.disks[0]
+	switch object := object.(type) {
+	case *corev1.PersistentVolume:
+		*object = o.disks[0]
+	case *corev1.PersistentVolumeClaim:
+		return errClaimRead
 	}
+	return nil
+}
+
+func (*poolObjects) Apply(context.Context, runtime.ApplyConfiguration, ...client.ApplyOption) error {
 	return nil
 }
 
@@ -97,6 +109,23 @@ func TestAReadThatFailsIsNoRefusalToGrow(t *testing.T) {
 	)
 	if refusal != "" || !apierrors.IsForbidden(err) {
 		t.Errorf("refusal = %q, error = %v; want the read's error alone", refusal, err)
+	}
+}
+
+func TestAGrowIsRememberedWhenItsClaimCannotBeReadBack(t *testing.T) {
+	objects := newPoolObjects(1)
+	objects.server = *thinServer("server-0", "10Gi", "10Gi")
+	r := &PlacementReconciler{Client: objects, APIReader: objects}
+	app := &locov1alpha1.Placement{
+		Spec: locov1alpha1.PlacementSpec{VolumeSpec: &locov1alpha1.VolumeSpec{Size: testGrownSize}},
+	}
+	claim := &objects.claims[0]
+	_, _, err := r.requestGrow(t.Context(), app, claim, resource.MustParse(testGrownSize))
+	if !errors.Is(err, errClaimRead) {
+		t.Fatalf("error = %v, want %v", err, errClaimRead)
+	}
+	if asked := r.volumeGrows.asked[claim.UID]; asked != 2<<30 {
+		t.Errorf("asked = %d, want 2 GiB", asked)
 	}
 }
 
