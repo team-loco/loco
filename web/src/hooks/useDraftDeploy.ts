@@ -114,7 +114,7 @@ export function useDraftDeploy(
 		/** The attempts of one draft run one at a time, across tabs, under this name. */
 		lockName?: string | undefined;
 		/** Saves a volume the deploy created, which a retry mounts. */
-		onVolume?: ((volumeId: string, region: string) => void) | undefined;
+		onVolume?: ((created: { id: string; name: string; region: string }) => void) | undefined;
 		/** The volume saved now, which another tab on the same draft may have created. */
 		readVolume?: (() => DraftVolume | undefined) | undefined;
 		/** The progress saved now; another tab on the same draft may have moved it since this one loaded. */
@@ -333,8 +333,10 @@ export function useDraftDeploy(
 	) => {
 		const { volume } = plan;
 		if (volume === undefined) return await run(undefined);
-		const { name, region, sizeGib } = volume;
+		const { region, sizeGib } = volume;
 		const saved = readVolume?.();
+		// A volume that exists keeps the name it was created with.
+		const name = saved?.id === undefined ? volume.name : (saved.name ?? volume.name);
 		let volumeId = volume.id ?? saved?.id;
 		if (saved?.region !== undefined && saved.region !== region) {
 			const message = `${name} is in ${saved.region}. Deploy there to use it.`;
@@ -351,7 +353,7 @@ export function useDraftDeploy(
 				const message = `Couldn't create the volume ${name}: ${getErrorMessage(err, "Failed")}`;
 				return { error: { message, field: null }, resourceId };
 			}
-			onVolume?.(volumeId, region);
+			onVolume?.({ id: volumeId, name, region });
 		}
 		const result = await run(volumeId);
 		if (result.error === null) return result;

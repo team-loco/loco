@@ -445,9 +445,9 @@ function DraftPanel({
 		onProgress: (progress) => store.setProgress(draftId, progress),
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
 		readVolume: () => store.savedVolume(draftId),
-		onVolume: (id, region) => {
+		onVolume: (volume) => {
 			if (draft === undefined || isStorageDraft(draft)) return;
-			const edits = { volume: { ...draft.edits.volume, id, region } };
+			const edits = { volume: { ...draft.edits.volume, ...volume } };
 			persist(draft.type === "job" ? store.editJob(draft.id, edits) : store.edit(draft.id, edits));
 		},
 		readProgress: () => store.savedProgress(draftId),

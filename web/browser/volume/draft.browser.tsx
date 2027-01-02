@@ -2,7 +2,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { DeploymentService } from "@gen/loco/deployment/v1/deployment_pb";
 import { ResourceService, ResourceType } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 
 import { draft, EAST, REGION, regionInventory, renderService, serviceFixture } from "../scaling/service-fixture";
 
@@ -91,4 +91,25 @@ test("a volume can't take the service's name", async () => {
 	await expect.element(page.getByText("The service takes this name. Pick another.")).toBeVisible();
 	await button("Deploy shop").click();
 	expect(fixture.api.requests(ResourceService, "createResource")).toHaveLength(0);
+});
+
+test("renaming a draft after a failed deploy keeps the name of the volume it created", async () => {
+	const fixture = volumeFixture();
+	fixture.api.on(ResourceService, {
+		createResource: (request) => {
+			if (request.type === ResourceType.VOLUME) return { resourceId: "res-vol" };
+			throw new ConnectError("that name is taken", Code.AlreadyExists);
+		},
+	});
+	await renderService(fixture, draft({ port: "8080" }));
+	await fillVolume();
+	await button("Deploy shop").click();
+	await expect.element(page.getByText("The volume shop-volume was created and stays.", { exact: false })).toBeVisible();
+	await field("Name").first().fill("store");
+	await field("Name").first().click();
+	await userEvent.tab();
+	await expect.element(button("Deploy store")).toBeVisible();
+	await expect.element(field("Name").nth(1)).toHaveValue("shop-volume");
+	await page.getByRole("button", { name: new RegExp(`^${EAST}`) }).click();
+	await expect.element(page.getByText(`shop-volume is in ${REGION}. Deploy there to use it.`)).toBeVisible();
 });

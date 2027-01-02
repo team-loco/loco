@@ -50,7 +50,7 @@ interface ImageDraftBase extends DraftBase {
 
 /** The volume a service or job draft creates and mounts, as typed. */
 export interface DraftVolume {
-	/** Set once a deploy of the draft created the volume, with the region it is in. */
+	/** Set once a deploy of the draft created the volume, with the name and region it was created with. */
 	id?: string;
 	region?: string;
 	name?: string;
