@@ -39,7 +39,7 @@ Examples:
 			if cmdutil.IsVolume(resource) {
 				return fmt.Errorf("%s is a volume; loco volume delete %s deletes it", name, name)
 			}
-			question := fmt.Sprintf("Are you sure you want to destroy the service '%s'?", name)
+			question := fmt.Sprintf("Are you sure you want to destroy '%s' in every environment?", name)
 			if cmdutil.IsBucket(resource) {
 				question = fmt.Sprintf(
 					"Destroy the bucket '%s'? This deletes every object in it, in every environment, "+
