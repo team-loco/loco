@@ -67,8 +67,7 @@ const (
 // its cluster, over the collectors and OTLP ingest into ClickHouse, and back out through the API:
 // injected SDK settings, cluster events stored once, traces, logs with the workspace's retention,
 // access logs, Envoy and cluster metrics, forged tenancy attributes, workspace isolation, user-owned
-// SDK settings, injection turned off, dependency spans, and replay of acknowledged spans after a
-// collector SIGKILL.
+// SDK settings, injection turned off and dependency spans.
 func TestObservability(t *testing.T) {
 	t.Parallel()
 	w := p.NewTenant(t)
@@ -178,8 +177,6 @@ func TestObservability(t *testing.T) {
 	t.Run("disabling injection keeps collection", o.injectionDisabled)
 
 	t.Run("dependency spans keep namespace ownership", o.dependencySpans)
-
-	t.Run("acknowledged logs replay after a collector SIGKILL", collectorCrashReplay)
 }
 
 // gatewayStatus sends a GET for host's path through the gateway over HTTPS and returns its status.
@@ -473,9 +470,10 @@ func (o *observed) dependencySpans(t *testing.T) {
 	}
 }
 
-// collectorCrashReplay holds acknowledged spans in the OTLP gateway collector's queue, SIGKILLs it
-// before the queue flushes, and checks every span arrives after the restart.
-func collectorCrashReplay(t *testing.T) {
+// TestAcknowledgedSpansReplayAfterACollectorSIGKILL holds acknowledged spans in the OTLP gateway
+// collector's queue, SIGKILLs it before the queue flushes, and checks every span arrives after the
+// restart. It runs before the parallel tests, whose telemetry passes through that collector.
+func TestAcknowledgedSpansReplayAfterACollectorSIGKILL(t *testing.T) {
 	namespace, collector := p.CollectorNamespace(), p.CollectorName()
 	var config corev1.ConfigMap
 	p.MustGet(t, &config, "-n", namespace, "configmap", collector)
