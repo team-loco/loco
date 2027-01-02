@@ -3,7 +3,7 @@ module github.com/team-loco/loco/k8sapi
 go 1.27.5
 
 require (
-	github.com/netresearch/go-cron v0.19.0
+	github.com/netresearch/go-cron v0.20.0
 	k8s.io/api v0.37.4
 	k8s.io/apimachinery v0.37.4
 	sigs.k8s.io/controller-runtime v0.25.3
