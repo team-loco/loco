@@ -80,6 +80,16 @@ func controlPlaneTransport(controlPlaneURL, address string, pingAfter, pingTimeo
 	return transport
 }
 
+// compressMinBytes is the size from which the agent compresses a message. A message of a few dozen bytes grows.
+const compressMinBytes = 1 << 10
+
+// controlPlaneRPC sends calls to the control plane and gzips each message on its own, on the Sync stream too.
+func controlPlaneRPC(httpClient *http.Client, controlPlaneURL string) connect.Transport {
+	return connecthttp.NewTransport(
+		httpClient, controlPlaneURL, connecthttp.WithSendGzip(), connecthttp.WithCompressMinBytes(compressMinBytes),
+	)
+}
+
 func main() {
 	cfg := newAgentConfig()
 
@@ -104,8 +114,7 @@ func main() {
 	httpClient := &http.Client{Transport: transport}
 
 	credentials := identity.NewCredentials(cfg.AssertionLifetime)
-	rpcTransport := connecthttp.NewTransport(httpClient, cfg.ControlPlaneURL)
-	connectClient := connect.NewClient(rpcTransport, credentials.Interceptor())
+	connectClient := connect.NewClient(controlPlaneRPC(httpClient, cfg.ControlPlaneURL), credentials.Interceptor())
 	agentClient := agentv1connect.NewAgentServiceClient(connectClient)
 	ingestClient := ingestv1connect.NewIngestServiceClient(connectClient)
 	registryClient := registryv1connect.NewRegistryServiceClient(connectClient)
