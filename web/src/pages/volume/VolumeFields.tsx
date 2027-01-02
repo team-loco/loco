@@ -2,9 +2,8 @@ import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { UnitInput } from "@/components/design/UnitInput";
-import { useOrgWorkspace } from "@/context/ContextProvider";
-import { useOrgLimits } from "@/hooks/useOrgLimits";
-import { largestVolumeGib, sizeLabel, volumeRegionNote } from "@/lib/volume";
+import { useLargestVolume } from "@/hooks/useLargestVolume";
+import { sizeLabel, volumeRegionNote } from "@/lib/volume";
 
 /** The region of a new volume, as cards; a region that can't take one says why and can't be picked. */
 export function VolumeRegionCards({
@@ -65,20 +64,20 @@ export function VolumeSizeInput({
 	region,
 	disabled = false,
 	hideLabel = false,
+	currentSizeGib = 0,
 	onChange,
 }: {
 	value: string;
 	error: string | null | undefined;
-	/** The chosen region, whose free room shows under the field. */
+	/** The volume's region, whose free room bounds the size. */
 	region: RegionInfo | undefined;
 	disabled?: boolean;
 	hideLabel?: boolean;
+	/** The size the volume has now; unset for a new one. */
+	currentSizeGib?: number;
 	onChange: (value: string) => void;
 }) {
-	const { activeOrgId } = useOrgWorkspace();
-	const limit = useOrgLimits(activeOrgId ?? "")?.maxVolumeSizeGib;
-	const room = largestVolumeGib(region);
-	const limited = room !== undefined && limit !== undefined && limit < room;
+	const largest = useLargestVolume(region, currentSizeGib);
 	return (
 		<div className="flex max-w-[240px] flex-col gap-1.5">
 			<UnitInput
@@ -92,10 +91,9 @@ export function VolumeSizeInput({
 				placeholder="10"
 				onChange={onChange}
 			/>
-			{room !== undefined && (
+			{largest !== undefined && (
 				<span className="text-[12.5px] text-fg3">
-					{limited ? "The largest volume your organization can have is" : "The largest volume with room here is"}{" "}
-					<span className="whitespace-nowrap">{sizeLabel(limited ? limit : room)}</span>.
+					Max <span className="whitespace-nowrap">{sizeLabel(largest)}</span>
 				</span>
 			)}
 		</div>
