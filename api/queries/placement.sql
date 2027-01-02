@@ -131,8 +131,9 @@ UPDATE placements
 SET applied_error = sqlc.arg(applied_error),
     apply_attempts = policy.attempts,
     apply_failed = policy.attempts >= policy.max_attempts,
+    -- A problem that is there already keeps its start.
     problem_since = CASE WHEN policy.attempts >= policy.max_attempts AND NOT placements.apply_failed
-        THEN NOW() ELSE placements.problem_since END,
+        AND placements.problem_reason = '' THEN NOW() ELSE placements.problem_since END,
     retry_after = CASE WHEN sqlc.arg(retrying)::boolean OR policy.attempts >= policy.max_attempts THEN NULL
         ELSE NOW() + policy.retry_delay END,
     -- A healthy status that is sent again moves a region that failed here back to running.
@@ -340,9 +341,12 @@ DELETE FROM placement_windows
 WHERE removed_at <= sqlc.arg(cutoff)::timestamptz;
 
 -- name: ChangePlacementProblemReason :execrows
--- Changes nothing while the placement's volume is being deleted.
+-- Changes nothing while the placement's volume is being deleted. A placement whose applies gave up keeps the earlier
+-- start.
 UPDATE placements p SET problem_reason = sqlc.arg(reason),
-    problem_since = CASE WHEN sqlc.arg(reason) <> '' THEN sqlc.arg(since)::timestamptz ELSE p.problem_since END
+    problem_since = CASE WHEN sqlc.arg(reason) <> ''
+        THEN LEAST(sqlc.arg(since)::timestamptz, CASE WHEN p.apply_failed THEN p.problem_since END)
+        ELSE p.problem_since END
 WHERE p.id = sqlc.arg(id) AND p.problem_reason <> sqlc.arg(reason) AND NOT EXISTS (
     SELECT 1 FROM resource_environments re
     WHERE re.resource_id = p.resource_id AND re.environment_id = p.environment_id AND re.volume_delete_after IS NOT NULL

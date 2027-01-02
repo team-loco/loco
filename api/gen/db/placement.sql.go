@@ -62,7 +62,9 @@ func (q *Queries) BeginClusterSync(ctx context.Context, id uuid.UUID) (int64, er
 
 const changePlacementProblemReason = `-- name: ChangePlacementProblemReason :execrows
 UPDATE placements p SET problem_reason = $1,
-    problem_since = CASE WHEN $1 <> '' THEN $2::timestamptz ELSE p.problem_since END
+    problem_since = CASE WHEN $1 <> ''
+        THEN LEAST($2::timestamptz, CASE WHEN p.apply_failed THEN p.problem_since END)
+        ELSE p.problem_since END
 WHERE p.id = $3 AND p.problem_reason <> $1 AND NOT EXISTS (
     SELECT 1 FROM resource_environments re
     WHERE re.resource_id = p.resource_id AND re.environment_id = p.environment_id AND re.volume_delete_after IS NOT NULL
@@ -75,7 +77,8 @@ type ChangePlacementProblemReasonParams struct {
 	ID     uuid.UUID `json:"id"`
 }
 
-// Changes nothing while the placement's volume is being deleted.
+// Changes nothing while the placement's volume is being deleted. A placement whose applies gave up keeps the earlier
+// start.
 func (q *Queries) ChangePlacementProblemReason(ctx context.Context, arg ChangePlacementProblemReasonParams) (int64, error) {
 	result, err := q.db.Exec(ctx, changePlacementProblemReason, arg.Reason, arg.Since, arg.ID)
 	if err != nil {
@@ -1078,8 +1081,9 @@ UPDATE placements
 SET applied_error = $1,
     apply_attempts = policy.attempts,
     apply_failed = policy.attempts >= policy.max_attempts,
+    -- A problem that is there already keeps its start.
     problem_since = CASE WHEN policy.attempts >= policy.max_attempts AND NOT placements.apply_failed
-        THEN NOW() ELSE placements.problem_since END,
+        AND placements.problem_reason = '' THEN NOW() ELSE placements.problem_since END,
     retry_after = CASE WHEN $2::boolean OR policy.attempts >= policy.max_attempts THEN NULL
         ELSE NOW() + policy.retry_delay END,
     -- A healthy status that is sent again moves a region that failed here back to running.
