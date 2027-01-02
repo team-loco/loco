@@ -156,10 +156,10 @@ SELECT c.id
 FROM clusters c
 LEFT JOIN cluster_storage s ON s.cluster_id = c.id
 WHERE c.removed_at IS NULL
-ORDER BY s.counted_at NULLS FIRST
+ORDER BY GREATEST(s.counted_at, s.failed_at) NULLS FIRST
 `
 
-// Every cluster that is not removed, those without a count first and then the oldest count first.
+// Every cluster that is not removed, those never tried first and then the oldest try first.
 func (q *Queries) ListClustersToCount(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listClustersToCount)
 	if err != nil {
@@ -230,4 +230,15 @@ func (q *Queries) ObserveAlert(ctx context.Context, arg ObserveAlertParams) (Ale
 		&i.AbsentSince,
 	)
 	return i, err
+}
+
+const saveStorageCountFailure = `-- name: SaveStorageCountFailure :exec
+INSERT INTO cluster_storage (cluster_id, failed_at) VALUES ($1, NOW())
+ON CONFLICT (cluster_id) DO UPDATE SET failed_at = EXCLUDED.failed_at
+`
+
+// Stores that the count of a cluster failed.
+func (q *Queries) SaveStorageCountFailure(ctx context.Context, clusterID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, saveStorageCountFailure, clusterID)
+	return err
 }

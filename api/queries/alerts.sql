@@ -18,12 +18,17 @@ UPDATE alerts SET absent_since = sqlc.arg(now) WHERE fingerprint = sqlc.arg(fing
 DELETE FROM alerts WHERE fingerprint = $1;
 
 -- name: ListClustersToCount :many
--- Every cluster that is not removed, those without a count first and then the oldest count first.
+-- Every cluster that is not removed, those never tried first and then the oldest try first.
 SELECT c.id
 FROM clusters c
 LEFT JOIN cluster_storage s ON s.cluster_id = c.id
 WHERE c.removed_at IS NULL
-ORDER BY s.counted_at NULLS FIRST;
+ORDER BY GREATEST(s.counted_at, s.failed_at) NULLS FIRST;
+
+-- name: SaveStorageCountFailure :exec
+-- Stores that the count of a cluster failed.
+INSERT INTO cluster_storage (cluster_id, failed_at) VALUES (sqlc.arg(cluster_id), NOW())
+ON CONFLICT (cluster_id) DO UPDATE SET failed_at = EXCLUDED.failed_at;
 
 -- name: CountClusterStorage :exec
 -- Stores the volumes, buckets and storage problems of one cluster. Backups that are off matter only for a volume with

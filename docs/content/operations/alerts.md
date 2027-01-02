@@ -68,7 +68,7 @@ The ClickHouse and platform telemetry rules run only when the API has a ClickHou
 
 The ClickHouse user the API reads with needs `SELECT` on `system.metric_log` for `ClickHouseInsertsFailing`. The chart grants it to its built-in reader user; with an external ClickHouse, grant it to the user in `api.clickhouse.existingSecret`.
 
-The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. They leave out volumes that are being deleted and suspended organizations. One API replica counts each cluster once a minute. When a cluster's last count is older than three minutes, these alerts neither start nor end there, and after ten minutes [`StorageCountStale`](#storagecountstale) fires. `VolumeBackupsOff` names only the cluster, and its value is always 1.
+The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. They leave out volumes that are being deleted and suspended organizations. One API replica counts each cluster once a minute. When a cluster's last count is older than ten minutes, these alerts neither start nor end there, and [`StorageCountStale`](#storagecountstale) fires. `VolumeBackupsOff` names only the cluster, and its value is always 1.
 
 The two pool alerts give the number of servers and name the worst pool. Their value is that pool's share.
 
@@ -157,7 +157,7 @@ Loco places no volume on a server that reports no pool, and none in a cluster wi
 
 ### StorageCountStale
 
-While the count is old, the alerts on the cluster's volumes, backups and buckets neither start nor end.
+While the count is old, the alerts on the cluster's volumes, backups and buckets neither start nor end. This alert fires about 15 minutes after the last count: ten minutes until the count is old, and the [pending time](#thresholds) of five.
 
 1. Search the API's log for `failed to count a cluster's storage`. The entry has the cluster and the error.
 2. When the error is a statement timeout, compare the database's load with its usual load. A count has as long as every other query, [`DATABASE_STATEMENT_TIMEOUT`](../reference/api-environment.md) (15 seconds). In a benchmark, one cluster with a million volumes took 1.4 seconds, and 5.4 seconds with every backup failing.

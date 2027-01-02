@@ -115,12 +115,13 @@ JOIN clusters c ON c.id = found.cluster_id AND c.removed_at IS NULL;
 -- that a volume or bucket of the cluster has; examples names up to two, the oldest first.
 CREATE TABLE cluster_storage (
     cluster_id  UUID PRIMARY KEY REFERENCES clusters (id) ON DELETE CASCADE,
-    volumes     BIGINT NOT NULL,
-    volume_gib  BIGINT NOT NULL,
-    buckets     BIGINT NOT NULL,
-    backups_off BOOLEAN NOT NULL,
-    problems    JSONB NOT NULL,
-    counted_at  TIMESTAMPTZ NOT NULL
+    volumes     BIGINT NOT NULL DEFAULT 0,
+    volume_gib  BIGINT NOT NULL DEFAULT 0,
+    buckets     BIGINT NOT NULL DEFAULT 0,
+    backups_off BOOLEAN NOT NULL DEFAULT false,
+    problems    JSONB NOT NULL DEFAULT '[]',
+    counted_at  TIMESTAMPTZ,
+    failed_at   TIMESTAMPTZ
 );
 
 -- +goose Down

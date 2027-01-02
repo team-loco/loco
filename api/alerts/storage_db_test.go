@@ -222,28 +222,41 @@ func (f *fixture) countAt(t *testing.T, e *Evaluator, after time.Duration) {
 	f.at(t, e, after)
 }
 
+func TestAStorageAlertFiresWhenARoundTakesFourMinutes(t *testing.T) {
+	f := newFixture(t)
+	f.tenant(t, registerClusters(t, f, 1)[0]).add(t, "data", kindVolume, failedDisk)
+	e := f.evaluator(f.evaluator().storageRules()...)
+	f.countAt(t, e, 0)
+	f.at(t, e, 3*time.Minute+30*time.Second)
+	f.countAt(t, e, 4*time.Minute)
+	f.at(t, e, testPendingFor)
+	f.assertDelivered(t, "alert.firing")
+}
+
 func TestAnOldCountStartsAndEndsNoStorageAlert(t *testing.T) {
 	f := newFixture(t)
 	cluster := registerClusters(t, f, 1)[0]
 	o := f.tenant(t, cluster)
 	e := f.evaluator(f.evaluator().storageRules()...)
-	f.at(t, e, 0)
 	lost := o.add(t, "data", kindVolume, failedDisk)
-	f.countAt(t, e, testPendingFor)
+	f.countAt(t, e, 0)
 	f.at(t, e, 3*testPendingFor)
 	f.assertDelivered(t)
 
 	f.countAt(t, e, 4*testPendingFor)
 	f.countAt(t, e, 5*testPendingFor)
 	f.assertDelivered(t, "alert.firing")
-	f.at(t, e, 7*testPendingFor)
+	f.at(t, e, 8*testPendingFor)
 	f.at(t, e, 9*testPendingFor)
-	f.assertDelivered(t, "alert.firing")
+	f.assertDelivered(t, "alert.firing", "alert.firing")
+	if last := f.delivered(t)[1]; !strings.Contains(string(last.Data), "StorageCountStale") {
+		t.Fatalf("payload = %s, want StorageCountStale", last.Data)
+	}
 
 	f.exec(t, "UPDATE placements SET problem_reason = '' WHERE resource_id = $1", lost)
 	f.countAt(t, e, 10*testPendingFor)
 	f.countAt(t, e, 11*testPendingFor)
-	f.assertDelivered(t, "alert.firing", "alert.resolved")
+	f.assertDelivered(t, "alert.firing", "alert.firing", "alert.resolved", "alert.resolved")
 }
 
 func TestStorageCountStale(t *testing.T) {

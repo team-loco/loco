@@ -384,7 +384,7 @@ type Querier interface {
 	// larger one when that is less. Returns no row for any other cluster.
 	ListClusterVolumeRoom(ctx context.Context, clusterIds []uuid.UUID) ([]ListClusterVolumeRoomRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
-	// Every cluster that is not removed, those without a count first and then the oldest count first.
+	// Every cluster that is not removed, those never tried first and then the oldest try first.
 	ListClustersToCount(ctx context.Context) ([]uuid.UUID, error)
 	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 	// region's cluster, each marked serving or not.
@@ -731,6 +731,8 @@ type Querier interface {
 	// SaveServiceMapInternet places the Internet's box. An unplaced one takes the position only when none is stored.
 	// It runs after SaveServiceMapBoxes in a save, which keeps overlapping saves from deadlocking.
 	SaveServiceMapInternet(ctx context.Context, arg SaveServiceMapInternetParams) error
+	// Stores that the count of a cluster failed.
+	SaveStorageCountFailure(ctx context.Context, clusterID uuid.UUID) error
 	// An unchanged report writes nothing. A volume that lost its disk reports no copies until the next one, and keeps the
 	// ones it had. Stores nothing for a volume that has been deleted.
 	SaveVolumeBackups(ctx context.Context, arg SaveVolumeBackupsParams) error
