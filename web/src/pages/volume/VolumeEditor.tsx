@@ -64,6 +64,7 @@ export function VolumeEditor({
 }) {
 	const { activeOrgId } = useOrgWorkspace();
 	const { noun, mount, mounted, edit, source, keeps, values, problems } = volume;
+	const mountedRegion = mounted === undefined ? undefined : configuredVolume(mounted, env.id)?.region;
 	const managed = resource.partial !== undefined;
 	const readOnly = managed || !canWrite;
 	const locked = readOnly || disabled;
@@ -94,10 +95,16 @@ export function VolumeEditor({
 			</Link>
 		) : null;
 
+	const mountedHint =
+		mountedRegion === undefined ? undefined : (
+			<>
+				Stored in <span className="font-mono whitespace-nowrap">{mountedRegion}</span>
+			</>
+		);
 	const nameField = () => {
 		if (keeps)
 			return (
-				<Field label="Name" hint={mountedHint()}>
+				<Field label="Name" hint={mountedHint}>
 					<Input
 						value={mounted?.name ?? ""}
 						placeholder={volume.mountedError === null ? "Loading" : "Unavailable"}
@@ -138,15 +145,6 @@ export function VolumeEditor({
 			</Field>
 		);
 	};
-	const mountedHint = () => {
-		const region = mounted === undefined ? undefined : configuredVolume(mounted, env.id)?.region;
-		return region === undefined ? undefined : (
-			<>
-				Stored in <span className="font-mono whitespace-nowrap">{region}</span>
-			</>
-		);
-	};
-
 	return (
 		<div className="flex flex-col gap-4">
 			{keeps && volume.mountedError !== null && (
@@ -208,11 +206,7 @@ export function VolumeEditor({
 						{(keeps || source === "new") && (
 							<VolumeSizeInput
 								value={values.size}
-								region={volume.regions.find(
-									(info) =>
-										info.region ===
-										(keeps && mounted !== undefined ? configuredVolume(mounted, env.id)?.region : values.region),
-								)}
+								region={volume.regions.find((info) => info.region === (keeps ? mountedRegion : values.region))}
 								currentSizeGib={keeps ? (volume.savedSize ?? 0) : 0}
 								error={shown(problems.size, values.size)}
 								disabled={locked}

@@ -182,12 +182,9 @@ export function useVolumeEditor({
 		free,
 		source,
 		keeps,
-		picked,
 		volumeId,
 		values: { name, region: newRegion, size, path, user },
 		savedSize,
-		/** The region of the volume the edit attaches, once picked. */
-		target: target === "" ? undefined : target,
 		attach,
 		/** The region the attach moves the service or job to. */
 		moveTo: moves,

@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { getResource, updateResource } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 
+import { volumeMount } from "@/lib/volume";
 import type { VolumeEdit } from "@/lib/volume-draft";
 
 import { folderRefusal } from "./useAttachVolume";
@@ -10,9 +11,7 @@ import type { VolumeSave } from "./useVolumeEditor";
 
 /** The mount an edit stores; undefined detaches. */
 export function mountOf(edit: VolumeEdit | undefined) {
-	if (edit?.volumeId === undefined) return undefined;
-	const { volumeId, path, user } = edit;
-	return { volumeId, path, ...(user === "" ? {} : { user: BigInt(user) }) };
+	return edit?.volumeId === undefined ? undefined : volumeMount(edit.volumeId, edit);
 }
 
 /** The steps of a save of a service's or job's settings that touch its volume, and what the last one left. */

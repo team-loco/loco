@@ -12,6 +12,7 @@ import {
 } from "@gen/loco/resource/v1/resource_pb";
 
 import type { SourceForm } from "@/lib/github-source";
+import { volumeMount } from "@/lib/volume";
 import { jobDeploymentSpec, regionSizes, type JobCreateForm } from "@/lib/job-form";
 import { envVars, healthCheckSpec, scalingSpec, type NewResourceForm } from "@/lib/new-resource";
 
@@ -29,9 +30,7 @@ export interface PlanVolume {
 }
 
 function mounted(volume: PlanVolume | undefined, volumeId: string | undefined) {
-	if (volume === undefined || volumeId === undefined) return {};
-	const { path, user } = volume;
-	return { volume: { volumeId, path, ...(user === "" ? {} : { user: BigInt(user) }) } };
+	return volume === undefined || volumeId === undefined ? {} : { volume: volumeMount(volumeId, volume) };
 }
 
 /** What a draft creates and deploys. */

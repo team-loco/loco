@@ -35,6 +35,11 @@ export function mountedVolume(resource: Resource, environmentId: string): Volume
 	return resourceConfiguration(resource, environmentId)?.run?.volume;
 }
 
+/** The mount of a volume at a typed folder and user; an empty user runs as the image's own. */
+export function volumeMount(volumeId: string, { path, user }: { path: string; user: string }) {
+	return { volumeId, path, ...(user === "" ? {} : { user: BigInt(user) }) };
+}
+
 export function sizeLabel(sizeGib: number): string {
 	return `${sizeGib.toLocaleString("en-US")} GiB`;
 }
