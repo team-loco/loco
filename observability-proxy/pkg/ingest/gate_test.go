@@ -174,7 +174,7 @@ func TestJWKSRefreshesOnAnUnknownKeyAtMostOncePerInterval(t *testing.T) {
 	}
 	rotated := newSigningKey(t, testRotatedKeyID)
 	cp.Update(func(s *ingesttest.State) { s.Keys = append([]ingesttest.Signer{rotated}, s.Keys...) })
-	gate.keysAsked = time.Now().Add(-2 * time.Hour)
+	ageKeys(gate, 2*time.Hour)
 	if _, err := gate.Admit(ctx, cp.bearer()); err != nil {
 		t.Fatalf("token from the rotated key: %v", err)
 	}
@@ -186,7 +186,7 @@ func TestJWKSRefreshesOnAnUnknownKeyAtMostOncePerInterval(t *testing.T) {
 	if _, jwks := cp.Calls(); jwks != 2 {
 		t.Fatalf("JWKS fetched %d times, want 2", jwks)
 	}
-	gate.keysAsked = time.Now().Add(-2 * time.Hour)
+	ageKeys(gate, 2*time.Hour)
 	_, err = gate.Admit(ctx, bearer.Header(signedWith(t, unpublished, ingesttoken.Audience, time.Now())))
 	if !strings.Contains(err.Error(), ErrUnauthenticated.Error()) {
 		t.Fatalf("unknown key after a refresh = %v, want unauthenticated", err)
@@ -777,6 +777,90 @@ func age(gate *Gate, by time.Duration) {
 	}
 }
 
+// ageKeys makes the gate's key set look fetched that long ago.
+func ageKeys(gate *Gate, by time.Duration) {
+	state := *gate.keys.Load()
+	state.fetchedAt, state.askedAt = state.fetchedAt.Add(-by), state.askedAt.Add(-by)
+	gate.keys.Store(&state)
+}
+
+func TestTokensAreCheckedAgainstKeysNoOlderThanTheRefreshInterval(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	gate.cfg.JWKSRefreshInterval = time.Minute
+	previous, ingest := cp.SigningKey(), cp.bearer()
+	purgeToken, _, err := ingesttoken.SignPurge(t.Context(), previous, time.Now(), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	purge := bearer.Header(purgeToken)
+	if _, err := gate.Admit(t.Context(), ingest); err != nil {
+		t.Fatal(err)
+	}
+	if err := gate.AuthorizePurge(t.Context(), purge); err != nil {
+		t.Fatal(err)
+	}
+
+	cp.Update(func(s *ingesttest.State) { s.Keys = []ingesttest.Signer{newSigningKey(t, testRotatedKeyID)} })
+	ageKeys(gate, time.Minute)
+	if _, err := gate.Admit(t.Context(), ingest); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("ingest token of an unpublished key = %v, want %v", err, ErrUnauthenticated)
+	}
+	ageKeys(gate, time.Minute)
+	if err := gate.AuthorizePurge(t.Context(), purge); !errors.Is(err, ErrUnauthenticated) {
+		t.Fatalf("purge token of an unpublished key = %v, want %v", err, ErrUnauthenticated)
+	}
+	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
+		t.Fatalf("token of the published key: %v", err)
+	}
+}
+
+func TestKeysAreRefreshedHourlyUnderALongerInterval(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	gate.cfg.JWKSRefreshInterval = 2 * time.Hour
+	for range 2 {
+		if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
+			t.Fatal(err)
+		}
+		ageKeys(gate, time.Hour)
+	}
+	if _, jwks := cp.Calls(); jwks != 2 {
+		t.Fatalf("JWKS fetched %d times, want 2", jwks)
+	}
+}
+
+func TestOneRequestRefreshesTheKeysWhileOthersUseTheLastSet(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	token := cp.bearer()
+	if _, err := gate.Admit(t.Context(), token); err != nil {
+		t.Fatal(err)
+	}
+	ageKeys(gate, testJWKSRefresh-time.Minute)
+	gate.cfg.JWKSRefreshInterval = time.Minute
+	gate.http.Timeout = 0
+	calls := hang(gate)
+	asking := make(chan error, 1)
+	go func() {
+		_, err := gate.Admit(t.Context(), token)
+		asking <- err
+	}()
+	<-calls.entered
+	for range 3 {
+		if _, err := gate.Admit(t.Context(), token); err != nil {
+			t.Fatalf("request during the hanging fetch: %v", err)
+		}
+	}
+	close(calls.release)
+	if err := <-asking; err != nil {
+		t.Fatalf("asking request: %v", err)
+	}
+	if _, jwks := cp.Calls(); jwks != 2 {
+		t.Fatalf("JWKS fetched %d times, want the first fetch and one refresh", jwks)
+	}
+}
+
 func TestAnUnchangedListKeepsTheSnapshotCurrent(t *testing.T) {
 	cp := newPlacedControlPlane(t)
 	captured := &capturingConsumers{}
@@ -952,7 +1036,7 @@ func TestRequestsWithoutASnapshotShareOneFailedCall(t *testing.T) {
 	cp := newPlacedControlPlane(t)
 	gate := cp.gate()
 	gate.cfg.RefetchInterval = time.Hour
-	if _, _, err := gate.keySet(t.Context(), false); err != nil {
+	if _, _, err := gate.keySet(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	cp.Update(func(s *ingesttest.State) { s.Outage = true })
@@ -977,7 +1061,7 @@ func TestRequestsWithoutASnapshotShareOneFailedCall(t *testing.T) {
 func TestACanceledRequestFinishesTheFetchOthersShare(t *testing.T) {
 	cp := newPlacedControlPlane(t)
 	gate := cp.gate()
-	if _, _, err := gate.keySet(t.Context(), false); err != nil {
+	if _, _, err := gate.keySet(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	calls := hang(gate)
@@ -1057,25 +1141,36 @@ func TestOnlyAnUnreachableControlPlaneLeavesTheSnapshotInUse(t *testing.T) {
 	}
 }
 
-func TestOutageKeepsTheKeySetAndCountsAFailedRefresh(t *testing.T) {
+func TestOutageKeepsTheKeySetForAnHour(t *testing.T) {
 	cp := newPlacedControlPlane(t)
 	gate := cp.gate()
+	gate.cfg.JWKSRefreshInterval = time.Minute
 	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
 		t.Fatal(err)
 	}
 	cp.Update(func(s *ingesttest.State) { s.Outage = true })
-	gate.keysAsked = time.Now().Add(-2 * testJWKSRefresh)
+	ageKeys(gate, 59*time.Minute)
 	unknown := bearer.Header(signedWith(t, newSigningKey(t, testRotatedKeyID), ingesttoken.Audience, time.Now()))
 	for range 2 {
 		if _, err := gate.Admit(t.Context(), unknown); !errors.Is(err, ErrAuthUnavailable) {
 			t.Fatalf("token signed by an unknown key = %v, want a retryable failure", err)
 		}
+		if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
+			t.Fatalf("token signed by a known key: %v", err)
+		}
 	}
 	if _, jwks := cp.Calls(); jwks != 2 {
 		t.Fatalf("JWKS fetched %d times, want the first fetch and one failed refresh", jwks)
 	}
+
+	ageKeys(gate, time.Minute)
+	if _, err := gate.Admit(t.Context(), cp.bearer()); !errors.Is(err, ErrAuthUnavailable) {
+		t.Fatalf("token checked against keys fetched an hour ago = %v, want a retryable failure", err)
+	}
+	cp.Update(func(s *ingesttest.State) { s.Outage = false })
+	ageKeys(gate, time.Minute)
 	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
-		t.Fatalf("token signed by a known key: %v", err)
+		t.Fatalf("token after the outage: %v", err)
 	}
 }
 

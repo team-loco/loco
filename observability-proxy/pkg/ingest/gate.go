@@ -40,7 +40,7 @@ var (
 // maxAnswerBytes is the largest API answer the gate reads; ListPlacementWindows grows with the workspaces on a cluster.
 const maxAnswerBytes = 16 << 20
 
-// maxOutage is how long the proxy uses its last placement and retention answers while the API is unreachable.
+// maxOutage is how long the proxy uses its last keys, placements and retention while the API is unreachable.
 const maxOutage = time.Hour
 
 type GateConfig struct {
@@ -65,13 +65,21 @@ type Gate struct {
 	placements ingestv1connect.IngestServiceClient
 	retention  *retentionCache
 
-	keysMu sync.Mutex
-	keys   jose.JSONWebKeySet
-	// keysAsked is when the last JWKS fetch ended, whether or not it succeeded.
-	keysAsked time.Time
+	// keysAsking is held during a JWKS fetch, and only its holder stores keys.
+	keysAsking sync.Mutex
+	keys       atomic.Pointer[keyState]
 
 	clustersMu sync.Mutex
 	clusters   map[string]*clusterPlacements
+}
+
+// keyState is the last key set and how the last JWKS fetch ended. It is never changed once stored.
+type keyState struct {
+	set       jose.JSONWebKeySet
+	fetchedAt time.Time
+	// askedAt is when the last fetch ended, and outage why it failed, nil when it returned set.
+	askedAt time.Time
+	outage  error
 }
 
 type window struct {
@@ -113,13 +121,15 @@ func NewGate(cfg GateConfig) *Gate {
 	httpClient := &http.Client{Timeout: cfg.RequestTimeout}
 	transport := connecthttp.NewTransport(httpClient, cfg.ControlPlaneURL, connecthttp.WithReadMaxBytes(maxAnswerBytes))
 	client := ingestv1connect.NewIngestServiceClient(connect.NewClient(transport, rpc.RequestIDInterceptor))
-	return &Gate{
+	gate := &Gate{
 		cfg:        cfg,
 		http:       httpClient,
 		placements: client,
 		retention:  newRetentionCache(cfg.RetentionTTL, cfg.RefetchInterval),
 		clusters:   map[string]*clusterPlacements{},
 	}
+	gate.keys.Store(&keyState{})
+	return gate
 }
 
 func (g *Gate) Admit(ctx context.Context, authorization string) (*Admission, error) {
@@ -175,27 +185,20 @@ func (g *Gate) AuthorizePurge(ctx context.Context, authorization string) error {
 	return err
 }
 
-// verify checks token with verifier against the API's key set, refetching the set once for an
-// unknown key.
+// verify checks token with verifier against the API's key set. An unknown key is retryable unless this call fetched
+// the set, since the API may publish the key after the held set.
 func (g *Gate) verify(
 	ctx context.Context,
 	token string,
 	verifier func(string, jose.JSONWebKeySet, time.Time) (ingesttoken.Claims, error),
 ) (ingesttoken.Claims, error) {
-	keys, _, err := g.keySet(ctx, false)
+	keys, fetched, err := g.keySet(ctx)
 	if err != nil {
 		return ingesttoken.Claims{}, err
 	}
 	claims, err := verifier(token, keys, time.Now())
-	if errors.Is(err, ingesttoken.ErrUnknownKey) {
-		var refreshed bool
-		if keys, refreshed, err = g.keySet(ctx, true); err != nil {
-			return ingesttoken.Claims{}, err
-		}
-		if !refreshed {
-			return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrAuthUnavailable, errJWKSRecent)
-		}
-		claims, err = verifier(token, keys, time.Now())
+	if errors.Is(err, ingesttoken.ErrUnknownKey) && !fetched {
+		return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrAuthUnavailable, errJWKSRecent)
 	}
 	if expired, ok := errors.AsType[*ingesttoken.ExpiredError](err); ok {
 		return ingesttoken.Claims{}, &refusal{cluster: expired.ClusterID, err: ErrTokenExpired}
@@ -206,20 +209,47 @@ func (g *Gate) verify(
 	return claims, nil
 }
 
-func (g *Gate) keySet(ctx context.Context, unknownKey bool) (jose.JSONWebKeySet, bool, error) {
-	g.keysMu.Lock()
-	defer g.keysMu.Unlock()
-	if g.keys.Keys != nil && (!unknownKey || time.Since(g.keysAsked) < g.cfg.JWKSRefreshInterval) {
-		return g.keys, false, nil
+// keySet returns the API's key set and whether this call fetched it. It fetches the set once per JWKS refresh interval,
+// while other requests use the last one, and uses the last one for up to maxOutage while fetches fail.
+func (g *Gate) keySet(ctx context.Context) (jose.JSONWebKeySet, bool, error) {
+	state, fetched := g.keys.Load(), false
+	if state.due(g.cfg.JWKSRefreshInterval) && startAsking(&g.keysAsking, state.usable()) {
+		state, fetched = g.askKeys(ctx)
+		g.keysAsking.Unlock()
+	}
+	if !state.usable() {
+		return jose.JSONWebKeySet{}, false, fmt.Errorf("%w: %w", ErrAuthUnavailable, state.outage)
+	}
+	return state.set, fetched, nil
+}
+
+// due reports whether the set has to be fetched; until a first fetch succeeds, every request asks.
+func (k *keyState) due(interval time.Duration) bool {
+	return k.fetchedAt.IsZero() || time.Since(k.askedAt) >= min(interval, maxOutage)
+}
+
+func (k *keyState) usable() bool { return time.Since(k.fetchedAt) < maxOutage }
+
+// askKeys fetches the key set and stores and returns the state after it, unless a request that held keysAsking before
+// did, and reports whether it fetched the set. The caller holds keysAsking.
+func (g *Gate) askKeys(ctx context.Context) (*keyState, bool) {
+	state := g.keys.Load()
+	if !state.due(g.cfg.JWKSRefreshInterval) {
+		return state, false
 	}
 	// A canceled request must not use up the refresh interval.
-	keys, err := g.fetchKeys(context.WithoutCancel(ctx))
-	g.keysAsked = time.Now()
+	set, err := g.fetchKeys(context.WithoutCancel(ctx))
+	now := time.Now()
+	next := &keyState{set: set, fetchedAt: now, askedAt: now}
 	if err != nil {
-		return jose.JSONWebKeySet{}, false, fmt.Errorf("%w: %w", ErrAuthUnavailable, err)
+		next = &keyState{set: state.set, fetchedAt: state.fetchedAt, askedAt: now, outage: err}
+		if state.usable() {
+			slog.WarnContext(ctx, "using the last signing keys while fetching them fails",
+				"error", err, "fetched_at", state.fetchedAt, feedbackLogAttribute, true)
+		}
 	}
-	g.keys = keys
-	return keys, true, nil
+	g.keys.Store(next)
+	return next, err == nil
 }
 
 func (g *Gate) fetchKeys(ctx context.Context) (jose.JSONWebKeySet, error) {
@@ -277,7 +307,7 @@ func (c *clusterPlacements) fetchedSince(
 	ctx context.Context, g *Gate, token string, since time.Time, orLast bool,
 ) (snapshot, error) {
 	state := c.state.Load()
-	if state.due(since) && c.startAsking(orLast && state.outage != nil && state.usable()) {
+	if state.due(since) && startAsking(&c.asking, orLast && state.outage != nil && state.usable()) {
 		var err error
 		state, err = c.ask(ctx, g, token, since)
 		c.asking.Unlock()
@@ -307,11 +337,11 @@ func (s *placementState) due(since time.Time) bool {
 func (s *placementState) usable() bool { return time.Since(s.fetchedAt) < maxOutage }
 
 // startAsking locks asking. With skipBusy it reports false when another request holds it.
-func (c *clusterPlacements) startAsking(skipBusy bool) bool {
+func startAsking(asking *sync.Mutex, skipBusy bool) bool {
 	if skipBusy {
-		return c.asking.TryLock()
+		return asking.TryLock()
 	}
-	c.asking.Lock()
+	asking.Lock()
 	return true
 }
 
