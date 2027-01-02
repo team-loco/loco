@@ -209,6 +209,7 @@ func main() {
 	if cfg.VolumeStorageClass != "" {
 		if err = inspector.StartVolumes(ctx, &inspectorConfig, cluster.VolumeConfig{
 			StorageClass: cfg.VolumeStorageClass, ReservePercent: cfg.VolumeReservePercent,
+			NamespacePrefix: cfg.WorkspaceNamespacePrefix,
 		}); err != nil {
 			slog.Error("failed to watch the cluster's disks", "error", err)
 			os.Exit(1)

@@ -144,28 +144,34 @@ func TestVolumeRoomOfAThinClassCountsWhatEachServerPromised(t *testing.T) {
 					pv.Spec.ClaimRef.Namespace = locoControllerV1.VolumeCopyNamespace
 				}),
 				disk("other-software", "16Gi", func(pv *corev1.PersistentVolume) { pv.Spec.ClaimRef.Name = "db" }),
+				disk("volume-named-claim-elsewhere", "3Gi", func(pv *corev1.PersistentVolume) {
+					pv.Spec.ClaimRef.Namespace = "other-app"
+				}),
 				disk("released", "32Gi", func(pv *corev1.PersistentVolume) {
 					pv.Status.Phase = corev1.VolumeReleased
 				}),
 			},
 			servers: []runtime.Object{lvmServerWith("a", testGroup, thinPool("data_thinpool", "100Gi", "100Gi"))},
-			largest: 37 * gib, placed: 7 * gib,
+			largest: 34 * gib, placed: 7 * gib,
 			pools: []*clusterv1.VolumePool{{
 				Server: "a", Name: testPool, SizeBytes: 100 * gib, ReserveBytes: 10 * gib,
-				PromisedBytes: 53 * gib, RoomBytes: 37 * gib,
+				PromisedBytes: 56 * gib, RoomBytes: 34 * gib,
 			}},
 		},
 		"a class that names its pool and a pattern of volume groups": {
 			class: storageClass(testStorageClass, lvmDriver, map[string]string{
 				"vgpattern": "^da.*", "thinProvision": "yes", "thinPoolName": "fast",
 			}),
-			objects: []runtime.Object{disk("1", "10Gi", nil)},
+			objects: []runtime.Object{
+				disk("1", "10Gi", nil),
+				disk("deleted-class", "4Gi", func(pv *corev1.PersistentVolume) { pv.Spec.StorageClassName = "gone" }),
+			},
 			servers: []runtime.Object{lvmServerWith("a", testGroup,
 				thinPool("data_thinpool", "100Gi", "100Gi"), thinPool("fast", "50Gi", "50Gi"))},
-			largest: 35 * gib, placed: 10 * gib,
+			largest: 31 * gib, placed: 14 * gib,
 			pools: []*clusterv1.VolumePool{{
 				Server: "a", Name: "data/fast", SizeBytes: 50 * gib, ReserveBytes: 5 * gib,
-				PromisedBytes: 10 * gib, RoomBytes: 35 * gib,
+				PromisedBytes: 14 * gib, RoomBytes: 31 * gib,
 			}},
 		},
 	} {

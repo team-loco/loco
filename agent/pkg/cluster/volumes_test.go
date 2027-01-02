@@ -58,7 +58,7 @@ func volumeInspector(t *testing.T, client kubernetes.Interface, lvm ...runtime.O
 	}
 	kinds := map[schema.GroupVersionResource]string{lvmNodes: "LVMNodeList"}
 	nodes := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, lvm...)
-	cfg := VolumeConfig{StorageClass: testStorageClass, ReservePercent: testReservePercent}
+	cfg := VolumeConfig{StorageClass: testStorageClass, ReservePercent: testReservePercent, NamespacePrefix: "loco-ws-"}
 	if err := inspector.startVolumes(t.Context(), client, nodes, cfg); err != nil {
 		t.Fatal(err)
 	}

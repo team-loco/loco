@@ -26,9 +26,9 @@ func VolumeClaimName(volumeID string) string {
 	return volumeClaimNamePrefix + volumeID
 }
 
-// IsVolumeClaim is whether a claim's name is that of a volume.
-func IsVolumeClaim(name string) bool {
-	return strings.HasPrefix(name, volumeClaimNamePrefix)
+// IsVolumeClaim is whether a claim holds a volume's disk: one with a volume's name in an environment namespace.
+func IsVolumeClaim(namespacePrefix, namespace, name string) bool {
+	return strings.HasPrefix(namespace, namespacePrefix) && strings.HasPrefix(name, volumeClaimNamePrefix)
 }
 
 // ReplicaName names a replica of a resource's Deployment by its pod name after the Deployment's

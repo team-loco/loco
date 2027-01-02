@@ -29,6 +29,8 @@ type VolumeConfig struct {
 	StorageClass string
 	// ReservePercent is the share of each storage pool that volumes are never promised.
 	ReservePercent int64
+	// NamespacePrefix starts the name of every environment namespace.
+	NamespacePrefix string
 }
 
 // VolumeRoom is what new and growing volumes can take right now.
