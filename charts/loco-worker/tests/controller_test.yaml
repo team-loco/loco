@@ -87,6 +87,21 @@ tests:
           value: [create, delete, get, list, patch, update, watch]
         template: templates/controller/manager-role.yaml
 
+  - it: lets the Placement controller read what counts a server's promised volumes
+    asserts:
+      - equal:
+          path: rules[?(@.resources[?(@ == 'persistentvolumes')])].verbs
+          value: [get, list, patch, watch]
+        template: templates/controller/manager-role.yaml
+      - equal:
+          path: rules[?(@.resources[?(@ == 'storageclasses')])].verbs
+          value: [get, list]
+        template: templates/controller/manager-role.yaml
+      - equal:
+          path: rules[?(@.resources[?(@ == 'lvmnodes')])].verbs
+          value: [list]
+        template: templates/controller/manager-role.yaml
+
   - it: grants the Placement controller only read access to pods
     asserts:
       - equal:
