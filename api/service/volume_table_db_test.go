@@ -173,7 +173,7 @@ func TestListVolumesSaysWhenADeletedVolumeGoes(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := response.GetVolumes()
-	if len(got) != 1 || !got[0].GetDeleteAfter().AsTime().Equal(*deleteAfter) {
+	if len(got) != 1 || !got[0].GetDeleteAfter().AsTime().Equal(deleteAfter.Truncate(time.Microsecond)) {
 		t.Errorf("volumes = %v, want the deleted one going at %v", got, deleteAfter)
 	}
 }

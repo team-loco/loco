@@ -94,8 +94,10 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	if err != nil || deleted.GetDeleteAfter() == nil {
 		t.Fatalf("delete the detached volume = %v, %v, want the time its disk goes", deleted, err)
 	}
-	if gone := a.listedVolume(t).GetDeleteAfter(); gone.AsTime() != deleted.GetDeleteAfter().AsTime() {
-		t.Fatalf("the listed volume goes at %v, want %v", gone.AsTime(), deleted.GetDeleteAfter().AsTime())
+	// The database keeps microseconds.
+	want := deleted.GetDeleteAfter().AsTime().Truncate(time.Microsecond)
+	if gone := a.listedVolume(t).GetDeleteAfter().AsTime(); !gone.Equal(want) {
+		t.Fatalf("the listed volume goes at %v, want %v", gone, want)
 	}
 	if _, err = p.User.Resource.RestoreVolume(t.Context(), &resourcev1.RestoreVolumeRequest{
 		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID,
