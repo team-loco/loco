@@ -23,7 +23,7 @@ import { INTERNET } from "./boxes";
 import type { Graph, MapEdge, MapNode } from "./graph";
 import { IconPicker } from "./IconPicker";
 import { nodeLabel } from "./node-kind";
-import { LineNote } from "./LineDetails";
+import { LineProblem } from "./LineDetails";
 import type { MapScope } from "./useServiceMap";
 
 const NOW_TICK_MS = 60_000;
@@ -89,7 +89,7 @@ function Connections({
 											{byId.get(id)!.resource.name}
 										</button>
 									)}
-									<LineNote line={line} target={byId.get(line.to)!.resource.name} />
+									<LineProblem line={line} target={byId.get(line.to)!.resource.name} />
 								</div>
 							);
 						})}

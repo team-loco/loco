@@ -56,18 +56,29 @@ async function pickRegions(...names: string[]) {
 	await userEvent.keyboard("{Escape}");
 }
 
-test("a box opens its connections with the variables that read them", async () => {
+test("a box names its connections, and the line between them lists the variables", async () => {
 	const { api } = await openMap();
 	await expect.element(box("web")).toBeVisible();
 	await expect.poll(() => lines("reference")).toBe(1);
 	await box("web").click();
 	const readsFrom = page.getByRole("region", { name: "Reads from" });
 	await expect.element(readsFrom.getByRole("button", { name: "api" })).toBeVisible();
-	await expect.element(readsFrom.getByRole("listitem")).toHaveTextContent("API_URL reads PUBLIC_URL");
+	await expect.element(readsFrom).not.toHaveTextContent("API_URL");
 	await readsFrom.getByRole("button", { name: "api" }).click();
 	const readBy = page.getByRole("region", { name: "Read by" });
 	await expect.element(readBy.getByRole("button", { name: "web" })).toBeVisible();
+	await userEvent.keyboard("{Escape}");
+	await openLine(LINE);
+	await expect.element(page.getByRole("dialog").getByRole("listitem")).toHaveTextContent("API_URL reads PUBLIC_URL");
 	expect(api.requests(ResourceService, "getResourceEnv")).toHaveLength(0);
+});
+
+test("a variable named like the output it reads is listed once", async () => {
+	await openMap(mapApi("API_URL"));
+	await openLine(LINE);
+	const variable = page.getByRole("dialog").getByRole("listitem");
+	await expect.element(variable).toHaveTextContent("API_URL");
+	await expect.element(variable).not.toHaveTextContent("reads");
 });
 
 test("a private address the caller's region cannot reach is flagged", async () => {
