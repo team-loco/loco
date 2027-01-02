@@ -12,9 +12,12 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/team-loco/loco/agent/pkg/applier"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/jobwatch"
+	"github.com/team-loco/loco/agent/pkg/kube"
 	"google.golang.org/protobuf/proto"
+	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
@@ -141,7 +144,15 @@ func TestAStreamSendsItsInventoryAndStatusesAfterTheFirstReadsFail(t *testing.T)
 	cfg.ReconnectMaxDelay = 2 * time.Millisecond
 	// The retries go on past the one that reaches the longest delay.
 	builds := &unlistableBuilds{failures: 5}
-	a := &Agent{cfg: cfg, builds: builds, watcher: bootstrapWatcher(t, ctx, 1), jobs: jobwatch.New(nil)}
+	scheme, err := kube.NewScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clusterClient := fakeclient.NewClientBuilder().WithScheme(scheme).Build()
+	a := &Agent{
+		cfg: cfg, builds: builds, watcher: bootstrapWatcher(t, ctx, 1), jobs: jobwatch.New(nil),
+		applier: applier.NewWithClient(clusterClient, testAgentNamespace, testAgentNamespace, nil),
+	}
 	session := &syncSession{outbound: make(chan *agentv1.SyncRequest), done: ctx.Done()}
 	ended := make(chan struct{})
 	go func() {

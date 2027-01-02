@@ -157,7 +157,6 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	workers.Go(func() { a.runBuildOps(sessionCtx, buildOps, session) })
 	prunes := make(chan *agentv1.Prune, 1)
 	workers.Go(func() { a.runPrunes(sessionCtx, prunes) })
-	workers.Go(func() { a.sweepUnused(sessionCtx, session) })
 
 	silenceLimit := silentHeartbeats * a.heartbeatInterval
 	silence := time.AfterFunc(silenceLimit, func() {
@@ -231,28 +230,19 @@ func (a *Agent) runPrunes(ctx context.Context, prunes <-chan *agentv1.Prune) {
 }
 
 // sweepUnused deletes the staged env Secrets no Placement references and reports the environments
-// without a Placement, when the stream opens and at every inventory interval.
+// without a Placement.
 func (a *Agent) sweepUnused(ctx context.Context, session *syncSession) {
-	ticker := time.NewTicker(a.cfg.InventoryInterval)
-	defer ticker.Stop()
-	for {
-		if err := a.applier.PruneSecrets(ctx); err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "failed to prune staged env Secrets", "error", err)
-		}
-		empty, err := a.applier.EmptyEnvironments(ctx)
-		if err != nil && ctx.Err() == nil {
-			slog.ErrorContext(ctx, "failed to find the empty environments", "error", err)
-		}
-		for ids := range slices.Chunk(empty, emptyEnvironmentChunk) {
-			session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_EmptyEnvironments{
-				EmptyEnvironments: &agentv1.EmptyEnvironments{EnvironmentIds: ids},
-			}})
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
+	if err := a.applier.PruneSecrets(ctx); err != nil && ctx.Err() == nil {
+		slog.ErrorContext(ctx, "failed to prune staged env Secrets", "error", err)
+	}
+	empty, err := a.applier.EmptyEnvironments(ctx)
+	if err != nil && ctx.Err() == nil {
+		slog.ErrorContext(ctx, "failed to find the empty environments", "error", err)
+	}
+	for ids := range slices.Chunk(empty, emptyEnvironmentChunk) {
+		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_EmptyEnvironments{
+			EmptyEnvironments: &agentv1.EmptyEnvironments{EnvironmentIds: ids},
+		}})
 	}
 }
 
@@ -293,10 +283,12 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) {
 	a.reportInventory(ctx, session, send)
 }
 
+// reportInventory sweeps what the cluster no longer uses at once and after each later inventory.
 func (a *Agent) reportInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) {
 	ticker := time.NewTicker(a.cfg.InventoryInterval)
 	defer ticker.Stop()
 	for {
+		a.sweepUnused(ctx, session)
 		select {
 		case <-ctx.Done():
 			return

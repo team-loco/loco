@@ -302,7 +302,7 @@ message ProblemReport {
 }
 
 message SyncResponse {
-  // An agent built before Prune deletes every environment a message with this number leaves out.
+  // Number 6 is a keep list to older agents, which delete every environment it leaves out.
   reserved 6;
   reserved "keep_workspaces";
 
