@@ -27386,7 +27386,7 @@
           "pageToken": {
             "type": "string",
             "title": "page_token",
-            "maxLength": 1024,
+            "maxLength": 2048,
             "description": "next_page_token from the previous page of the same order and direction; empty for the first page."
           }
         },

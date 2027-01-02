@@ -1,4 +1,5 @@
 import { create } from "@bufbuild/protobuf";
+import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { ResourceService, ResourceType, VolumeOrder } from "@gen/loco/resource/v1/resource_pb";
 import { DashboardWidgetSchema } from "@gen/loco/user/v1/preferences_pb";
@@ -34,7 +35,7 @@ function fakeApi() {
 		listVolumes: ({ pageToken }) =>
 			pageToken === ""
 				? { volumes: [pgdata, volume("cache", 5), volume("spare")], nextPageToken: "next" }
-				: { volumes: [volume("archive", 1)] },
+				: { volumes: [volume("cache", 5), volume("archive", 1)] },
 	});
 	api.preferences.dashboards.set("env-1", [widget]);
 	return api;
@@ -50,6 +51,30 @@ test("lists each volume with what holds it and how full it is", async () => {
 	await expect.element(row("cache")).toMatchTextContent(/Not attached.*50%/);
 	await expect.element(row("cache").getByRole("img", { name: "Nearly full" })).not.toBeInTheDocument();
 	await expect.element(row("spare")).toMatchTextContent("Not measured");
+});
+
+test("warns exactly when the percentage shown reaches 85", async () => {
+	const api = fakeApi().on(ResourceService, {
+		listVolumes: () => ({
+			volumes: [
+				{ ...volume("almost", 0), usage: { usedBytes: 846n, capacityBytes: 1000n } },
+				{ ...volume("full", 0), usage: { usedBytes: 850n, capacityBytes: 1000n } },
+			],
+		}),
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(row("almost")).toMatchTextContent("84%");
+	await expect.element(row("almost").getByRole("img", { name: "Nearly full" })).not.toBeInTheDocument();
+	await expect.element(row("full")).toMatchTextContent("85%");
+	await expect.element(row("full").getByRole("img", { name: "Nearly full" })).toBeInTheDocument();
+});
+
+test("marks a volume being deleted", async () => {
+	const api = fakeApi().on(ResourceService, {
+		listVolumes: () => ({ volumes: [{ ...volume("old", 1), deleteAfter: timestampFromMs(Date.now() + 3_600_000) }] }),
+	});
+	await setup("dashboard", desktop, api);
+	await expect.element(row("old")).toMatchTextContent("Deleting");
 });
 
 test("asks the server for the order of the column picked, fullest first until one is", async () => {
@@ -74,10 +99,11 @@ test("asks the server for the order of the column picked, fullest first until on
 	}
 });
 
-test("loads the volumes past the first page", async () => {
+test("loads the volumes past the first page, each once", async () => {
 	await setup("dashboard", desktop, fakeApi());
 	await page.getByRole("button", { name: "Load more", exact: true }).click();
 	await expect.element(row("archive")).toMatchTextContent("10%");
+	expect(table().getByRole("row").filter({ hasText: "cache" }).elements()).toHaveLength(1);
 	await expect.element(page.getByRole("button", { name: "Load more", exact: true })).not.toBeInTheDocument();
 });
 

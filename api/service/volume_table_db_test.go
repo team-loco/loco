@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"buf.build/go/protovalidate"
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 
@@ -17,13 +18,16 @@ import (
 // The fixture's volumes beside testVolumeSlug.
 const reports, sessions, idle = "reports", "sessions", "idle"
 
+const lastHolder = "zz-worker"
+
 type volumeListFixture struct {
 	*volumeFixture
 	server *ResourceServer
 }
 
-// newVolumeListFixture has four volumes of one environment: pgdata (10 GiB, 20% used, attached), reports (40 GiB,
-// 90% used), sessions (20 GiB, 50% used) and idle (5 GiB, never measured).
+// newVolumeListFixture has four volumes of one environment, whose use orders them by share and by bytes differently:
+// pgdata (10 GiB, 20 of 40 bytes used, attached), reports (40 GiB, 90 of 1000, attached), sessions (20 GiB, 50 of 60)
+// and idle (5 GiB, never measured).
 func newVolumeListFixture(t *testing.T) *volumeListFixture {
 	t.Helper()
 	telemetry := newTestClickHouse(t)
@@ -41,8 +45,15 @@ func newVolumeListFixture(t *testing.T) *volumeListFixture {
 	}
 	reportsID, sessionsID := create(reports, 40), create(sessions, 20)
 	create(idle, 5)
-	for id, used := range map[uuid.UUID]float64{f.volumeID: 20, reportsID: 90, sessionsID: 50} {
-		for metric, value := range map[string]float64{"k8s.volume.capacity": 100, "k8s.volume.available": 100 - used} {
+	// A second service, whose name sorts after the fixture's, holds reports.
+	f.exec(t, "INSERT INTO volume_mounts (resource_id, environment_id, volume_id) VALUES ($1, $2, $3)",
+		f.addService(t, lastHolder), f.envID, reportsID)
+	for id, sample := range map[uuid.UUID]struct{ used, capacity float64 }{
+		f.volumeID: {20, 40}, reportsID: {90, 1000}, sessionsID: {50, 60},
+	} {
+		for metric, value := range map[string]float64{
+			"k8s.volume.capacity": sample.capacity, "k8s.volume.available": sample.capacity - sample.used,
+		} {
 			if err := telemetry.Conn().Exec(
 				t.Context(),
 				"INSERT INTO otel_metrics_gauge (ResourceAttributes, MetricName, TimeUnix, Value) VALUES (?, ?, ?, ?)",
@@ -93,13 +104,16 @@ func TestListVolumesSortsEveryVolumeAcrossPages(t *testing.T) {
 		want       []string
 	}{
 		{"fullest first by default", resourcev1.VolumeOrder_VOLUME_ORDER_UNSPECIFIED, false, []string{
-			reports, sessions, testVolumeSlug, idle,
+			sessions, testVolumeSlug, reports, idle,
 		}},
 		{"emptiest first", resourcev1.VolumeOrder_VOLUME_ORDER_USAGE, false, []string{
-			testVolumeSlug, sessions, reports, idle,
+			reports, testVolumeSlug, sessions, idle,
 		}},
 		{"most used first", resourcev1.VolumeOrder_VOLUME_ORDER_USED, true, []string{
 			reports, sessions, testVolumeSlug, idle,
+		}},
+		{"least used first", resourcev1.VolumeOrder_VOLUME_ORDER_USED, false, []string{
+			testVolumeSlug, sessions, reports, idle,
 		}},
 		{"smallest first", resourcev1.VolumeOrder_VOLUME_ORDER_SIZE, false, []string{
 			idle, testVolumeSlug, sessions, reports,
@@ -107,8 +121,11 @@ func TestListVolumesSortsEveryVolumeAcrossPages(t *testing.T) {
 		{"by name", resourcev1.VolumeOrder_VOLUME_ORDER_NAME, true, []string{
 			sessions, reports, testVolumeSlug, idle,
 		}},
-		{"by holder", resourcev1.VolumeOrder_VOLUME_ORDER_ATTACHED_TO, true, []string{
-			testVolumeSlug, idle, reports, sessions,
+		{"by holder", resourcev1.VolumeOrder_VOLUME_ORDER_ATTACHED_TO, false, []string{
+			testVolumeSlug, reports, idle, sessions,
+		}},
+		{"by holder, last first", resourcev1.VolumeOrder_VOLUME_ORDER_ATTACHED_TO, true, []string{
+			reports, testVolumeSlug, idle, sessions,
 		}},
 	} {
 		for _, pageSize := range []int32{1, 3, 0} {
@@ -138,6 +155,29 @@ func TestListVolumesDescribesEachVolume(t *testing.T) {
 	}
 }
 
+func TestListVolumesSaysWhenADeletedVolumeGoes(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	server := NewResourceServer(
+		f.pool, f.queries, testServiceDefaults(), testClusterSilentAfter, limits.Defaults(), newTestClickHouse(t),
+		nil, nil, nil,
+	)
+	deleteAfter, err := f.deleteVolume(t, testVolumeSlug, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := server.ListVolumes(f.as(t, genDb.ScopeRead), &resourcev1.ListVolumesRequest{
+		EnvironmentId: f.envID.String(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := response.GetVolumes()
+	if len(got) != 1 || !got[0].GetDeleteAfter().AsTime().Equal(*deleteAfter) {
+		t.Errorf("volumes = %v, want the deleted one going at %v", got, deleteAfter)
+	}
+}
+
 func TestListVolumesLeavesOutWhatTheCallerCannotRead(t *testing.T) {
 	t.Parallel()
 	f := newVolumeListFixture(t)
@@ -154,6 +194,24 @@ func TestListVolumesLeavesOutWhatTheCallerCannotRead(t *testing.T) {
 	}
 	if len(response.GetVolumes()) != 1 || response.GetVolumes()[0].GetResourceId() != f.volumeID.String() {
 		t.Errorf("volumes = %v, want only the one the caller reads", response.GetVolumes())
+	}
+}
+
+func TestListVolumesPagesPastTheLongestNames(t *testing.T) {
+	t.Parallel()
+	f := newVolumeListFixture(t)
+	// The token holds the volume's name and its holder's, and JSON writes each of these as six bytes.
+	f.exec(t, "UPDATE resources SET name = repeat('<', 55) || right(id::text, 8)")
+	request := &resourcev1.ListVolumesRequest{
+		EnvironmentId: f.envID.String(), OrderBy: resourcev1.VolumeOrder_VOLUME_ORDER_ATTACHED_TO, PageSize: 1,
+	}
+	first, err := f.server.ListVolumes(f.as(t, genDb.ScopeRead), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.PageToken = first.GetNextPageToken()
+	if err = protovalidate.Validate(request); err != nil {
+		t.Errorf("the next page's request is refused: %v", err)
 	}
 }
 

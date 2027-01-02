@@ -60,7 +60,7 @@ function Usage({ volume }: { volume: ListedVolume }) {
 				</Tooltip>
 			)}
 			<VolumeTank used={share} className="w-[17px] text-fg2" strokeWidth={1.8} />
-			<span className="min-w-[4ch] text-right">{`${Math.min(100, Math.round(share * 100)).toString()}%`}</span>
+			<span className="min-w-[4ch] text-right">{`${Math.min(100, Math.floor(share * 100)).toString()}%`}</span>
 		</span>
 	);
 }
@@ -69,9 +69,10 @@ function columns(hrefOf: (resourceId: string) => string): DataColumn<ListedVolum
 	return [
 		{
 			id: "name",
+			enableHiding: false,
 			accessorFn: (volume) => volume.name,
 			header: "Volume",
-			minSize: 128,
+			minSize: 100,
 			meta: { primary: true, grow: true, fit: true },
 			cell: ({ row: { original: volume } }) => (
 				<span className="flex min-w-0 items-baseline gap-2">
@@ -82,6 +83,7 @@ function columns(hrefOf: (resourceId: string) => string): DataColumn<ListedVolum
 		},
 		{
 			id: "attached",
+			enableHiding: false,
 			accessorFn: (volume) => volume.usedBy?.resourceName,
 			header: "Attached to",
 			minSize: 96,
@@ -100,6 +102,7 @@ function columns(hrefOf: (resourceId: string) => string): DataColumn<ListedVolum
 		},
 		{
 			id: "used",
+			enableHiding: false,
 			accessorFn: (volume) => volume.usage?.usedBytes,
 			header: "Used",
 			sortDescFirst: true,
@@ -116,6 +119,7 @@ function columns(hrefOf: (resourceId: string) => string): DataColumn<ListedVolum
 		},
 		{
 			id: "size",
+			enableHiding: false,
 			accessorFn: (volume) => volume.sizeGib,
 			header: "Size",
 			sortDescFirst: true,
@@ -127,10 +131,10 @@ function columns(hrefOf: (resourceId: string) => string): DataColumn<ListedVolum
 		},
 		{
 			id: "usage",
+			enableHiding: false,
 			accessorFn: (volume) => volume.usage?.usedBytes,
 			header: "Usage",
 			sortDescFirst: true,
-			enableHiding: false,
 			minSize: 96,
 			meta: { fit: true, align: "end" },
 			cell: ({ row: { original: volume } }) => <Usage volume={volume} />,
@@ -159,7 +163,9 @@ export function VolumeList({ scope }: { scope: DashboardScope }) {
 			refetchInterval: POLL_MS,
 		},
 	);
-	const volumes = query.data?.pages.flatMap((page) => page.volumes) ?? [];
+	// A volume whose measurement changed between two pages can arrive on both.
+	const listed = query.data?.pages.flatMap((page) => page.volumes) ?? [];
+	const volumes = [...new Map(listed.map((volume) => [volume.resourceId, volume])).values()];
 	const hrefOf = (resourceId: string) => resourcePath(orgId, workspaceId, resourceId, { env: envSlug });
 	const table = useDataTable("dashboard-volumes", {
 		columns: columns(hrefOf),

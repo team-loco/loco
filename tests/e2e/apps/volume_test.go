@@ -46,6 +46,10 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	a.deploy(t)
 	a.exec(t, "cp", "/etc/hostname", file)
 	written := a.exec(t, "cat", file)
+	listed := a.listedVolume(t)
+	if listed.GetSizeGib() != 1 || listed.GetUsedBy().GetResourceId() != a.serviceID || listed.GetDeleteAfter() != nil {
+		t.Fatalf("the listed volume = %v, want 1 GiB used by the service", listed)
+	}
 	a.deploy(t)
 	if kept := a.exec(t, "cat", file); kept != written {
 		t.Fatalf("%s after a redeploy = %q, want %q", file, kept, written)
@@ -89,6 +93,9 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 	deleted, err := a.deleteVolume(t, volume)
 	if err != nil || deleted.GetDeleteAfter() == nil {
 		t.Fatalf("delete the detached volume = %v, %v, want the time its disk goes", deleted, err)
+	}
+	if gone := a.listedVolume(t).GetDeleteAfter(); gone.AsTime() != deleted.GetDeleteAfter().AsTime() {
+		t.Fatalf("the listed volume goes at %v, want %v", gone.AsTime(), deleted.GetDeleteAfter().AsTime())
 	}
 	if _, err = p.User.Resource.RestoreVolume(t.Context(), &resourcev1.RestoreVolumeRequest{
 		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID,
@@ -323,6 +330,18 @@ func (a *volumeApp) create(
 		t.Fatalf("create %s: %v", name, err)
 	}
 	return created.GetResourceId()
+}
+
+// listedVolume is the tenant's one volume as ListVolumes returns it.
+func (a *volumeApp) listedVolume(t *testing.T) *resourcev1.ListedVolume {
+	t.Helper()
+	listed, err := p.User.Resource.ListVolumes(t.Context(), &resourcev1.ListVolumesRequest{
+		EnvironmentId: a.w.EnvironmentID,
+	})
+	if err != nil || len(listed.GetVolumes()) != 1 || listed.GetVolumes()[0].GetResourceId() != a.volumeID {
+		t.Fatalf("list volumes = %v, %v, want the volume", listed.GetVolumes(), err)
+	}
+	return listed.GetVolumes()[0]
 }
 
 func (a *volumeApp) resize(t *testing.T, sizeGiB int32) {
