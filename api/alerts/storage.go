@@ -54,11 +54,12 @@ var storageProblemRules = []struct {
 // storageRules alert once per cluster on each problem of the storage_problems view, on volumes without backups and
 // on volume pools.
 func (e *Evaluator) storageRules() []rule {
-	rules := make([]rule, 0, len(storageProblemRules)+3)
+	rules := make([]rule, 0, len(storageProblemRules)+4)
 	rules = append(rules,
 		rule{name: "VolumeBackupsOff", severity: severityWarning, reported: true, eval: e.volumesWithoutBackups},
 		rule{name: "VolumePoolNearFull", severity: severityCritical, reported: true, eval: e.volumePoolsNearFull},
 		rule{name: "VolumePoolOverpromised", severity: severityWarning, reported: true, eval: volumePoolsOverpromised},
+		rule{name: "VolumePoolMissing", severity: severityWarning, reported: true, eval: volumePoolsMissing},
 	)
 	for _, p := range storageProblemRules {
 		rules = append(rules, rule{name: p.name, severity: p.severity, reported: true,
@@ -153,12 +154,9 @@ func volumePools(
 ) ([]sample, error) {
 	var samples []sample
 	for _, row := range ev.clusters.rows {
-		if row.RemovedAt != nil || len(row.VolumePools) == 0 {
-			continue
-		}
-		var pools []capacity.VolumePool
-		if err := json.Unmarshal(row.VolumePools, &pools); err != nil {
-			return nil, fmt.Errorf("decode volume pools of cluster %s: %w", row.ID, err)
+		pools, err := reportedPools(row)
+		if err != nil {
+			return nil, err
 		}
 		servers := map[string]bool{}
 		var worst capacity.VolumePool
@@ -188,6 +186,46 @@ func volumePools(
 		})
 	}
 	return samples, nil
+}
+
+// volumePoolsMissing holds for each cluster whose volumes share pools and that has a server without one, or no
+// server that can hold one.
+func volumePoolsMissing(_ context.Context, ev evaluation) ([]sample, error) {
+	var samples []sample
+	for _, row := range ev.clusters.rows {
+		pools, err := reportedPools(row)
+		if err != nil {
+			return nil, err
+		}
+		servers, missing := capacity.MissingPools(pools)
+		if !missing {
+			continue
+		}
+		cluster := ev.clusters.name(row.ID.String())
+		found := sample{
+			labels:  map[string]string{labelCluster: row.ID.String()},
+			value:   float64(len(servers)),
+			summary: fmt.Sprintf("No server of cluster %s has a volume group for volumes", cluster),
+		}
+		if len(servers) > 0 {
+			found.summary = fmt.Sprintf("The storage driver reports no volume pool on %s in cluster %s, such as %s",
+				counted(int64(len(servers)), "server"), cluster, servers[0])
+		}
+		samples = append(samples, found)
+	}
+	return samples, nil
+}
+
+// reportedPools is the cluster's volume pools, nil when it is removed or its volumes share none.
+func reportedPools(row genDb.ListAdminClustersRow) ([]capacity.VolumePool, error) {
+	if row.RemovedAt != nil || row.VolumePools == nil {
+		return nil, nil
+	}
+	var pools []capacity.VolumePool
+	if err := json.Unmarshal(row.VolumePools, &pools); err != nil {
+		return nil, fmt.Errorf("decode volume pools of cluster %s: %w", row.ID, err)
+	}
+	return pools, nil
 }
 
 // objectStoresDown holds for each object store without a ready pod, or that reports it can store nothing.

@@ -29,6 +29,18 @@ type VolumePool struct {
 	Reserve  int64  `json:"reserve"`
 }
 
+// MissingPools names the servers without a pool among a cluster's reported pools, and whether any is missing. A
+// cluster that reports an empty list has no server that can hold one; nil reports nothing about pools.
+func MissingPools(pools []VolumePool) ([]string, bool) {
+	var servers []string
+	for _, pool := range pools {
+		if pool.Size == 0 && !slices.Contains(servers, pool.Server) {
+			servers = append(servers, pool.Server)
+		}
+	}
+	return servers, len(servers) > 0 || pools != nil && len(pools) == 0
+}
+
 // Replica is the CPU in millicores and memory in bytes one replica requests.
 type Replica struct {
 	CPU    int64

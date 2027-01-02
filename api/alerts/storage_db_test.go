@@ -1,6 +1,7 @@
 package alerts
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -239,6 +240,32 @@ func TestAStorageAlertStaysWhileItsClusterIsSilent(t *testing.T) {
 	f.at(t, e, 5*testPendingFor)
 	f.at(t, e, 6*testPendingFor)
 	f.assertDelivered(t, "alert.firing", "alert.resolved")
+}
+
+func TestVolumePoolMissing(t *testing.T) {
+	f := newFixture(t)
+	clusters := registerClusters(t, f, 4)
+	pool := func(server string, size int) string {
+		return fmt.Sprintf(`{"server": %q, "name": "data/pool", "size": %d, "used": 0, "promised": 0}`, server, size)
+	}
+	for i, pools := range []*string{
+		new("[" + pool("made", 100) + "," + pool("unmade", 0) + "]"),
+		new("[]"),
+		new("[" + pool("made", 100) + "]"),
+		nil,
+	} {
+		f.exec(t, `INSERT INTO cluster_heartbeats (cluster_id, last_heartbeat, health_status, volume_pools)
+			VALUES ($1, now(), 'healthy', $2)`, clusters[i], pools)
+	}
+	got := map[string]string{}
+	for _, s := range evaluateRule(t, f.evaluator(), "VolumePoolMissing", time.Now()) {
+		got[s.labels[labelCluster]] = s.summary
+	}
+	if len(got) != 2 || !strings.Contains(got[clusters[0]], "1 server") ||
+		!strings.HasSuffix(got[clusters[0]], "unmade") ||
+		!strings.HasPrefix(got[clusters[1]], "No server") {
+		t.Fatalf("summaries = %v, want the server without a pool and the cluster without any", got)
+	}
 }
 
 func TestVolumePoolAlertsNameTheWorstServer(t *testing.T) {

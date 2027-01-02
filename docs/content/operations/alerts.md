@@ -57,6 +57,7 @@ When a cluster's telemetry is stale, the firing alerts that read its platform te
 | [`VolumeBackupsOff`](#volumebackupsoff) | warning | A cluster holds volumes and makes no backups | `cluster` | Agent reports |
 | [`VolumePoolNearFull`](#volumepoolnearfull) | critical | The files in a server's volume pool reach `volumePoolPercent` of its size | `cluster` | Agent reports |
 | [`VolumePoolOverpromised`](#volumepooloverpromised) | warning | The sizes of the volumes in a server's pool add up to more than the pool holds outside its reserve | `cluster` | Agent reports |
+| [`VolumePoolMissing`](#volumepoolmissing) | warning | A server with a volume group of the storage class reports no pool, or no server has such a volume group | `cluster` | Agent reports |
 | [`BucketNotReady`](#bucketnotready) | warning | A bucket or its keys cannot be set up or changed | `cluster` | Agent reports |
 | [`ObjectStoreDown`](#objectstoredown) | critical | No pod of a cluster's object store is ready, or the store has too few disks to store an object | `cluster` | Platform telemetry |
 | [`ObjectStoreDegraded`](#objectstoredegraded) | warning | A cluster's object store works without some of its pods or disks | `cluster` | Platform telemetry |
@@ -144,6 +145,14 @@ Volumes take space from a server's pool as files are written. When the pool is f
 ### VolumePoolOverpromised
 
 Every volume in the pool has space now, and the pool fills up before all of them reach their size. Extend the pool, or watch for [`VolumePoolNearFull`](#volumepoolnearfull).
+
+### VolumePoolMissing
+
+Loco places no volume on a server that reports no pool, and none in a cluster without a server that has the storage class's volume group.
+
+1. Check that the storage driver is OpenEBS LVM 1.8.0 or later. Older versions report no pool, even when it exists.
+2. Run `lvs` on the server the alert names. When the pool is not there, create it in the volume group. Its name is `<volume group>/<volume group>_thinpool`.
+3. When no server has the volume group, check the storage class's `volgroup` or `vgpattern` against the output of `vgs`.
 
 ### BucketNotReady
 
