@@ -1,9 +1,10 @@
+import type { ReactNode } from "react";
 import type { RegionInfo } from "@gen/loco/resource/v1/resource_pb";
 
 import { RegionCard, RegionCards } from "@/components/design/RegionCards";
 import { UnitInput } from "@/components/design/UnitInput";
 import { useLargestVolume } from "@/hooks/useLargestVolume";
-import { sizeLabel, volumeRegionNote } from "@/lib/volume";
+import { largestVolumeGib, sizeLabel, volumeRegionNote } from "@/lib/volume";
 
 /** The region of a new volume, as cards; a region that can't take one says why and can't be picked. */
 export function VolumeRegionCards({
@@ -68,7 +69,7 @@ export function VolumeSizeInput({
 	onChange,
 }: {
 	value: string;
-	error: string | null | undefined;
+	error: ReactNode;
 	/** The volume's region, whose free room bounds the size. */
 	region: RegionInfo | undefined;
 	disabled?: boolean;
@@ -78,6 +79,8 @@ export function VolumeSizeInput({
 	onChange: (value: string) => void;
 }) {
 	const largest = useLargestVolume(region, currentSizeGib);
+	const room = largestVolumeGib(region);
+	const byRoom = room !== undefined && largest === currentSizeGib + room;
 	return (
 		<div className="flex max-w-[240px] flex-col gap-1.5">
 			<UnitInput
@@ -93,7 +96,8 @@ export function VolumeSizeInput({
 			/>
 			{largest !== undefined && (
 				<span className="text-[12.5px] text-fg3">
-					Max <span className="whitespace-nowrap">{sizeLabel(largest)}</span>
+					{byRoom ? "The largest volume with room here is" : "The largest volume your organization can have is"}{" "}
+					<span className="whitespace-nowrap">{sizeLabel(largest)}</span>.
 				</span>
 			)}
 		</div>

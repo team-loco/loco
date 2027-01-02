@@ -9,10 +9,10 @@ export function useLargestVolume(region: RegionInfo | undefined, currentSizeGib 
 	const { activeOrgId } = useOrgWorkspace();
 	const details = useOrgLimitDetails(activeOrgId ?? "");
 	const bounds: number[] = [];
-	const perVolume = details?.limits?.maxVolumeSizeGib;
-	if (perVolume !== undefined) bounds.push(perVolume);
 	const total = details?.limits?.volumeStorageGib;
 	if (details !== undefined && total !== undefined) bounds.push(total - Number(details.volumeSizeGib) + currentSizeGib);
+	const each = details?.limits?.maxVolumeSizeGib;
+	if (each !== undefined) bounds.push(each);
 	const room = largestVolumeGib(region);
 	if (room !== undefined) bounds.push(currentSizeGib + room);
 	return bounds.length === 0 ? undefined : Math.max(currentSizeGib, Math.min(...bounds));

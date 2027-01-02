@@ -155,7 +155,8 @@ test("growing a volume sends the new size and says the most it can be", async ()
 	await button("Grow").click();
 	const size = dialog().getByRole("textbox", { name: "Size" });
 	const submit = dialog().getByRole("button", { name: "Grow", exact: true });
-	await expect.element(dialog().getByText("Max 50 GiB")).toBeVisible();
+	const largest = /^The largest volume your organization can have is 50 GiB\.$/;
+	await expect.element(dialog().getByText(largest)).toBeVisible();
 	await expect.element(submit).toBeDisabled();
 	await size.fill("9");
 	await expect.element(text("A disk never shrinks. Enter at least 10 GiB.")).toBeVisible();
