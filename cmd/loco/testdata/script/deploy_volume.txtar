@@ -27,9 +27,9 @@ stderr '  pgdata is destructive and needs --confirm-destructive'
 
 cd ../defined
 exec loco infra validate
-stdout '^Volumes: postgres-data$'
-! exec loco deploy postgres-data --yes
-stderr '(?i)postgres-data is a volume, and volumes have no deploys'
+stdout '^Volumes: postgres-volume$'
+! exec loco deploy postgres-volume --yes
+stderr '(?i)postgres-volume is a volume, and volumes have no deploys'
 
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}

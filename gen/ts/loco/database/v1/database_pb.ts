@@ -24,7 +24,7 @@ export type CreateDatabaseRequest = Message<"loco.database.v1.CreateDatabaseRequ
 
   /**
    * The label the dashboard shows. Other services connect by the slug derived from it, which starts with a
-   * letter from a to z, has at most 58 characters and is unique in the workspace.
+   * letter from a to z, has at most 56 characters and is unique in the workspace.
    *
    * @generated from field: string name = 2;
    */
@@ -59,7 +59,7 @@ export type CreateDatabaseRequestJson = {
 
   /**
    * The label the dashboard shows. Other services connect by the slug derived from it, which starts with a
-   * letter from a to z, has at most 58 characters and is unique in the workspace.
+   * letter from a to z, has at most 56 characters and is unique in the workspace.
    *
    * @generated from field: string name = 2;
    */
@@ -176,7 +176,7 @@ export const DatabaseEngineSchema: GenEnum<DatabaseEngine, DatabaseEngineJson> =
 export const DatabaseService: GenService<{
   /**
    * CreateDatabase creates a running database in one environment: a service named name that runs the
-   * engine with one replica and no domain, a volume named <slug>-data that holds its files, and a secret
+   * engine with one replica and no domain, a volume named <slug>-volume that holds its files, and a secret
    * named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services
    * connect with ${{ <slug>.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it
    * fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION

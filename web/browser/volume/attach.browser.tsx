@@ -275,6 +275,29 @@ async function submitNewVolume() {
 	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
 }
 
+test("a new volume is named after the service unless another name is typed", async () => {
+	const fixture = attachFixture();
+	fixture.api.on(ResourceService, {
+		listRegions: () => ({
+			regions: [{ region: VOLUME_REGION, availability: RegionAvailability.AVAILABLE, volumes: true }],
+		}),
+		createResource: () => ({ resourceId: fixture.volume.id }),
+	});
+	await renderSettings(fixture, "compute");
+	await page.getByRole("button", { name: "Attach a volume", exact: true }).click();
+	await page.getByRole("button", { name: "New volume", exact: true }).click();
+	await expect.element(field("Name")).toHaveValue(`${fixture.state.resource.slug}-volume`);
+	await page.getByRole("button", { name: `Store in ${VOLUME_REGION}` }).click();
+	await field("Size").fill("5");
+	await field("Folder").fill("/data");
+	await page.getByRole("button", { name: "Attach volume", exact: true }).click();
+	await confirmMove();
+	await expect.poll(() => fixture.api.requests(ResourceService, "createResource")).toHaveLength(1);
+	expect(fixture.api.requests(ResourceService, "createResource")[0]).toMatchObject({
+		name: `${fixture.state.resource.slug}-volume`,
+	});
+});
+
 test("a new volume is not offered a region the region list doesn't hold, and the form asks for one", async () => {
 	const fixture = attachFixture();
 	fixture.api.on(ResourceService, { listRegions: healthy(VOLUME_REGION) });

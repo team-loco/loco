@@ -42,7 +42,7 @@ var (
 // DatabaseServiceClient is a client for the loco.database.v1.DatabaseService service.
 type DatabaseServiceClient interface {
 	// CreateDatabase creates a running database in one environment: a service named name that runs the
-	// engine with one replica and no domain, a volume named <slug>-data that holds its files, and a secret
+	// engine with one replica and no domain, a volume named <slug>-volume that holds its files, and a secret
 	// named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services
 	// connect with ${{ <slug>.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it
 	// fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION
@@ -63,7 +63,7 @@ func NewDatabaseServiceClient(client *connect.Client) DatabaseServiceClient {
 // DatabaseServiceHandler is an implementation of the loco.database.v1.DatabaseService service.
 type DatabaseServiceHandler interface {
 	// CreateDatabase creates a running database in one environment: a service named name that runs the
-	// engine with one replica and no domain, a volume named <slug>-data that holds its files, and a secret
+	// engine with one replica and no domain, a volume named <slug>-volume that holds its files, and a secret
 	// named after the slug, such as ORDERS_DB_PASSWORD, with a generated password. Other services
 	// connect with ${{ <slug>.DATABASE_URL }}, REDIS_URL or MONGO_URL. It creates all of them or, when it
 	// fails, none. It fails with ALREADY_EXISTS when one of the names is taken, with FAILED_PRECONDITION

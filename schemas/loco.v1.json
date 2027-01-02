@@ -1173,7 +1173,7 @@
         "name": {
           "type": "string",
           "minLength": 1,
-          "description": "Name of a volume under volumes. With size, the name of the volume defined here, <service or job>-data by default."
+          "description": "Name of a volume under volumes. With size, the name of the volume defined here, <service or job>-volume by default."
         },
         "size": {
           "type": "string",
@@ -1219,7 +1219,7 @@
             "null"
           ],
           "minLength": 1,
-          "description": "Name of a volume under volumes. With size, the name of the volume defined here, <service or job>-data by default."
+          "description": "Name of a volume under volumes. With size, the name of the volume defined here, <service or job>-volume by default."
         },
         "size": {
           "type": [

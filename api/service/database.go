@@ -28,10 +28,7 @@ import (
 	"github.com/team-loco/loco/internal/rpcerr"
 )
 
-const (
-	databaseVolumeSuffix = "-data"
-	databaseSecretSuffix = "_PASSWORD"
-)
+const databaseSecretSuffix = "_PASSWORD"
 
 // publicDatabaseImage is the answer when an engine's image cannot be read.
 const publicDatabaseImage = "could not read the database's image from its registry; try again in a few minutes"
@@ -39,7 +36,7 @@ const publicDatabaseImage = "could not read the database's image from its regist
 var (
 	errDatabaseName = rpcerr.NewCoded(
 		connect.CodeInvalidArgument,
-		"a database's name must start with a letter from a to z and have at most 58 characters, "+
+		"a database's name must start with a letter from a to z and have at most 56 characters, "+
 			"because other services connect to it by that name",
 	)
 	errDatabaseNameReserved = rpcerr.NewCoded(
@@ -111,7 +108,7 @@ func (s *DatabaseServer) CreateDatabase(
 	if d.service, err = s.resources.checkNewResource(d.serviceRequest(req)); err != nil {
 		return nil, err
 	}
-	volume := databaseVolumeRequest(req, d.service.slug+databaseVolumeSuffix)
+	volume := databaseVolumeRequest(req, locofile.VolumeName(d.service.slug))
 	if d.volume, err = s.resources.checkNewResource(volume); err != nil {
 		return nil, err
 	}
@@ -133,7 +130,7 @@ func (s *DatabaseServer) CreateDatabase(
 // checkName refuses a name the workspace cannot give a database, and returns the name of its secret.
 func (s *DatabaseServer) checkName(ctx context.Context, workspaceID uuid.UUID, name string) (string, error) {
 	slug := locofile.Slug(name)
-	if slug == "" || slug[0] < 'a' || len(slug+databaseVolumeSuffix) > locofile.MaxServiceNameLength {
+	if slug == "" || slug[0] < 'a' || len(locofile.VolumeName(slug)) > locofile.MaxServiceNameLength {
 		return "", errDatabaseName
 	}
 	secret := strings.ToUpper(strings.ReplaceAll(slug, "-", "_")) + databaseSecretSuffix

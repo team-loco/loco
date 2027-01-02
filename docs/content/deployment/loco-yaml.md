@@ -266,7 +266,7 @@ services:
       us-ca-1: { cpu: 500m, memory: 1Gi, replicas: { min: 1, max: 1 } }
 ```
 
-This volume is called `postgres-data`, after its service. It is in the one region the service runs in, and it is deleted when the service or its `volume` leaves the file.
+This volume is called `postgres-volume`, after its service. It is in the one region the service runs in, and it is deleted when the service or its `volume` leaves the file.
 
 To keep a volume when its service leaves the file, declare it under `volumes:` and name it in the service or job:
 
@@ -299,7 +299,7 @@ services:
 | Field of `volume` in a service or job | Required | Meaning |
 |---|---|---|
 | `size` | without `name` | Defines the volume here, with this size: a whole number of gibibytes, such as `10Gi`. It cannot get smaller than the volume's disk. |
-| `name` | without `size` | A key under `volumes:` in the same file. With `size`, the name of the volume defined here, which is `<service or job>-data` by default and cannot also be a key in the file. |
+| `name` | without `size` | A key under `volumes:` in the same file. With `size`, the name of the volume defined here, which is `<service or job>-volume` by default and cannot also be a key in the file. |
 | `path` | yes | The folder where the container sees the files: an absolute path other than `/`. |
 | `user` | no | The numeric user and group the container runs as, 1 to 65535, which also own the files. Without it the container runs as the image's [user](#runtime-user). |
 
@@ -359,7 +359,7 @@ Move a service to another partial, so that the file declaring that partial owns 
 loco infra transfer api --to platform
 ```
 
-A volume that the service defines does not move with it: transfer the volume too, with `loco infra transfer api-data --to platform`.
+A volume that the service defines does not move with it: transfer the volume too, with `loco infra transfer api-volume --to platform`.
 
 ## Plan, apply and deploy
 

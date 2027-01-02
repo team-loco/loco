@@ -156,7 +156,7 @@ func TestLocoYAMLKeepsADroppedVolumesFiles(t *testing.T) {
 // volumes and back without losing a file, and deletes the volume with the service's volume field.
 func TestAServiceDefinesItsVolume(t *testing.T) {
 	t.Parallel()
-	const app, volume, size, file = "defined-volume", "defined-volume-data", "1Gi", volumeFolder + "/kept"
+	const app, volume, size, file = "defined-volume", "defined-volume-volume", "1Gi", volumeFolder + "/kept"
 	w := p.NewTenant(t)
 	dir := t.TempDir()
 	service := platform.ImageService(p.PublicImage)
