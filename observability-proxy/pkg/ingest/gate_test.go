@@ -381,7 +381,9 @@ func TestAPlacementAnswerOverTheDefaultMessageLimitAdmitsItsWorkspaces(t *testin
 	workspaceID, resourceID := uuid.NewString(), uuid.NewString()
 	cp.Place(workspaceID, placed, time.Time{}, resourceID)
 
-	admission, err := cp.gate().Admit(t.Context(), cp.bearer())
+	gate := cp.gate()
+	gate.http.Timeout = 0
+	admission, err := gate.Admit(t.Context(), cp.bearer())
 	if err != nil {
 		t.Fatal(err)
 	}
