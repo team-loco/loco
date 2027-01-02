@@ -14,7 +14,6 @@ export function useClusterStorage() {
 	return {
 		clusters: query.data?.clusters ?? NONE,
 		metricsUnavailable: query.data?.objectStoreMetricsUnavailable ?? false,
-		answeredAt: query.dataUpdatedAt,
 		isLoading: query.isLoading && error === null,
 		error,
 		refetch: query.refetch,

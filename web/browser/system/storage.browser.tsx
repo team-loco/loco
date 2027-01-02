@@ -373,13 +373,14 @@ test("the pools are paged", async () => {
 	await expect.poll(() => pools.elements().length).toBe(2);
 });
 
-test("each cluster is counted on its own, and a late count shows its time", async () => {
+test("each cluster is counted on its own, and an out-of-date count shows its time", async () => {
 	const lateAt = Date.now() - 10 * 60_000;
 	const late = create(ClusterStorageSchema, {
 		...healthyInit,
 		clusterId: "cluster-2",
 		clusterName: "eu-de-1",
 		countedAt: timestampFromMs(lateAt),
+		warnings: [{ type: ClusterStorageWarningType.COUNT_STALE, count: 1 }],
 	});
 	const uncounted = create(ClusterStorageSchema, {
 		...healthyInit,
@@ -389,7 +390,9 @@ test("each cluster is counted on its own, and a late count shows its time", asyn
 	});
 	await setup(storageApi([], [healthy, late, uncounted]));
 	const table = page.getByRole("table", { name: "Storage by cluster" });
-	await expect.element(table.getByRole("row", { name: /eu-de-1/ })).toMatchTextContent(/Counted.*\d:\d\d/);
+	await expect
+		.element(table.getByRole("row", { name: /eu-de-1/ }))
+		.toMatchTextContent(/Counts out of date.*Counted.*\d:\d\d/);
 	await expect.element(table.getByRole("row", { name: /ap-sg-1/ })).toMatchTextContent("—");
 	await expect.element(table.getByRole("row", { name: /us-ca-1/ })).not.toMatchTextContent("Counted");
 	const heading = page.getByRole("region", { name: "Clusters" }).getByRole("time").first();

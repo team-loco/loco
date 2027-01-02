@@ -6,7 +6,6 @@ import {
 } from "@gen/loco/admin/v1/storage_pb";
 
 import { pluralize } from "@/lib/format";
-import { maybeTsMs } from "@/lib/time";
 import { DOCS_URL } from "@/pages/splash/links";
 
 interface ProblemStyle {
@@ -106,9 +105,14 @@ const CLUSTER_WARNINGS: Partial<Record<ClusterStorageWarningType, string>> = {
 	[ClusterStorageWarningType.OBJECT_STORE_DOWN]: "Object store down",
 	[ClusterStorageWarningType.OBJECT_STORE_DEGRADED]: "Object store degraded",
 	[ClusterStorageWarningType.OBJECT_STORE_NEAR_FULL]: "Object store nearly full",
+	[ClusterStorageWarningType.COUNT_STALE]: "Counts out of date",
 };
 
 const NO_METRICS = "Store metrics unavailable";
+
+export function countIsStale(cluster: ClusterStorage): boolean {
+	return cluster.warnings.some((w) => w.type === ClusterStorageWarningType.COUNT_STALE);
+}
 
 /** What is wrong with a cluster's storage itself, in words. */
 export function clusterWarnings(cluster: ClusterStorage, metricsUnavailable: boolean): string[] {
@@ -134,15 +138,6 @@ export function fleetWarnings(clusters: ClusterStorage[], metricsUnavailable: bo
 	});
 	const storeUnread = metricsUnavailable && clusters.some((c) => c.objectStore !== undefined);
 	return storeUnread ? [...words, NO_METRICS] : words;
-}
-
-// Loco counts each cluster once a minute.
-const STALE_COUNT_MS = 3 * 60_000;
-
-/** Whether the cluster's last count was more than three minutes old when the answer arrived at `answeredAt`. */
-export function countIsStale(cluster: ClusterStorage, answeredAt: number): boolean {
-	const counted = maybeTsMs(cluster.countedAt);
-	return counted !== undefined && answeredAt - counted > STALE_COUNT_MS;
 }
 
 /** The earliest of the clusters' last counts; undefined while none is counted. */

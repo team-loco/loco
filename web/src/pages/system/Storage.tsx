@@ -79,7 +79,7 @@ const PROBLEM_OPTIONS = [
 
 const NOT_COUNTED = <span className="text-fg3">—</span>;
 
-const CLUSTER_COLUMNS = (metricsUnavailable: boolean, answeredAt: number): DataColumn<ClusterStorage>[] => [
+const CLUSTER_COLUMNS = (metricsUnavailable: boolean): DataColumn<ClusterStorage>[] => [
 	{
 		id: "name",
 		header: "Cluster",
@@ -90,7 +90,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, answeredAt: number): DataC
 			<span className="flex min-w-0 flex-col">
 				<CellText text={c.clusterName} className="font-mono text-[13px]" />
 				<Warnings words={clusterWarnings(c, metricsUnavailable)} />
-				{countIsStale(c, answeredAt) && <CountedAt ts={c.countedAt} stacked />}
+				{countIsStale(c) && <CountedAt ts={c.countedAt} stacked />}
 				{c.silentSince !== undefined && <SilentSince ts={c.silentSince} />}
 			</span>
 		),
@@ -273,7 +273,7 @@ export function SystemStorage() {
 	);
 	const warned = (c: ClusterStorage) => Number(clusterWarnings(c, storage.metricsUnavailable).length > 0);
 	const clusterTable = useDataTable("system-storage-clusters", {
-		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.answeredAt),
+		columns: CLUSTER_COLUMNS(storage.metricsUnavailable),
 		data: storage.clusters.toSorted((a, b) => warned(b) - warned(a)),
 		getRowId: (c) => c.clusterId,
 	});
