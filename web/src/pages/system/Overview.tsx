@@ -9,6 +9,7 @@ import { regionGroups } from "@/lib/system";
 
 import { ClusterTable } from "./ClusterTable";
 import { useFleet } from "./shared";
+import { StorageProblemCount } from "./StorageProblemCount";
 
 export function SystemOverview() {
 	const fleet = useFleet();
@@ -20,6 +21,7 @@ export function SystemOverview() {
 	return (
 		<Page>
 			<PageHeader title="Overview" />
+			<StorageProblemCount />
 			{groups.length === 0 ? (
 				<Section>
 					<EmptyState icon={<ServerIcon />} title="No clusters" />

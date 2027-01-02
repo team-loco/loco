@@ -12,6 +12,13 @@ export const NEW_CLUSTER_PATH = "/system/clusters/new";
 /** The cluster ID Loco's ingestion stamps on the control plane's own telemetry. */
 export const CONTROL_PLANE = "control-plane";
 export const ORGS_PATH = "/system/orgs";
+export const STORAGE_PATH = "/system/storage";
+
+/** The Storage page with its problem list filtered. */
+export function storageProblemsPath(filters: { cluster?: string; problem?: string }): string {
+	const query = new URLSearchParams(filters).toString();
+	return query === "" ? STORAGE_PATH : `${STORAGE_PATH}?${query}`;
+}
 
 export function orgPath(orgId: string): string {
 	return `${ORGS_PATH}/${orgId}`;

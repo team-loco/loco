@@ -12,6 +12,7 @@ import { ROLE_LABEL, SYSTEM_AUDIT_PATH, systemAccess } from "@/lib/system";
 import { Capacity } from "./Capacity";
 import { ClusterNodes } from "./ClusterNodes";
 import { ClusterOperations } from "./ClusterOperations";
+import { ClusterStorageSection } from "./ClusterStorageSection";
 import { ClusterActionButtons } from "./ClusterActions";
 import { AgentVersion, LastTelemetry } from "./ClusterTable";
 import { ClusterStateBadge, Fact, SystemTime, useFleet } from "./shared";
@@ -112,6 +113,7 @@ export function SystemClusterDetail() {
 			<Section title="Capacity">
 				<Capacity capacity={cluster.capacity} />
 			</Section>
+			<ClusterStorageSection clusterId={cluster.id} />
 
 			<ClusterNodes key={cluster.id} clusterId={cluster.id} />
 		</Page>

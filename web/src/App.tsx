@@ -62,6 +62,7 @@ const Tokens = lazy(async () => ({ default: (await loadPage("Tokens")).Tokens })
 const Organizations = lazy(async () => ({ default: (await loadPage("Organizations")).Organizations }));
 const PersonalSettings = lazy(async () => ({ default: (await loadPage("Settings")).PersonalSettings }));
 const SystemWebhooks = lazy(async () => ({ default: (await loadPage("System")).SystemWebhooks }));
+const SystemStorage = lazy(async () => ({ default: (await loadPage("System")).SystemStorage }));
 const SystemOverview = lazy(async () => ({ default: (await loadPage("System")).SystemOverview }));
 const SystemClusters = lazy(async () => ({ default: (await loadPage("System")).SystemClusters }));
 const SystemClusterDetail = lazy(async () => ({ default: (await loadPage("System")).SystemClusterDetail }));
@@ -278,6 +279,15 @@ export function AppRoutes() {
 								<>
 									<PageTitle title="Add cluster" />
 									<SystemAddCluster />
+								</>
+							}
+						/>
+						<Route
+							path="storage"
+							element={
+								<>
+									<PageTitle title="Storage" />
+									<SystemStorage />
 								</>
 							}
 						/>

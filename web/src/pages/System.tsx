@@ -3,6 +3,7 @@ export { SystemClusterDetail } from "./system/ClusterDetail";
 export { SystemClusters } from "./system/Clusters";
 export { SystemControlPlane } from "./system/ControlPlane";
 export { SystemOverview } from "./system/Overview";
+export { SystemStorage } from "./system/Storage";
 export { SystemOperators } from "./system/Operators";
 export { SystemUsers } from "./system/Users";
 export { SystemOrgDetail } from "./system/OrgDetail";

@@ -2,6 +2,7 @@ import { ObservabilityAdminService } from "@gen/loco/admin/v1/observability_pb";
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
+import { StorageAdminService } from "@gen/loco/admin/v1/storage_pb";
 import { ClusterAdminService, ClusterSchema, ClusterRole, NodeCapacitySchema } from "@gen/loco/cluster/v1/cluster_pb";
 import { EntityType, Scope, TokenService } from "@gen/loco/token/v1/token_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
@@ -68,6 +69,7 @@ function clusterApi(scope = Scope.ADMIN) {
 			listWorkspaceResources: () => ({ resources: [] }),
 		})
 		.on(DeploymentService, { listDeployments: () => ({ deployments: [] }) })
+		.on(StorageAdminService, { listClusterStorage: () => ({}), listStorageProblems: () => ({}) })
 		.on(ClusterAdminService, {
 			listClusters: () => ({ clusters }),
 			getClusterOperations: () => ({}),
