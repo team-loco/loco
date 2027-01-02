@@ -90,20 +90,20 @@ export function Architecture() {
 	return (
 		<Section id="architecture">
 			<div className="grid items-center gap-14 min-[981px]:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
-				<div className="relative flex justify-center py-10">
+				<div className="relative mb-[38px] flex justify-center py-10">
 					<span className="text-[clamp(84px,12vw,168px)] leading-none font-medium tracking-[-0.06em]">
 						99.99
 						<small className="ml-[0.04em] text-[0.5em] tracking-[-0.02em] text-fg3">%</small>
 					</span>
 					<SlaRing className="pointer-events-none absolute top-1/2 left-1/2 w-[112%] -translate-x-1/2 -translate-y-1/2 overflow-visible opacity-[0.92]" />
+					<span className="absolute inset-x-0 -bottom-[38px] text-center text-[14px] text-fg3">
+						Control plane availability SLA
+					</span>
 				</div>
 				<div>
 					<Eyebrow>Architecture</Eyebrow>
 					<SectionTitle>Built to stay up.</SectionTitle>
-					<Sub>
-						The control plane has a 99.99% availability SLA, and your traffic doesn&apos;t depend on it. Requests go
-						straight to each region&apos;s gateway.
-					</Sub>
+					<Sub>Each region serves its own traffic. If the control plane goes down, your apps don&apos;t.</Sub>
 					<div className="mt-6 flex flex-wrap items-center gap-[22px]">
 						<button
 							type="button"
