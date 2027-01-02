@@ -35,7 +35,7 @@ function Slash() {
 
 function Crumb({ to, children }: { to?: string; children: string }) {
 	return (
-		<BreadcrumbItem className="min-w-0">
+		<BreadcrumbItem className={to === undefined ? "min-w-0" : "shrink-0"}>
 			{to === undefined ? (
 				<span className={`${CRUMB} truncate text-foreground`}>{children}</span>
 			) : (

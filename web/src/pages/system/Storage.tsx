@@ -9,7 +9,7 @@ import { keepPreviousData } from "@tanstack/react-query";
 import { functionalUpdate } from "@tanstack/react-table";
 import { BoxIcon, CircleCheckIcon, SearchXIcon, ServerIcon, TriangleAlertIcon } from "lucide-react";
 import { parseAsBoolean, parseAsNumberLiteral, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
-import { useMemo } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { CellText, DataTable, useDataTable, type DataColumn } from "@/components/design/DataTable";
@@ -29,7 +29,7 @@ import { clusterPath, storageProblemsPath } from "@/lib/system";
 import { SystemTime } from "./shared";
 import { PROBLEMS, PROBLEM_TYPES, problemKey, problemStyle, problemType } from "./storage-model";
 import { StorageProblemSheet } from "./StorageProblemSheet";
-import { Backups, ObjectStoreSummary, ProblemLink, SilentSince } from "./StorageValues";
+import { Backups, ObjectStoreSummary, ProblemLink, SilentSince, CountedAt } from "./StorageValues";
 import { STORAGE_POLL_MS, useClusterStorage } from "./useStorage";
 
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -65,7 +65,7 @@ const KIND_OPTIONS = [
 ];
 const PROBLEM_OPTIONS = [
 	{ value: ALL, label: "All problems" },
-	...PROBLEM_TYPES.map((type) => ({ value: PROBLEMS[type].slug, label: PROBLEMS[type].label })),
+	...PROBLEM_TYPES.map((type) => ({ value: PROBLEMS[type].alert, label: PROBLEMS[type].label })),
 ];
 
 const NOT_COUNTED = <span className="text-fg3">—</span>;
@@ -91,8 +91,16 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		minSize: 80,
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) => {
-			if (!c.volumesEnabled) return <span className="text-fg3">Off</span>;
-			return counted ? formatCount(Number(c.volumeCount)) : NOT_COUNTED;
+			const off = <span className="text-fg3">Off</span>;
+			if (!counted) return c.volumesEnabled ? NOT_COUNTED : off;
+			if (c.volumesEnabled) return formatCount(Number(c.volumeCount));
+			if (c.volumeCount === 0n) return off;
+			return (
+				<span className="flex flex-col items-end">
+					{formatCount(Number(c.volumeCount))}
+					{off}
+				</span>
+			);
 		},
 	},
 	{
@@ -102,7 +110,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		minSize: 100,
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) =>
-			c.volumesEnabled && counted ? formatBinary(Number(c.volumeBytes)) : NOT_COUNTED,
+			counted && (c.volumesEnabled || c.volumeCount > 0n) ? formatBinary(Number(c.volumeBytes)) : NOT_COUNTED,
 	},
 	{
 		id: "backups",
@@ -212,6 +220,13 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	},
 ];
 
+/** The clusters to pick from, with a filtered ID that is not among them under its own name. */
+function clusterOptions(clusters: ClusterStorage[], picked: string) {
+	const options = clusters.map((c) => ({ id: c.clusterId, name: c.clusterName }));
+	const unknown = picked !== "" && !options.some((o) => o.id === picked);
+	return unknown ? [...options, { id: picked, name: picked }] : options;
+}
+
 export function SystemStorage() {
 	const navigate = useNavigate();
 	const storage = useClusterStorage();
@@ -243,18 +258,15 @@ export function SystemStorage() {
 		tokenPageLabel(pager.page, size, rows.length, page.total),
 		page.query.isPlaceholderData,
 	);
-	const clusters = useMemo(
-		() =>
-			storage.clusters.toSorted(
-				(a, b) => a.region.localeCompare(b.region) || a.clusterName.localeCompare(b.clusterName),
-			),
-		[storage.clusters],
-	);
 	const clusterTable = useDataTable("system-storage-clusters", {
 		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.counted),
-		data: clusters,
+		data: storage.clusters,
 		getRowId: (c) => c.clusterId,
 	});
+	const emptied = pager.page > 0 && !page.query.isPlaceholderData && page.query.data?.problems.length === 0;
+	useEffect(() => {
+		if (emptied) void setParams({ pages: null });
+	}, [emptied, setParams]);
 	const sorting = [{ id: sort, desc }];
 	const table = useDataTable("system-storage-problems", {
 		columns: PROBLEM_COLUMNS,
@@ -274,12 +286,15 @@ export function SystemStorage() {
 	) : (
 		<EmptyState icon={<CircleCheckIcon />} title="No storage problems" />
 	);
-	const opened = rows.find((p) => problemKey(p) === params.open);
+	const listed = rows.find((p) => problemKey(p) === params.open);
+	const [kept, setKept] = useState(listed);
+	if (listed !== undefined && listed !== kept) setKept(listed);
+	const opened = listed ?? (kept !== undefined && problemKey(kept) === params.open ? kept : undefined);
 
 	return (
 		<Page>
 			<PageHeader title="Storage" />
-			<Section title="Clusters">
+			<Section title="Clusters" meta={<CountedAt ts={storage.countedAt} />}>
 				{storage.error !== null ? (
 					<ErrorState
 						error={storage.error}
@@ -308,7 +323,8 @@ export function SystemStorage() {
 						<PickFilter
 							icon={<ServerIcon />}
 							label="Cluster"
-							items={storage.clusters.map((c) => ({ id: c.clusterId, name: c.clusterName }))}
+							items={clusterOptions(storage.clusters, cluster)}
+							placeholder="Find a cluster"
 							value={cluster}
 							onChange={(id) => {
 								void setParams({ cluster: id === "" ? null : id, pages: null });
@@ -387,6 +403,7 @@ export function SystemStorage() {
 			</Section>
 			<StorageProblemSheet
 				problem={opened}
+				listed={listed !== undefined}
 				onClose={() => {
 					void setParams({ open: null });
 				}}

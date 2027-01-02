@@ -12,13 +12,7 @@ import { PROBLEMS } from "./storage-model";
 
 export function ProblemLink({ to, children }: { to: string; children: string }) {
 	return (
-		<Link
-			to={to}
-			className="text-warn-fg underline decoration-line2 underline-offset-4 hover:decoration-current"
-			onClick={(event) => {
-				event.stopPropagation();
-			}}
-		>
+		<Link to={to} className="text-warn-fg underline decoration-line2 underline-offset-4 hover:decoration-current">
 			{children}
 		</Link>
 	);
@@ -30,7 +24,7 @@ export function Backups({ cluster }: { cluster: ClusterStorage }) {
 	const failing = Number(cluster.failingBackupCount);
 	const overdue = Number(cluster.overdueBackupCount);
 	const link = (type: keyof typeof PROBLEMS) =>
-		storageProblemsPath({ cluster: cluster.clusterId, problem: PROBLEMS[type].slug });
+		storageProblemsPath({ cluster: cluster.clusterId, problem: PROBLEMS[type].alert });
 	return (
 		<span className="flex flex-wrap items-center gap-x-3 gap-y-1">
 			<span className={cluster.backupsEnabled ? "" : "text-fg3"}>{cluster.backupsEnabled ? "On" : "Off"}</span>
@@ -40,6 +34,16 @@ export function Backups({ cluster }: { cluster: ClusterStorage }) {
 			{overdue > 0 && (
 				<ProblemLink to={link(StorageProblemType.BACKUP_OVERDUE)}>{`${formatCount(overdue)} overdue`}</ProblemLink>
 			)}
+		</span>
+	);
+}
+
+/** When the volumes, buckets and problems were counted; nothing before the first count. */
+export function CountedAt({ ts }: { ts: Timestamp | undefined }) {
+	if (ts === undefined) return null;
+	return (
+		<span className="text-[12.5px] text-fg3">
+			Counted <SystemTime ts={ts} />
 		</span>
 	);
 }
@@ -61,7 +65,8 @@ export function ObjectStoreSummary({ cluster, unavailable }: { cluster: ClusterS
 	if (unavailable) return <span className="text-warn-fg">Metrics unavailable</span>;
 	const { sizeBytes, usedBytes, state, nearFull, readyPodCount, desiredPodCount } = store;
 	const sized = sizeBytes !== undefined && usedBytes !== undefined;
-	if (state === ObjectStoreState.UNSPECIFIED || (state === ObjectStoreState.OK && !sized)) {
+	const nothingKnown = state === ObjectStoreState.UNSPECIFIED || (state === ObjectStoreState.OK && !sized);
+	if (nothingKnown) {
 		return <span className="text-fg3">No metrics</span>;
 	}
 	const offline = store.offlineDiskCount ?? 0;

@@ -1,3 +1,5 @@
+import type { ClusterStorage } from "@gen/loco/admin/v1/storage_pb";
+
 import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -6,7 +8,7 @@ import { formatCount, pluralize } from "@/lib/format";
 import { storageProblemsPath } from "@/lib/system";
 
 import { Fact } from "./shared";
-import { Backups, ObjectStoreSummary, ProblemLink, SilentSince } from "./StorageValues";
+import { Backups, ObjectStoreSummary, ProblemLink, SilentSince, CountedAt } from "./StorageValues";
 import { useClusterStorage } from "./useStorage";
 import { VolumePools } from "./VolumePools";
 
@@ -36,7 +38,7 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 	}
 	if (cluster === undefined) return null;
 	return (
-		<Section title="Storage">
+		<Section title="Storage" meta={<CountedAt ts={storage.countedAt} />}>
 			{cluster.silentSince !== undefined && (
 				<div className="px-5 pt-4">
 					<SilentSince ts={cluster.silentSince} />
@@ -44,18 +46,7 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 			)}
 			<dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-5 p-5">
 				<Fact label="Volumes">
-					{!cluster.volumesEnabled ? (
-						<span className="text-fg3">Off</span>
-					) : !storage.counted ? (
-						<span className="text-fg3">Not counted yet</span>
-					) : (
-						<>
-							{pluralize(Number(cluster.volumeCount), "volume")}
-							{cluster.volumeCount > 0n && (
-								<span className="block text-[12.5px] text-fg3">{formatBinary(Number(cluster.volumeBytes))}</span>
-							)}
-						</>
-					)}
+					<Volumes cluster={cluster} counted={storage.counted} />
 				</Fact>
 				<Fact label="Backups">
 					<Backups cluster={cluster} />
@@ -84,5 +75,21 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 			</dl>
 			{cluster.volumePools.length > 0 && <VolumePools pools={cluster.volumePools} />}
 		</Section>
+	);
+}
+
+/** The cluster's volumes and their size; a cluster with volumes off can still hold some. */
+function Volumes({ cluster, counted }: { cluster: ClusterStorage; counted: boolean }) {
+	const off = <span className="block text-fg3">Off</span>;
+	if (!counted) return cluster.volumesEnabled ? <span className="text-fg3">Not counted yet</span> : off;
+	if (!cluster.volumesEnabled && cluster.volumeCount === 0n) return off;
+	return (
+		<>
+			{pluralize(Number(cluster.volumeCount), "volume")}
+			{cluster.volumeCount > 0n && (
+				<span className="block text-[12.5px] text-fg3">{formatBinary(Number(cluster.volumeBytes))}</span>
+			)}
+			{!cluster.volumesEnabled && off}
+		</>
 	);
 }

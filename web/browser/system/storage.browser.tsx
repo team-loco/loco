@@ -288,7 +288,7 @@ test("the cluster page lists each server's pool and says in words which is in tr
 	).toBeNull();
 	await expect.element(pool("filled").getByText("Nearly full")).toBeVisible();
 	await expect.element(pool("filled").getByText("Promised into the reserve")).toBeVisible();
-	await expect.element(pool("unmade")).toMatchTextContent("The pool hasn’t been made.");
+	await expect.element(pool("unmade")).toMatchTextContent("No pool is reported");
 });
 
 test("a cluster without pools shows its totals and no pool rows", async () => {

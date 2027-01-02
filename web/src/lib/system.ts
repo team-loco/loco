@@ -16,8 +16,7 @@ export const STORAGE_PATH = "/system/storage";
 
 /** The Storage page with its problem list filtered. */
 export function storageProblemsPath(filters: { cluster?: string; problem?: string }): string {
-	const query = new URLSearchParams(filters).toString();
-	return query === "" ? STORAGE_PATH : `${STORAGE_PATH}?${query}`;
+	return `${STORAGE_PATH}?${new URLSearchParams(filters).toString()}`;
 }
 
 export function orgPath(orgId: string): string {

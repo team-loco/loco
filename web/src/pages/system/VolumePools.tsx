@@ -2,22 +2,30 @@ import type { ClusterVolumePool } from "@gen/loco/admin/v1/storage_pb";
 import type { VolumePool } from "@gen/loco/cluster/v1/cluster_pb";
 
 import { Badge } from "@/components/design/Badge";
+import { Pager } from "@/components/design/Pager";
 import { formatBinary } from "@/lib/bucket";
+import { usePagedRows } from "@/lib/paging";
 import { cn } from "@/lib/utils";
 
 import { Fact } from "./shared";
 import { poolProblems, poolShare } from "./volume-pool-model";
 
+const POOL_PAGE_SIZES = [10] as const;
+
 /** The storage pool of each server, which volumes take space from. */
 export function VolumePools({ pools }: { pools: ClusterVolumePool[] }) {
+	const paged = usePagedRows(pools, POOL_PAGE_SIZES);
 	return (
-		<ul aria-label="Server pools" className="m-0 list-none divide-y divide-line border-t border-line p-0">
-			{pools.map((reported) => (
-				<li key={`${reported.pool?.server}/${reported.pool?.name}`} className="flex flex-col gap-2.5 px-5 py-4">
-					<PoolRow reported={reported} />
-				</li>
-			))}
-		</ul>
+		<>
+			<ul aria-label="Server pools" className="m-0 list-none divide-y divide-line border-t border-line p-0">
+				{paged.rows.map((reported) => (
+					<li key={`${reported.pool?.server}/${reported.pool?.name}`} className="flex flex-col gap-2.5 px-5 py-4">
+						<PoolRow reported={reported} />
+					</li>
+				))}
+			</ul>
+			{pools.length > POOL_PAGE_SIZES[0] && <Pager {...paged.pager} {...paged.ends} />}
+		</>
 	);
 }
 
@@ -51,7 +59,7 @@ function PoolRow({ reported }: { reported: ClusterVolumePool }) {
 			</div>
 			{pool.sizeBytes === 0n ? (
 				<p className="m-0 text-[13px] text-fg2">
-					The pool hasn’t been made. No volume fits on this server until an operator makes it.
+					No pool is reported: it hasn’t been made, or OpenEBS LVM is older than 1.8.0. No volume fits on this server.
 				</p>
 			) : (
 				<>

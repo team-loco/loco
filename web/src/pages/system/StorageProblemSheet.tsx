@@ -13,9 +13,12 @@ const LINK = "underline decoration-line2 underline-offset-4 hover:decoration-cur
 /** The details of one problem; `problem` undefined keeps the drawer closed. */
 export function StorageProblemSheet({
 	problem,
+	listed,
 	onClose,
 }: {
 	problem: StorageProblem | undefined;
+	/** Whether the problem is on the shown page of the list. */
+	listed: boolean;
 	onClose: () => void;
 }) {
 	return (
@@ -25,12 +28,14 @@ export function StorageProblemSheet({
 				if (!open) onClose();
 			}}
 		>
-			<SheetContent size="wide">{problem !== undefined && <ProblemDetail problem={problem} />}</SheetContent>
+			<SheetContent size="wide">
+				{problem !== undefined && <ProblemDetail problem={problem} listed={listed} />}
+			</SheetContent>
 		</Sheet>
 	);
 }
 
-function ProblemDetail({ problem: p }: { problem: StorageProblem }) {
+function ProblemDetail({ problem: p, listed }: { problem: StorageProblem; listed: boolean }) {
 	const style = problemStyle(p.type);
 	return (
 		<>
@@ -39,6 +44,11 @@ function ProblemDetail({ problem: p }: { problem: StorageProblem }) {
 				<SheetDescription>{p.kind === StorageKind.BUCKET ? "Bucket" : "Volume"}</SheetDescription>
 			</SheetHeader>
 			<SheetBody>
+				{!listed && (
+					<p role="status" className="m-0 rounded-md bg-panel2 px-3 py-2 text-[13px]">
+						This problem is solved or has moved in the list.
+					</p>
+				)}
 				<section className="flex flex-col gap-1.5">
 					<h3 className="m-0 text-[15px] font-medium text-warn-fg">{style?.label ?? "Unknown problem"}</h3>
 					<p className="m-0 text-[13.5px]">{p.message}</p>
