@@ -50,6 +50,10 @@ stdout '^Region us-ca-1 makes no new backups and cannot restore these\.$'
 fakeapi volume-backups pgdata unknown.json
 exec loco volume backups pgdata
 cmp stdout unknown.txt
+exec loco volume backup pgdata
+exec loco volume backups pgdata
+stdout '^Region us-ca-1 has not reported the backups of this volume yet\.$'
+stdout '^The manual backup asked for at 2026-12-04T09:30:00Z waits for its turn\.$'
 fakeapi volume-backups pgdata running.json
 exec loco volume backups pgdata
 stdout '^A daily backup is being made since 2027-01-01T03:04:05Z\.$'

@@ -109,11 +109,10 @@ func backupNotes(region string, resp *resourcev1.ListVolumeBackupsResponse) []st
 	empty := len(state.GetBackups()) == 0
 	// A region that never made a backup reports in without a list.
 	known := state != nil || (!resp.GetEnabled() && resp.GetRegionReportedAt() != nil)
-	if !known {
-		return []string{fmt.Sprintf("Region %s has not reported the backups of this volume yet.", region)}
-	}
 	var notes []string
 	switch {
+	case !known:
+		notes = append(notes, fmt.Sprintf("Region %s has not reported the backups of this volume yet.", region))
 	case !resp.GetEnabled() && empty:
 		notes = append(notes, fmt.Sprintf("Region %s makes no backups of volumes.", region))
 	case !resp.GetEnabled():
@@ -134,7 +133,7 @@ func backupNotes(region string, resp *resourcev1.ListVolumeBackupsResponse) []st
 			"The last backup failed at %s: %s", timeLabel(failure.GetFailedAt()), failure.GetReason(),
 		))
 	}
-	if reported := resp.GetRegionReportedAt(); reported != nil {
+	if reported := resp.GetRegionReportedAt(); known && reported != nil {
 		notes = append(notes, fmt.Sprintf("Region %s last reported at %s.", region, timeLabel(reported)))
 	}
 	return notes
