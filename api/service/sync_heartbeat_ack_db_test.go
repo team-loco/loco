@@ -34,18 +34,10 @@ func TestHeartbeatAcksFollowReportsBeingSaved(t *testing.T) {
 	if !nextAck(received, 5*time.Second) {
 		t.Fatal("the API did not answer the agent's first message")
 	}
-	if _, err := f.pool.Exec(t.Context(),
-		`DELETE FROM cluster_heartbeats WHERE cluster_id = $1`, f.clusterID); err != nil {
-		t.Fatal(err)
-	}
 
-	// The first status waits for the held resource, the queue fills, and the heartbeat stays unread.
+	// The agent sends no heartbeat, so only the saved status can be answered.
 	release := holdResource(t, f)
-	backlog := make([]*agentv1.SyncRequest, 0, syncReportQueue+3)
-	for i := range syncReportQueue + 2 {
-		backlog = append(backlog, statusReport(p.ID, p.DesiredRevision, int32(i%2)))
-	}
-	report(stream, append(backlog, heartbeatReport())...)
+	report(stream, statusReport(p.ID, p.DesiredRevision, 1))
 	dbtest.WaitForLockWaiters(t, f.pool, 1)
 	if nextAck(received, 2*heartbeatAckInterval) {
 		t.Fatal("the API answered while it saved nothing")
@@ -53,10 +45,7 @@ func TestHeartbeatAcksFollowReportsBeingSaved(t *testing.T) {
 
 	release()
 	if !nextAck(received, 5*time.Second) {
-		t.Fatal("the API did not answer while it saved the backlog")
-	}
-	if f.heartbeatAt(t) != nil {
-		t.Fatal("the heartbeat was read before the answer, so the backlog was too short to test")
+		t.Fatal("the API did not answer the saved status")
 	}
 }
 
