@@ -34,7 +34,7 @@ var (
 	ErrAuthUnavailable = errors.New("ingest authorization unavailable")
 
 	errJWKSStatus = errors.New("unexpected JWKS response status")
-	errJWKSRecent = errors.New("token signed by an unknown key and the JWKS was refreshed recently")
+	errKeyNotHeld = errors.New("token signed by a key missing from the held JWKS")
 )
 
 // maxAnswerBytes is the largest API answer the gate reads; ListPlacementWindows grows with the workspaces on a cluster.
@@ -198,7 +198,7 @@ func (g *Gate) verify(
 	}
 	claims, err := verifier(token, keys, time.Now())
 	if errors.Is(err, ingesttoken.ErrUnknownKey) && !fetched {
-		return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrAuthUnavailable, errJWKSRecent)
+		return ingesttoken.Claims{}, fmt.Errorf("%w: %w", ErrAuthUnavailable, errKeyNotHeld)
 	}
 	if expired, ok := errors.AsType[*ingesttoken.ExpiredError](err); ok {
 		return ingesttoken.Claims{}, &refusal{cluster: expired.ClusterID, err: ErrTokenExpired}
@@ -213,7 +213,7 @@ func (g *Gate) verify(
 // while other requests use the last one, and uses the last one for up to maxOutage while fetches fail.
 func (g *Gate) keySet(ctx context.Context) (jose.JSONWebKeySet, bool, error) {
 	state, fetched := g.keys.Load(), false
-	if state.due(g.cfg.JWKSRefreshInterval) && startAsking(&g.keysAsking, state.usable()) {
+	if state.due(g.cfg) && startAsking(&g.keysAsking, state.usable()) {
 		state, fetched = g.askKeys(ctx)
 		g.keysAsking.Unlock()
 	}
@@ -223,9 +223,13 @@ func (g *Gate) keySet(ctx context.Context) (jose.JSONWebKeySet, bool, error) {
 	return state.set, fetched, nil
 }
 
-// due reports whether the set has to be fetched; until a first fetch succeeds, every request asks.
-func (k *keyState) due(interval time.Duration) bool {
-	return k.fetchedAt.IsZero() || time.Since(k.askedAt) >= min(interval, maxOutage)
+// due reports whether to fetch the set: once per JWKS refresh interval, or per refetch interval without a usable set.
+func (k *keyState) due(cfg GateConfig) bool {
+	interval := cfg.JWKSRefreshInterval
+	if !k.usable() {
+		interval = cfg.RefetchInterval
+	}
+	return time.Since(k.askedAt) >= interval
 }
 
 func (k *keyState) usable() bool { return time.Since(k.fetchedAt) < maxOutage }
@@ -234,7 +238,7 @@ func (k *keyState) usable() bool { return time.Since(k.fetchedAt) < maxOutage }
 // did, and reports whether it fetched the set. The caller holds keysAsking.
 func (g *Gate) askKeys(ctx context.Context) (*keyState, bool) {
 	state := g.keys.Load()
-	if !state.due(g.cfg.JWKSRefreshInterval) {
+	if !state.due(g.cfg) {
 		return state, false
 	}
 	// A canceled request must not use up the refresh interval.

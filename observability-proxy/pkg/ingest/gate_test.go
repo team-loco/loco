@@ -164,7 +164,7 @@ func allowedRetryWait(wait time.Duration) bool {
 	return wait >= testRetryAfter/2 && wait <= testRetryAfter
 }
 
-func TestJWKSRefreshesOnAnUnknownKeyAtMostOncePerInterval(t *testing.T) {
+func TestAnUnknownKeyIsRetryableUntilTheJWKSRefresh(t *testing.T) {
 	cp := newPlacedControlPlane(t)
 	gate := cp.gate()
 	gate.cfg.JWKSRefreshInterval = time.Hour
@@ -812,6 +812,46 @@ func TestTokensAreCheckedAgainstKeysNoOlderThanTheRefreshInterval(t *testing.T) 
 	}
 	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
 		t.Fatalf("token of the published key: %v", err)
+	}
+}
+
+func TestAFailedKeyFetchAnswersEveryRequestWithoutUsableKeys(t *testing.T) {
+	for name, age := range map[string]time.Duration{"no keys": 0, "keys fetched an hour ago": time.Hour} {
+		t.Run(name, func(t *testing.T) {
+			cp := newPlacedControlPlane(t)
+			gate := cp.gate()
+			gate.cfg.RefetchInterval = time.Minute
+			token := cp.bearer()
+			if age > 0 {
+				if _, err := gate.Admit(t.Context(), token); err != nil {
+					t.Fatal(err)
+				}
+				ageKeys(gate, age)
+			}
+			cp.Update(func(s *ingesttest.State) { s.Outage = true })
+			_, before := cp.Calls()
+			results := make(chan error)
+			for range 5 {
+				go func() {
+					_, err := gate.Admit(t.Context(), token)
+					results <- err
+				}()
+			}
+			for range 5 {
+				if err := <-results; !errors.Is(err, ErrAuthUnavailable) {
+					t.Errorf("request without usable keys = %v, want a retryable failure", err)
+				}
+			}
+			if _, after := cp.Calls(); after-before != 1 {
+				t.Fatalf("JWKS fetched %d times, want 1", after-before)
+			}
+
+			cp.Update(func(s *ingesttest.State) { s.Outage = false })
+			ageKeys(gate, time.Minute)
+			if _, err := gate.Admit(t.Context(), token); err != nil {
+				t.Fatalf("request after the refetch interval: %v", err)
+			}
+		})
 	}
 }
 
