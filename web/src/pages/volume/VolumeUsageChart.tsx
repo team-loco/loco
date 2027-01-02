@@ -94,8 +94,7 @@ export function VolumeUsageChart({
 						strokeDasharray="4 4"
 						label={{
 							value: `size ${sizeLabel(sizeGib)}`,
-							position: "insideTopRight",
-							offset: -13,
+							position: "insideBottomRight",
 							fill: "var(--err)",
 							fontSize: 11,
 						}}
