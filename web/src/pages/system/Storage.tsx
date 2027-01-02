@@ -107,7 +107,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 	{
 		id: "backups",
 		header: "Backups",
-		size: 170,
+		size: 150,
 		minSize: 130,
 		cell: ({ row: { original: c } }) => <Backups cluster={c} />,
 	},
@@ -122,7 +122,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 	{
 		id: "store",
 		header: "Object store",
-		size: 180,
+		size: 160,
 		minSize: 150,
 		meta: { grow: true, hideOnMobile: true },
 		cell: ({ row: { original: c } }) => <ObjectStoreSummary cluster={c} unavailable={metricsUnavailable} />,
