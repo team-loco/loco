@@ -141,7 +141,7 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "name",
 		header: "Name",
-		size: 140,
+		size: 130,
 		minSize: 110,
 		accessorFn: (p) => p.name,
 		meta: { grow: true, primary: true },
@@ -167,7 +167,7 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "organization",
 		header: "Organization",
-		size: 125,
+		size: 115,
 		minSize: 100,
 		accessorFn: (p) => p.orgName,
 		meta: { hideOnMobile: true },
@@ -176,7 +176,7 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "workspace",
 		header: "Workspace",
-		size: 110,
+		size: 100,
 		minSize: 90,
 		meta: { hideOnMobile: true },
 		cell: ({ row: { original: p } }) => <CellText text={p.workspaceName} />,
@@ -184,7 +184,7 @@ const PROBLEM_COLUMNS: DataColumn<StorageProblem>[] = [
 	{
 		id: "environment",
 		header: "Environment",
-		size: 110,
+		size: 105,
 		minSize: 100,
 		meta: { hideOnMobile: true },
 		cell: ({ row: { original: p } }) => <CellText text={p.environmentName} />,
