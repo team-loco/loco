@@ -1,4 +1,5 @@
 import { create, type MessageInitShape } from "@bufbuild/protobuf";
+import { TimeDisplay } from "@gen/loco/user/v1/preferences_pb";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import {
@@ -54,7 +55,7 @@ const notReady = create(StorageProblemSchema, {
 	detail: "",
 });
 
-const countedAt = timestampFromMs(Date.now());
+const countedAt = timestampFromMs(Date.parse("2027-01-15T12:00:00Z"));
 
 const healthyInit = {
 	countedAt,
@@ -73,12 +74,13 @@ const healthyInit = {
 const healthy = create(ClusterStorageSchema, healthyInit);
 
 function storageApi(problems = [lost, notReady], clusters = [healthy]) {
-	return systemApi()
-		.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) })
-		.on(StorageAdminService, {
-			listClusterStorage: () => ({ clusters }),
-			listStorageProblems: () => ({ problems, totalCount: problems.length }),
-		});
+	const api = systemApi();
+	// UTC, for times that read the same on every machine.
+	api.preferences.account = { timeDisplay: TimeDisplay.UTC };
+	return api.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) }).on(StorageAdminService, {
+		listClusterStorage: () => ({ clusters }),
+		listStorageProblems: () => ({ problems, totalCount: problems.length }),
+	});
 }
 
 async function setup(api = storageApi(), route = "/system/storage") {
@@ -207,7 +209,7 @@ test("a cluster that stopped reporting says when it was last heard from", async 
 	const silent = create(ClusterStorageSchema, { ...healthyInit, silentSince: countedAt });
 	await setup(storageApi([], [silent]));
 	const row = page.getByRole("table", { name: "Storage by cluster" }).getByRole("row", { name: /us-ca-1/ });
-	await expect.element(row).toMatchTextContent(/Last heard from.*Jan/);
+	await expect.element(row).toMatchTextContent(/Last heard from.*Jan 15, 12:00:00 UTC/);
 });
 
 test("before the first count, a cluster shows no totals", async () => {
@@ -374,7 +376,7 @@ test("the pools are paged", async () => {
 });
 
 test("each cluster is counted on its own, and an out-of-date count shows its time", async () => {
-	const lateAt = Date.now() - 10 * 60_000;
+	const lateAt = Date.parse("2027-01-15T11:50:00Z");
 	const late = create(ClusterStorageSchema, {
 		...healthyInit,
 		clusterId: "cluster-2",
@@ -392,7 +394,7 @@ test("each cluster is counted on its own, and an out-of-date count shows its tim
 	const table = page.getByRole("table", { name: "Storage by cluster" });
 	await expect
 		.element(table.getByRole("row", { name: /eu-de-1/ }))
-		.toMatchTextContent(/Counts out of date.*Counted.*\d:\d\d/);
+		.toMatchTextContent(/Counts out of date.*Counted Jan 15, 11:50:00 UTC/);
 	await expect.element(table.getByRole("row", { name: /ap-sg-1/ })).toMatchTextContent("—");
 	await expect.element(table.getByRole("row", { name: /us-ca-1/ })).not.toMatchTextContent("Counted");
 	const heading = page.getByRole("region", { name: "Clusters" }).getByRole("time").first();
