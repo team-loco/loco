@@ -179,6 +179,12 @@ test("a full object store shows what it uses", async () => {
 	await expect.element(row).toMatchTextContent(/9 GiB of 10 GiB used.*Nearly full/);
 });
 
+test("an object store whose state is unknown says no metrics, even with a known size", async () => {
+	const row = await storeRow(sizes);
+	await expect.element(row).toMatchTextContent("No metrics");
+	await expect.element(row).not.toMatchTextContent("of 10 GiB used");
+});
+
 test("an object store that is down says so", async () => {
 	const row = await storeRow({ ...sizes, state: ObjectStoreState.DOWN, desiredPodCount: 3 });
 	await expect.element(row).toMatchTextContent(/Down.*0 of 3 pods ready/);
