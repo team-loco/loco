@@ -242,7 +242,7 @@ Four things can still promise more than a pool holds:
 - **Growth on a full node.** A volume grows on the node it is on, and Loco checks the growth against the node with the most room.
 - **Disks of other software.** Loco counts them and does not refuse them.
 
-Every volume in such a pool works until the pool itself is full. Then writes fail on all of them. `volume_pools` shows the node: what it promised is more than its size less its reserve. Extend its pool with `lvextend` before the files fill it.
+Every volume in such a pool works until the pool itself is full. Then writes fail on all of them. `volume_pools` shows the node: what it promised is more than its size less its reserve. Extend its pool with `lvextend` before the files fill it. The alert [`VolumePoolOverpromised`](https://github.com/team-loco/loco/blob/main/docs/content/operations/alerts.md#volumepooloverpromised) fires when that happens, and [`VolumePoolNearFull`](https://github.com/team-loco/loco/blob/main/docs/content/operations/alerts.md#volumepoolnearfull) when files reach `volumePoolPercent` of the pool.
 
 A backup is a Job in the namespace `loco-volume-copies`, never in a customer's. The chart makes that namespace with the `baseline` Pod Security level, as the backup's container reads files of any user with the `DAC_OVERRIDE` capability. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
 

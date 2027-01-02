@@ -1,14 +1,13 @@
 package service
 
 import (
+	"strings"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
-	genDb "github.com/team-loco/loco/api/gen/db"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -85,24 +84,13 @@ func TestBackupProblemsFollowTheReports(t *testing.T) {
 		t.Fatalf("problems = %v, want backup_overdue since the last backup", got)
 	}
 	// A backup someone asked for does not stand in for the daily one.
-	var placementID uuid.UUID
-	err := f.pool.QueryRow(t.Context(), "SELECT id FROM placements WHERE resource_id = $1", f.volumeID).
-		Scan(&placementID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = genDb.New(f.pool).SaveVolumeBackups(t.Context(), genDb.SaveVolumeBackupsParams{
-		ResourceID:    f.volumeID,
-		EnvironmentID: f.envID,
-		PlacementID:   placementID,
-		Report: []byte(
-			`{"backups":[{"createdAt":"` + old.UTC().Format(time.RFC3339) + `"},{"manual":true,"createdAt":"` +
-				now.UTC().Format(time.RFC3339) + `"}]}`,
-		),
+	f.reportDisk(t, &agentv1.PlacementStatus{
+		VolumeSizeGib: new(int32(testVolumeSize)),
+		VolumeBackups: &deploymentv1.VolumeBackups{Backups: []*deploymentv1.VolumeBackup{
+			{Id: testCopyID, CreatedAt: timestamppb.New(old), SizeBytes: 7},
+			{Id: strings.Repeat("b", 64), CreatedAt: timestamppb.New(now), SizeBytes: 7, Manual: true},
+		}},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
 	if got := f.storageProblems(t); !got["backup_overdue"].Equal(old) {
 		t.Fatalf("problems = %v, want backup_overdue after a manual backup", got)
 	}

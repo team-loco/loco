@@ -160,7 +160,7 @@ Loco places no volume on a server that reports no pool, and none in a cluster wi
 While the count is old, the alerts on the cluster's volumes, backups and buckets neither start nor end.
 
 1. Search the API's log for `failed to count a cluster's storage`. The entry has the cluster and the error.
-2. When the error is a statement timeout, compare the database's load with its usual load. A count has as long as every other query, [`DATABASE_STATEMENT_TIMEOUT`](../reference/api-environment.md) (15 seconds).
+2. When the error is a statement timeout, compare the database's load with its usual load. A count has as long as every other query, [`DATABASE_STATEMENT_TIMEOUT`](../reference/api-environment.md) (15 seconds). In a benchmark, one cluster with a million volumes took 1.4 seconds, and 5.4 seconds with every backup failing.
 
 ### BucketNotReady
 
