@@ -89,7 +89,7 @@ const TONE_COLOR: Record<Tone, string> = {
 	warn: "var(--warn)",
 	err: "var(--err)",
 	neutral: "var(--fg4)",
-	done: "color-mix(in oklch, var(--ok) 35%, var(--line2))",
+	done: "color-mix(in oklab, var(--ok) 35%, var(--fg4))",
 };
 
 /** The solid colour of a status outside its badge, such as a chart bar. */
