@@ -49,7 +49,7 @@ test("lists each volume with what holds it and how full it is", async () => {
 	await expect.element(row("pgdata").getByRole("img", { name: "Nearly full" })).toBeInTheDocument();
 	await expect.element(row("cache")).toMatchTextContent(/Not attached.*50%/);
 	await expect.element(row("cache").getByRole("img", { name: "Nearly full" })).not.toBeInTheDocument();
-	await expect.element(row("spare")).toMatchTextContent("Not measured yet");
+	await expect.element(row("spare")).toMatchTextContent("Not measured");
 });
 
 test("asks the server for the order of the column picked, fullest first until one is", async () => {

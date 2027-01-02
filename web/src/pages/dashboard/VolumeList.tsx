@@ -44,7 +44,7 @@ function Usage({ volume }: { volume: ListedVolume }) {
 		return (
 			<span className="flex items-center gap-2 text-[12.5px] whitespace-nowrap text-fg3">
 				<VolumeTank className="w-[17px] text-fg3" strokeWidth={1.8} />
-				Not measured yet
+				Not measured
 			</span>
 		);
 	const capacity = Number(usage.capacityBytes);
@@ -71,7 +71,7 @@ function columns(hrefOf: (resourceId: string) => string): DataColumn<ListedVolum
 			id: "name",
 			accessorFn: (volume) => volume.name,
 			header: "Volume",
-			minSize: 90,
+			minSize: 128,
 			meta: { primary: true, grow: true, fit: true },
 			cell: ({ row: { original: volume } }) => (
 				<span className="flex min-w-0 items-baseline gap-2">
