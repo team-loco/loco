@@ -6,6 +6,7 @@ import { Link } from "react-router";
 import { formatBinary } from "@/lib/bucket";
 import { formatCount, pluralize } from "@/lib/format";
 import { storageProblemsPath } from "@/lib/system";
+import { cn } from "@/lib/utils";
 
 import { SystemTime } from "./shared";
 import { PROBLEMS } from "./storage-model";
@@ -51,11 +52,12 @@ export function Warnings({ words }: { words: string[] }) {
 }
 
 /** When the volumes, buckets and problems were counted; nothing before the first count. */
-export function CountedAt({ ts }: { ts: Timestamp | undefined }) {
+export function CountedAt({ ts, stacked = false }: { ts: Timestamp | undefined; stacked?: boolean }) {
 	if (ts === undefined) return null;
 	return (
-		<span className="text-[12.5px] text-fg3">
-			Counted <SystemTime ts={ts} />
+		<span className={cn("text-[12.5px] text-fg3", stacked && "flex flex-col text-[12px]")}>
+			<span>Counted </span>
+			<SystemTime ts={ts} />
 		</span>
 	);
 }

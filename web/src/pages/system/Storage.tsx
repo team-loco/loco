@@ -27,7 +27,16 @@ import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { clusterPath, storageProblemsPath } from "@/lib/system";
 
 import { SystemTime } from "./shared";
-import { PROBLEMS, PROBLEM_TYPES, clusterWarnings, problemKey, problemStyle, problemType } from "./storage-model";
+import {
+	PROBLEMS,
+	PROBLEM_TYPES,
+	clusterWarnings,
+	countIsStale,
+	oldestCount,
+	problemKey,
+	problemStyle,
+	problemType,
+} from "./storage-model";
 import { StorageProblemSheet } from "./StorageProblemSheet";
 import { Backups, ObjectStoreSummary, ProblemLink, SilentSince, CountedAt, Warnings } from "./StorageValues";
 import { STORAGE_POLL_MS, useClusterStorage } from "./useStorage";
@@ -70,7 +79,7 @@ const PROBLEM_OPTIONS = [
 
 const NOT_COUNTED = <span className="text-fg3">—</span>;
 
-const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataColumn<ClusterStorage>[] => [
+const CLUSTER_COLUMNS = (metricsUnavailable: boolean, answeredAt: number): DataColumn<ClusterStorage>[] => [
 	{
 		id: "name",
 		header: "Cluster",
@@ -81,6 +90,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 			<span className="flex min-w-0 flex-col">
 				<CellText text={c.clusterName} className="font-mono text-[13px]" />
 				<Warnings words={clusterWarnings(c, metricsUnavailable)} />
+				{countIsStale(c, answeredAt) && <CountedAt ts={c.countedAt} stacked />}
 				{c.silentSince !== undefined && <SilentSince ts={c.silentSince} />}
 			</span>
 		),
@@ -93,7 +103,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) => {
 			const off = <span className="text-fg3">Off</span>;
-			if (!counted) return c.volumesEnabled ? NOT_COUNTED : off;
+			if (c.countedAt === undefined) return c.volumesEnabled ? NOT_COUNTED : off;
 			if (c.volumesEnabled) return formatCount(Number(c.volumeCount));
 			if (c.volumeCount === 0n) return off;
 			return (
@@ -111,7 +121,9 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		minSize: 100,
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) =>
-			counted && (c.volumesEnabled || c.volumeCount > 0n) ? formatBinary(Number(c.volumeBytes)) : NOT_COUNTED,
+			c.countedAt !== undefined && (c.volumesEnabled || c.volumeCount > 0n)
+				? formatBinary(Number(c.volumeBytes))
+				: NOT_COUNTED,
 	},
 	{
 		id: "backups",
@@ -126,7 +138,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		size: 80,
 		minSize: 80,
 		meta: { hideOnMobile: true, align: "end", cellClassName: COUNT_CELL },
-		cell: ({ row: { original: c } }) => (counted ? formatCount(Number(c.bucketCount)) : NOT_COUNTED),
+		cell: ({ row: { original: c } }) => (c.countedAt === undefined ? NOT_COUNTED : formatCount(Number(c.bucketCount))),
 	},
 	{
 		id: "store",
@@ -143,7 +155,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		minSize: 90,
 		meta: { align: "end", cellClassName: COUNT_CELL },
 		cell: ({ row: { original: c } }) => {
-			if (!counted) return NOT_COUNTED;
+			if (c.countedAt === undefined) return NOT_COUNTED;
 			if (c.problemCount === 0n) return <span className="text-fg3">0</span>;
 			return (
 				<ProblemLink to={storageProblemsPath({ cluster: c.clusterId })}>
@@ -261,7 +273,7 @@ export function SystemStorage() {
 	);
 	const warned = (c: ClusterStorage) => Number(clusterWarnings(c, storage.metricsUnavailable).length > 0);
 	const clusterTable = useDataTable("system-storage-clusters", {
-		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.counted),
+		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.answeredAt),
 		data: storage.clusters.toSorted((a, b) => warned(b) - warned(a)),
 		getRowId: (c) => c.clusterId,
 	});
@@ -296,7 +308,7 @@ export function SystemStorage() {
 	return (
 		<Page>
 			<PageHeader title="Storage" />
-			<Section title="Clusters" meta={<CountedAt ts={storage.countedAt} />}>
+			<Section title="Clusters" meta={<CountedAt ts={oldestCount(storage.clusters)} />}>
 				{storage.error !== null ? (
 					<ErrorState
 						error={storage.error}

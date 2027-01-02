@@ -6,6 +6,7 @@ import {
 } from "@gen/loco/admin/v1/storage_pb";
 
 import { pluralize } from "@/lib/format";
+import { maybeTsMs } from "@/lib/time";
 import { DOCS_URL } from "@/pages/splash/links";
 
 interface ProblemStyle {
@@ -133,4 +134,21 @@ export function fleetWarnings(clusters: ClusterStorage[], metricsUnavailable: bo
 	});
 	const storeUnread = metricsUnavailable && clusters.some((c) => c.objectStore !== undefined);
 	return storeUnread ? [...words, NO_METRICS] : words;
+}
+
+// Loco counts each cluster once a minute.
+const STALE_COUNT_MS = 3 * 60_000;
+
+/** Whether the cluster's last count was more than three minutes old when the answer arrived at `answeredAt`. */
+export function countIsStale(cluster: ClusterStorage, answeredAt: number): boolean {
+	const counted = maybeTsMs(cluster.countedAt);
+	return counted !== undefined && answeredAt - counted > STALE_COUNT_MS;
+}
+
+/** The earliest of the clusters' last counts; undefined while none is counted. */
+export function oldestCount(clusters: ClusterStorage[]): ClusterStorage["countedAt"] {
+	return clusters
+		.flatMap((c) => c.countedAt ?? [])
+		.toSorted((a, b) => Number(a.seconds - b.seconds))
+		.at(0);
 }

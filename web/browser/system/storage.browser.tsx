@@ -54,7 +54,10 @@ const notReady = create(StorageProblemSchema, {
 	detail: "",
 });
 
+const countedAt = timestampFromMs(Date.now());
+
 const healthyInit = {
+	countedAt,
 	clusterId: "cluster-1",
 	clusterName: "us-ca-1",
 	region: "us-ca-1",
@@ -68,13 +71,12 @@ const healthyInit = {
 	objectStore: {},
 };
 const healthy = create(ClusterStorageSchema, healthyInit);
-const countedAt = { seconds: 1_800_000_000n };
 
 function storageApi(problems = [lost, notReady], clusters = [healthy]) {
 	return systemApi()
 		.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) })
 		.on(StorageAdminService, {
-			listClusterStorage: () => ({ clusters, countedAt }),
+			listClusterStorage: () => ({ clusters }),
 			listStorageProblems: () => ({ problems, totalCount: problems.length }),
 		});
 }
@@ -209,8 +211,9 @@ test("a cluster that stopped reporting says when it was last heard from", async 
 });
 
 test("before the first count, a cluster shows no totals", async () => {
+	const uncounted = create(ClusterStorageSchema, { ...healthyInit, countedAt: undefined });
 	await setup(
-		clusterPageApi().on(StorageAdminService, { listClusterStorage: () => ({ clusters: [healthy] }) }),
+		clusterPageApi().on(StorageAdminService, { listClusterStorage: () => ({ clusters: [uncounted] }) }),
 		"/system/clusters/cluster-1",
 	);
 	const section = page.getByRole("region", { name: "Storage" });
@@ -227,7 +230,7 @@ test("without object store metrics, a cluster without a store still says it has 
 	});
 	await setup(
 		storageApi([], [healthy, bare]).on(StorageAdminService, {
-			listClusterStorage: () => ({ clusters: [healthy, bare], objectStoreMetricsUnavailable: true, countedAt }),
+			listClusterStorage: () => ({ clusters: [healthy, bare], objectStoreMetricsUnavailable: true }),
 		}),
 	);
 	const table = page.getByRole("table", { name: "Storage by cluster" });
@@ -272,7 +275,7 @@ test("a cluster's warnings show on a phone, clusters with warnings first", async
 test("a phone row says when the store's metrics are unavailable", async () => {
 	await setup(
 		storageApi([]).on(StorageAdminService, {
-			listClusterStorage: () => ({ clusters: [healthy], objectStoreMetricsUnavailable: true, countedAt }),
+			listClusterStorage: () => ({ clusters: [healthy], objectStoreMetricsUnavailable: true }),
 		}),
 	);
 	await page.viewport(390, 844);
@@ -354,7 +357,6 @@ test("a cluster with volumes off still shows the volumes it holds", async () => 
 		clusterPageApi().on(StorageAdminService, {
 			listClusterStorage: () => ({
 				clusters: [create(ClusterStorageSchema, { ...healthyInit, volumesEnabled: false })],
-				countedAt,
 			}),
 		}),
 		"/system/clusters/cluster-1",
@@ -369,6 +371,29 @@ test("the pools are paged", async () => {
 	await expect.poll(() => pools.elements().length).toBe(10);
 	await page.getByRole("region", { name: "Storage" }).getByRole("button", { name: "Next page" }).click();
 	await expect.poll(() => pools.elements().length).toBe(2);
+});
+
+test("each cluster is counted on its own, and a late count shows its time", async () => {
+	const lateAt = Date.now() - 10 * 60_000;
+	const late = create(ClusterStorageSchema, {
+		...healthyInit,
+		clusterId: "cluster-2",
+		clusterName: "eu-de-1",
+		countedAt: timestampFromMs(lateAt),
+	});
+	const uncounted = create(ClusterStorageSchema, {
+		...healthyInit,
+		clusterId: "cluster-3",
+		clusterName: "ap-sg-1",
+		countedAt: undefined,
+	});
+	await setup(storageApi([], [healthy, late, uncounted]));
+	const table = page.getByRole("table", { name: "Storage by cluster" });
+	await expect.element(table.getByRole("row", { name: /eu-de-1/ })).toMatchTextContent(/Counted.*\d:\d\d/);
+	await expect.element(table.getByRole("row", { name: /ap-sg-1/ })).toMatchTextContent("—");
+	await expect.element(table.getByRole("row", { name: /us-ca-1/ })).not.toMatchTextContent("Counted");
+	const heading = page.getByRole("region", { name: "Clusters" }).getByRole("time").first();
+	await expect.element(heading).toHaveAttribute("dateTime", new Date(lateAt).toISOString());
 });
 
 const GiB = 1024n ** 3n;

@@ -38,8 +38,9 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 		);
 	}
 	if (cluster === undefined) return null;
+	const counted = cluster.countedAt !== undefined;
 	return (
-		<Section title="Storage" meta={<CountedAt ts={storage.countedAt} />}>
+		<Section title="Storage" meta={<CountedAt ts={cluster.countedAt} />}>
 			<div className="px-5 pt-4 empty:hidden">
 				<Warnings words={clusterWarnings(cluster, false)} />
 			</div>
@@ -50,23 +51,19 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 			)}
 			<dl className="m-0 grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-x-6 gap-y-5 p-5">
 				<Fact label="Volumes">
-					<Volumes cluster={cluster} counted={storage.counted} />
+					<Volumes cluster={cluster} counted={counted} />
 				</Fact>
 				<Fact label="Backups">
 					<Backups cluster={cluster} />
 				</Fact>
 				<Fact label="Buckets">
-					{storage.counted ? (
-						formatCount(Number(cluster.bucketCount))
-					) : (
-						<span className="text-fg3">Not counted yet</span>
-					)}
+					{counted ? formatCount(Number(cluster.bucketCount)) : <span className="text-fg3">Not counted yet</span>}
 				</Fact>
 				<Fact label="Object store">
 					<ObjectStoreSummary cluster={cluster} unavailable={storage.metricsUnavailable} />
 				</Fact>
 				<Fact label="Problems">
-					{!storage.counted ? (
+					{!counted ? (
 						<span className="text-fg3">Not counted yet</span>
 					) : cluster.problemCount === 0n ? (
 						<span className="text-fg3">None</span>
