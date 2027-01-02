@@ -29,7 +29,7 @@ func TestCLIEnvironmentCreateDelete(t *testing.T) {
 
 	w.MustLoco(t, dir, "deploy", "--env", busy, "--yes", "--wait")
 	result := w.Loco(t.Context(), dir, nil, "env", "delete", busy, "--yes")
-	if result.Err == nil || !strings.Contains(result.Stderr, "deployments") {
+	if result.Err == nil || !strings.Contains(result.Stderr, "destroy") {
 		t.Errorf("deleting an environment with a deployment: err=%v stderr=%q", result.Err, result.Stderr)
 	}
 

@@ -53,7 +53,7 @@ var (
 	)
 	ErrEnvironmentInUse = rpcerr.NewCoded(
 		connect.CodeFailedPrecondition,
-		"environment has deployments - cannot delete",
+		"the environment cannot be deleted; destroy its services, jobs and buckets with loco resource destroy first",
 	)
 )
 
@@ -392,7 +392,7 @@ func (s *EnvironmentServer) DeleteEnvironment(
 			return countErr
 		}
 		if deployed[envID] > 0 {
-			return ErrEnvironmentInUse
+			return ErrEnvironmentInUse.Detail("%d left", deployed[envID])
 		}
 		if previewErr := s.tearDownBasePreviews(ctx, tx, envID); previewErr != nil {
 			return previewErr

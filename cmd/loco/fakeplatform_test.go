@@ -77,12 +77,17 @@ const (
 	sourceTypeImage     = "image"
 )
 
+// fakeVolumeEnvironment is the slug of the environment the fake refuses to delete for a volume.
+const fakeVolumeEnvironment = "disks"
+
 var (
 	errFakeResourceNotFound    = errors.New("resource not found")
 	errFakeEnvironmentNotFound = errors.New("environment not found")
 	errFakeEnvironmentExists   = errors.New("environment already exists")
 	errFakeEnvironmentHeld     = errors.New("it still holds volumes, including deleted ones that can be restored; " +
-		"delete each of them for good first: pgdata in live")
+		"delete each of them for good first: pgdata in disks")
+	errFakeEnvironmentInUse = errors.New("the environment cannot be deleted; " +
+		"destroy its services, jobs and buckets with loco resource destroy first: 2 left")
 )
 
 type fakeUpload struct {
@@ -600,10 +605,15 @@ func (s *fakeEnvironmentService) DeleteEnvironment(
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if slices.ContainsFunc(f.platform.environments, func(env *environmentv1.Environment) bool {
-		return env.GetId() == req.GetEnvironmentId() && env.GetDeployedResourceCount() > 0
-	}) {
-		return nil, rpcerr.New(connect.CodeFailedPrecondition, errFakeEnvironmentHeld)
+	for _, env := range f.platform.environments {
+		if env.GetId() != req.GetEnvironmentId() || env.GetDeployedResourceCount() == 0 {
+			continue
+		}
+		refusal := errFakeEnvironmentInUse
+		if env.GetSlug() == fakeVolumeEnvironment {
+			refusal = errFakeEnvironmentHeld
+		}
+		return nil, rpcerr.New(connect.CodeFailedPrecondition, refusal)
 	}
 	before := len(f.platform.environments)
 	f.platform.environments = slices.DeleteFunc(f.platform.environments, func(env *environmentv1.Environment) bool {

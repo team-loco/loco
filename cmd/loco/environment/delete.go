@@ -14,9 +14,9 @@ func newDeleteCmd() *cobra.Command {
 		Short: "Delete an environment",
 		Long: `Delete an environment by slug, ID or label. It removes the environment with its secrets,
 domains and the per-environment settings of the workspace's resources. This cannot be undone.
-An environment that still has a service, job, volume or bucket cannot be deleted. Destroy those with
-loco resource destroy first. A deleted volume that can still be restored also counts: delete it for good with
-loco volume delete --now.`,
+An environment that still has a service, job, volume or bucket cannot be deleted. Destroy services, jobs
+and buckets with loco resource destroy. Delete volumes with loco volume delete and then loco volume
+delete --now.`,
 		Example: `  loco environment delete staging
   loco env delete staging --yes`,
 		Args: cobra.ExactArgs(1),
@@ -36,12 +36,15 @@ loco volume delete --now.`,
 			if err != nil {
 				return err
 			}
-			confirmed, err := cmdutil.Confirm(cmd, fmt.Sprintf(
-				"Delete environment %q? This removes its secrets, domains and per-environment settings. It cannot be undone.",
-				env.GetSlug(),
-			))
-			if err != nil || !confirmed {
-				return err
+			// The server refuses an environment that still has resources and says why: there is nothing to confirm.
+			if env.GetDeletable() || env.GetDeployedResourceCount() == 0 {
+				confirmed, confirmErr := cmdutil.Confirm(cmd, fmt.Sprintf(
+					"Delete environment %q? This removes its secrets, domains and per-environment settings. It cannot be undone.",
+					env.GetSlug(),
+				))
+				if confirmErr != nil || !confirmed {
+					return confirmErr
+				}
 			}
 			resp, err := t.Clients.Environment.DeleteEnvironment(
 				ctx, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: env.GetId()},
