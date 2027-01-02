@@ -379,7 +379,8 @@ type Querier interface {
 	// merged into non-overlapping intervals.
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
-	// The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
+	// The last count of every cluster that is not removed, by region and name. Before the first count,
+	// counted_at is NULL, problems NULL or empty, and every count 0.
 	ListClusterStorage(ctx context.Context) ([]ListClusterStorageRow, error)
 	// The largest volume, or growth of one, that fits in each cluster whose volumes share a pool on every server: the room
 	// of the roomiest server, or what the servers with room have not promised beside the volumes that wait for a disk or a

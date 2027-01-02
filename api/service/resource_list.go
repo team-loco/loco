@@ -366,10 +366,7 @@ func (s *ResourceServer) resourcePage(
 		sql += resourceSizeSQL
 	}
 	sql += " CROSS JOIN LATERAL (SELECT " + resourceOrderKeys[after.Order] + ") x (k1, k2, kt)) k"
-	direction, beyond := "ASC", ">"
-	if after.Descending {
-		direction, beyond = "DESC", "<"
-	}
+	direction, beyond := sortDirection(after.Descending)
 	if after.ID != uuid.Nil {
 		n := len(args)
 		sql += fmt.Sprintf(" WHERE (k1, k2, kt) %[1]s ($%[2]d, $%[3]d, $%[4]d)"+

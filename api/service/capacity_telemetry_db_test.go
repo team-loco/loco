@@ -500,7 +500,7 @@ func publishReservationPods(t *testing.T, client *ch.Client, cluster uuid.UUID, 
 	attrs := map[string]string{
 		workspaceAttribute:       systemtenant.WorkspaceID,
 		retentionAttribute:       "1",
-		"loco.cluster.id":        cluster.String(),
+		syncClusterIDAttr:        cluster.String(),
 		capacitymetrics.Interval: reservationSampleInterval,
 	}
 	batch, err := client.Conn().

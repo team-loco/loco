@@ -42,6 +42,25 @@ func MissingPools(pools []VolumePool) ([]string, bool) {
 	return servers, len(servers) > 0 || reportsNone
 }
 
+// UsedShare is the part of the pool that files take; 0 for a pool that has not been made.
+func (p VolumePool) UsedShare() float64 {
+	return float64(p.Used) / float64(max(p.Size, 1))
+}
+
+// PromisedShare is the volumes' sizes as a part of what the pool holds outside its reserve. Above 1, the volumes may
+// grow past it. 0 for a pool that has not been made.
+func (p VolumePool) PromisedShare() float64 {
+	if p.Size == 0 {
+		return 0
+	}
+	return float64(p.Promised) / float64(max(p.Size-p.Reserve, 1))
+}
+
+// Overpromised reports whether the volumes may grow past what the pool holds outside its reserve.
+func (p VolumePool) Overpromised() bool {
+	return p.PromisedShare() > 1
+}
+
 // Replica is the CPU in millicores and memory in bytes one replica requests.
 type Replica struct {
 	CPU    int64

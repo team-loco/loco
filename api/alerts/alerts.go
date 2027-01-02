@@ -91,7 +91,7 @@ func (e *Evaluator) evaluation(ctx context.Context, now time.Time, clusters clus
 		objectStores: sync.OnceValues(func() (map[string]chClient.ObjectStore, error) {
 			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "reading object stores")
 			defer cancel()
-			return e.clickhouse.ObjectStores(queryCtx, now.Add(-lookback), now.Add(-storeWindow))
+			return e.clickhouse.ObjectStores(queryCtx, now)
 		}),
 	}
 }

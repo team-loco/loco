@@ -112,10 +112,7 @@ func (s *OrgServer) orgListPage(
 	if order.ByName {
 		key, cast = "lower(o.name)", "text"
 	}
-	direction, compare := "ASC", ">"
-	if order.Descending {
-		direction, compare = "DESC", "<"
-	}
+	direction, compare := sortDirection(order.Descending)
 	args := filter
 	sql := "SELECT " + key + ", o.id FROM organizations o" + orgFilterSQL
 	if after.ID != uuid.Nil {

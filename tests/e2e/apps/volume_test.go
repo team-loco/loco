@@ -3,6 +3,7 @@ package apps
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"connectrpc.com/connect/v2"
 	corev1 "k8s.io/api/core/v1"
 
+	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
@@ -89,6 +91,7 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 			return fmt.Errorf("no VolumeNotUpdated among %d events", len(p.Webhook.Events()))
 		},
 	)
+	a.checkOperatorStorage(t)
 	if kept := a.exec(t, "cat", file); kept != written {
 		t.Fatalf("%s after the resize = %q, want %q", file, kept, written)
 	}
@@ -348,6 +351,40 @@ func (a *volumeApp) create(
 		t.Fatalf("create %s: %v", name, err)
 	}
 	return created.GetResourceId()
+}
+
+// checkOperatorStorage checks that the installation admin, and not the tenant, sees the disk that did not grow and
+// its cluster's totals.
+func (a *volumeApp) checkOperatorStorage(t *testing.T) {
+	t.Helper()
+	filter := &adminv1.ListStorageProblemsRequest{ClusterId: p.ClusterID, Query: a.w.OrgName}
+	listed, err := p.Admin.StorageAdmin.ListStorageProblems(t.Context(), filter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(listed.GetProblems(), func(problem *adminv1.StorageProblem) bool {
+		return problem.GetType() == adminv1.StorageProblemType_STORAGE_PROBLEM_TYPE_VOLUME_NOT_UPDATED &&
+			problem.GetResourceId() == a.volumeID && problem.GetOrgId() == a.w.OrgID &&
+			problem.GetClusterId() == p.ClusterID
+	}) {
+		t.Fatalf("storage problems = %v, want volume %s as not updated", listed.GetProblems(), a.volumeID)
+	}
+	storage, err := p.Admin.StorageAdmin.ListClusterStorage(t.Context(), &adminv1.ListClusterStorageRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(storage.GetClusters(), func(cluster *adminv1.ClusterStorage) bool {
+		return cluster.GetClusterId() == p.ClusterID && cluster.GetVolumeCount() > 0 && cluster.GetCountedAt() != nil
+	}) {
+		t.Fatalf("cluster storage = %v, want cluster %s counted with a volume", storage.GetClusters(), p.ClusterID)
+	}
+	_, problemsErr := p.User.StorageAdmin.ListStorageProblems(t.Context(), filter)
+	_, storageErr := p.User.StorageAdmin.ListClusterStorage(t.Context(), &adminv1.ListClusterStorageRequest{})
+	for _, err = range []error{problemsErr, storageErr} {
+		if connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Fatalf("read storage as the tenant = %v, want PERMISSION_DENIED", err)
+		}
+	}
 }
 
 // listedVolume is the tenant's one volume as ListVolumes returns it.

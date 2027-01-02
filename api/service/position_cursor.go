@@ -65,3 +65,11 @@ func normalizePageSize(pageSize int32) int32 {
 	}
 	return min(pageSize, maxPageSize)
 }
+
+// sortDirection is the SQL direction of a list and the operator that finds the rows after its cursor.
+func sortDirection(descending bool) (direction, compare string) {
+	if descending {
+		return "DESC", "<"
+	}
+	return "ASC", ">"
+}
