@@ -1,7 +1,7 @@
 import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { EnvironmentKind } from "@gen/loco/environment/v1/environment_pb";
@@ -15,6 +15,9 @@ import {
 	RunSettingsSchema,
 } from "@gen/loco/resource/v1/resource_pb";
 
+import { REFRESH_MS } from "@/pages/resource/model";
+
+import { holdIntervals } from "../fixture";
 import { renderResource, settingsFixture } from "../settings/settings-fixture";
 
 const ROUTE = "/org/org-1/wks/ws-1/resource/res-1?env=production";
@@ -205,6 +208,23 @@ test("renaming a volume sends only what changed", async () => {
 	await dialog().getByRole("button", { name: "Save", exact: true }).click();
 	await expect.poll(() => updates(fixture)).toHaveLength(1);
 	expect(updates(fixture)[0]).toMatchObject({ description: "Postgres files" });
+	expect(updates(fixture)[0]?.name).toBeUndefined();
+});
+
+test("a name someone else saved while the dialog is open is not sent back", async () => {
+	holdIntervals();
+	const fixture = volumeFixture();
+	await renderResource(fixture, { route: ROUTE });
+	await button("More actions").click();
+	await page.getByRole("menuitem", { name: "Edit name and description", exact: true }).click();
+	const name = dialog().getByRole("textbox", { name: "Name" });
+	await expect.element(name).toHaveValue("pgdata");
+	fixture.volume.name = "pgdata-main";
+	await vi.advanceTimersByTimeAsync(REFRESH_MS);
+	await expect.element(name).toHaveValue("pgdata-main");
+	await dialog().getByRole("textbox", { name: "Description" }).fill("Postgres files");
+	await dialog().getByRole("button", { name: "Save", exact: true }).click();
+	await expect.poll(() => updates(fixture)).toHaveLength(1);
 	expect(updates(fixture)[0]?.name).toBeUndefined();
 });
 

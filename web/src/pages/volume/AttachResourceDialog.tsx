@@ -207,6 +207,7 @@ export function AttachResourceDialog({
 					<SearchSelect
 						options={options.map((other) => ({ value: other.id, label: other.name }))}
 						value={pickedId}
+						disabled={attaching}
 						placeholder="Pick a service or job"
 						searchPlaceholder="Find a service or job"
 						onChange={setPickedId}

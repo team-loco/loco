@@ -6,7 +6,6 @@ import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { formatBinary } from "@/lib/bucket";
-import { loneSampleDot } from "@/lib/chart-dot";
 import { DAY_MS, formatMonthDayYear } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { sizeLabel } from "@/lib/volume";
@@ -20,6 +19,15 @@ const MARGIN = { top: 18, right: 4, bottom: 4, left: 4 };
 interface Point {
 	t: number;
 	used: number | null;
+}
+
+/** A dot on each reading with none the day before or after, which has no line to draw it. */
+function loneReadingDot(points: readonly Point[]) {
+	return function LoneReading({ cx, cy, index = 0 }: { cx?: number; cy?: number; index?: number }) {
+		const alone = points[index - 1]?.used == null && points[index + 1]?.used == null;
+		const radius = alone && points[index]?.used != null ? 2.5 : 0;
+		return <circle key={index} data-slot="lone-reading" cx={cx} cy={cy} r={radius} fill="var(--brand)" />;
+	};
 }
 
 /** The day and the space used of the reading under the pointer. */
@@ -56,7 +64,7 @@ export function VolumeUsageChart({
 		const t = from + i * DAY_MS;
 		return { t, used: byDay.get(t) ?? null };
 	});
-	const measured = points.filter((point) => point.used !== null).length;
+	const measured = points.some((point) => point.used !== null);
 	const top = Math.max(size, ...points.map((point) => point.used ?? 0));
 
 	const body = () => {
@@ -64,7 +72,7 @@ export function VolumeUsageChart({
 			return readingsError !== null ? null : (
 				<Skeleton role="status" aria-label="Loading usage history" className="h-40 w-full" />
 			);
-		if (measured === 0)
+		if (!measured)
 			return (
 				<p className="m-0 text-[13.5px] text-fg3">
 					No readings in the last 30 days. Loco measures a volume while a service or job uses it.
@@ -106,7 +114,7 @@ export function VolumeUsageChart({
 						strokeWidth={2}
 						fill="var(--brand)"
 						fillOpacity={0.12}
-						dot={loneSampleDot(measured, "var(--brand)")}
+						dot={loneReadingDot(points)}
 						isAnimationActive={false}
 						connectNulls={false}
 					/>
