@@ -277,8 +277,14 @@ test("the activity chart names the deployments of a half hour by status", async 
 	await setup("dashboard", desktop, api);
 	const chart = page.getByRole("group", { name: "Deployments per half hour" });
 	await expect.poll(() => chart.element().querySelector("svg[tabindex]")).not.toBeNull();
-	chart.element().querySelector<SVGElement>("svg[tabindex]")!.focus();
+	chart.element().scrollIntoView();
+	chart.element().querySelector<SVGElement>("svg[tabindex]")!.focus({ preventScroll: true });
 	await expect.element(chart).toMatchTextContent("Failed2In progress2Running1Completed1Canceled1");
+	// The tooltip's last line reaches over the table below, which must not paint over it.
+	const tooltip = chart.element().querySelector<HTMLElement>(".recharts-tooltip-wrapper")!;
+	tooltip.style.pointerEvents = "auto";
+	const last = chart.getByText("Canceled1").element().getBoundingClientRect();
+	expect(tooltip.contains(document.elementFromPoint(last.x + last.width / 2, last.y + last.height / 2))).toBe(true);
 });
 
 test("error events show the environment's last day and open in Events", async () => {

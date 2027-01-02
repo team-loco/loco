@@ -85,7 +85,8 @@ export function DeploymentActivity({
 					<XAxis dataKey="startMs" hide />
 					<YAxis hide domain={[0, "dataMax"]} />
 					{selected !== null && <ReferenceArea x1={selected} x2={selected} fill="var(--fg)" fillOpacity={0.09} />}
-					<ChartTooltip content={<ActivityTooltip pref={pref} />} />
+					{/* Above the table's pinned header, which the tooltip hangs over. */}
+					<ChartTooltip content={<ActivityTooltip pref={pref} />} wrapperStyle={{ zIndex: 10 }} />
 					{/* The first bar is the bottom of the stack. */}
 					{DEPLOYMENT_STATES.toReversed().map((s) => (
 						<Bar
