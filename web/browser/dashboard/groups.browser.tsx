@@ -900,6 +900,20 @@ test("attached volumes are left out until the Volume type is chosen", async () =
 	await expect.poll(volumeRequest).toMatchObject({ hideAttachedVolumes: false, attachedVolumesEnvironmentId: "env-1" });
 });
 
+test("the volumes' loading rows leave out the attached ones", async () => {
+	const types = [{ type: ResourceType.VOLUME, count: 3 }];
+	const api = groupsApi().on(ResourceService, {
+		listWorkspaceResources: async (request) => {
+			if (request.type === ResourceType.VOLUME) await new Promise<never>(() => {});
+			return { facets: { types, attachedVolumes: 2 } };
+		},
+	});
+	await setup("resources", desktop, api);
+	const rows = () => page.getByRole("table", { name: "Volumes", exact: true }).getByRole("row").elements().length;
+	// The header and one loading row.
+	await expect.poll(rows).toBe(2);
+});
+
 test("a deleted volume's row says how long is left and restores it", async () => {
 	const deleted = volume();
 	deleted.environments[0]!.volume = create(VolumeStateSchema, {

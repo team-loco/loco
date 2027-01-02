@@ -27,6 +27,29 @@ func (f *volumeFixture) listNames(
 	return names, response
 }
 
+func volumesByType(response *resourcev1.ListWorkspaceResourcesResponse) (total int32) {
+	for _, count := range response.GetFacets().GetTypes() {
+		if count.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME {
+			total += count.GetCount()
+		}
+	}
+	return total
+}
+
+func regionCounted(response *resourcev1.ListWorkspaceResourcesResponse) (total int32) {
+	for _, count := range response.GetFacets().GetRegions() {
+		total += count.GetCount()
+	}
+	return total
+}
+
+func statusCounted(response *resourcev1.ListWorkspaceResourcesResponse) (total int32) {
+	for _, count := range response.GetFacets().GetStatuses() {
+		total += count.GetCount()
+	}
+	return total + response.GetFacets().GetNotDeployed()
+}
+
 func TestListWorkspaceResourcesLeavesOutAttachedVolumes(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
@@ -45,10 +68,15 @@ func TestListWorkspaceResourcesLeavesOutAttachedVolumes(t *testing.T) {
 	if attached := response.GetFacets().GetAttachedVolumes(); attached != 1 {
 		t.Errorf("attached volumes = %d, want 1", attached)
 	}
-	for _, count := range response.GetFacets().GetTypes() {
-		if count.GetType() == resourcev1.ResourceType_RESOURCE_TYPE_VOLUME && count.GetCount() != 1 {
-			t.Errorf("volumes counted by type = %d, want the attached one too", count.GetCount())
-		}
+	if counted := volumesByType(response); counted != 1 {
+		t.Errorf("volumes counted by type = %d, want the attached one too", counted)
+	}
+	_, all := f.listNames(t, &resourcev1.ListWorkspaceResourcesRequest{AttachedVolumesEnvironmentId: f.envID.String()})
+	if got, want := regionCounted(response), regionCounted(all)-1; got != want {
+		t.Errorf("resources counted by region = %d, want %d without the attached volume", got, want)
+	}
+	if got, want := statusCounted(response), statusCounted(all)-1; got != want {
+		t.Errorf("resources counted by status = %d, want %d without the attached volume", got, want)
 	}
 
 	names, _ = f.listNames(t, &resourcev1.ListWorkspaceResourcesRequest{
@@ -61,6 +89,23 @@ func TestListWorkspaceResourcesLeavesOutAttachedVolumes(t *testing.T) {
 	// The volume is not in staging, so where it is mounted decides.
 	if names, _ = f.listNames(t, hiding("", staging.String())); slices.Contains(names, testVolumeSlug) {
 		t.Errorf("staging lists %v, want the volume left out", names)
+	}
+
+	// In production and staging, mounted in production only.
+	f.exec(t, `INSERT INTO resource_environments
+		SELECT (jsonb_populate_record(NULL::resource_environments,
+			to_jsonb(x) || jsonb_build_object('environment_id', $2::uuid))).*
+		FROM resource_environments x WHERE x.resource_id = $1`, f.volumeID, staging)
+	if names, _ = f.listNames(t, hiding("", f.envID.String())); slices.Contains(names, testVolumeSlug) {
+		t.Errorf("production lists %v, want the volume it mounts left out", names)
+	}
+	dev := f.addEnvironment(t, "dev")
+	if names, _ = f.listNames(t, hiding("", dev.String())); !slices.Contains(names, testVolumeSlug) {
+		t.Errorf("dev lists %v, want the volume that one of its environments does not mount", names)
+	}
+	names, _ = f.listNames(t, hiding(testVolumeSlug, staging.String()))
+	if !slices.Equal(names, []string{testVolumeSlug}) {
+		t.Errorf("searching in staging lists %v, want no service that mounts the volume elsewhere", names)
 	}
 
 	names, response = f.listNames(t, hiding(testVolumeSlug, f.envID.String()))

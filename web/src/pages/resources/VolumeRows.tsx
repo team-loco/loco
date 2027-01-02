@@ -7,7 +7,7 @@ import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn } from "@/components/design/DataTable";
 import { RetentionRing } from "@/components/design/RetentionRing";
 import { VolumeTank } from "@/components/design/VolumeTank";
-import { useMyScopes } from "@/hooks/useMyScopes";
+import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { configuredVolume, sizeLabel, volumeState } from "@/lib/volume";
 import { resourcePath } from "@/lib/routes";
 import { maybeTsMs } from "@/lib/time";
@@ -78,11 +78,11 @@ function DeletingNameCell({ row, deleteAfterMs }: { row: ListRow; deleteAfterMs:
 		<NameCell
 			row={row}
 			lead={
-				<RetentionRing remaining={left.remaining} strokeWidth={7} className="size-6">
+				<RetentionRing remaining={left?.remaining} strokeWidth={7} className="size-6">
 					<VolumeTank deleting strokeWidth={2.4} className="w-2.5 text-fg3" />
 				</RetentionRing>
 			}
-			sub={<span className="text-[12.5px] text-fg3">{left.text}</span>}
+			sub={<span className="text-[12.5px] text-fg3">{left?.text}</span>}
 		/>
 	);
 }
@@ -97,7 +97,7 @@ function RestoreButton({ resource }: { resource: Resource }) {
 			variant="outline"
 			size="sm"
 			disabled={!canWrite || deletion.restorePending}
-			title={canWrite ? undefined : "Needs write access"}
+			title={canWrite ? undefined : NEEDS_WRITE}
 			onClick={(event) => {
 				event.stopPropagation();
 				void deletion.confirmRestore();

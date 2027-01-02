@@ -44,15 +44,19 @@ cells AS (
   SELECT resource_id, environment_id, environment_status(array_agg(status)) AS status
   FROM regions GROUP BY resource_id, environment_id
 ),
-volumes_in_use AS (
-  SELECT v.resource_id AS id FROM resource_environments v
+counted_environments AS (
+  -- The environments that decide whether a volume is attached: $12 when it is in it, else all it is in.
+  SELECT v.resource_id, v.environment_id FROM resource_environments v
   WHERE $12::uuid IS NOT NULL
     AND v.resource_id = ANY(ARRAY(SELECT id FROM ws WHERE type = 'volume'))
     AND (v.environment_id = $12::uuid OR NOT EXISTS (
       SELECT 1 FROM resource_environments h WHERE h.resource_id = v.resource_id AND h.environment_id = $12::uuid))
-  GROUP BY v.resource_id
+),
+volumes_in_use AS (
+  SELECT c.resource_id AS id FROM counted_environments c
+  GROUP BY c.resource_id
   HAVING bool_and(EXISTS (SELECT 1 FROM volume_mounts vm
-    WHERE vm.volume_id = v.resource_id AND vm.environment_id = v.environment_id))
+    WHERE vm.volume_id = c.resource_id AND vm.environment_id = c.environment_id))
 ),
 facts AS (
   SELECT ws.id, ws.name, ws.slug, ws.description, ws.type, ws.created_at, lower(ws.name) AS name_key,
@@ -85,7 +89,7 @@ matching AS NOT MATERIALIZED (
           AND rd.domain ILIKE $4)
       OR EXISTS (SELECT 1 FROM unnest(f.regions || f.images) v WHERE v ILIKE $4)
       OR EXISTS (SELECT 1 FROM volume_mounts vm JOIN resources v ON v.id = vm.volume_id
-        WHERE vm.resource_id = f.id AND ($3::uuid IS NULL OR vm.environment_id = $3::uuid)
+        WHERE vm.resource_id = f.id AND COALESCE(vm.environment_id = COALESCE($3::uuid, $12::uuid), true)
           AND (v.name ILIKE $4 OR v.slug ILIKE $4)))
     AND ($5 = '' OR $5 = ANY(f.statuses))
     AND (NOT $6 OR cardinality(f.statuses) = 0)

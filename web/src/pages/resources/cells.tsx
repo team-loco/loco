@@ -174,7 +174,13 @@ export function NameCell({ row, sub, lead }: { row: ListRow; sub?: ReactNode; le
 					render={<Link to={rowPath(row, orgId, workspaceId, search, active?.slug)} />}
 					className="min-w-0 text-[14.5px] font-medium text-foreground"
 				/>
-				{volume !== undefined && <VolumeLabel name={volume.volumeName} className="max-w-35 shrink-0" />}
+				{volume !== undefined && (
+					<VolumeLabel
+						name={volume.volumeName}
+						to={resourcePath(orgId, workspaceId, volume.volumeId, { env: active?.slug ?? null })}
+						className="max-w-35 shrink-0"
+					/>
+				)}
 			</div>
 			{sub ?? <CellText text={note} className="text-[12.5px] text-fg3" />}
 		</div>
