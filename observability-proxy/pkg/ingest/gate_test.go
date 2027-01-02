@@ -818,9 +818,9 @@ func TestOutageUsesTheLastAnswersForAnHour(t *testing.T) {
 		age      time.Duration
 		wantHTTP int
 	}{
-		{"unavailable answers", answersUnavailable, maxOutage - time.Minute, http.StatusOK},
-		{"no connection", refusesConnections, maxOutage - time.Minute, http.StatusOK},
-		{"over an hour", answersUnavailable, maxOutage, http.StatusServiceUnavailable},
+		{"unavailable answers", answersUnavailable, 59 * time.Minute, http.StatusOK},
+		{"no connection", refusesConnections, 59 * time.Minute, http.StatusOK},
+		{"over an hour", answersUnavailable, time.Hour, http.StatusServiceUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			service, _, cp := newTestService(t, nil)
@@ -844,7 +844,7 @@ func TestATimedOutFetchUsesTheLastAnswers(t *testing.T) {
 	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
 		t.Fatal(err)
 	}
-	age(gate, maxOutage-time.Minute)
+	age(gate, 59*time.Minute)
 	gate.cfg.PlacementTTL = time.Minute
 	gate.http.Timeout = time.Nanosecond
 	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {

@@ -270,7 +270,7 @@ func TestRetentionCacheUsesItsEntriesForAnHourOfOutage(t *testing.T) {
 			t.Fatalf("asked %d times within the retry interval, want once", calls)
 		}
 
-		time.Sleep(maxOutage - testRetentionTTL - time.Second)
+		time.Sleep(time.Hour - testRetentionTTL - time.Second)
 		if err := lookup("a"); err != nil || calls != 2 {
 			t.Fatalf("lookup within the hour = %v after %d calls, want the entry after 2", err, calls)
 		}
