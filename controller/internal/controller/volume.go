@@ -311,7 +311,7 @@ func (r *PlacementReconciler) requestGrow(
 	if err != nil {
 		return nil, "", err
 	}
-	r.volumeGrows.record(claim.UID, size.Value())
+	r.volumeGrows.record(claim.Spec.VolumeName, size.Value())
 	grown, err = r.appliedClaim(ctx, app)
 	return grown, "", err
 }

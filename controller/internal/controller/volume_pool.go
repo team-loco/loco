@@ -9,39 +9,23 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/team-loco/loco/k8sapi/volumepool"
 )
 
-// volumeGrows holds the sizes asked of claims that the cache still shows with an earlier one.
+// volumeGrows holds, by the name of the disk, the sizes granted that the cache does not show yet.
 type volumeGrows struct {
-	mu    sync.Mutex
-	asked map[types.UID]int64
+	mu      sync.Mutex
+	granted map[string]int64
 }
 
-func (g *volumeGrows) record(claim types.UID, size int64) {
-	if g.asked == nil {
-		g.asked = map[types.UID]int64{}
+func (g *volumeGrows) record(disk string, size int64) {
+	if g.granted == nil {
+		g.granted = map[string]int64{}
 	}
-	g.asked[claim] = size
-}
-
-// forgetSeen drops the sizes the cached claims show, and those of claims that are gone.
-func (g *volumeGrows) forgetSeen(claims []corev1.PersistentVolumeClaim) {
-	if len(g.asked) == 0 {
-		return
-	}
-	unseen := map[types.UID]int64{}
-	for i := range claims {
-		asked, recorded := g.asked[claims[i].UID]
-		if recorded && asked > claims[i].Spec.Resources.Requests.Storage().Value() {
-			unseen[claims[i].UID] = asked
-		}
-	}
-	g.asked = unseen
+	g.granted[disk] = size
 }
 
 // poolRoom is what the pool that holds the claim's disk can still promise. shared is false for a class that reserves
@@ -108,8 +92,8 @@ type poolClaim struct {
 	clone bool
 }
 
-// countDisks counts every disk with the larger of its size and what its claim asks for, and the claims whose disk a
-// server is about to make.
+// countDisks counts every disk with the largest of its size, what its claim asks for and what was granted, and the
+// claims whose disk a server is about to make. It forgets the grants that the cache shows and those of deleted disks.
 func (r *PlacementReconciler) countDisks(
 	ctx context.Context,
 	classes []storagev1.StorageClass,
@@ -126,16 +110,22 @@ func (r *PlacementReconciler) countDisks(
 	if err != nil {
 		return nil, fmt.Errorf("read the storage classes: %w", err)
 	}
+	unseen := map[string]int64{}
 	for i := range all.Items {
 		disk := &all.Items[i]
 		owner := ptr.Deref(disk.Spec.ClaimRef, corev1.ObjectReference{})
 		key := client.ObjectKey{Namespace: owner.Namespace, Name: owner.Name}
 		claim := claims[key]
 		delete(claims, key)
+		size := max(disk.Spec.Capacity.Storage().Value(), claim.size)
+		if granted := r.volumeGrows.granted[disk.Name]; granted > size {
+			unseen[disk.Name], size = granted, granted
+		}
 		if !claim.clone {
-			disks.Add(disk, max(disk.Spec.Capacity.Storage().Value(), claim.size))
+			disks.Add(disk, size)
 		}
 	}
+	r.volumeGrows.granted = unseen
 	for _, claim := range claims {
 		if !claim.clone {
 			disks.AddWaiting(claim.class, claim.node, claim.size)
@@ -154,7 +144,6 @@ func (r *PlacementReconciler) poolClaims(ctx context.Context) (map[client.Object
 	if err := r.APIReader.List(ctx, &copies, client.InNamespace(volumeCopyNamespace)); err != nil {
 		return nil, fmt.Errorf("list the claims of copies: %w", err)
 	}
-	r.volumeGrows.forgetSeen(volumes.Items)
 	claims := make(map[client.ObjectKey]poolClaim, len(volumes.Items)+len(copies.Items))
 	for _, list := range [][]corev1.PersistentVolumeClaim{volumes.Items, copies.Items} {
 		for i := range list {
@@ -163,7 +152,7 @@ func (r *PlacementReconciler) poolClaims(ctx context.Context) (map[client.Object
 				continue
 			}
 			claims[client.ObjectKeyFromObject(claim)] = poolClaim{
-				size:  max(claim.Spec.Resources.Requests.Storage().Value(), r.volumeGrows.asked[claim.UID]),
+				size:  claim.Spec.Resources.Requests.Storage().Value(),
 				class: ptr.Deref(claim.Spec.StorageClassName, ""),
 				node:  claim.Annotations[annotationSelectedNode],
 				clone: claim.Spec.DataSource != nil,

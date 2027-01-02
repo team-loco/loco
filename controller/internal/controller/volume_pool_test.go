@@ -124,24 +124,23 @@ func TestAGrowIsRememberedWhenItsClaimCannotBeReadBack(t *testing.T) {
 	if !errors.Is(err, errClaimRead) {
 		t.Fatalf("error = %v, want %v", err, errClaimRead)
 	}
-	if asked := r.volumeGrows.asked[claim.UID]; asked != 2<<30 {
-		t.Errorf("asked = %d, want 2 GiB", asked)
+	if granted := r.volumeGrows.granted[claim.Spec.VolumeName]; granted != 2<<30 {
+		t.Errorf("granted = %d, want 2 GiB", granted)
 	}
 }
 
-func TestVolumeGrowsKeepsWhatTheCacheDoesNotShow(t *testing.T) {
-	claim := func(uid types.UID, size string) corev1.PersistentVolumeClaim {
-		made := newClaim(client.ObjectKey{Name: string(uid)}, "", resource.MustParse(size))
-		made.UID = uid
-		return *made
+func TestAGrantIsKeptUntilTheCacheShowsIt(t *testing.T) {
+	objects := newPoolObjects(2)
+	r := &PlacementReconciler{Client: objects, APIReader: objects}
+	behind, shown := objects.disks[0].Name, objects.disks[1].Name
+	r.volumeGrows.record(behind, 2<<30)
+	r.volumeGrows.record(shown, 1<<30)
+	r.volumeGrows.record("deleted", 2<<30)
+	if _, err := r.countDisks(t.Context(), []storagev1.StorageClass{objects.class}); err != nil {
+		t.Fatal(err)
 	}
-	var grows volumeGrows
-	for _, uid := range []types.UID{"behind", "shown", "gone"} {
-		grows.record(uid, 2<<30)
-	}
-	grows.forgetSeen([]corev1.PersistentVolumeClaim{claim("behind", "1Gi"), claim("shown", "2Gi")})
-	if want := map[types.UID]int64{"behind": 2 << 30}; !maps.Equal(grows.asked, want) {
-		t.Errorf("asked = %v, want %v", grows.asked, want)
+	if want := map[string]int64{behind: 2 << 30}; !maps.Equal(r.volumeGrows.granted, want) {
+		t.Errorf("granted = %v, want %v", r.volumeGrows.granted, want)
 	}
 }
 

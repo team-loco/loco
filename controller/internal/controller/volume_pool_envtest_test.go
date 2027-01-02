@@ -226,4 +226,33 @@ var _ = Describe("Volumes that share a storage pool on each server", func() {
 		second.expectProblem("has no room to grow it to 2Gi")
 		Expect(second.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testVolumeSize))
 	})
+
+	DescribeTable("counts a grow of a volume that just got its disk",
+		func(name string, cached func(claims ...*corev1.PersistentVolumeClaim) []corev1.PersistentVolumeClaim) {
+			createThinClass(name)
+			createServer(name, "4Gi")
+			first := newThinVolume(name, name, name)
+			second := newThinVolume(name+"-second", name, name)
+			second.r = first.r
+			first.r.Client = earlierClaims{Client: k8sClient, claims: cached(first.claim(), second.claim())}
+			first.grow()
+			first.reconcile()
+			Expect(first.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testGrownSize))
+
+			second.grow()
+			second.reconcile()
+			second.expectProblem("has no room to grow it to 2Gi")
+			Expect(second.claim().Spec.Resources.Requests.Storage().String()).To(Equal(testVolumeSize))
+		},
+		Entry("while the cache shows the claims without a disk", "pool-unbound",
+			func(claims ...*corev1.PersistentVolumeClaim) (cached []corev1.PersistentVolumeClaim) {
+				for _, claim := range claims {
+					claim.Spec.VolumeName, claim.Status.Phase = "", corev1.ClaimPending
+					cached = append(cached, *claim)
+				}
+				return cached
+			}),
+		Entry("while the cache has no claims", "pool-uncached",
+			func(...*corev1.PersistentVolumeClaim) []corev1.PersistentVolumeClaim { return nil }),
+	)
 })
