@@ -104,7 +104,8 @@ func placementSetup(operator operatorConfig) (reconcilerSetup, error) {
 			HealthyAfter:    time.Duration(*operator.HealthyAfterSeconds) * time.Second,
 			ObjectStore:     operator.ObjectStore,
 
-			VolumeStorageClass: operator.VolumeStorageClass,
+			VolumeStorageClass:   operator.VolumeStorageClass,
+			VolumeReservePercent: operator.VolumeReservePercent,
 		}
 		if err := reconciler.SetupWithManager(mgr); err != nil {
 			return fmt.Errorf("set up the placement reconciler: %w", err)

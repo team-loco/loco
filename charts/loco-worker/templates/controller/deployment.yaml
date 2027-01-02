@@ -62,6 +62,8 @@ spec:
                     {{- with .Values.volumes.storageClassName }}
                     - name: LOCO_VOLUME_STORAGE_CLASS
                       value: {{ . | quote }}
+                    - name: LOCO_VOLUME_RESERVE_PERCENT
+                      value: {{ $.Values.volumes.reservePercent | quote }}
                     {{- end }}
                     {{- with include "loco-worker.volumeBackups" . }}
                     - name: LOCO_VOLUME_BACKUPS

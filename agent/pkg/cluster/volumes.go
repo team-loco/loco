@@ -7,7 +7,6 @@ import (
 	"slices"
 	"sync"
 
-	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -21,6 +20,7 @@ import (
 
 	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
+	"github.com/team-loco/loco/k8sapi/volumepool"
 )
 
 var errVolumesNotReady = errors.New("the watch of the cluster's disks has not synced")
@@ -77,7 +77,7 @@ func (i *Inspector) startVolumes(
 	if err := informer.SetWatchErrorHandlerWithContext(onWatchError); err != nil {
 		return fmt.Errorf("watch disks: %w", err)
 	}
-	if err := informer.SetTransform(compactDisk); err != nil {
+	if err := informer.SetTransform(volumepool.Compact); err != nil {
 		return fmt.Errorf("watch disks: %w", err)
 	}
 	go informer.RunWithContext(ctx)
@@ -102,32 +102,6 @@ func (i *Inspector) WaitVolumes(ctx context.Context) error {
 	}
 }
 
-// compactDisk keeps what the sizes of a pool's volumes are read from.
-func compactDisk(object any) (any, error) {
-	disk, ok := object.(*corev1.PersistentVolume)
-	if !ok {
-		return object, nil
-	}
-	compact := &corev1.PersistentVolume{
-		Name: disk.Name, UID: disk.UID, ResourceVersion: disk.ResourceVersion,
-		Spec: corev1.PersistentVolumeSpec{
-			Capacity: disk.Spec.Capacity, StorageClassName: disk.Spec.StorageClassName,
-			NodeAffinity: disk.Spec.NodeAffinity,
-		},
-		Status: corev1.PersistentVolumeStatus{Phase: disk.Status.Phase},
-	}
-	if claim := disk.Spec.ClaimRef; claim != nil {
-		compact.Spec.ClaimRef = &corev1.ObjectReference{Namespace: claim.Namespace, Name: claim.Name}
-	}
-	if csi := disk.Spec.CSI; csi != nil {
-		compact.Spec.CSI = &corev1.CSIPersistentVolumeSource{Driver: csi.Driver}
-		if group, named := csi.VolumeAttributes[lvmGroupKey]; named {
-			compact.Spec.CSI.VolumeAttributes = map[string]string{lvmGroupKey: group}
-		}
-	}
-	return compact, nil
-}
-
 // VolumeRoom reads the free space of the storage class that holds volumes.
 func (i *Inspector) VolumeRoom(ctx context.Context) (VolumeRoom, error) {
 	if i.volumes == nil {
@@ -146,7 +120,7 @@ func (i *Inspector) VolumeRoom(ctx context.Context) (VolumeRoom, error) {
 		return VolumeRoom{}, fmt.Errorf("%w: %s", errNoStorageClass, name)
 	}
 	class := &classes.Items[index]
-	thin, err := readThinClass(class)
+	thin, err := volumepool.ReadClass(class)
 	if err != nil {
 		return VolumeRoom{}, err
 	}

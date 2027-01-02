@@ -69,6 +69,7 @@ var _ = BeforeSuite(func() {
 	testEnv = &envtest.Environment{
 		CRDDirectoryPaths: []string{
 			filepath.Join("..", "..", "..", "charts", "loco-worker", "files", "crds"), routeCRD, policyCRD,
+			filepath.Join("testdata", "lvmnodes.yaml"),
 			filepath.Join(snapshotCRDs, "snapshot.storage.k8s.io_volumesnapshotclasses.yaml"),
 			filepath.Join(snapshotCRDs, "snapshot.storage.k8s.io_volumesnapshotcontents.yaml"),
 			filepath.Join(snapshotCRDs, "snapshot.storage.k8s.io_volumesnapshots.yaml"),

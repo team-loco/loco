@@ -26,6 +26,7 @@ import (
 	"github.com/team-loco/loco/controller/internal/managed"
 	locolabels "github.com/team-loco/loco/k8sapi/labels"
 	locov1alpha1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"github.com/team-loco/loco/k8sapi/volumepool"
 )
 
 // errCacheBehind marks a write the apiserver refused because the cached copy it started from was out of date.
@@ -91,6 +92,7 @@ func CacheOptions(locoNamespace, pullSecretName string, registryTokenMode bool) 
 			&corev1.Service{}:                        managedObjects,
 			&corev1.ServiceAccount{}:                 managedObjects,
 			&corev1.PersistentVolumeClaim{}:          managedObjects,
+			&corev1.PersistentVolume{}:               {Transform: volumepool.Compact},
 			&networkingv1.NetworkPolicy{}:            managedObjects,
 			&appsv1.Deployment{}:                     managedObjects,
 			&batchv1.Job{}:                           runJobs,

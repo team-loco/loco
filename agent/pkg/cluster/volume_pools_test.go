@@ -15,6 +15,7 @@ import (
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"github.com/team-loco/loco/k8sapi/volumepool"
 )
 
 const (
@@ -22,6 +23,8 @@ const (
 	testGroup     = "data"
 	testPool      = "data/data_thinpool"
 	testWorkspace = "loco-ws-1"
+	lvmServerKey  = "openebs.io/nodename"
+	lvmGroupKey   = "openebs.io/volgroup"
 	keyName       = "name"
 	keySize       = "size"
 )
@@ -64,7 +67,7 @@ func lvmServerWith(name, group string, pools ...any) *unstructured.Unstructured 
 func thinStorageClass(extra map[string]string) *storagev1.StorageClass {
 	parameters := map[string]string{"storage": "lvm", "volgroup": testGroup, "thinProvision": "yes"}
 	maps.Copy(parameters, extra)
-	return storageClass(testStorageClass, lvmDriver, parameters)
+	return storageClass(testStorageClass, volumepool.Driver, parameters)
 }
 
 // disk is a volume's disk of the thin class on server a.
@@ -83,7 +86,7 @@ func disk(name, size string, change func(*corev1.PersistentVolume)) *corev1.Pers
 				}}}},
 			}},
 			CSI: &corev1.CSIPersistentVolumeSource{
-				Driver: lvmDriver, VolumeAttributes: map[string]string{lvmGroupKey: testGroup},
+				Driver: volumepool.Driver, VolumeAttributes: map[string]string{lvmGroupKey: testGroup},
 			},
 		},
 		Status: corev1.PersistentVolumeStatus{Phase: corev1.VolumeBound},
@@ -155,7 +158,7 @@ func TestVolumeRoomOfAThinClassCountsWhatEachServerPromised(t *testing.T) {
 		},
 		"only the disks that share the pool are promised from it": {
 			objects: []runtime.Object{
-				storageClass("full", lvmDriver, map[string]string{"volgroup": testGroup}),
+				storageClass("full", volumepool.Driver, map[string]string{"volgroup": testGroup}),
 				disk("1", "1Gi", nil),
 				disk("full-size", "2Gi", func(pv *corev1.PersistentVolume) { pv.Spec.StorageClassName = "full" }),
 				disk("deleted-class", "4Gi", func(pv *corev1.PersistentVolume) { pv.Spec.StorageClassName = "gone" }),
@@ -182,7 +185,7 @@ func TestVolumeRoomOfAThinClassCountsWhatEachServerPromised(t *testing.T) {
 			servers: []runtime.Object{lvmServerWith("a", "other", thinPool("data_thinpool", "50Gi", "50Gi"))},
 		},
 		"the driver's own pool counts for a class that names another": {
-			class: storageClass(testStorageClass, lvmDriver, map[string]string{
+			class: storageClass(testStorageClass, volumepool.Driver, map[string]string{
 				"vgpattern": "^da.*", "thinProvision": "yes", "thinPoolName": "fast",
 			}),
 			objects: []runtime.Object{

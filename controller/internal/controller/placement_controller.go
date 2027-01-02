@@ -128,8 +128,11 @@ type PlacementReconciler struct {
 	ObjectStore ObjectStoreConfig
 	// VolumeStorageClass is the class new volumes' disks come from; empty when the cluster has none.
 	VolumeStorageClass string
-	bucketSyncs        bucketSchedule
-	bucketNames        bucketNameLocks
+	// VolumeReservePercent is the share of each server's storage pool that volumes are never promised.
+	VolumeReservePercent int64
+	volumeGrows          volumeGrows
+	bucketSyncs          bucketSchedule
+	bucketNames          bucketNameLocks
 }
 
 // +kubebuilder:rbac:groups=infra.loco.io,resources=placements,verbs=get;list;watch;create;update;patch;delete
@@ -151,9 +154,10 @@ type PlacementReconciler struct {
 // +kubebuilder:rbac:groups=core,resources=nodes,verbs=get;list;watch
 // +kubebuilder:rbac:groups=networking.k8s.io,resources=servicecidrs,verbs=get;list;watch
 // +kubebuilder:rbac:groups=core,resources=persistentvolumeclaims,verbs=get;create;list;watch;patch;delete
-// +kubebuilder:rbac:groups=core,resources=persistentvolumes,verbs=get
-// +kubebuilder:rbac:groups=storage.k8s.io,resources=storageclasses,verbs=get
+// +kubebuilder:rbac:groups=core,resources=persistentvolumes,verbs=get;list;watch
+// +kubebuilder:rbac:groups=storage.k8s.io,resources=storageclasses,verbs=get;list
 // +kubebuilder:rbac:groups=storage.k8s.io,resources=csistoragecapacities,verbs=list
+// +kubebuilder:rbac:groups=local.openebs.io,resources=lvmnodes,verbs=list
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.

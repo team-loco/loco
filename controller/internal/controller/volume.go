@@ -232,15 +232,7 @@ func (r *PlacementReconciler) growVolume(
 		}
 		// Kubernetes cannot take a larger request back, and a replica does not start on a disk that fails to
 		// grow on its node.
-		refusal, err := r.growRefusal(ctx, claim, size)
-		if err != nil {
-			return ctrl.Result{}, err
-		}
-		if refusal != "" {
-			setVolumeProblem(app, fmt.Sprintf(refusal, app.Spec.VolumeSpec.Size), true)
-			return ctrl.Result{RequeueAfter: volumeRetry}, nil
-		}
-		grown, err := r.applyClaim(ctx, app, ptr.Deref(claim.Spec.StorageClassName, ""))
+		grown, refusal, err := r.requestGrow(ctx, app, claim, size)
 		if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
 			slog.WarnContext(ctx, "the cluster refused to grow a volume", "resource", app.Name, "error", err)
 			setVolumeProblem(app, fmt.Sprintf(detailVolumeGrowFailed, app.Spec.VolumeSpec.Size), true)
@@ -248,6 +240,10 @@ func (r *PlacementReconciler) growVolume(
 		}
 		if err != nil {
 			return ctrl.Result{}, err
+		}
+		if refusal != "" {
+			setVolumeProblem(app, fmt.Sprintf(refusal, app.Spec.VolumeSpec.Size), true)
+			return ctrl.Result{RequeueAfter: volumeRetry}, nil
 		}
 		claim = grown
 		app.Status.VolumeSize = claim.Spec.Resources.Requests.Storage().String()
@@ -287,6 +283,26 @@ func canHaveSnapshot(phase locov1alpha1.VolumeCopyPhase) bool {
 	return phase == locov1alpha1.VolumeCopySnapshot || phase == locov1alpha1.VolumeCopyCleanup
 }
 
+// requestGrow asks for the claim's disk at the spec's size, or says why it cannot grow now.
+func (r *PlacementReconciler) requestGrow(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	claim *corev1.PersistentVolumeClaim,
+	size resource.Quantity,
+) (grown *corev1.PersistentVolumeClaim, refusal string, err error) {
+	// Grows on one server count each other.
+	r.volumeGrows.mu.Lock()
+	defer r.volumeGrows.mu.Unlock()
+	if refusal, err = r.growRefusal(ctx, claim, size); err != nil || refusal != "" {
+		return nil, refusal, err
+	}
+	if grown, err = r.applyClaim(ctx, app, ptr.Deref(claim.Spec.StorageClassName, "")); err != nil {
+		return nil, "", err
+	}
+	r.volumeGrows.record(grown)
+	return grown, "", nil
+}
+
 // growRefusal is why the claim's disk cannot grow to size now, "" when it can. A driver that publishes no free
 // space for the nodes that reach the disk does not stop the grow.
 func (r *PlacementReconciler) growRefusal(
@@ -304,6 +320,16 @@ func (r *PlacementReconciler) growRefusal(
 	}
 	if len(places) == 0 {
 		return detailVolumeGrowNoNode, nil
+	}
+	shared, room, err := r.poolRoom(ctx, claim)
+	if err != nil {
+		return "", err
+	}
+	if shared {
+		if size.Value()-claim.Spec.Resources.Requests.Storage().Value() > room {
+			return detailVolumeGrowNoRoom, nil
+		}
+		return "", nil
 	}
 	free, err := publishedFree(ctx, r.APIReader, ptr.Deref(claim.Spec.StorageClassName, ""), places)
 	if err != nil || free == nil {

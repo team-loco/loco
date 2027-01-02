@@ -28,10 +28,14 @@ tests:
           pattern: ^builds(/.*)?$
         template: templates/controller/manager-role.yaml
 
-  - it: gives the Placement controller the storage class of volumes
+  - it: gives the Placement controller the storage class of volumes and the reserve of their pools
     set:
-      volumes.storageClassName: disks
+      volumes: {storageClassName: disks, reservePercent: 20}
     asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_VOLUME_RESERVE_PERCENT, value: "20"}
+        template: templates/controller/deployment.yaml
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_VOLUME_STORAGE_CLASS, value: disks}
