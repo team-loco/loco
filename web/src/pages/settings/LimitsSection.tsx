@@ -31,7 +31,7 @@ interface Row {
 	used: string;
 	usedClass: string;
 	value: string;
-	raised: boolean;
+	custom: boolean;
 	group: string | undefined;
 }
 
@@ -44,7 +44,7 @@ function limitRow(row: LimitRow, limits: OrgLimits | undefined, group?: string):
 		used: row.used === undefined ? "—" : `${formatCount(row.used)}${row.where === undefined ? "" : ` in ${row.where}`}`,
 		usedClass: tone === null ? "text-fg2" : LIMIT_TONE_TEXT[tone],
 		value: limit === undefined ? "—" : `${formatCount(limit)}${row.unit === undefined ? "" : ` ${row.unit}`}`,
-		raised: limits?.overridden.includes(protoField(row.key)) === true,
+		custom: limits?.overridden.includes(protoField(row.key)) === true,
 		group,
 	};
 }
@@ -65,7 +65,7 @@ function bucketStorageRow(limits: OrgLimits | undefined): Row {
 				: `${formatBinary(used)}${uncounted === 0 ? "" : ` with ${formatCount(uncounted)} ${uncounted === 1 ? "bucket" : "buckets"} not counted`}`,
 		usedClass: tone === null ? "text-fg2" : LIMIT_TONE_TEXT[tone],
 		value: limit === undefined ? "—" : formatBinary(limit),
-		raised: limits?.overridden.includes(protoField("bucketStorageGib")) === true,
+		custom: limits?.overridden.includes(protoField("bucketStorageGib")) === true,
 		group: undefined,
 	};
 }
@@ -86,7 +86,7 @@ function volumeStorageRow(limits: OrgLimits | undefined): Row {
 const HISTORY = "History kept";
 
 function retentionRow(label: string, per: string, value: string): Row {
-	return { label, per, used: "—", usedClass: "text-fg2", value, raised: false, group: HISTORY };
+	return { label, per, used: "—", usedClass: "text-fg2", value, custom: false, group: HISTORY };
 }
 
 const COLUMNS: DataColumn<Row>[] = [
@@ -126,9 +126,9 @@ const COLUMNS: DataColumn<Row>[] = [
 		cell: ({ row: { original: row } }) => (
 			<span className="inline-flex items-center justify-end gap-2 font-mono whitespace-nowrap">
 				{row.value}
-				{row.raised && (
+				{row.custom && (
 					<Badge tone="info" size="sm" className="lim-tag">
-						Raised
+						Custom
 					</Badge>
 				)}
 			</span>
