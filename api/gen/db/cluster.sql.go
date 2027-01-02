@@ -674,7 +674,7 @@ type LockClusterCapacityParams struct {
 	ClusterID uuid.UUID `json:"clusterId"`
 }
 
-// Orders the deploys that admit replicas to one cluster's free room.
+// Orders the transactions of one class that take one cluster's free room.
 func (q *Queries) LockClusterCapacity(ctx context.Context, arg LockClusterCapacityParams) error {
 	_, err := q.db.Exec(ctx, lockClusterCapacity, arg.Class, arg.ClusterID)
 	return err

@@ -2903,7 +2903,7 @@ type RegionInfo struct {
 	Cluster *RegionCluster `protobuf:"bytes,5,opt,name=cluster,proto3" json:"cluster,omitempty"`
 	// Whether that cluster has storage for volumes.
 	Volumes bool `protobuf:"varint,6,opt,name=volumes,proto3" json:"volumes,omitempty"`
-	// The largest volume that fits on that cluster, as it last reported. Unset when it does not know.
+	// The largest volume that fits on that cluster beside the volumes that wait for a disk. Unset when it does not know.
 	VolumeLargestFreeBytes *int64 `protobuf:"varint,7,opt,name=volume_largest_free_bytes,json=volumeLargestFreeBytes,proto3,oneof" json:"volume_largest_free_bytes,omitempty"`
 	// Whether that cluster backs up its volumes every day. False when it has none.
 	VolumeBackups bool `protobuf:"varint,8,opt,name=volume_backups,json=volumeBackups,proto3" json:"volume_backups,omitempty"`

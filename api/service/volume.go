@@ -100,9 +100,11 @@ func (p *StoragePlacer) createVolume(
 			return uuid.Nil, err
 		}
 	}
-	if err = configplan.CheckVolumeRoom(
-		cluster.Region, cluster.Volumes, cluster.VolumeLargestFreeBytes, spec.GetSizeGib(),
-	); err != nil {
+	largest, err := lockVolumeRoom(ctx, qtx, cluster.ID, cluster.VolumeLargestFreeBytes)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err = configplan.CheckVolumeRoom(cluster.Region, cluster.Volumes, largest, spec.GetSizeGib()); err != nil {
 		return uuid.Nil, err
 	}
 	if err = p.checkVolumeLimits(ctx, qtx, resource.WorkspaceID, spec.GetSizeGib(), spec.GetSizeGib()); err != nil {
@@ -133,9 +135,15 @@ func (p *StoragePlacer) resizeVolume(
 		return uuid.Nil, configplan.ErrVolumeShrinks.Detail("%s needs at least %d GiB", volume.Slug, minimum)
 	}
 	if added > 0 {
-		if err := configplan.CheckVolumeRoom(
-			volume.Region, volume.ClusterVolumes, volume.VolumeLargestFreeBytes, added,
-		); err != nil {
+		largest := volume.VolumeLargestFreeBytes
+		// A volume with no cluster has no storage.
+		if volume.ClusterID != nil {
+			var err error
+			if largest, err = lockVolumeRoom(ctx, qtx, *volume.ClusterID, largest); err != nil {
+				return uuid.Nil, err
+			}
+		}
+		if err := configplan.CheckVolumeRoom(volume.Region, volume.ClusterVolumes, largest, added); err != nil {
 			return uuid.Nil, err
 		}
 	}

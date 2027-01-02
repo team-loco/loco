@@ -1571,6 +1571,7 @@ type Placement struct {
 	VolumeSizeGib           *int32            `json:"volumeSizeGib"`
 	VolumeHadDisk           bool              `json:"volumeHadDisk"`
 	VolumeBackupRequestedAt *time.Time        `json:"volumeBackupRequestedAt"`
+	VolumePromisedBytes     *int64            `json:"volumePromisedBytes"`
 }
 
 type PlacementObservation struct {

@@ -229,7 +229,10 @@ func (s *PlanServer) loadPlan(
 	for _, environment := range environments {
 		environmentNames = append(environmentNames, environment.Slug)
 	}
-	targets := regionClusters(clusters)
+	targets, err := volumeClusters(ctx, s.queries, clusters, len(volumes) > 0)
+	if err != nil {
+		return nil, err
+	}
 	var domainErrs []configplan.Error
 	if isPreview(env) {
 		if domainErrs, err = s.previewDomains(ctx, env, services); err != nil {
@@ -623,6 +626,9 @@ func (s *PlanServer) liveEnvironment(
 	})
 	if err != nil {
 		return liveEnvironment{}, fmt.Errorf("list volumes: %w", err)
+	}
+	if err = setVolumeRooms(ctx, s.queries, volumes); err != nil {
+		return liveEnvironment{}, err
 	}
 
 	live := liveEnvironment{

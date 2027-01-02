@@ -27590,7 +27590,7 @@
             ],
             "title": "volume_largest_free_bytes",
             "format": "int64",
-            "description": "The largest volume that fits on that cluster, as it last reported. Unset when it does not know."
+            "description": "The largest volume that fits on that cluster beside the volumes that wait for a disk. Unset when it does not know."
           },
           "volumeBackups": {
             "type": "boolean",

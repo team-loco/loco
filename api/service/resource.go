@@ -955,6 +955,14 @@ func (s *ResourceServer) ListRegions(
 		return nil, fmt.Errorf("list cluster regions: %w", err)
 	}
 	smallest := capacity.Replica{CPU: locoControllerV1.MinCPUMillis, Memory: locoControllerV1.MinMemoryBytes}
+	ids := make([]uuid.UUID, 0, len(clusters))
+	for _, cluster := range clusters {
+		ids = append(ids, cluster.ID)
+	}
+	rooms, err := readVolumeRooms(ctx, s.queries, ids)
+	if err != nil {
+		return nil, err
+	}
 	regions := make([]*resourcev1.RegionInfo, 0, len(clusters))
 	for _, cluster := range clusters {
 		availability := resourcev1.RegionAvailability_REGION_AVAILABILITY_OFFLINE
@@ -979,7 +987,7 @@ func (s *ResourceServer) ListRegions(
 			},
 			Volumes:                cluster.Volumes,
 			VolumeBackups:          cluster.VolumeBackups,
-			VolumeLargestFreeBytes: cluster.VolumeLargestFreeBytes,
+			VolumeLargestFreeBytes: rooms.largest(cluster.ID, cluster.VolumeLargestFreeBytes),
 		})
 	}
 	return &resourcev1.ListRegionsResponse{Regions: regions}, nil

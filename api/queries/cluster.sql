@@ -254,7 +254,7 @@ ORDER BY updated_at DESC, id DESC
 LIMIT sqlc.arg(row_limit);
 
 -- name: LockClusterCapacity :exec
--- Orders the deploys that admit replicas to one cluster's free room.
+-- Orders the transactions of one class that take one cluster's free room.
 SELECT pg_advisory_xact_lock(sqlc.arg(class)::int, hashtext(sqlc.arg(cluster_id)::uuid::text));
 
 -- name: GetClusterCapacityReport :one
