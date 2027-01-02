@@ -384,7 +384,7 @@ type Querier interface {
 	// larger one when that is less. Returns no row for any other cluster.
 	ListClusterVolumeRoom(ctx context.Context, clusterIds []uuid.UUID) ([]ListClusterVolumeRoomRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
-	// Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
+	// Every cluster that is not removed, those without a count first and then the oldest count first.
 	ListClustersToCount(ctx context.Context) ([]uuid.UUID, error)
 	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 	// region's cluster, each marked serving or not.

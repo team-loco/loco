@@ -70,7 +70,8 @@ func New(queries genDb.Querier) *Counter {
 	return &Counter{queries: queries}
 }
 
-// Run counts every cluster once. A cluster whose count fails is logged and keeps its last one.
+// Run counts every cluster once, the longest uncounted first, until ctx ends. A cluster whose count fails is logged
+// and keeps its last one.
 func (c *Counter) Run(ctx context.Context) error {
 	clusters, err := c.queries.ListClustersToCount(ctx)
 	if err != nil {
@@ -80,10 +81,13 @@ func (c *Counter) Run(ctx context.Context) error {
 	group.SetLimit(parallel)
 	for _, id := range clusters {
 		group.Go(func() error {
-			if countErr := c.queries.CountClusterStorage(ctx, id); countErr != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			if countErr := c.queries.CountClusterStorage(ctx, id); countErr != nil && ctx.Err() == nil {
 				slog.ErrorContext(ctx, "failed to count a cluster's storage", "cluster_id", id, "error", countErr)
 			}
-			return nil
+			return ctx.Err()
 		})
 	}
 	return group.Wait()

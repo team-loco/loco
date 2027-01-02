@@ -152,10 +152,14 @@ func (q *Queries) ListClusterStorage(ctx context.Context) ([]ListClusterStorageR
 }
 
 const listClustersToCount = `-- name: ListClustersToCount :many
-SELECT id FROM clusters WHERE removed_at IS NULL ORDER BY random()
+SELECT c.id
+FROM clusters c
+LEFT JOIN cluster_storage s ON s.cluster_id = c.id
+WHERE c.removed_at IS NULL
+ORDER BY s.counted_at NULLS FIRST
 `
 
-// Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
+// Every cluster that is not removed, those without a count first and then the oldest count first.
 func (q *Queries) ListClustersToCount(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listClustersToCount)
 	if err != nil {

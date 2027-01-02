@@ -18,8 +18,12 @@ UPDATE alerts SET absent_since = sqlc.arg(now) WHERE fingerprint = sqlc.arg(fing
 DELETE FROM alerts WHERE fingerprint = $1;
 
 -- name: ListClustersToCount :many
--- Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
-SELECT id FROM clusters WHERE removed_at IS NULL ORDER BY random();
+-- Every cluster that is not removed, those without a count first and then the oldest count first.
+SELECT c.id
+FROM clusters c
+LEFT JOIN cluster_storage s ON s.cluster_id = c.id
+WHERE c.removed_at IS NULL
+ORDER BY s.counted_at NULLS FIRST;
 
 -- name: CountClusterStorage :exec
 -- Stores the volumes, buckets and storage problems of one cluster. Backups that are off matter only for a volume with

@@ -276,6 +276,15 @@ func TestStorageCountStale(t *testing.T) {
 	if want := map[string]bool{old: true, uncounted: true}; !maps.Equal(got, want) {
 		t.Errorf("stale = %v, want the silent cluster %s and the uncounted one %s", got, old, uncounted)
 	}
+
+	// Only the silent cluster's count is old at both evaluations.
+	f.exec(t, "UPDATE clusters SET removed_at = now() WHERE id = $1", uncounted)
+	rules := e.storageRules()
+	e = f.evaluator(rules[slices.IndexFunc(rules, func(r rule) bool { return r.name == "StorageCountStale" })])
+	f.start = now
+	f.at(t, e, 0)
+	f.at(t, e, testPendingFor)
+	f.assertDelivered(t, "alert.firing")
 }
 
 func TestAStorageAlertStaysWhileItsClusterIsSilent(t *testing.T) {
