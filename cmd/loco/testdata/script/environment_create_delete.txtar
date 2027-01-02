@@ -43,7 +43,7 @@ stderr '(?i)environment "nope" not found'
 
 fakeapi deployed-environment live 2
 ! exec loco env delete live --yes
-stderr '(?i)environment "live" has deployments of 2 resources; destroy them with loco resource destroy first'
+stderr '(?s)Delete environment "live": it still holds volumes.*pgdata\s+in\s+live'
 exec loco env list
 stdout '^live '
 
