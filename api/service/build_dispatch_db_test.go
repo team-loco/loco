@@ -30,7 +30,7 @@ type sentMessages struct {
 }
 
 func (s *sentMessages) send(msg *agentv1.SyncResponse) error {
-	if msg.GetKeepWorkspaces() == nil {
+	if !isAnswer(msg) {
 		s.msgs = append(s.msgs, msg)
 	}
 	return nil
@@ -738,7 +738,7 @@ func TestBuildDispatchWithoutASourceBucketSendsNothing(t *testing.T) {
 func TestTerminalStatusSurvivesAFailedWrite(t *testing.T) {
 	t.Parallel()
 	f := newBuildFixture(t)
-	session, sent := f.dispatchSession()
+	session, _ := f.dispatchSession()
 	id := f.queued(t)
 	if err := session.sendPendingNow(f.ctx); err != nil {
 		t.Fatalf("send pending: %v", err)
@@ -753,12 +753,8 @@ func TestTerminalStatusSurvivesAFailedWrite(t *testing.T) {
 	if _, err := f.pool.Exec(f.ctx, failEventInsertsSQL); err != nil {
 		t.Fatalf("install failing trigger: %v", err)
 	}
-	if err := session.handleBuildStatus(
-		f.ctx,
-		succeeded,
-	); err == nil ||
-		!strings.Contains(err.Error(), "event store unavailable") {
-		t.Fatalf("handleBuildStatus with a failed event write = %v, want the write error so the stream re-syncs", err)
+	if err := session.handleBuildStatus(f.ctx, succeeded); err != nil {
+		t.Fatalf("a failed event write ended the stream: %v", err)
 	}
 	wantStatus(t, f.get(t, id), buildv1.BuildStatus_BUILD_STATUS_RUNNING)
 	if _, held := session.builds.active[uuid.MustParse(id)]; !held {
@@ -774,15 +770,8 @@ func TestTerminalStatusSurvivesAFailedWrite(t *testing.T) {
 	); err != nil {
 		t.Fatalf("drop failing trigger: %v", err)
 	}
-	resynced := newSyncSession(session.server, f.clusterID, sent.send)
-	inventory := &agentv1.Inventory{
-		Builds: []*agentv1.InventoryBuild{{BuildId: id, Phase: agentv1.BuildPhase_BUILD_PHASE_SUCCEEDED}},
-	}
-	if err := resynced.reconcileInventory(f.ctx, inventory); err != nil {
-		t.Fatalf("reconcile inventory: %v", err)
-	}
-	if err := resynced.handleBuildStatus(f.ctx, succeeded); err != nil {
-		t.Fatalf("replayed status: %v", err)
+	if err := session.handleNow(f.ctx, heartbeatReport()); err != nil {
+		t.Fatalf("heartbeat: %v", err)
 	}
 	build := f.get(t, id)
 	wantStatus(t, build, buildv1.BuildStatus_BUILD_STATUS_SUCCEEDED)

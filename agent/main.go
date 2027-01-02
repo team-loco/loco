@@ -53,6 +53,14 @@ const (
 	controlPlanePingTimeout = 15 * time.Second
 )
 
+const (
+	// controlPlaneDialTimeout bounds the TCP connection and, again, the TLS handshake.
+	controlPlaneDialTimeout = 10 * time.Second
+	// unaryTimeout bounds every call to the control plane but the Sync stream. It outlasts the API's own
+	// 30 second deadline, rpcTimeout in api/main.go.
+	unaryTimeout = 45 * time.Second
+)
+
 func isCleartext(controlPlaneURL string) bool {
 	return strings.HasPrefix(strings.ToLower(controlPlaneURL), "http://")
 }
@@ -60,10 +68,15 @@ func isCleartext(controlPlaneURL string) bool {
 // controlPlaneTransport pings a connection silent for pingAfter and closes it if pingTimeout passes unanswered.
 // A non-empty address is where it connects; TLS and the Host header keep the hostname of controlPlaneURL.
 func controlPlaneTransport(controlPlaneURL, address string, pingAfter, pingTimeout time.Duration) *http.Transport {
-	transport := &http.Transport{HTTP2: &http.HTTP2Config{
-		SendPingTimeout: pingAfter,
-		PingTimeout:     pingTimeout,
-	}}
+	dialer := &net.Dialer{Timeout: controlPlaneDialTimeout}
+	transport := &http.Transport{
+		DialContext:         dialer.DialContext,
+		TLSHandshakeTimeout: controlPlaneDialTimeout,
+		HTTP2: &http.HTTP2Config{
+			SendPingTimeout: pingAfter,
+			PingTimeout:     pingTimeout,
+		},
+	}
 	transport.Protocols = new(http.Protocols)
 	if isCleartext(controlPlaneURL) {
 		transport.Protocols.SetUnencryptedHTTP2(true)
@@ -73,7 +86,6 @@ func controlPlaneTransport(controlPlaneURL, address string, pingAfter, pingTimeo
 	}
 	if address != "" {
 		transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
-			var dialer net.Dialer
 			return dialer.DialContext(ctx, network, address)
 		}
 	}
@@ -88,6 +100,35 @@ func controlPlaneRPC(httpClient *http.Client, controlPlaneURL string) connect.Tr
 	return connecthttp.NewTransport(
 		httpClient, controlPlaneURL, connecthttp.WithSendGzip(), connecthttp.WithCompressMinBytes(compressMinBytes),
 	)
+}
+
+// unaryDeadline ends a unary call that has no answer after timeout.
+func unaryDeadline(timeout time.Duration) connect.ClientInterceptor {
+	return func(next connect.ClientFunc) connect.ClientFunc {
+		return func(ctx context.Context, spec connect.Spec) (connect.ClientStream, error) {
+			if spec.StreamType != connect.StreamTypeUnary {
+				return next(ctx, spec)
+			}
+			ctx, cancel := contextcause.WithTimeout(ctx, timeout, "RPC "+spec.Procedure)
+			stream, err := next(ctx, spec)
+			if err != nil {
+				cancel()
+				return nil, err
+			}
+			return deadlineStream{ClientStream: stream, cancel: cancel}, nil
+		}
+	}
+}
+
+// deadlineStream releases its deadline when the call ends.
+type deadlineStream struct {
+	connect.ClientStream
+	cancel context.CancelFunc
+}
+
+func (s deadlineStream) Close() error {
+	defer s.cancel()
+	return s.ClientStream.Close()
 }
 
 func main() {
@@ -114,7 +155,9 @@ func main() {
 	httpClient := &http.Client{Transport: transport}
 
 	credentials := identity.NewCredentials(cfg.AssertionLifetime)
-	connectClient := connect.NewClient(controlPlaneRPC(httpClient, cfg.ControlPlaneURL), credentials.Interceptor())
+	connectClient := connect.NewClient(
+		controlPlaneRPC(httpClient, cfg.ControlPlaneURL), unaryDeadline(unaryTimeout), credentials.Interceptor(),
+	)
 	agentClient := agentv1connect.NewAgentServiceClient(connectClient)
 	ingestClient := ingestv1connect.NewIngestServiceClient(connectClient)
 	registryClient := registryv1connect.NewRegistryServiceClient(connectClient)

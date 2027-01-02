@@ -22,9 +22,8 @@ var errTestStreamDropped = errors.New("stream dropped")
 
 func TestReconnectLoopStopsOnAnErrorARetryCannotFix(t *testing.T) {
 	permanent := map[string]error{
-		"permission denied":  connect.NewError(connect.CodePermissionDenied, testClusterRemoved),
-		"unauthenticated":    connect.NewError(connect.CodeUnauthenticated, testCredentialRejected),
-		"resource exhausted": connect.NewError(connect.CodeResourceExhausted, testMessageTooLarge),
+		"permission denied": connect.NewError(connect.CodePermissionDenied, testClusterRemoved),
+		"unauthenticated":   connect.NewError(connect.CodeUnauthenticated, testCredentialRejected),
 	}
 	for name, rejection := range permanent {
 		t.Run(name, func(t *testing.T) {
@@ -53,31 +52,39 @@ func TestReconnectLoopStopsOnAnErrorARetryCannotFix(t *testing.T) {
 	}
 }
 
-func TestReconnectLoopRetriesADroppedStream(t *testing.T) {
-	a := &Agent{cfg: &Config{
-		ReconnectBaseDelay:    testReconnectDelay,
-		ReconnectMaxDelay:     testReconnectDelay,
-		HealthyStreamDuration: testHealthyStreamWindow,
-	}}
-	metrics := readMetrics(t, &a.stats)
-	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	attempts := 0
-	err := a.reconnectLoop(ctx, func(context.Context) error {
-		attempts++
-		if attempts == testAttemptsBeforeStop {
-			cancel()
-		}
-		return errTestStreamDropped
-	})
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("reconnectLoop returned %v, want %v", err, context.Canceled)
+func TestReconnectLoopRetriesAStreamThatCanRecover(t *testing.T) {
+	recoverable := map[string]error{
+		"dropped":            errTestStreamDropped,
+		"resource exhausted": connect.NewError(connect.CodeResourceExhausted, testMessageTooLarge),
 	}
-	if attempts != testAttemptsBeforeStop {
-		t.Fatalf("reconnectLoop made %d attempts, want %d", attempts, testAttemptsBeforeStop)
-	}
-	// The last attempt ends with the context, which retries nothing.
-	if got := metrics()["loco.agent.sync.reconnects"]; got != testAttemptsBeforeStop-1 {
-		t.Errorf("reconnects after %d attempts = %v, want %d", attempts, got, testAttemptsBeforeStop-1)
+	for name, failure := range recoverable {
+		t.Run(name, func(t *testing.T) {
+			a := &Agent{cfg: &Config{
+				ReconnectBaseDelay:    testReconnectDelay,
+				ReconnectMaxDelay:     testReconnectDelay,
+				HealthyStreamDuration: testHealthyStreamWindow,
+			}}
+			metrics := readMetrics(t, &a.stats)
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			attempts := 0
+			err := a.reconnectLoop(ctx, func(context.Context) error {
+				attempts++
+				if attempts == testAttemptsBeforeStop {
+					cancel()
+				}
+				return failure
+			})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("reconnectLoop returned %v, want %v", err, context.Canceled)
+			}
+			if attempts != testAttemptsBeforeStop {
+				t.Fatalf("reconnectLoop made %d attempts, want %d", attempts, testAttemptsBeforeStop)
+			}
+			// The last attempt ends with the context, which retries nothing.
+			if got := metrics()["loco.agent.sync.reconnects"]; got != testAttemptsBeforeStop-1 {
+				t.Errorf("reconnects after %d attempts = %v, want %d", attempts, got, testAttemptsBeforeStop-1)
+			}
+		})
 	}
 }

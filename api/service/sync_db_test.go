@@ -235,7 +235,7 @@ func TestInventoryResendsOnlyWhatDiffers(t *testing.T) {
 	p := f.placement(t, f.clusterID)
 
 	var sent []*agentv1.SyncResponse
-	session := newSyncSession(server, f.clusterID, skipKeptWorkspaces(func(msg *agentv1.SyncResponse) error {
+	session := newSyncSession(server, f.clusterID, skipAnswers(func(msg *agentv1.SyncResponse) error {
 		sent = append(sent, msg)
 		return nil
 	}))
@@ -368,8 +368,8 @@ func openSyncWithAssertion(
 	go func() {
 		for {
 			msg, err := stream.Receive()
-			// Every inventory answers with the kept workspaces; their tests read them from the session.
-			if msg.GetKeepWorkspaces() != nil {
+			// The tests of the answers read them from the session.
+			if isAnswer(msg) {
 				continue
 			}
 			results <- syncResult{msg: msg, err: err}

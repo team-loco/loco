@@ -65,7 +65,7 @@ A dashboard sign-in, `loco login` and `loco login --device` keep their state in 
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `LOCO_TARGET_PLATFORM` | `linux/amd64` | Processor applications are built for and run on: `linux/amd64` or `linux/arm64`. |
-| `LOCO_AGENT_HEARTBEAT_INTERVAL` | `30s` | Interval agents send heartbeats at. A cluster that misses three is treated as silent. |
+| `LOCO_AGENT_HEARTBEAT_INTERVAL` | `30s` | Interval agents send heartbeats at. A cluster that misses three is treated as silent. An agent that receives nothing from the API for three intervals opens a new sync stream. |
 | `LOCO_AGENT_ASSERTION_MAX_LIFETIME` | `5m` | Longest lifetime the API accepts on an agent's signed cluster assertion. |
 | `LOCO_CLUSTER_JOIN_TOKEN_TTL` | `1h` | Default lifetime of a cluster join token. See [cluster enrollment](cluster-attachment.md). |
 | `LOCO_CLUSTER_JOIN_TOKEN_MAX_TTL` | `168h` | Longest lifetime a join token may request. Must be at least `LOCO_CLUSTER_JOIN_TOKEN_TTL`. |

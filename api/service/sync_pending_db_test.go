@@ -87,7 +87,6 @@ func TestSyncSessionEndsWhenAReadFails(t *testing.T) {
 			ss.builds.active[uuid.New()] = struct{}{}
 			return ss.cancelStaleBuilds(ctx)
 		},
-		"inventory": func(ss *syncSession) error { return ss.reconcileInventory(ctx, &agentv1.Inventory{}) },
 	}
 	for name, read := range reads {
 		t.Run(name, func(t *testing.T) {

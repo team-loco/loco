@@ -2,6 +2,7 @@ package service
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -29,31 +30,66 @@ func failPlacementWrites(t *testing.T, f *deployFixture) func() {
 	}
 }
 
-func TestAStatusTheAPIFailedToSaveIsSavedOnTheNextStream(t *testing.T) {
+func TestAStatusTheAPIFailedToSaveIsSavedAfterALaterHeartbeat(t *testing.T) {
+	t.Parallel()
+	f := newBuildFixture(t)
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	p := f.placement(t, f.clusterID)
+	session, _ := f.dispatchSession()
+	buildID := f.queued(t)
+	if err := session.sendPendingNow(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	restore := failPlacementWrites(t, f.deployFixture)
+	// The heartbeat tries the status again while it still cannot be saved.
+	for _, msg := range []*agentv1.SyncRequest{statusReport(p.ID, p.DesiredRevision, 1), heartbeatReport()} {
+		if err := session.handleNow(t.Context(), msg); err != nil {
+			t.Fatalf("one placement's status ended the cluster's stream: %v", err)
+		}
+	}
+	running := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_RUNNING)
+	if err := session.handleBuildStatus(t.Context(), running); err != nil {
+		t.Fatal(err)
+	}
+	wantStatus(t, f.get(t, buildID), buildv1.BuildStatus_BUILD_STATUS_RUNNING)
+	restore()
+
+	if err := session.handleNow(t.Context(), heartbeatReport()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.placement(t, f.clusterID); got.ReadyReplicas != 1 {
+		t.Fatalf("ready replicas after the heartbeat = %d, want 1", got.ReadyReplicas)
+	}
+}
+
+func TestANewerStatusReplacesOneTheAPIFailedToSave(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
 		t.Fatalf("deploy: %v", err)
 	}
 	p := f.placement(t, f.clusterID)
-	status := statusReport(p.ID, p.DesiredRevision, 1)
-	discard := func(*agentv1.SyncResponse) error { return nil }
+	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
 
 	restore := failPlacementWrites(t, f)
-	if err := newSyncSession(f.agentServer(), f.clusterID, discard).handleNow(t.Context(), status); err == nil {
-		t.Fatal("the stream goes on after losing a status, so the agent never sends it again")
+	if err := session.handleNow(t.Context(), statusReport(p.ID, p.DesiredRevision, 1)); err != nil {
+		t.Fatal(err)
 	}
 	restore()
-
-	if err := newSyncSession(f.agentServer(), f.clusterID, discard).handleNow(t.Context(), status); err != nil {
-		t.Fatalf("replay the status: %v", err)
+	for _, msg := range []*agentv1.SyncRequest{statusReport(p.ID, p.DesiredRevision, 2), heartbeatReport()} {
+		if err := session.handleNow(t.Context(), msg); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if got := f.placement(t, f.clusterID); got.ReadyReplicas != 1 {
-		t.Fatalf("ready replicas after the replay = %d, want 1", got.ReadyReplicas)
+	if got := f.placement(t, f.clusterID); got.ReadyReplicas != 2 {
+		t.Fatalf("ready replicas = %d, want the newer status's 2", got.ReadyReplicas)
 	}
 }
 
-func TestAnApplyFailureTheAPIFailedToSaveIsReportedOnTheNextStream(t *testing.T) {
+func TestAnApplyFailureTheAPIFailedToSaveIsSavedAfterALaterHeartbeat(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
@@ -61,31 +97,81 @@ func TestAnApplyFailureTheAPIFailedToSaveIsReportedOnTheNextStream(t *testing.T)
 	}
 	p := f.placement(t, f.clusterID)
 	refused := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: &agentv1.Applied{
-		PlacementId: p.ID.String(), Revision: p.DesiredRevision, Error: "quota exceeded",
+		PlacementId: p.ID.String(), Revision: p.DesiredRevision, Error: testApplyFailure,
 	}}}
-	// The agent applies each placement a stream sends and reports the result on that stream.
-	applyAll := func(session *syncSession, sent *sentMessages) error {
-		if err := session.sendPendingNow(t.Context()); err != nil {
-			t.Fatalf("send pending: %v", err)
+	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
+
+	restore := failPlacementWrites(t, f)
+	if err := session.handleNow(t.Context(), refused); err != nil {
+		t.Fatalf("an apply failure that was not saved ended the stream: %v", err)
+	}
+	restore()
+	if err := session.handleNow(t.Context(), heartbeatReport()); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.placement(t, f.clusterID).AppliedError; got == nil || *got != testApplyFailure {
+		t.Fatalf("apply error = %v, want the agent's", got)
+	}
+}
+
+func TestAJobRunTheAPIFailedToSaveIsAcknowledgedOnceSaved(t *testing.T) {
+	t.Parallel()
+	f := newRunReportFixture(t)
+	var acks []*agentv1.JobRunAck
+	session := newSyncSession(f.server, f.clusterID, func(msg *agentv1.SyncResponse) error {
+		if ack := msg.GetJobRunAck(); ack != nil {
+			acks = append(acks, ack)
 		}
-		if msgs := sent.take(); len(msgs) != 1 || msgs[0].GetApply().GetPlacementId() != p.ID.String() {
-			t.Fatalf("sent %v, want the placement", msgs)
-		}
-		return session.handleNow(t.Context(), refused)
+		return nil
+	})
+	session.generation = f.generation
+	if _, err := f.pool.Exec(t.Context(), `ALTER TABLE job_runs RENAME TO job_runs_gone`); err != nil {
+		t.Fatal(err)
+	}
+	run := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_JobRun{
+		JobRun: f.report("job-1", jobSucceeded, time.Now().Truncate(time.Minute)),
+	}}
+	if err := session.handleNow(t.Context(), run); err != nil {
+		t.Fatalf("a job run that was not saved ended the stream: %v", err)
+	}
+	if len(acks) != 0 {
+		t.Fatalf("acknowledged %v before the run was saved", acks)
+	}
+	if _, err := f.pool.Exec(t.Context(), `ALTER TABLE job_runs_gone RENAME TO job_runs`); err != nil {
+		t.Fatal(err)
+	}
+	if err := session.handleNow(t.Context(), heartbeatReport()); err != nil {
+		t.Fatal(err)
+	}
+	if len(acks) != 1 || acks[0].GetJobUid() != "job-1" || len(f.runs(t)) != 1 {
+		t.Fatalf("acks %v and runs %v, want the run saved and acknowledged", acks, f.runs(t))
+	}
+}
+
+func TestAnInventoryTheAPIFailedToSaveKeepsTheStream(t *testing.T) {
+	t.Parallel()
+	f := newDeployFixture(t)
+	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	p := f.placement(t, f.clusterID)
+	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
+	inventory := func() *agentv1.Inventory {
+		return &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
+			PlacementId: p.ID.String(), Revision: p.DesiredRevision,
+		}}}
 	}
 
 	restore := failPlacementWrites(t, f)
-	sent := &sentMessages{}
-	if err := applyAll(newSyncSession(f.agentServer(), f.clusterID, sent.send), sent); err == nil {
-		t.Fatal("the stream goes on after losing an apply failure")
+	if err := session.reconcileInventory(t.Context(), inventory()); err != nil {
+		t.Fatalf("an inventory that was not saved ended the stream: %v", err)
 	}
 	restore()
-
-	if err := applyAll(newSyncSession(f.agentServer(), f.clusterID, sent.send), sent); err != nil {
-		t.Fatalf("report the failure again: %v", err)
+	if err := session.reconcileInventory(t.Context(), inventory()); err != nil {
+		t.Fatal(err)
 	}
-	if got := f.placement(t, f.clusterID).AppliedError; got == nil || *got != "quota exceeded" {
-		t.Fatalf("apply error = %v, want the agent's", got)
+	if got := f.placement(t, f.clusterID); got.AppliedRevision != p.DesiredRevision {
+		t.Fatalf("applied revision after the next inventory = %d, want %d", got.AppliedRevision, p.DesiredRevision)
 	}
 }
 

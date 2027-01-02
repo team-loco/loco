@@ -90,7 +90,7 @@ func (f *deployFixture) orgEvents(t *testing.T, eventType string) []genDb.Event 
 func (f *deployFixture) pendingMessages(t *testing.T) []*agentv1.SyncResponse {
 	t.Helper()
 	var sent []*agentv1.SyncResponse
-	session := newSyncSession(f.agentServer(), f.clusterID, skipKeptWorkspaces(func(msg *agentv1.SyncResponse) error {
+	session := newSyncSession(f.agentServer(), f.clusterID, skipAnswers(func(msg *agentv1.SyncResponse) error {
 		sent = append(sent, msg)
 		return nil
 	}))
@@ -103,7 +103,7 @@ func (f *deployFixture) pendingMessages(t *testing.T) []*agentv1.SyncResponse {
 func (f *deployFixture) inventoryMessages(t *testing.T, entries ...*agentv1.InventoryEntry) []*agentv1.SyncResponse {
 	t.Helper()
 	var sent []*agentv1.SyncResponse
-	session := newSyncSession(f.agentServer(), f.clusterID, skipKeptWorkspaces(func(msg *agentv1.SyncResponse) error {
+	session := newSyncSession(f.agentServer(), f.clusterID, skipAnswers(func(msg *agentv1.SyncResponse) error {
 		sent = append(sent, msg)
 		return nil
 	}))
@@ -408,7 +408,7 @@ func TestSuspensionCancelsBuildsAndRefusesNewOnes(t *testing.T) {
 func (b *bucketFixture) pendingFor(t *testing.T, placement genDb.Placement, revision int64) []*agentv1.SyncResponse {
 	t.Helper()
 	var sent []*agentv1.SyncResponse
-	session := newSyncSession(b.agent, placement.ClusterID, skipKeptWorkspaces(func(msg *agentv1.SyncResponse) error {
+	session := newSyncSession(b.agent, placement.ClusterID, skipAnswers(func(msg *agentv1.SyncResponse) error {
 		sent = append(sent, msg)
 		return nil
 	}))

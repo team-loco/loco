@@ -1717,6 +1717,7 @@ type SyncResponse struct {
 	//	*SyncResponse_KeepWorkspaces
 	//	*SyncResponse_JobRunAck
 	//	*SyncResponse_JobMissedAck
+	//	*SyncResponse_HeartbeatAck
 	Message       isSyncResponse_Message `protobuf_oneof:"message"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1822,6 +1823,15 @@ func (x *SyncResponse) GetJobMissedAck() *JobMissedAck {
 	return nil
 }
 
+func (x *SyncResponse) GetHeartbeatAck() *HeartbeatAck {
+	if x != nil {
+		if x, ok := x.Message.(*SyncResponse_HeartbeatAck); ok {
+			return x.HeartbeatAck
+		}
+	}
+	return nil
+}
+
 type isSyncResponse_Message interface {
 	isSyncResponse_Message()
 }
@@ -1854,6 +1864,10 @@ type SyncResponse_JobMissedAck struct {
 	JobMissedAck *JobMissedAck `protobuf:"bytes,8,opt,name=job_missed_ack,json=jobMissedAck,proto3,oneof"`
 }
 
+type SyncResponse_HeartbeatAck struct {
+	HeartbeatAck *HeartbeatAck `protobuf:"bytes,9,opt,name=heartbeat_ack,json=heartbeatAck,proto3,oneof"`
+}
+
 func (*SyncResponse_Apply) isSyncResponse_Message() {}
 
 func (*SyncResponse_Delete) isSyncResponse_Message() {}
@@ -1867,6 +1881,48 @@ func (*SyncResponse_KeepWorkspaces) isSyncResponse_Message() {}
 func (*SyncResponse_JobRunAck) isSyncResponse_Message() {}
 
 func (*SyncResponse_JobMissedAck) isSyncResponse_Message() {}
+
+func (*SyncResponse_HeartbeatAck) isSyncResponse_Message() {}
+
+// HeartbeatAck shows that the API handles what the agent sends. The API sends one after it stores a
+// heartbeat or handles a report, at most one a second, so heartbeats waiting behind a long run of reports
+// do not look like an API that stopped. An agent that receives nothing for three heartbeat intervals
+// opens a new stream.
+type HeartbeatAck struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HeartbeatAck) Reset() {
+	*x = HeartbeatAck{}
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HeartbeatAck) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HeartbeatAck) ProtoMessage() {}
+
+func (x *HeartbeatAck) ProtoReflect() protoreflect.Message {
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HeartbeatAck.ProtoReflect.Descriptor instead.
+func (*HeartbeatAck) Descriptor() ([]byte, []int) {
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+}
 
 // KeepWorkspaces is the complete set of workspace environments the cluster keeps.
 type KeepWorkspaces struct {
@@ -1884,7 +1940,7 @@ type KeepWorkspaces struct {
 
 func (x *KeepWorkspaces) Reset() {
 	*x = KeepWorkspaces{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +1952,7 @@ func (x *KeepWorkspaces) String() string {
 func (*KeepWorkspaces) ProtoMessage() {}
 
 func (x *KeepWorkspaces) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[18]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +1965,7 @@ func (x *KeepWorkspaces) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepWorkspaces.ProtoReflect.Descriptor instead.
 func (*KeepWorkspaces) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{18}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *KeepWorkspaces) GetEnvironments() []*KeepWorkspaces_Environment {
@@ -1948,7 +2004,7 @@ type JobRunAck struct {
 
 func (x *JobRunAck) Reset() {
 	*x = JobRunAck{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1960,7 +2016,7 @@ func (x *JobRunAck) String() string {
 func (*JobRunAck) ProtoMessage() {}
 
 func (x *JobRunAck) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[19]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1973,7 +2029,7 @@ func (x *JobRunAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobRunAck.ProtoReflect.Descriptor instead.
 func (*JobRunAck) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{19}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *JobRunAck) GetJobUid() string {
@@ -2005,7 +2061,7 @@ type JobMissedAck struct {
 
 func (x *JobMissedAck) Reset() {
 	*x = JobMissedAck{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2017,7 +2073,7 @@ func (x *JobMissedAck) String() string {
 func (*JobMissedAck) ProtoMessage() {}
 
 func (x *JobMissedAck) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[20]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2030,7 +2086,7 @@ func (x *JobMissedAck) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use JobMissedAck.ProtoReflect.Descriptor instead.
 func (*JobMissedAck) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{20}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *JobMissedAck) GetPlacementId() string {
@@ -2076,7 +2132,7 @@ type Apply struct {
 
 func (x *Apply) Reset() {
 	*x = Apply{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2088,7 +2144,7 @@ func (x *Apply) String() string {
 func (*Apply) ProtoMessage() {}
 
 func (x *Apply) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[21]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2101,7 +2157,7 @@ func (x *Apply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Apply.ProtoReflect.Descriptor instead.
 func (*Apply) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{21}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *Apply) GetPlacementId() string {
@@ -2157,7 +2213,7 @@ type EnvSecret struct {
 
 func (x *EnvSecret) Reset() {
 	*x = EnvSecret{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2169,7 +2225,7 @@ func (x *EnvSecret) String() string {
 func (*EnvSecret) ProtoMessage() {}
 
 func (x *EnvSecret) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[22]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2182,7 +2238,7 @@ func (x *EnvSecret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnvSecret.ProtoReflect.Descriptor instead.
 func (*EnvSecret) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{22}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *EnvSecret) GetRevision() int64 {
@@ -2211,7 +2267,7 @@ type Delete struct {
 
 func (x *Delete) Reset() {
 	*x = Delete{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2223,7 +2279,7 @@ func (x *Delete) String() string {
 func (*Delete) ProtoMessage() {}
 
 func (x *Delete) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[23]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2236,7 +2292,7 @@ func (x *Delete) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Delete.ProtoReflect.Descriptor instead.
 func (*Delete) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{23}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *Delete) GetEnvironmentId() string {
@@ -2294,7 +2350,7 @@ type StartBuild struct {
 
 func (x *StartBuild) Reset() {
 	*x = StartBuild{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2306,7 +2362,7 @@ func (x *StartBuild) String() string {
 func (*StartBuild) ProtoMessage() {}
 
 func (x *StartBuild) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[24]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2319,7 +2375,7 @@ func (x *StartBuild) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StartBuild.ProtoReflect.Descriptor instead.
 func (*StartBuild) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{24}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *StartBuild) GetBuildId() string {
@@ -2422,7 +2478,7 @@ type CancelBuild struct {
 
 func (x *CancelBuild) Reset() {
 	*x = CancelBuild{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2434,7 +2490,7 @@ func (x *CancelBuild) String() string {
 func (*CancelBuild) ProtoMessage() {}
 
 func (x *CancelBuild) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[25]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2447,7 +2503,7 @@ func (x *CancelBuild) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CancelBuild.ProtoReflect.Descriptor instead.
 func (*CancelBuild) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{25}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *CancelBuild) GetBuildId() string {
@@ -2485,7 +2541,7 @@ type Heartbeat struct {
 
 func (x *Heartbeat) Reset() {
 	*x = Heartbeat{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2497,7 +2553,7 @@ func (x *Heartbeat) String() string {
 func (*Heartbeat) ProtoMessage() {}
 
 func (x *Heartbeat) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[26]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2510,7 +2566,7 @@ func (x *Heartbeat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Heartbeat.ProtoReflect.Descriptor instead.
 func (*Heartbeat) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{26}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Heartbeat) GetCapacity() *AgentCapacity {
@@ -2611,7 +2667,7 @@ type AgentCapacity struct {
 
 func (x *AgentCapacity) Reset() {
 	*x = AgentCapacity{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2623,7 +2679,7 @@ func (x *AgentCapacity) String() string {
 func (*AgentCapacity) ProtoMessage() {}
 
 func (x *AgentCapacity) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[27]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2636,7 +2692,7 @@ func (x *AgentCapacity) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentCapacity.ProtoReflect.Descriptor instead.
 func (*AgentCapacity) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{27}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *AgentCapacity) GetCpuMillicoresTotal() int64 {
@@ -2719,7 +2775,7 @@ type NodeRoom struct {
 
 func (x *NodeRoom) Reset() {
 	*x = NodeRoom{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2731,7 +2787,7 @@ func (x *NodeRoom) String() string {
 func (*NodeRoom) ProtoMessage() {}
 
 func (x *NodeRoom) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[28]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2744,7 +2800,7 @@ func (x *NodeRoom) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use NodeRoom.ProtoReflect.Descriptor instead.
 func (*NodeRoom) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{28}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *NodeRoom) GetName() string {
@@ -2801,7 +2857,7 @@ type AgentHealth struct {
 
 func (x *AgentHealth) Reset() {
 	*x = AgentHealth{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2813,7 +2869,7 @@ func (x *AgentHealth) String() string {
 func (*AgentHealth) ProtoMessage() {}
 
 func (x *AgentHealth) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[29]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2826,7 +2882,7 @@ func (x *AgentHealth) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AgentHealth.ProtoReflect.Descriptor instead.
 func (*AgentHealth) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{29}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *AgentHealth) GetKubernetesHealthy() bool {
@@ -2860,7 +2916,7 @@ type KeepWorkspaces_Environment struct {
 
 func (x *KeepWorkspaces_Environment) Reset() {
 	*x = KeepWorkspaces_Environment{}
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2872,7 +2928,7 @@ func (x *KeepWorkspaces_Environment) String() string {
 func (*KeepWorkspaces_Environment) ProtoMessage() {}
 
 func (x *KeepWorkspaces_Environment) ProtoReflect() protoreflect.Message {
-	mi := &file_loco_agent_v1_agent_proto_msgTypes[30]
+	mi := &file_loco_agent_v1_agent_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2885,7 +2941,7 @@ func (x *KeepWorkspaces_Environment) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use KeepWorkspaces_Environment.ProtoReflect.Descriptor instead.
 func (*KeepWorkspaces_Environment) Descriptor() ([]byte, []int) {
-	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{18, 0}
+	return file_loco_agent_v1_agent_proto_rawDescGZIP(), []int{19, 0}
 }
 
 func (x *KeepWorkspaces_Environment) GetWorkspaceId() string {
@@ -3059,7 +3115,7 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\freplica_name\x18\x02 \x01(\tR\vreplicaName\x12 \n" +
 	"\x06detail\x18\x03 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06detail\x120\n" +
 	"\x05since\x18\x04 \x01(\v2\x1a.google.protobuf.TimestampR\x05since\x126\n" +
-	"\x05facts\x18\x05 \x01(\v2 .loco.deployment.v1.ProblemFactsR\x05facts\"\xc2\x03\n" +
+	"\x05facts\x18\x05 \x01(\v2 .loco.deployment.v1.ProblemFactsR\x05facts\"\x86\x04\n" +
 	"\fSyncResponse\x12,\n" +
 	"\x05apply\x18\x01 \x01(\v2\x14.loco.agent.v1.ApplyH\x00R\x05apply\x12/\n" +
 	"\x06delete\x18\x02 \x01(\v2\x15.loco.agent.v1.DeleteH\x00R\x06delete\x12<\n" +
@@ -3068,8 +3124,10 @@ const file_loco_agent_v1_agent_proto_rawDesc = "" +
 	"\fcancel_build\x18\x04 \x01(\v2\x1a.loco.agent.v1.CancelBuildH\x00R\vcancelBuild\x12H\n" +
 	"\x0fkeep_workspaces\x18\x06 \x01(\v2\x1d.loco.agent.v1.KeepWorkspacesH\x00R\x0ekeepWorkspaces\x12:\n" +
 	"\vjob_run_ack\x18\a \x01(\v2\x18.loco.agent.v1.JobRunAckH\x00R\tjobRunAck\x12C\n" +
-	"\x0ejob_missed_ack\x18\b \x01(\v2\x1b.loco.agent.v1.JobMissedAckH\x00R\fjobMissedAckB\t\n" +
-	"\amessage\"\xe1\x02\n" +
+	"\x0ejob_missed_ack\x18\b \x01(\v2\x1b.loco.agent.v1.JobMissedAckH\x00R\fjobMissedAck\x12B\n" +
+	"\rheartbeat_ack\x18\t \x01(\v2\x1b.loco.agent.v1.HeartbeatAckH\x00R\fheartbeatAckB\t\n" +
+	"\amessage\"\x0e\n" +
+	"\fHeartbeatAck\"\xe1\x02\n" +
 	"\x0eKeepWorkspaces\x12M\n" +
 	"\fenvironments\x18\x01 \x03(\v2).loco.agent.v1.KeepWorkspaces.EnvironmentR\fenvironments\x12B\n" +
 	"\x14orphan_placement_ids\x18\x02 \x03(\tB\x10\xbaH\r\x92\x01\n" +
@@ -3200,7 +3258,7 @@ func file_loco_agent_v1_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_loco_agent_v1_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_loco_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_loco_agent_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(BuildPhase)(0),                    // 0: loco.agent.v1.BuildPhase
 	(StopReason)(0),                    // 1: loco.agent.v1.StopReason
@@ -3222,100 +3280,102 @@ var file_loco_agent_v1_agent_proto_goTypes = []any{
 	(*StoppedRevision)(nil),            // 17: loco.agent.v1.StoppedRevision
 	(*ProblemReport)(nil),              // 18: loco.agent.v1.ProblemReport
 	(*SyncResponse)(nil),               // 19: loco.agent.v1.SyncResponse
-	(*KeepWorkspaces)(nil),             // 20: loco.agent.v1.KeepWorkspaces
-	(*JobRunAck)(nil),                  // 21: loco.agent.v1.JobRunAck
-	(*JobMissedAck)(nil),               // 22: loco.agent.v1.JobMissedAck
-	(*Apply)(nil),                      // 23: loco.agent.v1.Apply
-	(*EnvSecret)(nil),                  // 24: loco.agent.v1.EnvSecret
-	(*Delete)(nil),                     // 25: loco.agent.v1.Delete
-	(*StartBuild)(nil),                 // 26: loco.agent.v1.StartBuild
-	(*CancelBuild)(nil),                // 27: loco.agent.v1.CancelBuild
-	(*Heartbeat)(nil),                  // 28: loco.agent.v1.Heartbeat
-	(*AgentCapacity)(nil),              // 29: loco.agent.v1.AgentCapacity
-	(*NodeRoom)(nil),                   // 30: loco.agent.v1.NodeRoom
-	(*AgentHealth)(nil),                // 31: loco.agent.v1.AgentHealth
-	(*KeepWorkspaces_Environment)(nil), // 32: loco.agent.v1.KeepWorkspaces.Environment
-	nil,                                // 33: loco.agent.v1.EnvSecret.DataEntry
-	(v1.ClusterRole)(0),                // 34: loco.cluster.v1.ClusterRole
-	(*durationpb.Duration)(nil),        // 35: google.protobuf.Duration
-	(*timestamppb.Timestamp)(nil),      // 36: google.protobuf.Timestamp
-	(*v11.ImageVolumes)(nil),           // 37: loco.deployment.v1.ImageVolumes
-	(*v11.Replica)(nil),                // 38: loco.deployment.v1.Replica
-	(*v11.VolumeBackups)(nil),          // 39: loco.deployment.v1.VolumeBackups
-	(v11.JobRunOutcome)(0),             // 40: loco.deployment.v1.JobRunOutcome
-	(v11.JobRunTrigger)(0),             // 41: loco.deployment.v1.JobRunTrigger
-	(v11.JobMissedReason)(0),           // 42: loco.deployment.v1.JobMissedReason
-	(*v11.ReplicaRestart)(nil),         // 43: loco.deployment.v1.ReplicaRestart
-	(*v11.ProblemFacts)(nil),           // 44: loco.deployment.v1.ProblemFacts
+	(*HeartbeatAck)(nil),               // 20: loco.agent.v1.HeartbeatAck
+	(*KeepWorkspaces)(nil),             // 21: loco.agent.v1.KeepWorkspaces
+	(*JobRunAck)(nil),                  // 22: loco.agent.v1.JobRunAck
+	(*JobMissedAck)(nil),               // 23: loco.agent.v1.JobMissedAck
+	(*Apply)(nil),                      // 24: loco.agent.v1.Apply
+	(*EnvSecret)(nil),                  // 25: loco.agent.v1.EnvSecret
+	(*Delete)(nil),                     // 26: loco.agent.v1.Delete
+	(*StartBuild)(nil),                 // 27: loco.agent.v1.StartBuild
+	(*CancelBuild)(nil),                // 28: loco.agent.v1.CancelBuild
+	(*Heartbeat)(nil),                  // 29: loco.agent.v1.Heartbeat
+	(*AgentCapacity)(nil),              // 30: loco.agent.v1.AgentCapacity
+	(*NodeRoom)(nil),                   // 31: loco.agent.v1.NodeRoom
+	(*AgentHealth)(nil),                // 32: loco.agent.v1.AgentHealth
+	(*KeepWorkspaces_Environment)(nil), // 33: loco.agent.v1.KeepWorkspaces.Environment
+	nil,                                // 34: loco.agent.v1.EnvSecret.DataEntry
+	(v1.ClusterRole)(0),                // 35: loco.cluster.v1.ClusterRole
+	(*durationpb.Duration)(nil),        // 36: google.protobuf.Duration
+	(*timestamppb.Timestamp)(nil),      // 37: google.protobuf.Timestamp
+	(*v11.ImageVolumes)(nil),           // 38: loco.deployment.v1.ImageVolumes
+	(*v11.Replica)(nil),                // 39: loco.deployment.v1.Replica
+	(*v11.VolumeBackups)(nil),          // 40: loco.deployment.v1.VolumeBackups
+	(v11.JobRunOutcome)(0),             // 41: loco.deployment.v1.JobRunOutcome
+	(v11.JobRunTrigger)(0),             // 42: loco.deployment.v1.JobRunTrigger
+	(v11.JobMissedReason)(0),           // 43: loco.deployment.v1.JobMissedReason
+	(*v11.ReplicaRestart)(nil),         // 44: loco.deployment.v1.ReplicaRestart
+	(*v11.ProblemFacts)(nil),           // 45: loco.deployment.v1.ProblemFacts
 }
 var file_loco_agent_v1_agent_proto_depIdxs = []int32{
-	29, // 0: loco.agent.v1.RegisterRequest.capacity:type_name -> loco.agent.v1.AgentCapacity
-	34, // 1: loco.agent.v1.RegisterRequest.role:type_name -> loco.cluster.v1.ClusterRole
+	30, // 0: loco.agent.v1.RegisterRequest.capacity:type_name -> loco.agent.v1.AgentCapacity
+	35, // 1: loco.agent.v1.RegisterRequest.role:type_name -> loco.cluster.v1.ClusterRole
 	3,  // 2: loco.agent.v1.RegisterRequest.enrollment:type_name -> loco.agent.v1.Enrollment
-	35, // 3: loco.agent.v1.RegisterResponse.heartbeat_interval:type_name -> google.protobuf.Duration
+	36, // 3: loco.agent.v1.RegisterResponse.heartbeat_interval:type_name -> google.protobuf.Duration
 	6,  // 4: loco.agent.v1.SyncRequest.inventory_chunk:type_name -> loco.agent.v1.Inventory
 	10, // 5: loco.agent.v1.SyncRequest.applied:type_name -> loco.agent.v1.Applied
 	11, // 6: loco.agent.v1.SyncRequest.status:type_name -> loco.agent.v1.PlacementStatus
 	9,  // 7: loco.agent.v1.SyncRequest.build_status:type_name -> loco.agent.v1.BuildStatus
-	28, // 8: loco.agent.v1.SyncRequest.heartbeat:type_name -> loco.agent.v1.Heartbeat
+	29, // 8: loco.agent.v1.SyncRequest.heartbeat:type_name -> loco.agent.v1.Heartbeat
 	13, // 9: loco.agent.v1.SyncRequest.job_run:type_name -> loco.agent.v1.JobRunReport
 	15, // 10: loco.agent.v1.SyncRequest.job_missed:type_name -> loco.agent.v1.JobMissedReport
 	7,  // 11: loco.agent.v1.Inventory.entries:type_name -> loco.agent.v1.InventoryEntry
 	8,  // 12: loco.agent.v1.Inventory.builds:type_name -> loco.agent.v1.InventoryBuild
 	0,  // 13: loco.agent.v1.InventoryBuild.phase:type_name -> loco.agent.v1.BuildPhase
 	0,  // 14: loco.agent.v1.BuildStatus.phase:type_name -> loco.agent.v1.BuildPhase
-	36, // 15: loco.agent.v1.BuildStatus.stage_since:type_name -> google.protobuf.Timestamp
-	36, // 16: loco.agent.v1.BuildStatus.finished_at:type_name -> google.protobuf.Timestamp
-	37, // 17: loco.agent.v1.BuildStatus.image_volumes:type_name -> loco.deployment.v1.ImageVolumes
-	38, // 18: loco.agent.v1.PlacementStatus.replicas:type_name -> loco.deployment.v1.Replica
+	37, // 15: loco.agent.v1.BuildStatus.stage_since:type_name -> google.protobuf.Timestamp
+	37, // 16: loco.agent.v1.BuildStatus.finished_at:type_name -> google.protobuf.Timestamp
+	38, // 17: loco.agent.v1.BuildStatus.image_volumes:type_name -> loco.deployment.v1.ImageVolumes
+	39, // 18: loco.agent.v1.PlacementStatus.replicas:type_name -> loco.deployment.v1.Replica
 	18, // 19: loco.agent.v1.PlacementStatus.problem:type_name -> loco.agent.v1.ProblemReport
-	36, // 20: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
+	37, // 20: loco.agent.v1.PlacementStatus.healthy_at:type_name -> google.protobuf.Timestamp
 	17, // 21: loco.agent.v1.PlacementStatus.stopped:type_name -> loco.agent.v1.StoppedRevision
 	12, // 22: loco.agent.v1.PlacementStatus.job:type_name -> loco.agent.v1.JobPlacementStatus
-	39, // 23: loco.agent.v1.PlacementStatus.volume_backups:type_name -> loco.deployment.v1.VolumeBackups
-	36, // 24: loco.agent.v1.JobPlacementStatus.next_run_at:type_name -> google.protobuf.Timestamp
-	36, // 25: loco.agent.v1.JobRunReport.scheduled_at:type_name -> google.protobuf.Timestamp
-	40, // 26: loco.agent.v1.JobRunReport.outcome:type_name -> loco.deployment.v1.JobRunOutcome
-	36, // 27: loco.agent.v1.JobRunReport.started_at:type_name -> google.protobuf.Timestamp
-	36, // 28: loco.agent.v1.JobRunReport.finished_at:type_name -> google.protobuf.Timestamp
+	40, // 23: loco.agent.v1.PlacementStatus.volume_backups:type_name -> loco.deployment.v1.VolumeBackups
+	37, // 24: loco.agent.v1.JobPlacementStatus.next_run_at:type_name -> google.protobuf.Timestamp
+	37, // 25: loco.agent.v1.JobRunReport.scheduled_at:type_name -> google.protobuf.Timestamp
+	41, // 26: loco.agent.v1.JobRunReport.outcome:type_name -> loco.deployment.v1.JobRunOutcome
+	37, // 27: loco.agent.v1.JobRunReport.started_at:type_name -> google.protobuf.Timestamp
+	37, // 28: loco.agent.v1.JobRunReport.finished_at:type_name -> google.protobuf.Timestamp
 	14, // 29: loco.agent.v1.JobRunReport.attempts:type_name -> loco.agent.v1.JobRunAttemptReport
-	41, // 30: loco.agent.v1.JobRunReport.trigger:type_name -> loco.deployment.v1.JobRunTrigger
-	36, // 31: loco.agent.v1.JobRunAttemptReport.started_at:type_name -> google.protobuf.Timestamp
-	36, // 32: loco.agent.v1.JobRunAttemptReport.finished_at:type_name -> google.protobuf.Timestamp
+	42, // 30: loco.agent.v1.JobRunReport.trigger:type_name -> loco.deployment.v1.JobRunTrigger
+	37, // 31: loco.agent.v1.JobRunAttemptReport.started_at:type_name -> google.protobuf.Timestamp
+	37, // 32: loco.agent.v1.JobRunAttemptReport.finished_at:type_name -> google.protobuf.Timestamp
 	16, // 33: loco.agent.v1.JobMissedReport.ticks:type_name -> loco.agent.v1.JobMissedTick
-	36, // 34: loco.agent.v1.JobMissedTick.scheduled_at:type_name -> google.protobuf.Timestamp
-	42, // 35: loco.agent.v1.JobMissedTick.reason:type_name -> loco.deployment.v1.JobMissedReason
+	37, // 34: loco.agent.v1.JobMissedTick.scheduled_at:type_name -> google.protobuf.Timestamp
+	43, // 35: loco.agent.v1.JobMissedTick.reason:type_name -> loco.deployment.v1.JobMissedReason
 	1,  // 36: loco.agent.v1.StoppedRevision.reason:type_name -> loco.agent.v1.StopReason
-	43, // 37: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
-	36, // 38: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
-	36, // 39: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
-	44, // 40: loco.agent.v1.ProblemReport.facts:type_name -> loco.deployment.v1.ProblemFacts
-	23, // 41: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
-	25, // 42: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
-	26, // 43: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
-	27, // 44: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
-	20, // 45: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
-	21, // 46: loco.agent.v1.SyncResponse.job_run_ack:type_name -> loco.agent.v1.JobRunAck
-	22, // 47: loco.agent.v1.SyncResponse.job_missed_ack:type_name -> loco.agent.v1.JobMissedAck
-	32, // 48: loco.agent.v1.KeepWorkspaces.environments:type_name -> loco.agent.v1.KeepWorkspaces.Environment
-	40, // 49: loco.agent.v1.JobRunAck.outcome:type_name -> loco.deployment.v1.JobRunOutcome
-	16, // 50: loco.agent.v1.JobMissedAck.ticks:type_name -> loco.agent.v1.JobMissedTick
-	24, // 51: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
-	33, // 52: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
-	29, // 53: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
-	31, // 54: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
-	34, // 55: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
-	30, // 56: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
-	36, // 57: loco.agent.v1.NodeRoom.ready_since:type_name -> google.protobuf.Timestamp
-	2,  // 58: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
-	5,  // 59: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
-	4,  // 60: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
-	19, // 61: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
-	60, // [60:62] is the sub-list for method output_type
-	58, // [58:60] is the sub-list for method input_type
-	58, // [58:58] is the sub-list for extension type_name
-	58, // [58:58] is the sub-list for extension extendee
-	0,  // [0:58] is the sub-list for field type_name
+	44, // 37: loco.agent.v1.StoppedRevision.last_restart:type_name -> loco.deployment.v1.ReplicaRestart
+	37, // 38: loco.agent.v1.StoppedRevision.at:type_name -> google.protobuf.Timestamp
+	37, // 39: loco.agent.v1.ProblemReport.since:type_name -> google.protobuf.Timestamp
+	45, // 40: loco.agent.v1.ProblemReport.facts:type_name -> loco.deployment.v1.ProblemFacts
+	24, // 41: loco.agent.v1.SyncResponse.apply:type_name -> loco.agent.v1.Apply
+	26, // 42: loco.agent.v1.SyncResponse.delete:type_name -> loco.agent.v1.Delete
+	27, // 43: loco.agent.v1.SyncResponse.start_build:type_name -> loco.agent.v1.StartBuild
+	28, // 44: loco.agent.v1.SyncResponse.cancel_build:type_name -> loco.agent.v1.CancelBuild
+	21, // 45: loco.agent.v1.SyncResponse.keep_workspaces:type_name -> loco.agent.v1.KeepWorkspaces
+	22, // 46: loco.agent.v1.SyncResponse.job_run_ack:type_name -> loco.agent.v1.JobRunAck
+	23, // 47: loco.agent.v1.SyncResponse.job_missed_ack:type_name -> loco.agent.v1.JobMissedAck
+	20, // 48: loco.agent.v1.SyncResponse.heartbeat_ack:type_name -> loco.agent.v1.HeartbeatAck
+	33, // 49: loco.agent.v1.KeepWorkspaces.environments:type_name -> loco.agent.v1.KeepWorkspaces.Environment
+	41, // 50: loco.agent.v1.JobRunAck.outcome:type_name -> loco.deployment.v1.JobRunOutcome
+	16, // 51: loco.agent.v1.JobMissedAck.ticks:type_name -> loco.agent.v1.JobMissedTick
+	25, // 52: loco.agent.v1.Apply.env_secret:type_name -> loco.agent.v1.EnvSecret
+	34, // 53: loco.agent.v1.EnvSecret.data:type_name -> loco.agent.v1.EnvSecret.DataEntry
+	30, // 54: loco.agent.v1.Heartbeat.capacity:type_name -> loco.agent.v1.AgentCapacity
+	32, // 55: loco.agent.v1.Heartbeat.health:type_name -> loco.agent.v1.AgentHealth
+	35, // 56: loco.agent.v1.Heartbeat.role:type_name -> loco.cluster.v1.ClusterRole
+	31, // 57: loco.agent.v1.AgentCapacity.nodes:type_name -> loco.agent.v1.NodeRoom
+	37, // 58: loco.agent.v1.NodeRoom.ready_since:type_name -> google.protobuf.Timestamp
+	2,  // 59: loco.agent.v1.AgentService.Register:input_type -> loco.agent.v1.RegisterRequest
+	5,  // 60: loco.agent.v1.AgentService.Sync:input_type -> loco.agent.v1.SyncRequest
+	4,  // 61: loco.agent.v1.AgentService.Register:output_type -> loco.agent.v1.RegisterResponse
+	19, // 62: loco.agent.v1.AgentService.Sync:output_type -> loco.agent.v1.SyncResponse
+	61, // [61:63] is the sub-list for method output_type
+	59, // [59:61] is the sub-list for method input_type
+	59, // [59:59] is the sub-list for extension type_name
+	59, // [59:59] is the sub-list for extension extendee
+	0,  // [0:59] is the sub-list for field type_name
 }
 
 func init() { file_loco_agent_v1_agent_proto_init() }
@@ -3344,16 +3404,17 @@ func file_loco_agent_v1_agent_proto_init() {
 		(*SyncResponse_KeepWorkspaces)(nil),
 		(*SyncResponse_JobRunAck)(nil),
 		(*SyncResponse_JobMissedAck)(nil),
+		(*SyncResponse_HeartbeatAck)(nil),
 	}
-	file_loco_agent_v1_agent_proto_msgTypes[24].OneofWrappers = []any{}
-	file_loco_agent_v1_agent_proto_msgTypes[26].OneofWrappers = []any{}
+	file_loco_agent_v1_agent_proto_msgTypes[25].OneofWrappers = []any{}
+	file_loco_agent_v1_agent_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_loco_agent_v1_agent_proto_rawDesc), len(file_loco_agent_v1_agent_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   32,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

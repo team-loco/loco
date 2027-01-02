@@ -43,7 +43,7 @@ func TestPermanentApplyFailuresWaitBeforeAnotherInventorySendsThem(t *testing.T)
 	}
 	var sent int
 	count := func(_ *agentv1.SyncResponse) error { sent++; return nil }
-	session := newSyncSession(server, f.clusterID, skipKeptWorkspaces(count))
+	session := newSyncSession(server, f.clusterID, skipAnswers(count))
 	inventory := &agentv1.Inventory{}
 	if err := session.reconcileInventory(t.Context(), inventory); err != nil {
 		t.Fatal(err)
@@ -116,7 +116,7 @@ func TestCurrentInventoryRecoversDuringApplyBackoff(t *testing.T) {
 		f.clusterID,
 		&agentv1.Applied{PlacementId: placement.ID.String(), Revision: placement.DesiredRevision, Error: "apply error"},
 	)
-	session := newSyncSession(server, f.clusterID, skipKeptWorkspaces(func(_ *agentv1.SyncResponse) error {
+	session := newSyncSession(server, f.clusterID, skipAnswers(func(_ *agentv1.SyncResponse) error {
 		t.Fatal("current inventory must not resend the placement")
 		return nil
 	}))
@@ -178,7 +178,7 @@ func TestPlacementFailsOnceItRunsOutOfApplyAttempts(t *testing.T) {
 	if sent := f.sendPending(t, server); len(sent) != 0 {
 		t.Fatalf("fresh session resent %d failed placements", len(sent))
 	}
-	session := newSyncSession(server, f.clusterID, skipKeptWorkspaces(func(_ *agentv1.SyncResponse) error {
+	session := newSyncSession(server, f.clusterID, skipAnswers(func(_ *agentv1.SyncResponse) error {
 		t.Fatal("inventory resent a failed placement")
 		return nil
 	}))
