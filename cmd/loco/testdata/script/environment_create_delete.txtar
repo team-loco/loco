@@ -44,13 +44,9 @@ stderr '(?i)environment "nope" not found'
 # A refused delete shows the server's reason.
 fakeapi deployed-environment live 2
 ! exec loco env delete live --yes
-stderr '(?s)services,\s+jobs\s+and\s+buckets.*2\s+left'
-fakeapi deployed-environment disks 1
-! exec loco env delete disks --yes
-stderr '(?s)it still holds volumes.*pgdata\s+in\s+disks'
+stderr '(?s)cannot\s+be\s+deleted:\s+2\s+still\s+deployed\s+there'
 exec loco env list
 stdout '^live '
-stdout '^disks '
 
 exec loco env delete --help
 stdout 'secrets'

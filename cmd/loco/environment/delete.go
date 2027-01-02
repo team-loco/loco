@@ -14,9 +14,17 @@ func newDeleteCmd() *cobra.Command {
 		Short: "Delete an environment",
 		Long: `Delete an environment by slug, ID or label. It removes the environment with its secrets,
 domains and the per-environment settings of the workspace's resources. This cannot be undone.
-An environment that still has a service, job, volume or bucket cannot be deleted. Destroy services, jobs
-and buckets with loco resource destroy. Delete volumes with loco volume delete and then loco volume
-delete --now.`,
+An environment cannot be deleted while a service, job or bucket has a deployment in it, or while it
+holds a volume, deleted volumes that can still be restored included.
+
+To remove a service, job or bucket from one environment, take it out of loco.yaml and run
+loco infra apply --env <environment> --confirm-destructive. The other environments keep it until you
+apply that file to them. Removing a bucket deletes its objects in that environment.
+loco resource destroy removes a service, job or bucket from every environment, production included,
+and deletes a bucket's objects in each.
+
+For a volume, detach it, run loco volume delete <volume> --env <environment>, then run the same with
+--now.`,
 		Example: `  loco environment delete staging
   loco env delete staging --yes`,
 		Args: cobra.ExactArgs(1),
