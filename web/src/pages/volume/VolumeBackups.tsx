@@ -42,7 +42,7 @@ const MAX_ROWS = 9;
 /** How close to the list's edge the line to a row that is scrolled away stops. */
 const LINE_INSET_PX = 4;
 const COLUMNS =
-	"grid grid-cols-[minmax(0,1fr)_62px_46px_56px] items-center gap-2 px-3 @min-[420px]:grid-cols-[minmax(0,1fr)_84px_62px_72px] @min-[420px]:gap-2.5";
+	"grid grid-cols-[minmax(0,1fr)_60px_44px_52px] items-center gap-1.5 px-2 @min-[420px]:grid-cols-[minmax(0,1fr)_84px_62px_72px] @min-[420px]:gap-2.5 @min-[420px]:px-3";
 
 function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
 	return formatDateTime(maybeTsMs(backup.createdAt) ?? 0, true, false, pref);
