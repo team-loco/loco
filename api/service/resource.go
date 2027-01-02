@@ -1161,6 +1161,8 @@ type regionRedeploy struct {
 	job     *deploymentv1.JobDeploymentSpec
 	// resolved is the variables the copy runs; nil keeps the source's.
 	resolved *varref.Resolved
+	// building is the versions waiting for a build in the plan's regions that wait on beside the copy.
+	building []liveDeployment
 }
 
 func (r regionRedeploy) platform() string {
@@ -1282,7 +1284,15 @@ func (s *ResourceServer) redeployRegions(
 		if resolveErr != nil {
 			return resolveErr
 		}
-		deploymentID, deployErr := createDeployment(ctx, qtx, &counts, newDeployment{
+		if err = detachBuilding(ctx, qtx, plan.building); err != nil {
+			return err
+		}
+		history := &counts
+		if len(plan.building) > 0 {
+			// Pruning would count a detached version as canceled. Its own copy prunes.
+			history = nil
+		}
+		deploymentID, deployErr := createDeployment(ctx, qtx, history, newDeployment{
 			params: genDb.CreateDeploymentParams{
 				ResourceID:         res.ID,
 				EnvironmentID:      environmentID,
@@ -1301,9 +1311,37 @@ func (s *ResourceServer) redeployRegions(
 		if deployErr != nil {
 			return deployErr
 		}
+		if err = reattachBuilding(ctx, qtx, plan.building); err != nil {
+			return err
+		}
 		created := deploymentCreatedEvent(res, environmentID, deploymentID, regions, genDb.DeploymentTriggerScale)
 		if eventErr := events.Observe(ctx, qtx, created); eventErr != nil {
 			return eventErr
+		}
+	}
+	return nil
+}
+
+// detachBuilding takes versions waiting for a build off their regions and leaves the build running, so
+// placing another version there cancels neither. reattachBuilding puts them back.
+func detachBuilding(ctx context.Context, qtx *genDb.Queries, building []liveDeployment) error {
+	for _, region := range building {
+		if err := qtx.FinishPendingRegion(ctx, genDb.FinishPendingRegionParams{
+			DeploymentID: &region.ID, ClusterID: region.ClusterID,
+			Outcome: genDb.PlacementStatusCanceled, Snapshot: []byte("{}"),
+		}); err != nil {
+			return fmt.Errorf("detach building deployment %s: %w", region.ID, err)
+		}
+	}
+	return nil
+}
+
+func reattachBuilding(ctx context.Context, qtx *genDb.Queries, building []liveDeployment) error {
+	for _, region := range building {
+		if err := qtx.ReserveBuildPlacement(ctx, genDb.ReserveBuildPlacementParams{
+			DeploymentID: region.ID, ClusterID: region.ClusterID, Region: region.Region,
+		}); err != nil {
+			return fmt.Errorf("reattach building deployment %s: %w", region.ID, err)
 		}
 	}
 	return nil

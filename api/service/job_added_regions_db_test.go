@@ -191,14 +191,102 @@ func TestJobSettingsEditKeepsAVersionBuildingInAnotherRegion(t *testing.T) {
 	}
 }
 
-func TestJobScheduleEditReachesWhatRunsWhileANewerVersionBuilds(t *testing.T) {
+func TestJobScheduleEditReachesWhatRunsAndWhatBuilds(t *testing.T) {
+	t.Parallel()
+	for name, addRegion := range map[string]bool{"schedule alone": false, "schedule and a region": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			job := newUndeployedJobFixture(t, testJobSchedule)
+			second := job.addRegionCluster(t)
+			f, buildID := deployRunningThenBuilding(t, job, testRegion, testRegion)
+			running := job.jobSpec(t).Container.Image
+			clusters := []uuid.UUID{job.clusterID}
+
+			job.updateSettings(t, func(spec *resourcev1.JobSpec) {
+				spec.Schedule = testNightlySchedule
+				if addRegion {
+					clusters = append(clusters, second)
+					spec.Regions[statusSecondRegion] = &resourcev1.RegionTarget{
+						Enabled: true, Cpu: testRegionCPU, Memory: testRegionMemory,
+					}
+				}
+			})
+
+			placed := job.jobSpec(t)
+			if placed.Schedule != testNightlySchedule || placed.Container.Image != running {
+				t.Fatalf("the running placement runs %s on %q, want %s on %q",
+					placed.Container.Image, placed.Schedule, running, testNightlySchedule)
+			}
+			if replaced := job.count(t, `SELECT count(*) FROM deployment_regions dr
+JOIN deployments old ON old.id = dr.deployment_id
+JOIN deployments next ON next.id = dr.superseded_by
+WHERE old.resource_id = $1 AND old.status = 'canceled' AND next.status = 'building'
+  AND next.build_id = old.build_id`); replaced != 1 {
+				t.Fatalf("building versions replaced by their copy = %d, want 1", replaced)
+			}
+			job.finishRollouts(t)
+			succeedAndCheck(t, f, buildID, clusters...)
+			for _, cluster := range clusters {
+				if got := job.jobSpecIn(t, cluster).Schedule; got != testNightlySchedule {
+					t.Fatalf("the built version runs on %q, want %q", got, testNightlySchedule)
+				}
+			}
+			job.finishRollouts(t)
+			if live := job.count(t, `SELECT count(*) FROM deployments
+WHERE resource_id = $1 AND status NOT IN ('superseded', 'canceled')`); live != len(clusters) {
+				t.Fatalf("deployments still live = %d, want one in each of %d regions", live, len(clusters))
+			}
+		})
+	}
+}
+
+func TestJobSettingsEditLeavesTheRunningVersionWhenTheBuildFails(t *testing.T) {
 	t.Parallel()
 	job := newUndeployedJobFixture(t, testJobSchedule)
-	deployRunningThenBuilding(t, job, testRegion, testRegion)
+	f, buildID := deployRunningThenBuilding(t, job, testRegion, testRegion)
+	running := job.jobSpec(t).Container.Image
 
 	job.updateSettings(t, func(spec *resourcev1.JobSpec) { spec.Schedule = testNightlySchedule })
+	status := buildStatus(buildID, agentv1.BuildPhase_BUILD_PHASE_FAILED)
+	if err := f.agentServer().recordBuildStatus(f.ctx, f.clusterID, 0, uuid.MustParse(buildID), status); err != nil {
+		t.Fatal(err)
+	}
 
-	if got := job.jobSpec(t).Schedule; got != testNightlySchedule {
-		t.Fatalf("the running placement runs on %q, want %q", got, testNightlySchedule)
+	build, err := f.queries.GetBuildByID(t.Context(), uuid.MustParse(buildID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if build.Status != genDb.BuildStatusFailed {
+		t.Fatalf("the build is %s, want failed", build.Status)
+	}
+	placed := job.jobSpec(t)
+	if placed.Schedule != testNightlySchedule || placed.Container.Image != running {
+		t.Fatalf("the region runs %s on %q, want %s on %q",
+			placed.Container.Image, placed.Schedule, running, testNightlySchedule)
+	}
+}
+
+func TestRemovingAJobRegionStopsTheVersionBuildingForIt(t *testing.T) {
+	t.Parallel()
+	for name, running := range map[string]string{"first version": statusSecondRegion, "newer version": testRegion} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			job := newUndeployedJobFixture(t, testJobSchedule)
+			job.addRegionCluster(t)
+			addJobRegion(t, job)
+			f, buildID := deployRunningThenBuilding(t, job, running, testRegion)
+
+			job.updateSettings(t, func(spec *resourcev1.JobSpec) { delete(spec.GetRegions(), testRegion) })
+			succeedAndCheck(t, f, buildID)
+
+			if placement := job.placement(t, job.clusterID); !placement.DesiredDeleted {
+				t.Fatalf("the removed region runs %s", placement.DesiredSpec)
+			}
+			if live := job.count(t, `SELECT count(*) FROM deployment_regions dr
+JOIN deployments d ON d.id = dr.deployment_id
+WHERE d.resource_id = $1 AND dr.region = '`+testRegion+`' AND dr.status <> 'canceled'`); live != 0 {
+				t.Fatalf("versions still in the removed region = %d, want none", live)
+			}
+		})
 	}
 }
