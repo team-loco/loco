@@ -22,7 +22,7 @@ An install webhook with an empty `eventTypes` receives alerts too. Workspace web
 
 ## How an alert moves
 
-Each rule returns every instance of its condition that holds, one per label set: one per cluster, per pod, per disk or per volume pool. An instance is one alert, identified by the `fingerprint` of its labels.
+Each rule returns every instance of its condition that holds, one per label set: one per cluster, per pod or per disk. An instance is one alert, identified by the `fingerprint` of its labels.
 
 1. The first evaluation that finds the condition makes the alert **pending**. Nothing is sent.
 2. Once the condition has held on every evaluation for `api.alerts.pendingFor` (5 minutes by default), the alert **fires** and the API records `alert.firing`, once. Later evaluations update its value and send nothing.
@@ -50,23 +50,23 @@ When a cluster's telemetry is stale, the firing alerts that read its platform te
 | [`VolumeLost`](#volumelost) | critical | A volume had a disk and the cluster reports none | `cluster` | Agent reports |
 | [`VolumeNotCreated`](#volumenotcreated) | warning | A new volume gets no disk | `cluster` | Agent reports |
 | [`VolumeNotUpdated`](#volumenotupdated) | warning | A volume's disk does not grow or take another change | `cluster` | Agent reports |
-| [`VolumeUnreachable`](#volumeunreachable) | critical | No server can run the service that uses a volume | `cluster` | Agent reports |
+| [`VolumeUnreachable`](#volumeunreachable) | warning | No server can run the service that uses a volume | `cluster` | Agent reports |
 | [`VolumeRestoreFailing`](#volumerestorefailing) | warning | A new volume cannot be filled from a backup | `cluster` | Agent reports |
-| [`VolumeBackupFailing`](#volumebackupfailing) | warning | A volume's last backup failed | `cluster` | Agent reports |
+| [`VolumeBackupFailing`](#volumebackupfailing) | warning | A volume's backup failed, or left temporary disks behind | `cluster` | Agent reports |
 | [`VolumeBackupOverdue`](#volumebackupoverdue) | warning | A volume with files has had no daily backup for two days, and no failure is reported | `cluster` | Agent reports |
 | [`VolumeBackupsOff`](#volumebackupsoff) | warning | A cluster holds volumes and makes no backups | `cluster` | Agent reports |
-| [`VolumePoolNearFull`](#volumepoolnearfull) | critical | The files in a server's volume pool reach `volumePoolPercent` of its size | `cluster`, `server`, `pool` | Agent reports |
-| [`VolumePoolOverpromised`](#volumepooloverpromised) | warning | The sizes of the volumes in a server's pool add up to more than the pool holds outside its reserve | `cluster`, `server`, `pool` | Agent reports |
+| [`VolumePoolNearFull`](#volumepoolnearfull) | critical | The files in a server's volume pool reach `volumePoolPercent` of its size | `cluster` | Agent reports |
+| [`VolumePoolOverpromised`](#volumepooloverpromised) | warning | The sizes of the volumes in a server's pool add up to more than the pool holds outside its reserve | `cluster` | Agent reports |
 | [`BucketNotReady`](#bucketnotready) | warning | A bucket or its keys cannot be set up or changed | `cluster` | Agent reports |
 | [`ObjectStoreDown`](#objectstoredown) | critical | No pod of a cluster's object store is ready, or the store has too few disks to store an object | `cluster` | Platform telemetry |
 | [`ObjectStoreDegraded`](#objectstoredegraded) | warning | A cluster's object store works without some of its pods or disks | `cluster` | Platform telemetry |
 | [`ObjectStoreNearFull`](#objectstorenearfull) | critical | A cluster's object store is `objectStorePercent` full | `cluster` | Platform telemetry |
 
-The ClickHouse and platform telemetry rules run only when the API has a ClickHouse connection. The platform telemetry rules read what Loco's components export with [platform telemetry](platform-telemetry.md) on; without it they find nothing. The lookback is 5 minutes, and 15 minutes for the object store, which reports every 5. A gauge rule compares each series' newest value within it. A counter rule counts a series' growth since its previous sample, taken from at most one lookback before the window; a lower value or a new start time is a restart, and the sample counts whole. A `cluster` label holds the cluster's ID, or `control-plane`.
+The ClickHouse and platform telemetry rules run only when the API has a ClickHouse connection. The platform telemetry rules read what Loco's components export with [platform telemetry](platform-telemetry.md) on; without it they find nothing. The lookback is 5 minutes, and three hours for what the object store reports about itself. A gauge rule compares each series' newest value within it. A counter rule counts a series' growth since its previous sample, taken from at most one lookback before the window; a lower value or a new start time is a restart, and the sample counts whole. A `cluster` label holds the cluster's ID, or `control-plane`.
 
 The ClickHouse user the API reads with needs `SELECT` on `system.metric_log` for `ClickHouseInsertsFailing`. The chart grants it to its built-in reader user; with an external ClickHouse, grant it to the user in `api.clickhouse.existingSecret`.
 
-The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. They leave out volumes that are being deleted and suspended organizations.
+The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. `VolumeBackupsOff` counts up to 100. The two pool alerts give the number of servers and name the worst pool; their value is that pool's share. They leave out volumes that are being deleted and suspended organizations.
 
 ## Volume and bucket alerts
 
@@ -113,11 +113,12 @@ A new volume waits for the files of a backup, and the copy fails. Loco tries aga
 
 ### VolumeBackupFailing
 
-The last backup of a volume failed, and the older backups can still be restored. Loco tries again after an hour or at the next daily time.
+The last backup of a volume failed, or it succeeded and its temporary disk could not be removed. The reason says which. The backups the volume lists can still be restored. Loco tries again after an hour or at the next daily time.
 
 1. Read the reason in the list above.
 2. Check that the cluster reaches the backup bucket, and that the keys in the Secret of `volumes.backups.secretName` still work.
-3. Check the [needs of volume backups](https://github.com/team-loco/loco/blob/main/charts/loco-worker/README.md#volume-backups), such as the snapshot class and free space in the pool.
+3. For a temporary disk, look at the claims, snapshots and jobs left in the namespace `loco-volume-copies`, and find out from their events why the storage driver does not delete them. The volume cannot grow until they are gone.
+4. Check the [needs of volume backups](https://github.com/team-loco/loco/blob/main/charts/loco-worker/README.md#volume-backups), such as the snapshot class and free space in the pool.
 
 ### VolumeBackupOverdue
 
@@ -135,7 +136,7 @@ The cluster holds volumes, and losing a disk loses its files. Set [`volumes.back
 
 Volumes take space from a server's pool as files are written. When the pool is full, every volume on that server fails to write.
 
-1. Add a disk to the pool's volume group and extend the pool on the server the alert names.
+1. Add a disk to the pool's volume group and extend the pool on each server that is nearly full. The alert names the worst one.
 2. Until then, ask the owners of large volumes on that server to delete files they do not need.
 
 ### VolumePoolOverpromised
@@ -164,8 +165,18 @@ Buckets work, and losing another pod or disk can stop uploads. Find the pod that
 
 Uploads fail once the store is full. The share is of the space left for objects after the copies the store keeps.
 
-1. Delete objects, or set expiry rules on buckets.
-2. Grow the disks of the store's volumes, if their storage class can.
+1. Ask the owners of large buckets to delete objects or set expiry rules.
+2. To grow the store, its StorageClass needs `allowVolumeExpansion: true`. Raise the size of every claim of the store, one command per pod and disk:
+
+   ```sh
+   kubectl patch pvc --namespace loco-system data0-loco-object-store-0 --patch '{"spec":{"resources":{"requests":{"storage":"200Gi"}}}}'
+   ```
+
+3. Kubernetes refuses to change the disk size of a StatefulSet. Delete it and leave its pods running, set `objectStore.diskSize` in the worker values to the same size, and upgrade the worker:
+
+   ```sh
+   kubectl delete statefulset --namespace loco-system loco-object-store --cascade=orphan
+   ```
 
 ## Thresholds
 

@@ -12,10 +12,12 @@ import (
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 )
 
-// storeWindow is how old an object store's newest metrics may be: RustFS exports them every five minutes.
-const storeWindow = 15 * time.Minute
+// storeWindow is how old an object store's newest metrics may be: three of the longest interval the worker chart
+// takes for objectStore.metricsIntervalSeconds.
+const storeWindow = 3 * time.Hour
 
-const bytesPerGiB = 1 << 30
+// countedVolumes is how many volumes of a cluster VolumeBackupsOff counts at most.
+const countedVolumes = 100
 
 // The words for what an alert counts.
 const (
@@ -23,7 +25,8 @@ const (
 	kindBucket = "bucket"
 )
 
-// storageRules alert once per cluster on each problem of the storage_problems view, and on volumes without backups.
+// storageRules alert once per cluster on each problem of the storage_problems view, on volumes without backups and
+// on volume pools.
 func (e *Evaluator) storageRules() []rule {
 	problems := []struct {
 		name, severity, problem, kind, cause string
@@ -37,14 +40,14 @@ func (e *Evaluator) storageRules() []rule {
 			kindVolume,
 			"The cluster could not change the disk",
 		},
-		{"VolumeUnreachable", severityCritical, "volume_unreachable", kindVolume, "No server can run the service"},
+		{"VolumeUnreachable", severityWarning, "volume_unreachable", kindVolume, "No server can run the service"},
 		{"VolumeRestoreFailing", severityWarning, "restore_failed", kindVolume, "The restore from a backup failed"},
-		{"VolumeBackupFailing", severityWarning, "backup_failed", kindVolume, "The last backup failed"},
 		{
-			"VolumeBackupOverdue",
-			severityWarning,
-			"backup_overdue",
-			kindVolume,
+			"VolumeBackupFailing", severityWarning, "backup_failed", kindVolume,
+			"A backup failed or left temporary disks behind",
+		},
+		{
+			"VolumeBackupOverdue", severityWarning, "backup_overdue", kindVolume,
 			"The last two days brought no daily backup",
 		},
 		{"BucketNotReady", severityWarning, "bucket_not_ready", kindBucket, "The cluster could not set up the bucket"},
@@ -57,17 +60,17 @@ func (e *Evaluator) storageRules() []rule {
 	)
 	for _, p := range problems {
 		rules = append(rules, rule{name: p.name, severity: p.severity, reported: true,
-			eval: func(ctx context.Context, ev evaluation) ([]sample, error) {
-				rows, err := e.queries.CountStorageProblems(ctx, p.problem)
+			eval: func(_ context.Context, ev evaluation) ([]sample, error) {
+				rows, err := ev.storageProblems()
 				if err != nil {
-					return nil, fmt.Errorf("count storage problems: %w", err)
+					return nil, err
 				}
 				var samples []sample
 				for _, row := range rows {
-					id := row.ClusterID.String()
-					if ev.clusters.silent(id) {
+					if row.Problem != p.problem {
 						continue
 					}
+					id := row.ClusterID.String()
 					samples = append(samples, sample{
 						labels:  map[string]string{labelCluster: id},
 						value:   float64(row.Problems),
@@ -98,85 +101,97 @@ func counted(n int64, noun string) string {
 }
 
 func (e *Evaluator) volumesWithoutBackups(ctx context.Context, ev evaluation) ([]sample, error) {
-	rows, err := e.queries.CountVolumesWithoutBackups(ctx)
+	rows, err := e.queries.CountVolumesWithoutBackups(ctx, countedVolumes)
 	if err != nil {
 		return nil, fmt.Errorf("count volumes without backups: %w", err)
 	}
-	var samples []sample
-	for _, row := range rows {
+	samples := make([]sample, len(rows))
+	for i, row := range rows {
 		id := row.ClusterID.String()
-		if ev.clusters.silent(id) {
-			continue
+		count := counted(row.Volumes, kindVolume)
+		if row.Volumes == countedVolumes {
+			count = "at least " + count
 		}
-		samples = append(samples, sample{
-			labels: map[string]string{labelCluster: id},
-			value:  float64(row.Volumes),
-			summary: fmt.Sprintf("Cluster %s holds %s and makes no backups",
-				ev.clusters.name(id), counted(row.Volumes, kindVolume)),
-		})
+		samples[i] = sample{
+			labels:  map[string]string{labelCluster: id},
+			value:   float64(row.Volumes),
+			summary: fmt.Sprintf("Cluster %s holds %s and makes no backups", ev.clusters.name(id), count),
+		}
 	}
 	return samples, nil
 }
 
 func (e *Evaluator) volumePoolsNearFull(_ context.Context, ev evaluation) ([]sample, error) {
-	return volumePools(ev, func(pool capacity.VolumePool) *sample {
-		used := float64(pool.Used) / float64(pool.Size)
-		if used < share(e.cfg.VolumePoolPercent) {
-			return nil
-		}
-		return &sample{value: used, summary: fmt.Sprintf("is %.0f%% full", used*percent)}
-	})
+	return volumePools(
+		ev,
+		"A volume pool is nearly full",
+		"%.0f%% full",
+		func(pool capacity.VolumePool) (float64, bool) {
+			used := float64(pool.Used) / float64(pool.Size)
+			return used, used >= share(e.cfg.VolumePoolPercent)
+		},
+	)
 }
 
-// volumePoolsOverpromised holds for each pool whose volumes may grow past what it holds outside its reserve.
+// volumePoolsOverpromised holds for each cluster with a pool whose volumes may grow past what it holds outside its
+// reserve.
 func volumePoolsOverpromised(_ context.Context, ev evaluation) ([]sample, error) {
-	return volumePools(ev, func(pool capacity.VolumePool) *sample {
-		holds := pool.Size - pool.Reserve
-		if pool.Promised <= holds {
-			return nil
-		}
-		return &sample{
-			value: float64(pool.Promised) / float64(pool.Size),
-			summary: fmt.Sprintf("has volumes of %d GiB and holds %d GiB for them",
-				pool.Promised/bytesPerGiB, max(holds, 0)/bytesPerGiB),
-		}
-	})
+	return volumePools(ev, "The volumes' sizes exceed the volume pool", "%.0f%% promised",
+		func(pool capacity.VolumePool) (float64, bool) {
+			promised := float64(pool.Promised) / float64(max(pool.Size-pool.Reserve, 1))
+			return promised, promised > 1
+		})
 }
 
-// volumePools returns the sample check finds for each server's pool, with the pool's labels and name. A pool of
-// size 0 has not been made.
-func volumePools(ev evaluation, check func(capacity.VolumePool) *sample) ([]sample, error) {
+// volumePools returns one sample for each cluster with a pool that check finds, with the number of servers and the
+// worst of their pools. A pool of size 0 has not been made.
+func volumePools(
+	ev evaluation,
+	cause, state string,
+	check func(capacity.VolumePool) (float64, bool),
+) ([]sample, error) {
 	var samples []sample
 	for _, row := range ev.clusters.rows {
-		if row.RemovedAt != nil || row.SilentSince != nil || len(row.VolumePools) == 0 {
+		if row.RemovedAt != nil || len(row.VolumePools) == 0 {
 			continue
 		}
 		var pools []capacity.VolumePool
 		if err := json.Unmarshal(row.VolumePools, &pools); err != nil {
 			return nil, fmt.Errorf("decode volume pools of cluster %s: %w", row.ID, err)
 		}
+		servers := map[string]bool{}
+		var worst capacity.VolumePool
+		var highest float64
 		for _, pool := range pools {
 			if pool.Size == 0 {
 				continue
 			}
-			found := check(pool)
-			if found == nil {
+			value, found := check(pool)
+			if !found {
 				continue
 			}
-			found.labels = map[string]string{
-				labelCluster: row.ID.String(), labelServer: pool.Server, labelPool: pool.Name,
+			servers[pool.Server] = true
+			if value > highest {
+				worst, highest = pool, value
 			}
-			found.summary = fmt.Sprintf("Volume pool %s on server %s in cluster %s %s",
-				pool.Name, pool.Server, ev.clusters.name(row.ID.String()), found.summary)
-			samples = append(samples, *found)
 		}
+		if len(servers) == 0 {
+			continue
+		}
+		samples = append(samples, sample{
+			labels: map[string]string{labelCluster: row.ID.String()},
+			value:  highest,
+			summary: fmt.Sprintf("%s on %s in cluster %s; the worst is %s on %s, "+state, cause,
+				counted(int64(len(servers)), "server"), ev.clusters.name(row.ID.String()), worst.Name, worst.Server,
+				highest*percent),
+		})
 	}
 	return samples, nil
 }
 
 // objectStoresDown holds for each object store without a ready pod, or that reports it can store nothing.
-func (e *Evaluator) objectStoresDown(ctx context.Context, ev evaluation) ([]sample, error) {
-	return e.objectStores(ctx, ev, func(store chClient.ObjectStore, cluster string) *sample {
+func (*Evaluator) objectStoresDown(_ context.Context, ev evaluation) ([]sample, error) {
+	return objectStores(ev, func(store chClient.ObjectStore, cluster string) *sample {
 		if !store.Down() {
 			return nil
 		}
@@ -189,8 +204,8 @@ func (e *Evaluator) objectStoresDown(ctx context.Context, ev evaluation) ([]samp
 }
 
 // objectStoresDegraded holds for each object store that works without some of its pods or disks.
-func (e *Evaluator) objectStoresDegraded(ctx context.Context, ev evaluation) ([]sample, error) {
-	return e.objectStores(ctx, ev, func(store chClient.ObjectStore, cluster string) *sample {
+func (*Evaluator) objectStoresDegraded(_ context.Context, ev evaluation) ([]sample, error) {
+	return objectStores(ev, func(store chClient.ObjectStore, cluster string) *sample {
 		missing := store.ReadyPods < store.DesiredPods || store.OfflineDisks > 0
 		if store.Down() || !missing {
 			return nil
@@ -203,10 +218,11 @@ func (e *Evaluator) objectStoresDegraded(ctx context.Context, ev evaluation) ([]
 	})
 }
 
-func (e *Evaluator) objectStoresNearFull(ctx context.Context, ev evaluation) ([]sample, error) {
-	return e.objectStores(ctx, ev, func(store chClient.ObjectStore, cluster string) *sample {
-		if store.SizeBytes == 0 {
-			return nil
+// objectStoresNearFull cannot tell for a store that is down or has not measured its size.
+func (e *Evaluator) objectStoresNearFull(_ context.Context, ev evaluation) ([]sample, error) {
+	return objectStores(ev, func(store chClient.ObjectStore, cluster string) *sample {
+		if store.Down() || store.SizeBytes == 0 {
+			return &sample{unknown: true}
 		}
 		used := float64(store.UsedBytes) / float64(store.SizeBytes)
 		if used < share(e.cfg.ObjectStorePercent) {
@@ -220,12 +236,8 @@ func (e *Evaluator) objectStoresNearFull(ctx context.Context, ev evaluation) ([]
 }
 
 // objectStores returns the sample check finds for each cluster's object store, with the cluster as its label.
-func (e *Evaluator) objectStores(
-	ctx context.Context,
-	ev evaluation,
-	check func(store chClient.ObjectStore, cluster string) *sample,
-) ([]sample, error) {
-	stores, err := e.clickhouse.ObjectStores(ctx, ev.now.Add(-storeWindow))
+func objectStores(ev evaluation, check func(store chClient.ObjectStore, cluster string) *sample) ([]sample, error) {
+	stores, err := ev.objectStores()
 	if err != nil {
 		return nil, err
 	}

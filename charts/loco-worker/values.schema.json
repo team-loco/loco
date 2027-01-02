@@ -934,6 +934,7 @@
         },
         "metricsIntervalSeconds": {
           "type": "integer",
+          "maximum": 3600,
           "minimum": 1
         },
         "nodes": {

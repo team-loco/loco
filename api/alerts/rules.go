@@ -19,8 +19,6 @@ const (
 	labelPod      = "pod"
 	labelResource = "resource"
 	labelDisk     = "disk"
-	labelServer   = "server"
-	labelPool     = "pool"
 
 	telemetryStale = "TelemetryStale"
 	// staleFleet is how many stale clusters make one fleet-wide TelemetryStale alert instead of one per cluster.

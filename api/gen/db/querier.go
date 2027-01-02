@@ -84,12 +84,13 @@ type Querier interface {
 	CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
 	CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error)
-	// The volumes and buckets of each cluster that have the problem, and the names of two of them.
-	CountStorageProblems(ctx context.Context, problem string) ([]CountStorageProblemsRow, error)
+	// The volumes and buckets of each cluster that have each problem, and the names of two of them.
+	CountStorageProblems(ctx context.Context) ([]CountStorageProblemsRow, error)
 	CountUnfinishedManualJobRuns(ctx context.Context, arg CountUnfinishedManualJobRunsParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
-	// The volumes with a disk on each cluster that makes no backups.
-	CountVolumesWithoutBackups(ctx context.Context) ([]CountVolumesWithoutBackupsRow, error)
+	// The volumes with a disk on each cluster that makes no backups, counted up to max_volumes. Volumes that are being
+	// deleted and suspended organizations do not count.
+	CountVolumesWithoutBackups(ctx context.Context, maxVolumes int32) ([]CountVolumesWithoutBackupsRow, error)
 	CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (CountWebhookDeliveriesRow, error)
 	CountWorkspaceContents(ctx context.Context, workspaceIds []uuid.UUID) ([]CountWorkspaceContentsRow, error)
 	CountWorkspaceEnvironments(ctx context.Context, workspaceID uuid.UUID) (int64, error)

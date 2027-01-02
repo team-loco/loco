@@ -32,30 +32,31 @@ type ObjectStore struct {
 
 // Down reports whether the store has no ready pod or cannot store an object.
 func (s ObjectStore) Down() bool {
-	return s.DesiredPods > 0 && s.ReadyPods == 0 || s.Unwritable
+	stopped := s.DesiredPods > 0 && s.ReadyPods == 0
+	return stopped || s.Unwritable
 }
 
-// ObjectStores reads each cluster's object store from the newest metrics since since. Every pod reports the whole
-// store: the size is the newest pod's, and the offline disks are the most any pod misses.
-func (c *Client) ObjectStores(ctx context.Context, since time.Time) (map[string]ObjectStore, error) {
+// ObjectStores reads each cluster's object store: its pods from the newest metrics since podsSince, and the rest
+// from the store's own newest metrics since storeSince. Every pod reports the whole store, so the newest sample of
+// any pod counts.
+func (c *Client) ObjectStores(ctx context.Context, podsSince, storeSince time.Time) (map[string]ObjectStore, error) {
 	b := &positionalBinder{}
-	samples := systemSamples(b, since, storeSize, storeFree, storeOfflineDisks, storeWritable, storeDesiredPods,
-		storeReadyPods)
+	store := systemSamples(b, storeSince, storeSize, storeFree, storeOfflineDisks, storeWritable)
+	pods := systemSamples(b, podsSince, storeDesiredPods, storeReadyPods)
 	query := fmt.Sprintf(`SELECT ClusterId,
- toInt64(argMaxIf(Newest, (At, Replica), MetricName = '%[1]s')) AS Size,
- Size - toInt64(argMaxIf(Newest, (At, Replica), MetricName = '%[2]s')) AS Used,
+ toInt64(anyIf(Newest, MetricName = '%[1]s')) AS Size,
+ Size - toInt64(anyIf(Newest, MetricName = '%[2]s')) AS Used,
  maxIf(At, MetricName = '%[1]s'),
- toInt64(maxIf(Newest, MetricName = '%[3]s')),
- toInt64(maxIf(Newest, MetricName = '%[5]s')), toInt64(maxIf(Newest, MetricName = '%[6]s')),
+ toInt64(anyIf(Newest, MetricName = '%[3]s')),
+ toInt64(anyIf(Newest, MetricName = '%[5]s')), toInt64(anyIf(Newest, MetricName = '%[6]s')),
  countIf(MetricName = '%[4]s' AND Newest = 0) > 0
- FROM (SELECT ClusterId, Replica, MetricName, argMax(Value, TimeUnix) AS Newest, max(TimeUnix) AS At
- FROM otel_metrics_gauge WHERE %[7]s
- AND (NOT startsWith(MetricName, 'k8s.') OR ResourceAttributes['k8s.statefulset.name'] = '%[8]s')
- GROUP BY ClusterId, Replica, MetricName, cityHash64(mapSort(Attributes)))
+ FROM (SELECT ClusterId, MetricName, argMax(Value, TimeUnix) AS Newest, max(TimeUnix) AS At
+ FROM otel_metrics_gauge WHERE (%[7]s) OR (%[8]s AND ResourceAttributes['k8s.statefulset.name'] = '%[9]s')
+ GROUP BY ClusterId, MetricName, cityHash64(mapSort(Attributes)))
  GROUP BY ClusterId
- SETTINGS max_execution_time = %[9]d`,
+ SETTINGS max_execution_time = %[10]d`,
 		storeSize, storeFree, storeOfflineDisks, storeWritable, storeDesiredPods, storeReadyPods,
-		samples, storeStatefulSet, c.timeoutSeconds())
+		store, pods, storeStatefulSet, c.timeoutSeconds())
 	rows, err := c.query(ctx, "ObjectStores", query, b.args...)
 	if err != nil {
 		return nil, fmt.Errorf("query object stores: %w", err)

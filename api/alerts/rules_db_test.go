@@ -84,7 +84,7 @@ func (e *Evaluator) staleSamples(t *testing.T, now time.Time) []sample {
 	if err != nil {
 		t.Fatal(err)
 	}
-	samples, err := e.telemetryStale(t.Context(), evaluation{now: now, clusters: clusters})
+	samples, err := e.telemetryStale(t.Context(), e.evaluation(t.Context(), now, clusters))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func evaluateRule(t *testing.T, e *Evaluator, name string, now time.Time) []samp
 	}
 	for _, r := range e.ruleList() {
 		if r.name == name {
-			samples, err := r.eval(t.Context(), evaluation{now: now, clusters: clusters})
+			samples, err := r.eval(t.Context(), e.evaluation(t.Context(), now, clusters))
 			if err != nil {
 				t.Fatal(err)
 			}

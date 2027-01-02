@@ -24,7 +24,10 @@ ALTER TABLE volume_backups
 
 UPDATE volume_backups SET
     failing_since = (report->'failure'->>'failedAt')::timestamptz,
-    last_daily_backup_at = (report->'backups'->-1->>'createdAt')::timestamptz;
+    last_daily_backup_at = (
+        SELECT max((backup->>'createdAt')::timestamptz) FROM jsonb_array_elements(report->'backups') backup
+        WHERE NOT COALESCE((backup->>'manual')::boolean, false)
+    );
 
 -- Since when the cluster makes backups of its volumes, NULL while it makes none.
 ALTER TABLE clusters ADD COLUMN volume_backups_since TIMESTAMPTZ;
@@ -51,8 +54,7 @@ SELECT found.*, r.name, r.type AS kind, w.org_id, r.workspace_id
 FROM (
     SELECT CASE
                WHEN r.type = 'bucket' THEN 'bucket_not_ready'
-               WHEN p.volume_size_gib IS NULL AND p.volume_disk_since IS NOT NULL
-                   AND p.problem_reason = 'volume_not_ready' THEN 'volume_lost'
+               WHEN disk.gone AND p.problem_reason = 'volume_not_ready' THEN 'volume_lost'
                WHEN p.volume_disk_since IS NOT NULL THEN 'volume_not_updated'
                WHEN re.spec ? 'restoreFrom' THEN 'restore_failed'
                ELSE 'volume_not_created'
@@ -61,6 +63,8 @@ FROM (
     FROM placements p
     JOIN resources r ON r.id = p.resource_id AND r.type IN ('volume', 'bucket')
     JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
+    -- A volume that had a disk and reports no size has lost it.
+    CROSS JOIN LATERAL (SELECT p.volume_disk_since IS NOT NULL AND p.volume_size_gib IS NULL AS gone) disk
     WHERE (p.problem_reason <> '' OR p.apply_failed) AND NOT p.desired_deleted
     UNION ALL
     -- A service that no server can run with its volume.

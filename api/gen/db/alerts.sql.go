@@ -13,21 +13,22 @@ import (
 )
 
 const countStorageProblems = `-- name: CountStorageProblems :many
-SELECT cluster_id, count(*) AS problems, ((array_agg(name ORDER BY since, resource_id))[1:2])::text[] AS examples
+SELECT problem::text AS problem, cluster_id, count(*) AS problems,
+       ((array_agg(name ORDER BY since, resource_id))[1:2])::text[] AS examples
 FROM storage_problems
-WHERE problem = $1::text
-GROUP BY cluster_id
+GROUP BY problem, cluster_id
 `
 
 type CountStorageProblemsRow struct {
+	Problem   string    `json:"problem"`
 	ClusterID uuid.UUID `json:"clusterId"`
 	Problems  int64     `json:"problems"`
 	Examples  []string  `json:"examples"`
 }
 
-// The volumes and buckets of each cluster that have the problem, and the names of two of them.
-func (q *Queries) CountStorageProblems(ctx context.Context, problem string) ([]CountStorageProblemsRow, error) {
-	rows, err := q.db.Query(ctx, countStorageProblems, problem)
+// The volumes and buckets of each cluster that have each problem, and the names of two of them.
+func (q *Queries) CountStorageProblems(ctx context.Context) ([]CountStorageProblemsRow, error) {
+	rows, err := q.db.Query(ctx, countStorageProblems)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +36,12 @@ func (q *Queries) CountStorageProblems(ctx context.Context, problem string) ([]C
 	var items []CountStorageProblemsRow
 	for rows.Next() {
 		var i CountStorageProblemsRow
-		if err := rows.Scan(&i.ClusterID, &i.Problems, &i.Examples); err != nil {
+		if err := rows.Scan(
+			&i.Problem,
+			&i.ClusterID,
+			&i.Problems,
+			&i.Examples,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -49,7 +55,16 @@ func (q *Queries) CountStorageProblems(ctx context.Context, problem string) ([]C
 const countVolumesWithoutBackups = `-- name: CountVolumesWithoutBackups :many
 SELECT c.id AS cluster_id, count(*) AS volumes
 FROM clusters c
-JOIN placements p ON p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
+CROSS JOIN LATERAL (
+    SELECT 1
+    FROM placements p
+    JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
+        AND re.volume_delete_after IS NULL
+    JOIN workspaces w ON w.id = re.workspace_id
+    JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
+    WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
+    LIMIT $1
+) v
 WHERE NOT c.volume_backups AND c.removed_at IS NULL
 GROUP BY c.id
 `
@@ -59,9 +74,10 @@ type CountVolumesWithoutBackupsRow struct {
 	Volumes   int64     `json:"volumes"`
 }
 
-// The volumes with a disk on each cluster that makes no backups.
-func (q *Queries) CountVolumesWithoutBackups(ctx context.Context) ([]CountVolumesWithoutBackupsRow, error) {
-	rows, err := q.db.Query(ctx, countVolumesWithoutBackups)
+// The volumes with a disk on each cluster that makes no backups, counted up to max_volumes. Volumes that are being
+// deleted and suspended organizations do not count.
+func (q *Queries) CountVolumesWithoutBackups(ctx context.Context, maxVolumes int32) ([]CountVolumesWithoutBackupsRow, error) {
+	rows, err := q.db.Query(ctx, countVolumesWithoutBackups, maxVolumes)
 	if err != nil {
 		return nil, err
 	}

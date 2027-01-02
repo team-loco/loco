@@ -63,12 +63,37 @@ type sample struct {
 	labels  map[string]string
 	value   float64
 	summary string
+	// unknown marks an instance whose condition nothing tells: a firing alert stays, and none starts.
+	unknown bool
 }
 
 // evaluation is what every rule of one evaluation reads: its time and the registered clusters.
 type evaluation struct {
 	now      time.Time
 	clusters clusterSet
+	// storageProblems and objectStores read once, for the first rule that asks.
+	storageProblems func() ([]genDb.CountStorageProblemsRow, error)
+	objectStores    func() (map[string]chClient.ObjectStore, error)
+}
+
+func (e *Evaluator) evaluation(ctx context.Context, now time.Time, clusters clusterSet) evaluation {
+	return evaluation{
+		now: now, clusters: clusters,
+		storageProblems: sync.OnceValues(func() ([]genDb.CountStorageProblemsRow, error) {
+			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "counting storage problems")
+			defer cancel()
+			rows, err := e.queries.CountStorageProblems(queryCtx)
+			if err != nil {
+				return nil, fmt.Errorf("count storage problems: %w", err)
+			}
+			return rows, nil
+		}),
+		objectStores: sync.OnceValues(func() (map[string]chClient.ObjectStore, error) {
+			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "reading object stores")
+			defer cancel()
+			return e.clickhouse.ObjectStores(queryCtx, now.Add(-lookback), now.Add(-storeWindow))
+		}),
+	}
 }
 
 // rule is a condition the evaluator checks; eval returns every instance of it that holds.
@@ -120,7 +145,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	results := e.evaluate(ctx, evaluation{now: now, clusters: clusters})
+	results := e.evaluate(ctx, e.evaluation(ctx, now, clusters))
 	applyCtx, cancel := contextcause.WithTimeout(
 		context.WithoutCancel(ctx),
 		applyTimeout,
@@ -174,7 +199,7 @@ func (e *Evaluator) apply(
 	now time.Time,
 ) error {
 	holding := map[string]genDb.ObserveAlertParams{}
-	kept := map[string]bool{}
+	kept, unknown := map[string]bool{}, map[string]bool{}
 	rules := map[string]rule{}
 	for _, r := range results {
 		rules[r.rule.name] = r.rule
@@ -183,9 +208,16 @@ func (e *Evaluator) apply(
 			continue
 		}
 		for _, s := range r.samples {
+			if r.rule.reported && clusters.silent(s.labels[labelCluster]) {
+				continue
+			}
 			labels := map[string]string{LabelName: r.rule.name, LabelSeverity: r.rule.severity}
 			maps.Copy(labels, s.labels)
 			fp := fingerprint(labels)
+			if s.unknown {
+				unknown[fp] = true
+				continue
+			}
 			holding[fp] = genDb.ObserveAlertParams{
 				Fingerprint: fp, Labels: labels, Value: s.value, Summary: s.summary, Now: now,
 			}
@@ -201,8 +233,9 @@ func (e *Evaluator) apply(
 		_, holds := holding[row.Fingerprint]
 		cluster := row.Labels[labelCluster]
 		unheard := rules[name].telemetry && stale.covers(cluster) || rules[name].reported && clusters.silent(cluster)
-		// A firing alert stays while its rule failed or its cluster is not heard from; a pending one ends.
-		held := row.FiredAt != nil && (kept[name] || unheard)
+		undecided := kept[name] || unheard || unknown[row.Fingerprint]
+		// A firing alert stays while nothing tells whether its condition holds; a pending one ends.
+		held := row.FiredAt != nil && undecided
 		if holds || held {
 			continue
 		}

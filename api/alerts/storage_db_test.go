@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"maps"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -241,25 +242,81 @@ func TestAStorageAlertStaysWhileItsClusterIsSilent(t *testing.T) {
 	f.assertDelivered(t, "alert.firing", "alert.resolved")
 }
 
-func TestVolumePoolAlertsPerServer(t *testing.T) {
+func TestVolumePoolAlertsNameTheWorstServer(t *testing.T) {
 	f := newFixture(t)
 	e := f.evaluator()
 	e.cfg.VolumePoolPercent = 80
-	cluster := registerClusters(t, f, 1)[0]
-	f.exec(t, `INSERT INTO cluster_heartbeats (cluster_id, last_heartbeat, health_status, volume_pools)
-		VALUES ($1, now(), 'healthy', $2)`, cluster, `[
-		{"server": "full", "name": "data/pool", "size": 100, "used": 80, "promised": 90, "reserve": 10},
-		{"server": "below", "name": "data/pool", "size": 100, "used": 79, "promised": 90, "reserve": 10},
-		{"server": "promised", "name": "data/pool", "size": 100, "used": 0, "promised": 91, "reserve": 10},
-		{"server": "unmade", "name": "data/pool", "size": 0, "used": 0, "promised": 5, "reserve": 0}]`)
-	for rule, server := range map[string]string{"VolumePoolNearFull": "full", "VolumePoolOverpromised": "promised"} {
+	clusters := registerClusters(t, f, 2)
+	for i, pools := range []string{
+		`[{"server": "full", "name": "data/pool", "size": 100, "used": 80, "promised": 90, "reserve": 10},
+		{"server": "fuller", "name": "data/pool", "size": 100, "used": 91, "promised": 99, "reserve": 10},
+		{"server": "promised", "name": "data/pool", "size": 100, "used": 0, "promised": 135, "reserve": 10},
+		{"server": "unmade", "name": "data/pool", "size": 0, "used": 0, "promised": 5, "reserve": 0}]`,
+		`[{"server": "below", "name": "data/pool", "size": 100, "used": 79, "promised": 90, "reserve": 10}]`,
+	} {
+		f.exec(t, `INSERT INTO cluster_heartbeats (cluster_id, last_heartbeat, health_status, volume_pools)
+			VALUES ($1, now(), 'healthy', $2)`, clusters[i], pools)
+	}
+	for rule, want := range map[string]struct {
+		value float64
+		worst string
+	}{
+		"VolumePoolNearFull":     {0.91, "data/pool on fuller, 91% full"},
+		"VolumePoolOverpromised": {1.5, "data/pool on promised, 150% promised"},
+	} {
 		samples := evaluateRule(t, e, rule, time.Now())
-		if len(samples) != 1 || samples[0].labels[labelServer] != server ||
-			samples[0].labels[labelPool] != "data/pool" ||
-			samples[0].labels[labelCluster] != cluster {
-			t.Errorf("%s = %+v, want the pool of server %s", rule, samples, server)
+		if len(samples) != 1 || samples[0].labels[labelCluster] != clusters[0] || samples[0].value != want.value {
+			t.Fatalf("%s = %+v, want one sample of %v for cluster %s", rule, samples, want.value, clusters[0])
+		}
+		summary := samples[0].summary
+		if !strings.Contains(summary, "2 servers") || !strings.HasSuffix(summary, want.worst) {
+			t.Errorf("summary = %q, want 2 servers and %q", summary, want.worst)
 		}
 	}
+}
+
+func TestVolumesWithoutBackupsLeaveOutWhatNobodyCanFix(t *testing.T) {
+	f := newFixture(t)
+	e := f.evaluator()
+	cluster := registerClusters(t, f, 1)[0]
+	o := f.tenant(t, cluster)
+	o.add(t, "kept", kindVolume, healthyDisk)
+	deleted := o.add(t, "deleted", kindVolume, healthyDisk)
+	f.exec(t, "UPDATE resource_environments SET volume_delete_after = now() WHERE resource_id = $1", deleted)
+	suspended := f.tenant(t, cluster)
+	suspended.add(t, "unpaid", kindVolume, healthyDisk)
+	f.exec(t, "UPDATE organizations SET suspended_at = now(), suspension_reason = 'unpaid' WHERE id = $1",
+		suspended.org)
+	wantOnly(t, evaluateRule(t, e, "VolumeBackupsOff", time.Now()), cluster, "1 volume")
+}
+
+func TestAFullObjectStoreThatGoesDownStaysNearFull(t *testing.T) {
+	f := newFixture(t)
+	e := withClickHouse(t, f)
+	e.cfg.ObjectStorePercent = 80
+	e.rules = slices.DeleteFunc(e.ruleList(), func(r rule) bool { return r.name != ruleStoreNearFull })
+	cluster := registerClusters(t, f, 1)[0]
+	start := time.Now().UTC().Truncate(time.Second).Add(-time.Hour)
+	step := func(steps int, ready, free float64) {
+		at := start.Add(time.Duration(steps) * testPendingFor)
+		storeObjectStore(t, e, cluster, at, map[string]float64{
+			metricDesiredPods: 2, metricReadyPods: ready,
+			metricStoreSize: 100, metricStoreFree: free,
+		})
+		if err := e.Evaluate(t.Context(), at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	step(0, 2, 10)
+	step(1, 2, 10)
+	f.assertDelivered(t, "alert.firing")
+	step(2, 0, 90)
+	step(3, 0, 90)
+	step(4, 0, 90)
+	f.assertDelivered(t, "alert.firing")
+	step(5, 2, 90)
+	step(6, 2, 90)
+	f.assertDelivered(t, "alert.firing", "alert.resolved")
 }
 
 // storeObjectStore writes what the two pods of a cluster's object store and its StatefulSet report.
@@ -286,7 +343,11 @@ func storeObjectStore(t *testing.T, e *Evaluator, cluster string, at time.Time, 
 
 const (
 	metricReadyPods   = "k8s.statefulset.ready_pods"
+	metricDesiredPods = "k8s.statefulset.desired_pods"
+	metricStoreSize   = "rustfs_cluster_capacity_usable_total_bytes"
+	metricStoreFree   = "rustfs_cluster_capacity_free_bytes"
 	ruleStoreDown     = "ObjectStoreDown"
+	ruleStoreNearFull = "ObjectStoreNearFull"
 	ruleStoreDegraded = "ObjectStoreDegraded"
 )
 
@@ -296,32 +357,32 @@ func TestObjectStoreAlerts(t *testing.T) {
 	e.cfg.ObjectStorePercent = 80
 	now := time.Now().UTC().Truncate(time.Second)
 	healthy := map[string]float64{
-		"rustfs_cluster_capacity_usable_total_bytes": 100, "rustfs_cluster_capacity_free_bytes": 50,
+		metricStoreSize: 100, metricStoreFree: 50,
 		"rustfs_cluster_health_drives_offline_count": 0, "rustfs_cluster_erasure_set_write_health": 1,
-		"k8s.statefulset.desired_pods": 2, metricReadyPods: 2,
+		metricDesiredPods: 2, metricReadyPods: 2,
 	}
 	for name, test := range map[string]struct {
 		change map[string]float64
 		rule   string
 	}{
 		"healthy":         {nil, ""},
-		"nearly full":     {map[string]float64{"rustfs_cluster_capacity_free_bytes": 20}, "ObjectStoreNearFull"},
-		"no size yet":     {map[string]float64{"rustfs_cluster_capacity_usable_total_bytes": 0}, ""},
+		"nearly full":     {map[string]float64{metricStoreFree: 20}, ruleStoreNearFull},
+		"no size yet":     {map[string]float64{metricStoreSize: 0}, ""},
 		"offline disk":    {map[string]float64{"rustfs_cluster_health_drives_offline_count": 1}, ruleStoreDegraded},
 		"missing pod":     {map[string]float64{metricReadyPods: 1}, ruleStoreDegraded},
 		"no pod":          {map[string]float64{metricReadyPods: 0}, ruleStoreDown},
 		"cannot store":    {map[string]float64{"rustfs_cluster_erasure_set_write_health": 0}, ruleStoreDown},
-		"no store at all": {map[string]float64{"k8s.statefulset.desired_pods": 0, metricReadyPods: 0}, ""},
+		"no store at all": {map[string]float64{metricDesiredPods: 0, metricReadyPods: 0}, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cluster := uuid.NewString()
 			metrics := maps.Clone(healthy)
 			maps.Copy(metrics, test.change)
 			storeObjectStore(t, e, cluster, now.Add(-time.Minute), metrics)
-			for _, rule := range []string{ruleStoreDown, ruleStoreDegraded, "ObjectStoreNearFull"} {
+			for _, rule := range []string{ruleStoreDown, ruleStoreDegraded, ruleStoreNearFull} {
 				found := false
 				for _, s := range evaluateRule(t, e, rule, now) {
-					found = found || s.labels[labelCluster] == cluster
+					found = found || s.labels[labelCluster] == cluster && !s.unknown
 				}
 				if found != (rule == test.rule) {
 					t.Errorf("%s fires = %t", rule, found)
