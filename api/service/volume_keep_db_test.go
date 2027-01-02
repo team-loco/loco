@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -53,6 +54,16 @@ func TestAFinishedBuildRunsWithTheVolume(t *testing.T) {
 	}
 	builds.succeed(t, buildID)
 	f.wantPlacedVolume(t)
+}
+
+func TestAnEnvironmentHoldingAVolumeNamesIt(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	err := f.deleteEnvironment(t, f.envID)
+	wantCode(t, err, errVolumesHeld.Code())
+	if want := testVolumeSlug + " in "; !strings.Contains(err.Error(), want) {
+		t.Errorf("refusal = %q, want it to name %q", err, testVolumeSlug)
+	}
 }
 
 func TestACopiedEnvironmentLeavesVolumesOut(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 
@@ -115,7 +116,12 @@ func TestDisablingAServiceInOneEnvironmentKeepsTheOther(t *testing.T) {
 		t.Fatalf("production active deployments = %d after staging disabled it, want 1", got)
 	}
 	wantCleanPlanIn(t, f, f.envID, disabled)
-	wantCode(t, f.deleteEnvironment(t, stagingID), ErrEnvironmentInUse.Code())
+	err := f.deleteEnvironment(t, stagingID)
+	wantCode(t, err, ErrEnvironmentInUse.Code())
+	const want = "1 still deployed there"
+	if !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "--env staging ") {
+		t.Errorf("refusal = %q, want %q and the environment's slug", err, want)
+	}
 }
 
 func (f *deployFixture) deleteEnvironment(t *testing.T, id uuid.UUID) error {

@@ -81,6 +81,7 @@ var (
 	errFakeResourceNotFound    = errors.New("resource not found")
 	errFakeEnvironmentNotFound = errors.New("environment not found")
 	errFakeEnvironmentExists   = errors.New("environment already exists")
+	errFakeEnvironmentInUse    = errors.New("the environment cannot be deleted: 2 still deployed there")
 )
 
 type fakeUpload struct {
@@ -598,6 +599,11 @@ func (s *fakeEnvironmentService) DeleteEnvironment(
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if slices.ContainsFunc(f.platform.environments, func(env *environmentv1.Environment) bool {
+		return env.GetId() == req.GetEnvironmentId() && env.GetDeployedResourceCount() > 0
+	}) {
+		return nil, rpcerr.New(connect.CodeFailedPrecondition, errFakeEnvironmentInUse)
+	}
 	before := len(f.platform.environments)
 	f.platform.environments = slices.DeleteFunc(f.platform.environments, func(env *environmentv1.Environment) bool {
 		return env.GetId() == req.GetEnvironmentId()

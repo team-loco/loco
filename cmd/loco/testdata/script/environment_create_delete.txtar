@@ -41,9 +41,10 @@ exec loco env delete d1 --yes
 ! exec loco env delete nope --yes
 stderr '(?i)environment "nope" not found'
 
+# A refused delete shows the server's reason.
 fakeapi deployed-environment live 2
 ! exec loco env delete live --yes
-stderr '(?i)environment "live" has deployments of 2 resources; destroy them with loco resource destroy first'
+stderr '(?s)cannot\s+be\s+deleted:\s+2\s+still\s+deployed\s+there'
 exec loco env list
 stdout '^live '
 
