@@ -94,8 +94,8 @@ export function VolumePage({
 	const writeReason = canWrite ? undefined : NEEDS_WRITE;
 	const { usage } = history;
 	const used = usage == null ? undefined : Number(usage.usedBytes);
-	const full = usage == null ? Infinity : Number(usage.capacityBytes) * VOLUME_NEARLY_FULL;
-	const nearlyFull = !deleting && used !== undefined && used >= full;
+	const share = usage == null ? 0 : Number(usage.usedBytes) / Number(usage.capacityBytes);
+	const nearlyFull = !deleting && share >= VOLUME_NEARLY_FULL;
 	const shown = environment !== undefined && spec !== undefined ? { environment, spec } : undefined;
 
 	const handleDelete = async () => {

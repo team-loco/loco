@@ -1,12 +1,6 @@
 /** The core's layers, oldest first: each level is the lowest of its reading and every later one. */
 export function coreLevels(readings: readonly number[]): number[] {
-	const levels: number[] = [];
-	let lowest = Infinity;
-	for (let i = readings.length - 1; i >= 0; i--) {
-		lowest = Math.min(lowest, readings[i]!);
-		levels.push(lowest);
-	}
-	return levels.toReversed();
+	return readings.map((_, i) => Math.min(...readings.slice(i)));
 }
 
 /** The index of the level closest to `value`, the later of two as close. */

@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { type KeyboardEvent, type PointerEvent } from "react";
 
 import { nearestLevel } from "./volume-core";
 
@@ -35,7 +35,6 @@ export function VolumeCore({
 	valueText: string;
 	onPick: (index: number) => void;
 }) {
-	const draggingRef = useRef(false);
 	const y = (bytes: number) => BOTTOM - ((BOTTOM - TOP - HEADROOM) * Math.min(bytes, size)) / size;
 	const level = y(levels[picked] ?? 0);
 	const slab = (from: number, to: number) =>
@@ -71,18 +70,11 @@ export function VolumeCore({
 			className="shrink-0 cursor-ns-resize touch-none overflow-visible text-brand select-none"
 			onKeyDown={press}
 			onPointerDown={(e) => {
-				draggingRef.current = true;
 				e.currentTarget.setPointerCapture(e.pointerId);
 				drag(e);
 			}}
 			onPointerMove={(e) => {
-				if (draggingRef.current) drag(e);
-			}}
-			onPointerUp={() => {
-				draggingRef.current = false;
-			}}
-			onPointerCancel={() => {
-				draggingRef.current = false;
+				if (e.currentTarget.hasPointerCapture(e.pointerId)) drag(e);
 			}}
 		>
 			<path d={slab(floor, BOTTOM)} fill="currentColor" fillOpacity={0.34} />

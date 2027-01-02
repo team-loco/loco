@@ -60,12 +60,10 @@ export function VolumeUsageChart({
 	const top = Math.max(size, ...points.map((point) => point.used ?? 0));
 
 	const body = () => {
-		if (readingsError !== null && readings === undefined)
-			return (
-				<PartialError title="Couldn’t load the usage history" error={readingsError} onRetry={history.retryReadings} />
-			);
 		if (readings === undefined)
-			return <Skeleton role="status" aria-label="Loading usage history" className="h-40 w-full" />;
+			return readingsError !== null ? null : (
+				<Skeleton role="status" aria-label="Loading usage history" className="h-40 w-full" />
+			);
 		if (measured === 0)
 			return (
 				<p className="m-0 text-[13.5px] text-fg3">
@@ -121,7 +119,7 @@ export function VolumeUsageChart({
 	return (
 		<Section title="Usage" actions={<span className="text-[12.5px] text-fg3">Last 30 days</span>}>
 			<div className="px-5 py-4">
-				{readingsError !== null && readings !== undefined && (
+				{readingsError !== null && (
 					<PartialError title="Couldn’t load the usage history" error={readingsError} onRetry={history.retryReadings} />
 				)}
 				{body()}
