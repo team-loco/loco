@@ -161,6 +161,7 @@ test("dragging a docked volume to the shelf detaches it once confirmed, keeping 
 test("Escape during a drag takes the volume back", async () => {
 	await openMap(api([service("web", ["us-ca-1"]), volume("scratch")]));
 	await expect.element(move("scratch")).toBeVisible();
+	await expect.element(box("web")).toBeVisible();
 	const from = middleOf(move("scratch").element());
 	const at = (element: Element) => {
 		const { x, y } = middleOf(element);
