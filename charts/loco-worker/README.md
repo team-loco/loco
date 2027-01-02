@@ -207,8 +207,22 @@ The cluster needs:
 | The [external-snapshotter](https://github.com/kubernetes-csi/external-snapshotter) CRDs and snapshot controller | The backup is made from a `VolumeSnapshot`, so the service keeps running. |
 | A `VolumeSnapshotClass` of the volumes' driver with `deletionPolicy: Delete` | With `Retain`, every daily snapshot would stay on the disks. |
 | A driver that makes a volume from a snapshot | OpenEBS LVM does it for thin volumes only (`thinProvision: "yes"`), and refuses a `StorageClass` that sets `thinPoolName`. |
-| Free space in the storage pool | The temporary disk shares the original's blocks. While a backup runs, every block the app overwrites takes new space. Where the driver publishes its free space (`CSIStorageCapacity`, as OpenEBS LVM does), Loco starts a backup only while the node has the volume's size free. With any other driver, keep as much free space as apps write during a backup. |
+| Free space in the storage pool | The temporary disk shares the original's blocks. While a backup runs, every block the app overwrites takes new space. Where the driver publishes its free space (`CSIStorageCapacity`, as OpenEBS LVM does), Loco starts a backup only while the node has the volume's size free. With any other driver, keep as much free space as apps write during a backup. OpenEBS LVM makes its storage pool too small by itself: see [thin volumes with OpenEBS LVM](#thin-volumes-with-openebs-lvm). |
 | User namespaces | The backup's pod reads the files as root of its own user namespace, like every app's pod. |
+
+#### Thin volumes with OpenEBS LVM
+
+Thin volumes take space from a thin pool on their node as files are written. OpenEBS LVM makes a missing pool as large as the first volume on the node and never grows it, so a few volumes can fill it while the disk has room. Make the pool yourself on every node before the first volume, and give it almost all of the volume group. For a volume group called `data` the pool is called `data_thinpool`:
+
+```sh
+lvcreate --type thin-pool -L 500G -n data_thinpool data
+lvchange --errorwhenfull y data/data_thinpool
+lvcreate --thin -V 4M -n thinpool-placeholder data/data_thinpool
+```
+
+The 4 MiB volume keeps the pool: OpenEBS LVM deletes a pool with the last volume in it. With `--errorwhenfull y`, a write to a full pool fails at once; by default it first waits.
+
+**Watch how full each pool is.** When a pool is full, writes fail on every volume in it, whatever room each volume has left. Loco does not prevent that: it compares a volume's size with the free space OpenEBS LVM publishes, which is what the pool has free plus what the volume group has free outside it, and does not subtract what existing volumes have yet to fill. `lvs data/data_thinpool` shows the use under `Data%`, and `lvextend -L +100G data/data_thinpool` grows the pool.
 
 A backup is a Job in the namespace `loco-volume-copies`, never in a customer's. The chart makes that namespace with the `baseline` Pod Security level, as the backup's container reads files of any user with the `DAC_OVERRIDE` capability. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
 
