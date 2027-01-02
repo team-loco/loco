@@ -19,6 +19,7 @@ import (
 	"github.com/team-loco/loco/internal/endpointurl"
 	"github.com/team-loco/loco/internal/loglevel"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"github.com/team-loco/loco/k8sapi/volumepool"
 )
 
 const (
@@ -71,14 +72,10 @@ const (
 	envOTLPMetricsEndpoint      = "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT"
 )
 
-// maxReservePercent leaves a storage pool some room for volumes.
-const maxReservePercent = 90
-
 var (
 	errMissingEnv      = errors.New("is required")
 	errInvalidDuration = errors.New("must be a positive duration")
 	errInvalidInteger  = errors.New("must be a positive integer")
-	errInvalidPercent  = errors.New("must be a whole number from 0 to 90")
 	errInvalidAuth     = errors.New("must be static or token")
 	errInvalidRole     = errors.New("must be apps, builds or all")
 	errInvalidAddress  = errors.New(
@@ -325,8 +322,14 @@ func parseVolumeStorage(getenv func(string) string, cfg *Config) error {
 	if cfg.VolumeStorageClass = getenv(envVolumeStorageClass); cfg.VolumeStorageClass == "" {
 		return nil
 	}
-	cfg.VolumeReservePercent, err = requirePercent(getenv, envVolumeReservePercent)
-	return err
+	raw, err := requireEnv(getenv, envVolumeReservePercent)
+	if err != nil {
+		return err
+	}
+	if cfg.VolumeReservePercent, err = volumepool.ParseReserve(raw); err != nil {
+		return fmt.Errorf("%s: %w", envVolumeReservePercent, err)
+	}
+	return nil
 }
 
 func parseIngestTokenSecret(getenv func(string) string) (telemetrytoken.Secret, error) {
@@ -354,21 +357,6 @@ func requireBool(getenv func(string) string, name string) (bool, error) {
 	value, err := strconv.ParseBool(raw)
 	if err != nil {
 		return false, fmt.Errorf("%s %q: %w", name, raw, err)
-	}
-	return value, nil
-}
-
-func requirePercent(getenv func(string) string, name string) (int64, error) {
-	raw, err := requireEnv(getenv, name)
-	if err != nil {
-		return 0, err
-	}
-	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return 0, fmt.Errorf("%s: %w: %w", name, errInvalidPercent, err)
-	}
-	if value < 0 || value > maxReservePercent {
-		return 0, fmt.Errorf("%s %d %w", name, value, errInvalidPercent)
 	}
 	return value, nil
 }

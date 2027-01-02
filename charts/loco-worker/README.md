@@ -231,7 +231,9 @@ Loco counts every volume with its full size and refuses a volume, or growth of o
 - the free space of the pool
 - the size of the pool, less the reserve, less the full size of every thin disk in the pool, those of other software included
 
-`volumes.reservePercent`, 15 by default, is the reserve: the share of each pool that volumes are never promised. The temporary disks of backups and the pool's own records use it. A new volume has to fit on the node with the most room, and all volumes that wait for a disk or for growth have to fit in the room of all nodes together. A node that is cordoned, not ready or tainted has no room.
+`volumes.reservePercent`, 15 by default, is the reserve: the share of each pool that volumes are never promised. The temporary disks of backups and the pool's own records use it. A new volume has to fit on the node with the most room, and all volumes that wait for a disk or for growth have to fit in the room of all nodes together. A node that is cordoned, not ready or tainted has no room for a new one.
+
+A volume grows on the node it is on. The API accepts a size that the node with the most room could grow to. The Placement controller then checks the pool of the volume's own node. Without room there, the disk keeps its size and its data, the volume's status says that its node has no room, and the controller tries again every minute.
 
 Each node's pool, its size, what it promised, what it uses, its reserve and its room are in `volume_pools` of `ClusterAdminService.ListClusters`. A node whose volume group has no pool is listed with size 0 and no room, and the agent logs its name once. When no node has a volume group of the class, `volumes_share_pools` is set, `volume_pools` is empty, and the agent logs that once. In both cases a region without any pool refuses every volume.
 
@@ -239,7 +241,7 @@ Four things can still promise more than a pool holds:
 
 - **Several nodes.** Kubernetes picks the node of a new volume by the free space OpenEBS LVM publishes, which is what the pool and the volume group have free, and not by what the pool has promised. It can pick a node that has promised its whole pool while another has room. A region with one node is exact.
 - **Several volumes that wait.** Their sizes have to fit in the unpromised space of all nodes together, and two of them can still need the same node. Loco can accept several that do not all fit.
-- **Growth on a full node.** A volume grows on the node it is on, and Loco checks the growth against the node with the most room.
+- **Growth beside a new volume.** A new volume counts for growth only once Kubernetes has picked its node. Growth granted before that can promise the same space.
 - **Disks of other software.** Loco counts them and does not refuse them.
 
 Every volume in such a pool works until the pool itself is full. Then writes fail on all of them. `volume_pools` shows the node: what it promised is more than its size less its reserve. Extend its pool with `lvextend` before the files fill it. The alert [`VolumePoolOverpromised`](https://github.com/team-loco/loco/blob/main/docs/content/operations/alerts.md#volumepooloverpromised) fires when that happens, and [`VolumePoolNearFull`](https://github.com/team-loco/loco/blob/main/docs/content/operations/alerts.md#volumepoolnearfull) when files reach `volumePoolPercent` of the pool.

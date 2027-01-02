@@ -14,6 +14,7 @@ import (
 	"github.com/team-loco/loco/internal/endpointurl"
 	"github.com/team-loco/loco/internal/loglevel"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"github.com/team-loco/loco/k8sapi/volumepool"
 )
 
 const (
@@ -330,8 +331,9 @@ func TestParseAgentConfigRejectsInvalidVolumeReserves(t *testing.T) {
 		t.Run(value, func(t *testing.T) {
 			env := agentEnv()
 			env[envVolumeReservePercent] = value
-			if _, err := parseAgentConfig(lookup(env), testAgentVersion); !errors.Is(err, errInvalidPercent) {
-				t.Errorf("parseAgentConfig with a reserve of %q = %v, want errInvalidPercent", value, err)
+			_, err := parseAgentConfig(lookup(env), testAgentVersion)
+			if !errors.Is(err, volumepool.ErrInvalidReserve) {
+				t.Errorf("parseAgentConfig with a reserve of %q = %v, want ErrInvalidReserve", value, err)
 			}
 		})
 	}

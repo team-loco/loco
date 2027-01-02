@@ -377,7 +377,9 @@ controller:
     readOnlyRootFilesystem: true
 
   # @schema skipProperties
-  # The controller caches every Placement, about 2.5 KB each: 235 MiB with 100,000 buckets.
+  # The controller caches every Placement, about 2.5 KB each: 235 MiB with 100,000 buckets. A volume on thin storage
+  # adds its claim and its disk, about 6 KB: 800 MiB in all with 100,000 volumes. Garbage collection needs up to as
+  # much again, so raise the limit before about 50,000 such volumes in one cluster.
   resources:
     requests:
       cpu: 150m

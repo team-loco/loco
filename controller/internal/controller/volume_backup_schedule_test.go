@@ -86,10 +86,10 @@ func TestNextDailyCopy(t *testing.T) {
 
 func TestTheTimeLimitFollowsTheDisksSize(t *testing.T) {
 	for size, want := range map[string]time.Duration{
-		"1Gi":   volumeTimeoutBase + 102*time.Second,
-		"100Gi": volumeTimeoutBase + 10240*time.Second,
-		"10Ti":  volumeTimeoutMax,
-		"8Ei":   volumeTimeoutMax,
+		testVolumeSize: volumeTimeoutBase + 102*time.Second,
+		"100Gi":        volumeTimeoutBase + 10240*time.Second,
+		"10Ti":         volumeTimeoutMax,
+		"8Ei":          volumeTimeoutMax,
 	} {
 		app := &locov1alpha1.Placement{
 			Spec: locov1alpha1.PlacementSpec{VolumeSpec: &locov1alpha1.VolumeSpec{Size: size}},

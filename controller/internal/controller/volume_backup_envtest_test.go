@@ -423,17 +423,22 @@ func jobEnv(job *batchv1.Job, name string) string {
 	return ""
 }
 
+// createVolumeNamespace creates one of the worker chart's namespaces with its Pod Security level, unless it exists.
+func createVolumeNamespace(name, level string) {
+	GinkgoHelper()
+	err := k8sClient.Create(ctx, &corev1.Namespace{
+		Name: name, Labels: map[string]string{"pod-security.kubernetes.io/enforce": level},
+	})
+	Expect(client.IgnoreAlreadyExists(err)).To(Succeed())
+}
+
 var _ = Describe("Volume backups", Ordered, func() {
 	var cached client.Client
 
 	BeforeAll(func() {
 		cached = newCachedClient()
-		// The levels of the worker chart's two namespaces.
-		for name, level := range map[string]string{testBackupNamespace: "restricted", volumeCopyNamespace: "baseline"} {
-			Expect(k8sClient.Create(ctx, &corev1.Namespace{
-				Name: name, Labels: map[string]string{"pod-security.kubernetes.io/enforce": level},
-			})).To(Succeed())
-		}
+		createVolumeNamespace(testBackupNamespace, "restricted")
+		createVolumeNamespace(volumeCopyNamespace, "baseline")
 		secret := &corev1.Secret{Name: testBackupSecret, Namespace: testBackupNamespace, StringData: backupSecretData}
 		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
 		DeferCleanup(func() { Expect(client.IgnoreNotFound(k8sClient.Delete(ctx, secret))).To(Succeed()) })

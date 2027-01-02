@@ -15,6 +15,8 @@ import (
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
 	ctrlfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
+
+	"github.com/team-loco/loco/k8sapi/volumepool"
 )
 
 const (
@@ -57,7 +59,7 @@ func volumeInspector(t *testing.T, client kubernetes.Interface, lvm ...runtime.O
 			t.Fatal(err)
 		}
 	}
-	kinds := map[schema.GroupVersionResource]string{lvmNodes: "LVMNodeList"}
+	kinds := map[schema.GroupVersionResource]string{volumepool.Nodes: "LVMNodeList"}
 	nodes := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, lvm...)
 	// Every disk but untrackedDisk is of a volume with a Placement.
 	disks, err := client.CoreV1().PersistentVolumes().List(t.Context(), metav1.ListOptions{})

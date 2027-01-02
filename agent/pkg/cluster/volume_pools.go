@@ -6,114 +6,59 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
 	"slices"
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
-	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/labels"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
+	"github.com/team-loco/loco/k8sapi/volumepool"
 )
-
-const (
-	lvmDriver      = "local.csi.openebs.io"
-	lvmServerKey   = "openebs.io/nodename"
-	lvmGroupKey    = "openebs.io/volgroup"
-	thinPoolSuffix = "_thinpool"
-	wholePercent   = 100
-)
-
-var lvmNodes = schema.GroupVersionResource{Group: "local.openebs.io", Version: "v1alpha1", Resource: "lvmnodes"}
 
 var errNoStorageClass = errors.New("the storage class does not exist")
-
-// lvmNode is the part of an OpenEBS LVMNode that says what one server's thin pools hold.
-type lvmNode struct {
-	VolumeGroups []struct {
-		Name      string `json:"name"`
-		ThinPools []struct {
-			Name string            `json:"name"`
-			Size resource.Quantity `json:"size"`
-			Free resource.Quantity `json:"free"`
-		} `json:"thinPools"`
-	} `json:"volumeGroups"`
-}
-
-// thinClass is a storage class whose volumes take space from a pool as files are written.
-type thinClass struct{ groups *regexp.Regexp }
-
-// readThinClass is nil for a class that reserves a volume's full size. The driver ignores the case of parameter
-// names.
-func readThinClass(class *storagev1.StorageClass) (*thinClass, error) {
-	parameters := make(map[string]string, len(class.Parameters))
-	for name, value := range class.Parameters {
-		parameters[strings.ToLower(name)] = value
-	}
-	if class.Provisioner != lvmDriver || parameters["thinprovision"] != "yes" {
-		return nil, nil //nolint:nilnil // Most classes have no pool.
-	}
-	pattern := parameters["vgpattern"]
-	if group, named := parameters["volgroup"]; named {
-		pattern = "^" + group + "$"
-	}
-	groups, err := regexp.Compile(pattern)
-	if err != nil {
-		return nil, fmt.Errorf("read the volume groups of storage class %s: %w", class.Name, err)
-	}
-	return &thinClass{groups: groups}, nil
-}
-
-// poolName names the one pool the driver uses in a volume group. Versions up to 1.10.1 ignore thinPoolName.
-func poolName(group string) string {
-	return group + "/" + group + thinPoolSuffix
-}
 
 // serverPool names one pool on one server.
 type serverPool struct{ server, pool string }
 
 // volumePools reads the pools of the class and what their volumes were promised.
 func (i *Inspector) volumePools(
-	ctx context.Context, class *storagev1.StorageClass, thin *thinClass, classes []storagev1.StorageClass,
+	ctx context.Context, class *storagev1.StorageClass, thin *volumepool.Class, classes []storagev1.StorageClass,
 ) (*agentv1.VolumePools, error) {
-	nodes, err := i.volumes.nodes.Resource(lvmNodes).List(ctx, metav1.ListOptions{ResourceVersion: "0"})
+	nodes, err := i.volumes.nodes.Resource(volumepool.Nodes).List(ctx, metav1.ListOptions{ResourceVersion: "0"})
 	if err != nil {
 		return nil, fmt.Errorf("list LVM nodes: %w", err)
 	}
-	promised, placed, err := i.promises(ctx, classes)
+	disks, placed, err := i.countDisks(ctx, classes)
 	if err != nil {
 		return nil, err
 	}
 	open := i.capacity.nodes.openPlaces()
 	report := &agentv1.VolumePools{PlacedBytes: placed}
 	for idx := range nodes.Items {
-		server := nodes.Items[idx].GetName()
-		pools, err := readPools(&nodes.Items[idx], thin)
+		pools, err := thin.Pools(&nodes.Items[idx], disks, i.volumes.cfg.ReservePercent)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("read the pools of a server: %w", err)
 		}
-		place, takesVolumes := open[server]
+		place, takesVolumes := open[nodes.Items[idx].GetName()]
 		takesVolumes = takesVolumes && allowsPlace(class.AllowedTopologies, place)
 		for _, pool := range pools {
-			pool.PromisedBytes = promised[serverPool{server, pool.GetName()}]
-			pool.ReserveBytes = pool.GetSizeBytes() * i.volumes.cfg.ReservePercent / wholePercent
-			if takesVolumes {
-				unpromised := pool.GetSizeBytes() - pool.GetReserveBytes() - pool.GetPromisedBytes()
-				pool.RoomBytes = max(0, min(pool.GetSizeBytes()-pool.GetUsedBytes(), unpromised))
+			entry := &clusterv1.VolumePool{
+				Server: pool.Server, Name: pool.Name, SizeBytes: pool.Size, UsedBytes: pool.Used,
+				PromisedBytes: pool.Promised, ReserveBytes: pool.Reserved,
 			}
-			i.volumes.logMissing(ctx, serverPool{server, pool.GetName()}, pool.GetSizeBytes() == 0)
+			if takesVolumes {
+				entry.RoomBytes = pool.Room()
+			}
+			i.volumes.logMissing(ctx, serverPool{pool.Server, pool.Name}, pool.Size == 0)
+			report.Pools = append(report.Pools, entry)
 		}
-		report.Pools = append(report.Pools, pools...)
 	}
 	i.volumes.logMissing(ctx, serverPool{}, len(report.GetPools()) == 0)
 	slices.SortFunc(report.GetPools(), func(a, b *clusterv1.VolumePool) int {
@@ -122,35 +67,12 @@ func (i *Inspector) volumePools(
 	return report, nil
 }
 
-// readPools is the class's pool in each volume group the class uses on the server, with no size where it is missing.
-func readPools(object *unstructured.Unstructured, thin *thinClass) ([]*clusterv1.VolumePool, error) {
-	var node lvmNode
-	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(object.Object, &node); err != nil {
-		return nil, fmt.Errorf("read LVM node %s: %w", object.GetName(), err)
-	}
-	var pools []*clusterv1.VolumePool
-	for _, group := range node.VolumeGroups {
-		if !thin.groups.MatchString(group.Name) {
-			continue
-		}
-		pool := &clusterv1.VolumePool{Server: object.GetName(), Name: poolName(group.Name)}
-		for _, found := range group.ThinPools {
-			if group.Name+"/"+found.Name == pool.GetName() {
-				pool.SizeBytes = found.Size.Value()
-				pool.UsedBytes = max(0, found.Size.Value()-found.Free.Value())
-			}
-		}
-		pools = append(pools, pool)
-	}
-	return pools, nil
-}
-
-// promises adds up the sizes of the disks in each pool, and of the volumes with a Placement that have a disk on any
-// storage. The temporary disks of backups and restores count in neither.
-func (i *Inspector) promises(
+// countDisks adds up the disks in each pool, and the sizes of the volumes with a Placement that have a disk on any
+// storage.
+func (i *Inspector) countDisks(
 	ctx context.Context, classes []storagev1.StorageClass,
-) (map[serverPool]int64, int64, error) {
-	disks, err := i.volumes.disks.List(labels.Everything())
+) (*volumepool.Disks, int64, error) {
+	all, err := i.volumes.disks.List(labels.Everything())
 	if err != nil {
 		return nil, 0, fmt.Errorf("list disks: %w", err)
 	}
@@ -165,49 +87,27 @@ func (i *Inspector) promises(
 			volumes[client.ObjectKeyFromObject(&placements.Items[idx])] = true
 		}
 	}
-	thin := make(map[string]*thinClass, len(classes))
-	for idx := range classes {
-		if thin[classes[idx].Name], err = readThinClass(&classes[idx]); err != nil {
-			return nil, 0, err
-		}
+	disks, err := volumepool.NewDisks(classes)
+	if err != nil {
+		return nil, 0, fmt.Errorf("read the storage classes: %w", err)
 	}
-	promised, placed := map[serverPool]int64{}, int64(0)
-	for _, disk := range disks {
+	placed := int64(0)
+	for _, disk := range all {
 		owner := ptr.Deref(disk.Spec.ClaimRef, corev1.ObjectReference{})
 		if owner.Namespace == locoControllerV1.VolumeCopyNamespace {
+			// The API takes off the size of a volume that waits for its restored disk.
 			continue
 		}
 		size := disk.Spec.Capacity.Storage().Value()
+		disks.Add(disk, size)
 		volume := client.ObjectKey{
 			Namespace: owner.Namespace, Name: locoControllerV1.VolumePlacementName(owner.Name),
 		}
 		if disk.Status.Phase == corev1.VolumeBound && volumes[volume] {
 			placed += size
 		}
-		if disk.Spec.CSI == nil || disk.Spec.CSI.Driver != lvmDriver {
-			continue
-		}
-		// The disk of a deleted class can be in the pool.
-		if class, known := thin[disk.Spec.StorageClassName]; class != nil || !known {
-			promised[serverPool{lvmServer(disk), poolName(disk.Spec.CSI.VolumeAttributes[lvmGroupKey])}] += size
-		}
 	}
-	return promised, placed, nil
-}
-
-// lvmServer is the server the driver made the disk on.
-func lvmServer(disk *corev1.PersistentVolume) string {
-	if disk.Spec.NodeAffinity == nil || disk.Spec.NodeAffinity.Required == nil {
-		return ""
-	}
-	for _, term := range disk.Spec.NodeAffinity.Required.NodeSelectorTerms {
-		for _, expression := range term.MatchExpressions {
-			if expression.Key == lvmServerKey && len(expression.Values) > 0 {
-				return expression.Values[0]
-			}
-		}
-	}
-	return ""
+	return disks, placed, nil
 }
 
 // allowsPlace is whether a class that is limited to some nodes makes disks on this one.
