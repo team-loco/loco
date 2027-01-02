@@ -235,12 +235,14 @@ Loco counts every volume with its full size and refuses a volume, or growth of o
 
 Each node's pool, its size, what it promised, what it uses, its reserve and its room are in `volume_pools` of `ClusterAdminService.ListClusters`. A node whose volume group has no pool is listed with size 0 and no room, and the agent logs its name once. When no node has a volume group of the class, `volumes_share_pools` is set, `volume_pools` is empty, and the agent logs that once. In both cases a region without any pool refuses every volume.
 
-Four things can still fill a pool:
+Four things can still promise more than a pool holds:
 
 - **Several nodes.** Kubernetes picks the node of a new volume by the free space OpenEBS LVM publishes, which is what the pool and the volume group have free, and not by what the pool has promised. It can pick a node that has promised its whole pool while another has room. A region with one node is exact.
-- **Several volumes that wait.** Their sizes have to fit in the unpromised space of all nodes together, and two of them can still need the same node.
+- **Several volumes that wait.** Their sizes have to fit in the unpromised space of all nodes together, and two of them can still need the same node. Loco can accept several that do not all fit.
 - **Growth on a full node.** A volume grows on the node it is on, and Loco checks the growth against the node with the most room.
 - **Disks of other software.** Loco counts them and does not refuse them.
+
+Every volume in such a pool works until the pool itself is full. Then writes fail on all of them. `volume_pools` shows the node: what it promised is more than its size less its reserve. Extend its pool with `lvextend` before the files fill it.
 
 A backup is a Job in the namespace `loco-volume-copies`, never in a customer's. The chart makes that namespace with the `baseline` Pod Security level, as the backup's container reads files of any user with the `DAC_OVERRIDE` capability. The node mounts the temporary disk writable, as ext4 and XFS replay their journal first, and the container sees it read-only. A disk made from an XFS snapshot has the original's filesystem UUID, and the same node mounts both only after the driver gives the new disk another UUID, as OpenEBS LVM does, or mounts it with `nouuid`.
 
