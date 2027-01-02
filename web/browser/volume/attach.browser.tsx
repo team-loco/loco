@@ -199,7 +199,9 @@ test("a new volume's save stays busy from the create to the attach", async () =>
 	const { promise: created, resolve: finishCreate } = Promise.withResolvers<undefined>();
 	const { promise: attached, resolve: finishAttach } = Promise.withResolvers<undefined>();
 	fixture.api.on(ResourceService, {
-		listRegions: healthy(VOLUME_REGION),
+		listRegions: () => ({
+			regions: [{ region: VOLUME_REGION, availability: RegionAvailability.AVAILABLE, volumes: true }],
+		}),
 		listWorkspaceResources: () => ({ resources: [fixture.state.resource] }),
 		createResource: async () => {
 			await created;
