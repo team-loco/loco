@@ -93,7 +93,6 @@ export function VolumePage({
 	const notice = failureNotice(status);
 	const writeReason = canWrite ? undefined : NEEDS_WRITE;
 	const { usage } = history;
-	const used = usage == null ? undefined : Number(usage.usedBytes);
 	const share = usage == null ? 0 : Number(usage.usedBytes) / Number(usage.capacityBytes);
 	const nearlyFull = !deleting && share >= VOLUME_NEARLY_FULL;
 	const shown = environment !== undefined && spec !== undefined ? { environment, spec } : undefined;
@@ -258,7 +257,6 @@ export function VolumePage({
 						env={shown.environment}
 						spec={shown.spec}
 						readings={history.readings}
-						used={used}
 					/>
 					<VolumeDanger
 						resource={resource}

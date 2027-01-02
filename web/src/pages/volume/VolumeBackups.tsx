@@ -70,7 +70,6 @@ function BackupSample({
 	backups,
 	size,
 	readings,
-	used,
 	blocked,
 	daily,
 	onFork,
@@ -79,8 +78,6 @@ function BackupSample({
 	backups: readonly VolumeBackup[];
 	size: number;
 	readings: readonly Reading[] | undefined;
-	/** The space used when last measured. */
-	used: number | undefined;
 	blocked: string | undefined;
 	/** Whether the region still makes a backup each day. */
 	daily: boolean;
@@ -96,7 +93,6 @@ function BackupSample({
 	// With no readings, the backups are what is known of the volume's writes.
 	const layers = coreLevels(readings === undefined || readings.length === 0 ? held : readings.map((r) => r.used));
 	const listTop = (CORE_HEIGHT - HEAD_PX - backups.length * ROW_PX) / 2;
-	const since = used === undefined ? undefined : used - Number(picked.sizeBytes);
 
 	return (
 		<div className="@container flex flex-col gap-5 px-5 py-5">
@@ -160,7 +156,6 @@ function BackupSample({
 					</CopyId>
 				</Fact>
 				<Fact label="Held then">{formatBinary(Number(picked.sizeBytes))}</Fact>
-				{since !== undefined && since >= 0 && <Fact label="Written since">{formatBinary(since)}</Fact>}
 			</dl>
 			<div className="flex flex-col items-start gap-2">
 				<Button
@@ -186,13 +181,11 @@ export function VolumeBackupsSection({
 	env,
 	spec,
 	readings,
-	used,
 }: {
 	resource: Resource;
 	env: Environment;
 	spec: VolumeSpec;
 	readings: readonly Reading[] | undefined;
-	used: number | undefined;
 }) {
 	const pref = useTimePreferences();
 	const { activeOrgId } = useOrgWorkspace();
@@ -268,7 +261,6 @@ export function VolumeBackupsSection({
 					backups={rows}
 					size={spec.sizeGib * 1024 ** 3}
 					readings={readings}
-					used={used}
 					blocked={blockedReason()}
 					daily={response?.enabled === true}
 					onFork={setRestoring}

@@ -181,6 +181,8 @@ export function AttachResourceDialog({
 			? undefined
 			: (blocked(chosen) ?? (taken ? `${chosen.name} already has a volume. Detach it first.` : undefined));
 
+	const mountable = chosen !== undefined && chosenBlocked === undefined ? picked.data?.resource : undefined;
+
 	const body = () => {
 		const error = (resources === undefined ? listError : null) ?? (defaults === undefined ? configError : null);
 		if (error !== null)
@@ -214,10 +216,10 @@ export function AttachResourceDialog({
 				{pickedError !== null && (
 					<PartialError title="Couldn’t load its settings" error={pickedError} onRetry={picked.refetch} />
 				)}
-				{chosen !== undefined && chosenBlocked === undefined && picked.data?.resource !== undefined && (
+				{mountable !== undefined && (
 					<MountForm
-						key={chosen.id}
-						resource={picked.data.resource}
+						key={mountable.id}
+						resource={mountable}
 						env={env}
 						volumeId={volume.id}
 						region={region}

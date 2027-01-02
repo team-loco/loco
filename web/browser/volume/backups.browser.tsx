@@ -107,18 +107,12 @@ test("backups are listed newest first with their short id, time to the second an
 });
 
 test("a backup is picked from its row or with the arrow keys, and its facts follow", async () => {
-	const result = fixture();
-	result.api.on(ResourceService, {
-		listVolumeUsage: () => ({
-			volumes: [{ resourceId: "res-1", usedBytes: BigInt(5 * GIB), capacityBytes: BigInt(10 * GIB) }],
-		}),
-	});
-	await renderResource(result, { route: ROUTE });
-	const since = (gib: string) => page.getByRole("definition").filter({ hasText: new RegExp(`^${gib}$`) });
-	await expect.element(since("3 GiB")).toBeVisible();
+	await renderResource(fixture(), { route: ROUTE });
+	const held = (gib: string) => page.getByRole("definition").filter({ hasText: new RegExp(`^${gib}$`) });
+	await expect.element(held("2 GiB")).toBeVisible();
 	await row(1).click();
 	await expect.element(row(1)).toHaveAttribute("aria-current", "true");
-	await expect.element(since("4 GiB")).toBeVisible();
+	await expect.element(held("1 GiB")).toBeVisible();
 	core().element().focus();
 	await userEvent.keyboard("{ArrowUp}");
 	await expect.element(row(0)).toHaveAttribute("aria-current", "true");
