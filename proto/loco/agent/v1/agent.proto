@@ -187,6 +187,8 @@ message PlacementStatus {
   // The size a volume's disk has or is growing to, which the cluster does not take back; 0 while the volume
   // has no disk yet. Unset while the cluster cannot tell.
   optional int32 volume_size_gib = 23 [(buf.validate.field).int32.gte = 0];
+  // The time in VolumeSpec.backupRequestedAt of the last backup that someone asked for and that is made or failed.
+  google.protobuf.Timestamp volume_backup_answered_at = 24;
 }
 
 // JobPlacementStatus is the schedule state the controller reports for a job placement.

@@ -282,7 +282,7 @@ export const restoreVolume = ResourceService.method.restoreVolume;
 export const listVolumeUsage = ResourceService.method.listVolumeUsage;
 
 /**
- * ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
+ * ListVolumeBackups returns the backups of a volume, as its region last reported them. They
  * stay listed while the region is silent and after the disk is lost, until the volume is deleted
  * for good, which also deletes the backups. To restore one, create a volume whose spec names it in
  * restore_from; that needs write access to the volume it was made from.
@@ -290,3 +290,13 @@ export const listVolumeUsage = ResourceService.method.listVolumeUsage;
  * @generated from rpc loco.resource.v1.ResourceService.ListVolumeBackups
  */
 export const listVolumeBackups = ResourceService.method.listVolumeBackups;
+
+/**
+ * TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for
+ * it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,
+ * asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is
+ * offline, and when the volume has no disk or is being deleted. ListVolumeBackups shows how the backup goes.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.TriggerVolumeBackup
+ */
+export const triggerVolumeBackup = ResourceService.method.triggerVolumeBackup;

@@ -179,11 +179,16 @@ service ResourceService {
   // measured while a service or job mounts it; one never measured in the last 30 days is left out,
   // and so is one the caller cannot read.
   rpc ListVolumeUsage(ListVolumeUsageRequest) returns (ListVolumeUsageResponse);
-  // ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
+  // ListVolumeBackups returns the backups of a volume, as its region last reported them. They
   // stay listed while the region is silent and after the disk is lost, until the volume is deleted
   // for good, which also deletes the backups. To restore one, create a volume whose spec names it in
   // restore_from; that needs write access to the volume it was made from.
   rpc ListVolumeBackups(ListVolumeBackupsRequest) returns (ListVolumeBackupsResponse);
+  // TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for
+  // it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,
+  // asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is
+  // offline, and when the volume has no disk or is being deleted. ListVolumeBackups shows how the backup goes.
+  rpc TriggerVolumeBackup(TriggerVolumeBackupRequest) returns (TriggerVolumeBackupResponse);
 }
 
 // RoutingConfig defines routing configuration for a resource. A service without a port is a
@@ -1439,6 +1444,20 @@ message ListVolumeBackupsResponse {
   deployment.v1.VolumeBackups backups = 2;
   // When Loco last heard from the region: the list can lack newer backups.
   google.protobuf.Timestamp region_reported_at = 3;
+  // When someone asked for the backup that waits or is being made; unset while there is none. The backup
+  // waits until backups.running_manual is true.
+  google.protobuf.Timestamp requested_at = 4;
+}
+
+// TriggerVolumeBackupRequest names the volume and its environment.
+message TriggerVolumeBackupRequest {
+  string resource_id = 1 [(buf.validate.field).string.uuid = true];
+  string environment_id = 2 [(buf.validate.field).string.uuid = true];
+}
+
+message TriggerVolumeBackupResponse {
+  // When the backup was asked for: an earlier time than this call's when one already waited or was being made.
+  google.protobuf.Timestamp requested_at = 1;
 }
 
 // ListVolumeUsageRequest names the environment and the volumes to read.

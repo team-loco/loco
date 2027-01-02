@@ -212,15 +212,19 @@ func (x *VolumeMount) GetUser() int64 {
 	return 0
 }
 
-// VolumeBackups is the daily backups of a volume in its region's backup storage.
+// VolumeBackups is the backups of a volume in its region's backup storage.
 type VolumeBackups struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// The backups that can be restored, oldest first. Loco keeps the last 7.
+	// The backups that can be restored, oldest first. Loco keeps the last 7 daily ones and the last 7 that
+	// someone asked for.
 	Backups []*VolumeBackup `protobuf:"bytes,1,rep,name=backups,proto3" json:"backups,omitempty"`
-	// The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
+	// The last failure since the newest backup. Loco tries a daily backup again after an hour or at the next daily
+	// time, and one that someone asked for only when asked again.
 	Failure *VolumeBackupFailure `protobuf:"bytes,2,opt,name=failure,proto3" json:"failure,omitempty"`
 	// When the backup being made started; unset while none is.
-	RunningSince  *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=running_since,json=runningSince,proto3" json:"running_since,omitempty"`
+	RunningSince *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=running_since,json=runningSince,proto3" json:"running_since,omitempty"`
+	// Whether someone asked for the backup being made; false for the daily one and while none is being made.
+	RunningManual bool `protobuf:"varint,4,opt,name=running_manual,json=runningManual,proto3" json:"running_manual,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -276,6 +280,13 @@ func (x *VolumeBackups) GetRunningSince() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *VolumeBackups) GetRunningManual() bool {
+	if x != nil {
+		return x.RunningManual
+	}
+	return false
+}
+
 // VolumeBackup is one backup of a volume's files.
 type VolumeBackup struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -283,7 +294,9 @@ type VolumeBackup struct {
 	// The moment whose files the backup holds.
 	CreatedAt *timestamppb.Timestamp `protobuf:"bytes,2,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// The size of the files in the backup.
-	SizeBytes     int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	SizeBytes int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
+	// Whether someone asked for the backup with TriggerVolumeBackup; false for a daily one.
+	Manual        bool `protobuf:"varint,4,opt,name=manual,proto3" json:"manual,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -337,6 +350,13 @@ func (x *VolumeBackup) GetSizeBytes() int64 {
 		return x.SizeBytes
 	}
 	return 0
+}
+
+func (x *VolumeBackup) GetManual() bool {
+	if x != nil {
+		return x.Manual
+	}
+	return false
 }
 
 // VolumeBackupFailure is why the last backup failed.
@@ -410,17 +430,19 @@ const file_loco_deployment_v1_volume_proto_rawDesc = "" +
 	"\x04path\x18\x02 \x01(\tB\xbc\x01\xbaH\xb8\x01\xba\x01\xaf\x01\n" +
 	"\x11volume_mount.path\x12Ypath must be an absolute path below /, such as /data, without \":\", \"..\" or a trailing \"/\"\x1a?this.matches('^(/[^/:]+)+$') && !this.matches('/[.]{1,2}(/|$)')r\x03\x18\x80\bR\x04path\x12$\n" +
 	"\x04user\x18\x03 \x01(\x03B\v\xbaH\b\"\x06\x18\xff\xff\x03(\x01H\x00R\x04user\x88\x01\x01B\a\n" +
-	"\x05_user\"\xd9\x01\n" +
+	"\x05_user\"\x80\x02\n" +
 	"\rVolumeBackups\x12D\n" +
-	"\abackups\x18\x01 \x03(\v2 .loco.deployment.v1.VolumeBackupB\b\xbaH\x05\x92\x01\x02\x10\aR\abackups\x12A\n" +
+	"\abackups\x18\x01 \x03(\v2 .loco.deployment.v1.VolumeBackupB\b\xbaH\x05\x92\x01\x02\x10\x0eR\abackups\x12A\n" +
 	"\afailure\x18\x02 \x01(\v2'.loco.deployment.v1.VolumeBackupFailureR\afailure\x12?\n" +
-	"\rrunning_since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\frunningSince\"\xa0\x01\n" +
+	"\rrunning_since\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\frunningSince\x12%\n" +
+	"\x0erunning_manual\x18\x04 \x01(\bR\rrunningManual\"\xb8\x01\n" +
 	"\fVolumeBackup\x12%\n" +
 	"\x02id\x18\x01 \x01(\tB\x15\xbaH\x12r\x102\x0e^[0-9a-f]{64}$R\x02id\x12A\n" +
 	"\n" +
 	"created_at\x18\x02 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\tcreatedAt\x12&\n" +
 	"\n" +
-	"size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tsizeBytes\"x\n" +
+	"size_bytes\x18\x03 \x01(\x03B\a\xbaH\x04\"\x02(\x00R\tsizeBytes\x12\x16\n" +
+	"\x06manual\x18\x04 \x01(\bR\x06manual\"x\n" +
 	"\x13VolumeBackupFailure\x12?\n" +
 	"\tfailed_at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampB\x06\xbaH\x03\xc8\x01\x01R\bfailedAt\x12 \n" +
 	"\x06reason\x18\x02 \x01(\tB\b\xbaH\x05r\x03\x18\x80\bR\x06reasonBBZ@github.com/team-loco/loco/gen/go/loco/deployment/v1;deploymentv1b\x06proto3"
