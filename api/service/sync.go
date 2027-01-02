@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/reflect/protoreflect"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -459,12 +460,12 @@ func changesOnDelivery(row genDb.ListPlacementsByIDsRow) bool {
 	}
 	limited := row.Suspended || row.OrgStorageFull
 	reported := row.Placement.VolumeHadDisk || row.VolumeReported
-	return limited || reported
+	return limited || reported || pendingBackupRequest(row.Placement.VolumeBackupRequestedAt) != nil
 }
 
 // deliveredPlacement is the placement a cluster gets while its organization is suspended or over its bucket
-// storage limit, or for a volume that had a disk. It is made on delivery, so a placement written before or after
-// any of these began carries it.
+// storage limit, or for a volume that had a disk or waits for a requested backup. It is made on delivery, so a
+// placement written before or after any of these began carries it.
 func deliveredPlacement(placement genDb.Placement, suspended, volumeReported bool) (genDb.Placement, error) {
 	payload, err := decodePlacement(placement)
 	if err != nil {
@@ -482,6 +483,9 @@ func deliveredPlacement(placement genDb.Placement, suspended, volumeReported boo
 		}
 	}
 	if volume := payload.AppSpec.VolumeSpec; volume != nil {
+		if requestedAt := pendingBackupRequest(placement.VolumeBackupRequestedAt); requestedAt != nil {
+			volume.BackupRequestedAt = new(metav1.NewMicroTime(*requestedAt))
+		}
 		// A region reports backups for a volume without a disk too, but for a restored one only once its files are there.
 		restored := volume.RestoreFrom != nil && volumeReported
 		if volume.HadDisk = placement.VolumeHadDisk || restored; volume.HadDisk {
@@ -1100,12 +1104,13 @@ func (s *AgentServer) saveStatus(
 			reportedID = &id
 		}
 		row, updateErr := qtx.UpdatePlacementStatus(ctx, genDb.UpdatePlacementStatusParams{
-			ObservedRevision:     status.GetObservedRevision(),
-			ReportedDeploymentID: reportedID,
-			ReadyReplicas:        status.GetReadyReplicas(),
-			VolumeSizeGib:        status.VolumeSizeGib,
-			ID:                   placementID,
-			ClusterID:            clusterID,
+			ObservedRevision:       status.GetObservedRevision(),
+			ReportedDeploymentID:   reportedID,
+			ReadyReplicas:          status.GetReadyReplicas(),
+			VolumeSizeGib:          status.VolumeSizeGib,
+			VolumeBackupAnsweredAt: optionalTime(status.GetVolumeBackupAnsweredAt()),
+			ID:                     placementID,
+			ClusterID:              clusterID,
 		})
 		if errors.Is(updateErr, pgx.ErrNoRows) {
 			return nil

@@ -77,6 +77,11 @@ var (
 		entityType: db.EntityTypeResource,
 		scope:      db.ScopeWrite,
 	}
+	// TriggerVolumeBackup requires resource:write.
+	TriggerVolumeBackup = Action{
+		entityType: db.EntityTypeResource,
+		scope:      db.ScopeWrite,
+	}
 	// CancelJobRun requires resource:write.
 	CancelJobRun = Action{
 		entityType: db.EntityTypeResource,

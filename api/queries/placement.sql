@@ -16,6 +16,7 @@ SET region = EXCLUDED.region,
             to_jsonb(sqlc.arg(restart_time)::text)) END,
     secret_env = EXCLUDED.secret_env,
     -- A volume created again while its deletion is under way gets a new disk.
+    volume_backup_requested_at = CASE WHEN NOT placements.desired_deleted THEN placements.volume_backup_requested_at END,
     volume_had_disk = placements.volume_had_disk AND NOT placements.desired_deleted,
     volume_size_gib = CASE WHEN NOT placements.desired_deleted THEN placements.volume_size_gib END,
     desired_deleted = false,
@@ -186,6 +187,9 @@ SET observed_revision = sqlc.arg(observed_revision), ready_replicas = sqlc.arg(r
     volume_size_gib = CASE WHEN sqlc.narg(volume_size_gib)::integer IS NOT NULL
         THEN GREATEST(placements.volume_size_gib, sqlc.narg(volume_size_gib)) END,
     volume_had_disk = placements.volume_had_disk OR COALESCE(sqlc.narg(volume_size_gib)::integer, 0) > 0,
+    volume_backup_requested_at = CASE WHEN placements.volume_backup_requested_at
+        > COALESCE(sqlc.narg(volume_backup_answered_at)::timestamptz, '-infinity')
+        THEN placements.volume_backup_requested_at END,
     status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id
@@ -196,6 +200,20 @@ RETURNING deployment_id, desired_revision, resource_id, environment_id, region,
               WHERE re.resource_id = placements.resource_id AND re.environment_id = placements.environment_id
                 AND (re.spec->>'sizeGib')::integer < placements.volume_size_gib
           ) ELSE false END)::boolean AS volume_outgrew_size;
+
+-- name: RequestVolumeBackup :one
+-- Gives the volume's placement a new revision, so its cluster receives the request. No deployment changes. The caller
+-- holds the volume's lock.
+UPDATE placements
+SET volume_backup_requested_at = clock_timestamp(),
+    desired_revision = desired_revision + 1,
+    applied_error = NULL,
+    retry_after = NULL,
+    apply_attempts = 0,
+    apply_failed = false,
+    updated_at = NOW()
+WHERE resource_id = sqlc.arg(volume_id) AND environment_id = sqlc.arg(environment_id) AND NOT desired_deleted
+RETURNING volume_backup_requested_at::timestamptz AS requested_at, cluster_id;
 
 -- name: NotifyClusterPlacements :exec
 SELECT pg_notify('placements', sqlc.arg(cluster_id)::text);

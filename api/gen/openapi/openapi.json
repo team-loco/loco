@@ -9785,7 +9785,7 @@
           "loco.resource.v1.ResourceService"
         ],
         "summary": "ListVolumeBackups",
-        "description": "ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They\n stay listed while the region is silent and after the disk is lost, until the volume is deleted\n for good, which also deletes the backups. To restore one, create a volume whose spec names it in\n restore_from; that needs write access to the volume it was made from.",
+        "description": "ListVolumeBackups returns the backups of a volume, as its region last reported them. They\n stay listed while the region is silent and after the disk is lost, until the volume is deleted\n for good, which also deletes the backups. To restore one, create a volume whose spec names it in\n restore_from; that needs write access to the volume it was made from.",
         "operationId": "loco.resource.v1.ResourceService.ListVolumeBackups",
         "parameters": [
           {
@@ -10578,6 +10578,68 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/loco.resource.v1.TriggerJobRunResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/loco.resource.v1.ResourceService/TriggerVolumeBackup": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "TriggerVolumeBackup",
+        "description": "TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for\n it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,\n asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is\n offline, and when the volume has no disk or is being deleted. The backup fails\n when the region could not start it within 24 hours of the request. A request that the region never\n answers, as one that lost its cluster or runs an older agent, ends after 3 days. ListVolumeBackups\n shows how the backup goes.",
+        "operationId": "loco.resource.v1.ResourceService.TriggerVolumeBackup",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.TriggerVolumeBackupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.TriggerVolumeBackupResponse"
                 }
               }
             }
@@ -14932,6 +14994,11 @@
             "minimum": 0,
             "format": "int32",
             "description": "The size a volume's disk has or is growing to, which the cluster does not take back; 0 while the volume\n has no disk yet. Unset while the cluster cannot tell."
+          },
+          "volumeBackupAnsweredAt": {
+            "title": "volume_backup_answered_at",
+            "description": "The time in VolumeSpec.backupRequestedAt of the last backup that someone asked for and that is made or failed.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "PlacementStatus",
@@ -20571,6 +20638,11 @@
             "title": "size_bytes",
             "format": "int64",
             "description": "The size of the files in the backup.\nint64.gte = 0\n"
+          },
+          "manual": {
+            "type": "boolean",
+            "title": "manual",
+            "description": "Whether someone asked for the backup with TriggerVolumeBackup; false for a daily one."
           }
         },
         "title": "VolumeBackup",
@@ -20609,23 +20681,28 @@
               "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackup"
             },
             "title": "backups",
-            "maxItems": 7,
-            "description": "The backups that can be restored, oldest first. Loco keeps the last 7."
+            "maxItems": 14,
+            "description": "The backups that can be restored, oldest first. Loco keeps the last 7 daily ones and the last 7 that\n someone asked for."
           },
           "failure": {
             "title": "failure",
-            "description": "The last failure since the newest backup. Loco tries again after an hour or at the next daily time.",
+            "description": "The last failure since the newest backup. Loco tries a daily backup again after an hour or at the next daily\n time, and one that someone asked for only when asked again.",
             "$ref": "#/components/schemas/loco.deployment.v1.VolumeBackupFailure"
           },
           "runningSince": {
             "title": "running_since",
             "description": "When the backup being made started; unset while none is.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "runningManual": {
+            "type": "boolean",
+            "title": "running_manual",
+            "description": "Whether someone asked for the backup being made; false for the daily one and while none is being made."
           }
         },
         "title": "VolumeBackups",
         "additionalProperties": false,
-        "description": "VolumeBackups is the daily backups of a volume in its region's backup storage."
+        "description": "VolumeBackups is the backups of a volume in its region's backup storage."
       },
       "loco.deployment.v1.VolumeMount": {
         "type": "object",
@@ -27058,6 +27135,11 @@
             "title": "region_reported_at",
             "description": "When Loco last heard from the region: the list can lack newer backups.",
             "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "requestedAt": {
+            "title": "requested_at",
+            "description": "When someone asked for the backup that waits or is being made; unset while there is none. The backup\n waits until backups.running_manual is true.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
           }
         },
         "title": "ListVolumeBackupsResponse",
@@ -28587,6 +28669,36 @@
         "title": "TriggerJobRunResponse",
         "additionalProperties": false,
         "description": "TriggerJobRunResponse lists the queued runs, one per region, ordered by region."
+      },
+      "loco.resource.v1.TriggerVolumeBackupRequest": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id",
+            "format": "uuid"
+          },
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          }
+        },
+        "title": "TriggerVolumeBackupRequest",
+        "additionalProperties": false,
+        "description": "TriggerVolumeBackupRequest names the volume and its environment."
+      },
+      "loco.resource.v1.TriggerVolumeBackupResponse": {
+        "type": "object",
+        "properties": {
+          "requestedAt": {
+            "title": "requested_at",
+            "description": "When the backup was asked for: an earlier time than this call's when one already waited or was being made.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          }
+        },
+        "title": "TriggerVolumeBackupResponse",
+        "additionalProperties": false
       },
       "loco.resource.v1.UpdateResourceRequest": {
         "type": "object",

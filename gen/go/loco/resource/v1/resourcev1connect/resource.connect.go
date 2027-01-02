@@ -125,6 +125,9 @@ const (
 	// ResourceServiceListVolumeBackupsProcedure is the procedure name of the ResourceService's
 	// ListVolumeBackups RPC.
 	ResourceServiceListVolumeBackupsProcedure = "/loco.resource.v1.ResourceService/ListVolumeBackups"
+	// ResourceServiceTriggerVolumeBackupProcedure is the procedure name of the ResourceService's
+	// TriggerVolumeBackup RPC.
+	ResourceServiceTriggerVolumeBackupProcedure = "/loco.resource.v1.ResourceService/TriggerVolumeBackup"
 )
 
 var (
@@ -366,6 +369,13 @@ var (
 			Procedure:  ResourceServiceListVolumeBackupsProcedure,
 		}
 	})
+	resourceServiceTriggerVolumeBackupSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("TriggerVolumeBackup"),
+			Procedure:  ResourceServiceTriggerVolumeBackupProcedure,
+		}
+	})
 )
 
 // ResourceServiceClient is a client for the loco.resource.v1.ResourceService service.
@@ -483,11 +493,19 @@ type ResourceServiceClient interface {
 	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
 	// and so is one the caller cannot read.
 	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
-	// ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
+	// ListVolumeBackups returns the backups of a volume, as its region last reported them. They
 	// stay listed while the region is silent and after the disk is lost, until the volume is deleted
 	// for good, which also deletes the backups. To restore one, create a volume whose spec names it in
 	// restore_from; that needs write access to the volume it was made from.
 	ListVolumeBackups(context.Context, *v1.ListVolumeBackupsRequest) (*v1.ListVolumeBackupsResponse, error)
+	// TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for
+	// it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,
+	// asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is
+	// offline, and when the volume has no disk or is being deleted. The backup fails
+	// when the region could not start it within 24 hours of the request. A request that the region never
+	// answers, as one that lost its cluster or runs an older agent, ends after 3 days. ListVolumeBackups
+	// shows how the backup goes.
+	TriggerVolumeBackup(context.Context, *v1.TriggerVolumeBackupRequest) (*v1.TriggerVolumeBackupResponse, error)
 }
 
 // NewResourceServiceClient constructs a client for the loco.resource.v1.ResourceService service.
@@ -611,11 +629,19 @@ type ResourceServiceHandler interface {
 	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
 	// and so is one the caller cannot read.
 	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
-	// ListVolumeBackups returns the daily backups of a volume, as its region last reported them. They
+	// ListVolumeBackups returns the backups of a volume, as its region last reported them. They
 	// stay listed while the region is silent and after the disk is lost, until the volume is deleted
 	// for good, which also deletes the backups. To restore one, create a volume whose spec names it in
 	// restore_from; that needs write access to the volume it was made from.
 	ListVolumeBackups(context.Context, *v1.ListVolumeBackupsRequest) (*v1.ListVolumeBackupsResponse, error)
+	// TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for
+	// it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,
+	// asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is
+	// offline, and when the volume has no disk or is being deleted. The backup fails
+	// when the region could not start it within 24 hours of the request. A request that the region never
+	// answers, as one that lost its cluster or runs an older agent, ends after 3 days. ListVolumeBackups
+	// shows how the backup goes.
+	TriggerVolumeBackup(context.Context, *v1.TriggerVolumeBackupRequest) (*v1.TriggerVolumeBackupResponse, error)
 }
 
 // RegisterResourceServiceHandler registers svc as the loco.resource.v1.ResourceService
@@ -657,6 +683,7 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceRestoreVolumeSpec(), Handler: adapter.restoreVolume},
 		connect.Method{Spec: resourceServiceListVolumeUsageSpec(), Handler: adapter.listVolumeUsage},
 		connect.Method{Spec: resourceServiceListVolumeBackupsSpec(), Handler: adapter.listVolumeBackups},
+		connect.Method{Spec: resourceServiceTriggerVolumeBackupSpec(), Handler: adapter.triggerVolumeBackup},
 	)
 }
 
@@ -797,6 +824,10 @@ func (UnimplementedResourceServiceHandler) ListVolumeUsage(context.Context, *v1.
 
 func (UnimplementedResourceServiceHandler) ListVolumeBackups(context.Context, *v1.ListVolumeBackupsRequest) (*v1.ListVolumeBackupsResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListVolumeBackups is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) TriggerVolumeBackup(context.Context, *v1.TriggerVolumeBackupRequest) (*v1.TriggerVolumeBackupResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.TriggerVolumeBackup is not implemented")
 }
 
 type resourceServiceClient struct {
@@ -1070,6 +1101,14 @@ func (c *resourceServiceClient) ListVolumeUsage(ctx context.Context, req *v1.Lis
 func (c *resourceServiceClient) ListVolumeBackups(ctx context.Context, req *v1.ListVolumeBackupsRequest) (*v1.ListVolumeBackupsResponse, error) {
 	var res v1.ListVolumeBackupsResponse
 	if err := c.client.CallUnary(ctx, resourceServiceListVolumeBackupsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) TriggerVolumeBackup(ctx context.Context, req *v1.TriggerVolumeBackupRequest) (*v1.TriggerVolumeBackupResponse, error) {
+	var res v1.TriggerVolumeBackupResponse
+	if err := c.client.CallUnary(ctx, resourceServiceTriggerVolumeBackupSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1479,6 +1518,18 @@ func (h resourceServiceHandler) listVolumeBackups(ctx context.Context, _ connect
 		return err
 	}
 	res, err := h.svc.ListVolumeBackups(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) triggerVolumeBackup(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.TriggerVolumeBackupRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.TriggerVolumeBackup(ctx, &req)
 	if err != nil {
 		return err
 	}

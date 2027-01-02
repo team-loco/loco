@@ -1,6 +1,10 @@
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // ResourceTypeVolume is the Type of a Placement that holds one disk.
 const ResourceTypeVolume = "VOLUME"
@@ -26,6 +30,11 @@ type VolumeSpec struct {
 	// HadDisk is whether the volume ever had a disk. A missing one is then lost, and no empty one is made.
 	// +optional
 	HadDisk bool `json:"hadDisk,omitempty"`
+
+	// BackupRequestedAt is when someone asked for a backup. The region makes one while it is later than the status's
+	// AnsweredAt.
+	// +optional
+	BackupRequestedAt *metav1.MicroTime `json:"backupRequestedAt,omitempty"`
 }
 
 // VolumeRestoreSource is one backup of a volume of the same environment.
@@ -88,16 +97,24 @@ func (spec *PlacementSpec) VolumeMount() *VolumeMount {
 	}
 }
 
+// VolumeBackupRequestLife is how long after BackupRequestedAt a region can start the backup. The request fails then.
+const VolumeBackupRequestLife = 24 * time.Hour
+
 // VolumeBackupStatus is the backups of a volume in the region's backup storage and the backup being made.
 type VolumeBackupStatus struct {
 	// Copies are the backups that can be restored, oldest first.
 	// +optional
-	// +kubebuilder:validation:MaxItems=7
+	// +kubebuilder:validation:MaxItems=14
 	Copies []VolumeCopy `json:"copies,omitempty"`
 
 	// Failure is the last failure since the newest backup.
 	// +optional
 	Failure *VolumeBackupFailure `json:"failure,omitempty"`
+
+	// RetryAt is the earliest time of the next daily backup, restore or deletion of the backups after one failed. A
+	// requested backup leaves it as it is.
+	// +optional
+	RetryAt *metav1.Time `json:"retryAt,omitempty"`
 
 	// Running is the backup being made, restored, deleted or cleaned up after.
 	// +optional
@@ -106,6 +123,10 @@ type VolumeBackupStatus struct {
 	// Restored is whether the disk holds the files of the spec's RestoreFrom.
 	// +optional
 	Restored bool `json:"restored,omitempty"`
+
+	// AnsweredAt is the spec's BackupRequestedAt of the last requested backup that is made or failed.
+	// +optional
+	AnsweredAt *metav1.MicroTime `json:"answeredAt,omitempty"`
 }
 
 // VolumeCopy is one backup of a volume.
@@ -120,6 +141,9 @@ type VolumeCopy struct {
 	// +required
 	// +kubebuilder:validation:Minimum=0
 	SizeBytes int64 `json:"sizeBytes"`
+	// Manual is whether someone asked for the backup; the others are the daily ones.
+	// +optional
+	Manual bool `json:"manual,omitempty"`
 }
 
 // VolumeBackupFailure is why the last backup failed, in words for the volume's owner.
@@ -129,9 +153,6 @@ type VolumeBackupFailure struct {
 	// +required
 	// +kubebuilder:validation:MaxLength=1024
 	Reason string `json:"reason"`
-	// RetryAt is the earliest time of the next backup.
-	// +required
-	RetryAt metav1.Time `json:"retryAt"`
 }
 
 // VolumeCopyPhase is how far a running backup is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
@@ -166,6 +187,9 @@ type RunningVolumeCopy struct {
 	PhaseAt metav1.Time `json:"phaseAt"`
 	// +required
 	StartedAt metav1.Time `json:"startedAt"`
+	// RequestedAt is the spec's BackupRequestedAt that the backup answers, unset for every other one.
+	// +optional
+	RequestedAt *metav1.MicroTime `json:"requestedAt,omitempty"`
 	// FailingAt is when the region's storage began to fail at the snapshot, unset while it works on it.
 	// +optional
 	FailingAt *metav1.Time `json:"failingAt,omitempty"`

@@ -54,14 +54,18 @@ message VolumeMount {
   }];
 }
 
-// VolumeBackups is the daily backups of a volume in its region's backup storage.
+// VolumeBackups is the backups of a volume in its region's backup storage.
 message VolumeBackups {
-  // The backups that can be restored, oldest first. Loco keeps the last 7.
-  repeated VolumeBackup backups = 1 [(buf.validate.field).repeated.max_items = 7];
-  // The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
+  // The backups that can be restored, oldest first. Loco keeps the last 7 daily ones and the last 7 that
+  // someone asked for.
+  repeated VolumeBackup backups = 1 [(buf.validate.field).repeated.max_items = 14];
+  // The last failure since the newest backup. Loco tries a daily backup again after an hour or at the next daily
+  // time, and one that someone asked for only when asked again.
   VolumeBackupFailure failure = 2;
   // When the backup being made started; unset while none is.
   google.protobuf.Timestamp running_since = 3;
+  // Whether someone asked for the backup being made; false for the daily one and while none is being made.
+  bool running_manual = 4;
 }
 
 // VolumeBackup is one backup of a volume's files.
@@ -71,6 +75,8 @@ message VolumeBackup {
   google.protobuf.Timestamp created_at = 2 [(buf.validate.field).required = true];
   // The size of the files in the backup.
   int64 size_bytes = 3 [(buf.validate.field).int64.gte = 0];
+  // Whether someone asked for the backup with TriggerVolumeBackup; false for a daily one.
+  bool manual = 4;
 }
 
 // VolumeBackupFailure is why the last backup failed.

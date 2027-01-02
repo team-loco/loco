@@ -394,8 +394,8 @@ controller:
 volumes:
   # @schema maxLength: 253; pattern: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
   storageClassName: ""
-  # A daily backup of every volume in an S3 bucket outside the cluster, which keeps the last 7 backups. An empty
-  # endpoint makes none.
+  # A daily backup of every volume in an S3 bucket outside the cluster, which keeps the last 7 backups, and the
+  # last 7 that someone asked for. An empty endpoint makes none.
   # @schema additionalProperties: false
   backups:
     # The S3 store's URL, such as https://s3.us-east-1.amazonaws.com.

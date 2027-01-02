@@ -19,20 +19,36 @@ func backedUpVolume(backups locov1alpha1.VolumeBackupStatus) *locov1alpha1.Place
 	app := &locov1alpha1.Placement{}
 	app.UID = types.UID("volume")
 	app.CreationTimestamp = metav1.NewTime(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC))
+	app.Spec.VolumeSpec = &locov1alpha1.VolumeSpec{}
 	app.Status.Backups = &backups
 	return app
 }
 
-func TestNextVolumeCopy(t *testing.T) {
+func TestEveryDailyCopyGoesBeforeARequestedOne(t *testing.T) {
+	reader := placementReader()
+	var admissions copyAdmissions
+	requested, daily := askFor("requested", "", 0), askFor("daily", "", 50)
+	requested.requestedAt = &metav1.MicroTime{Time: requested.due}
+	for _, request := range []copyRequest{requested, daily} {
+		if refusal := mustAdmit(t, &admissions, reader, 0, request); refusal != reasonBackupWaited {
+			t.Fatalf("%s got a place of none: %q", request.key.Name, refusal)
+		}
+	}
+	if refusal := mustAdmit(t, &admissions, reader, 1, requested); refusal != reasonBackupWaited {
+		t.Fatalf("the requested copy went first: %q", refusal)
+	}
+	if refusal := mustAdmit(t, &admissions, reader, 1, daily); refusal != "" {
+		t.Fatalf("the daily copy was refused: %q", refusal)
+	}
+}
+
+func TestNextDailyCopy(t *testing.T) {
 	now := time.Date(2027, time.January, 10, 12, 0, 0, 0, time.UTC)
 	slot := latestSlot("volume", volumeCopyPeriod, now).Truncate(time.Second)
 	age := slot.Sub(backedUpVolume(locov1alpha1.VolumeBackupStatus{}).CreationTimestamp.Time)
 	first := slot.Add(-age.Truncate(volumeCopyPeriod))
 	copiedAt := func(at time.Time) []locov1alpha1.VolumeCopy {
 		return []locov1alpha1.VolumeCopy{{ID: "a", Time: metav1.NewTime(at)}}
-	}
-	retryAt := func(at time.Time) *locov1alpha1.VolumeBackupFailure {
-		return &locov1alpha1.VolumeBackupFailure{RetryAt: metav1.NewTime(at)}
 	}
 	for name, test := range map[string]struct {
 		backups locov1alpha1.VolumeBackupStatus
@@ -46,22 +62,24 @@ func TestNextVolumeCopy(t *testing.T) {
 		"copied in the slot": {
 			locov1alpha1.VolumeBackupStatus{Copies: copiedAt(slot)}, slot.Add(volumeCopyPeriod),
 		},
-		"failed just now": {locov1alpha1.VolumeBackupStatus{Failure: retryAt(now.Add(time.Hour))}, now.Add(time.Hour)},
+		"failed just now": {
+			locov1alpha1.VolumeBackupStatus{RetryAt: new(metav1.NewTime(now.Add(time.Hour)))}, now.Add(time.Hour),
+		},
 		"failed before it was due": {
 			locov1alpha1.VolumeBackupStatus{
-				Copies: copiedAt(slot.Add(-time.Hour)), Failure: retryAt(slot.Add(-time.Minute)),
+				Copies: copiedAt(slot.Add(-time.Hour)), RetryAt: new(metav1.NewTime(slot.Add(-time.Minute))),
 			}, slot,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if got := nextVolumeCopy(backedUpVolume(test.backups)); !got.Equal(test.want) {
+			if got := nextDailyCopy(backedUpVolume(test.backups)); !got.Equal(test.want) {
 				t.Fatalf("next copy at %s, want %s", got, test.want)
 			}
 		})
 	}
 	created := backedUpVolume(locov1alpha1.VolumeBackupStatus{})
 	created.CreationTimestamp = metav1.NewTime(slot.Add(time.Minute))
-	if got, want := nextVolumeCopy(created), slot.Add(volumeCopyPeriod); !got.Equal(want) {
+	if got, want := nextDailyCopy(created), slot.Add(volumeCopyPeriod); !got.Equal(want) {
 		t.Fatalf("a new volume is copied at %s, want %s", got, want)
 	}
 }

@@ -13,7 +13,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/deployment/v1/volume.proto.
  */
 export const file_loco_deployment_v1_volume: GenFile = /*@__PURE__*/
-  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvdm9sdW1lLnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEigQEKClZvbHVtZVNwZWMSGQoGcmVnaW9uGAEgASgJQgm6SAZyBBABGD8SGQoIc2l6ZV9naWIYAiABKAVCB7pIBBoCKAESPQoMcmVzdG9yZV9mcm9tGAMgASgLMicubG9jby5kZXBsb3ltZW50LnYxLlZvbHVtZVJlc3RvcmVTb3VyY2UiXAoTVm9sdW1lUmVzdG9yZVNvdXJjZRIbCgl2b2x1bWVfaWQYASABKAlCCLpIBXIDsAEBEigKCWJhY2t1cF9pZBgCIAEoCUIVukgSchAyDl5bMC05YS1mXXs2NH0kIqECCgtWb2x1bWVNb3VudBIbCgl2b2x1bWVfaWQYASABKAlCCLpIBXIDsAEBEssBCgRwYXRoGAIgASgJQrwBuki4AboBrwEKEXZvbHVtZV9tb3VudC5wYXRoEllwYXRoIG11c3QgYmUgYW4gYWJzb2x1dGUgcGF0aCBiZWxvdyAvLCBzdWNoIGFzIC9kYXRhLCB3aXRob3V0ICI6IiwgIi4uIiBvciBhIHRyYWlsaW5nICIvIho/dGhpcy5tYXRjaGVzKCdeKC9bXi86XSspKyQnKSAmJiAhdGhpcy5tYXRjaGVzKCcvWy5dezEsMn0oL3wkKScpcgMYgAgSHgoEdXNlchgDIAEoA0ILukgIIgYY//8DKAFIAIgBAUIHCgVfdXNlciK5AQoNVm9sdW1lQmFja3VwcxI7CgdiYWNrdXBzGAEgAygLMiAubG9jby5kZXBsb3ltZW50LnYxLlZvbHVtZUJhY2t1cEIIukgFkgECEAcSOAoHZmFpbHVyZRgCIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5Wb2x1bWVCYWNrdXBGYWlsdXJlEjEKDXJ1bm5pbmdfc2luY2UYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIoYBCgxWb2x1bWVCYWNrdXASIQoCaWQYASABKAlCFbpIEnIQMg5eWzAtOWEtZl17NjR9JBI2CgpjcmVhdGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEhsKCnNpemVfYnl0ZXMYAyABKANCB7pIBCICKAAiZgoTVm9sdW1lQmFja3VwRmFpbHVyZRI1CglmYWlsZWRfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESGAoGcmVhc29uGAIgASgJQgi6SAVyAxiACEJCWkBnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2RlcGxveW1lbnQvdjE7ZGVwbG95bWVudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_timestamp]);
+  fileDesc("Ch9sb2NvL2RlcGxveW1lbnQvdjEvdm9sdW1lLnByb3RvEhJsb2NvLmRlcGxveW1lbnQudjEigQEKClZvbHVtZVNwZWMSGQoGcmVnaW9uGAEgASgJQgm6SAZyBBABGD8SGQoIc2l6ZV9naWIYAiABKAVCB7pIBBoCKAESPQoMcmVzdG9yZV9mcm9tGAMgASgLMicubG9jby5kZXBsb3ltZW50LnYxLlZvbHVtZVJlc3RvcmVTb3VyY2UiXAoTVm9sdW1lUmVzdG9yZVNvdXJjZRIbCgl2b2x1bWVfaWQYASABKAlCCLpIBXIDsAEBEigKCWJhY2t1cF9pZBgCIAEoCUIVukgSchAyDl5bMC05YS1mXXs2NH0kIqECCgtWb2x1bWVNb3VudBIbCgl2b2x1bWVfaWQYASABKAlCCLpIBXIDsAEBEssBCgRwYXRoGAIgASgJQrwBuki4AboBrwEKEXZvbHVtZV9tb3VudC5wYXRoEllwYXRoIG11c3QgYmUgYW4gYWJzb2x1dGUgcGF0aCBiZWxvdyAvLCBzdWNoIGFzIC9kYXRhLCB3aXRob3V0ICI6IiwgIi4uIiBvciBhIHRyYWlsaW5nICIvIho/dGhpcy5tYXRjaGVzKCdeKC9bXi86XSspKyQnKSAmJiAhdGhpcy5tYXRjaGVzKCcvWy5dezEsMn0oL3wkKScpcgMYgAgSHgoEdXNlchgDIAEoA0ILukgIIgYY//8DKAFIAIgBAUIHCgVfdXNlciLRAQoNVm9sdW1lQmFja3VwcxI7CgdiYWNrdXBzGAEgAygLMiAubG9jby5kZXBsb3ltZW50LnYxLlZvbHVtZUJhY2t1cEIIukgFkgECEA4SOAoHZmFpbHVyZRgCIAEoCzInLmxvY28uZGVwbG95bWVudC52MS5Wb2x1bWVCYWNrdXBGYWlsdXJlEjEKDXJ1bm5pbmdfc2luY2UYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDnJ1bm5pbmdfbWFudWFsGAQgASgIIpYBCgxWb2x1bWVCYWNrdXASIQoCaWQYASABKAlCFbpIEnIQMg5eWzAtOWEtZl17NjR9JBI2CgpjcmVhdGVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEhsKCnNpemVfYnl0ZXMYAyABKANCB7pIBCICKAASDgoGbWFudWFsGAQgASgIImYKE1ZvbHVtZUJhY2t1cEZhaWx1cmUSNQoJZmFpbGVkX2F0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEhgKBnJlYXNvbhgCIAEoCUIIukgFcgMYgAhCQlpAZ2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9kZXBsb3ltZW50L3YxO2RlcGxveW1lbnR2MWIGcHJvdG8z", [file_buf_validate_validate, file_google_protobuf_timestamp]);
 
 /**
  * VolumeSpec is a volume's configuration in one environment: its desired configuration and the
@@ -203,20 +203,22 @@ export const VolumeMountSchema: GenMessage<VolumeMount, {jsonType: VolumeMountJs
   messageDesc(file_loco_deployment_v1_volume, 2);
 
 /**
- * VolumeBackups is the daily backups of a volume in its region's backup storage.
+ * VolumeBackups is the backups of a volume in its region's backup storage.
  *
  * @generated from message loco.deployment.v1.VolumeBackups
  */
 export type VolumeBackups = Message<"loco.deployment.v1.VolumeBackups"> & {
   /**
-   * The backups that can be restored, oldest first. Loco keeps the last 7.
+   * The backups that can be restored, oldest first. Loco keeps the last 7 daily ones and the last 7 that
+   * someone asked for.
    *
    * @generated from field: repeated loco.deployment.v1.VolumeBackup backups = 1;
    */
   backups: VolumeBackup[];
 
   /**
-   * The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
+   * The last failure since the newest backup. Loco tries a daily backup again after an hour or at the next daily
+   * time, and one that someone asked for only when asked again.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */
@@ -228,23 +230,32 @@ export type VolumeBackups = Message<"loco.deployment.v1.VolumeBackups"> & {
    * @generated from field: google.protobuf.Timestamp running_since = 3;
    */
   runningSince?: Timestamp | undefined;
+
+  /**
+   * Whether someone asked for the backup being made; false for the daily one and while none is being made.
+   *
+   * @generated from field: bool running_manual = 4;
+   */
+  runningManual: boolean;
 };
 
 /**
- * VolumeBackups is the daily backups of a volume in its region's backup storage.
+ * VolumeBackups is the backups of a volume in its region's backup storage.
  *
  * @generated from message loco.deployment.v1.VolumeBackups
  */
 export type VolumeBackupsJson = {
   /**
-   * The backups that can be restored, oldest first. Loco keeps the last 7.
+   * The backups that can be restored, oldest first. Loco keeps the last 7 daily ones and the last 7 that
+   * someone asked for.
    *
    * @generated from field: repeated loco.deployment.v1.VolumeBackup backups = 1;
    */
   backups?: VolumeBackupJson[];
 
   /**
-   * The last failure since the newest backup. Loco tries again after an hour or at the next daily time.
+   * The last failure since the newest backup. Loco tries a daily backup again after an hour or at the next daily
+   * time, and one that someone asked for only when asked again.
    *
    * @generated from field: loco.deployment.v1.VolumeBackupFailure failure = 2;
    */
@@ -256,6 +267,13 @@ export type VolumeBackupsJson = {
    * @generated from field: google.protobuf.Timestamp running_since = 3;
    */
   runningSince?: TimestampJson;
+
+  /**
+   * Whether someone asked for the backup being made; false for the daily one and while none is being made.
+   *
+   * @generated from field: bool running_manual = 4;
+   */
+  runningManual?: boolean;
 };
 
 /**
@@ -289,6 +307,13 @@ export type VolumeBackup = Message<"loco.deployment.v1.VolumeBackup"> & {
    * @generated from field: int64 size_bytes = 3;
    */
   sizeBytes: bigint;
+
+  /**
+   * Whether someone asked for the backup with TriggerVolumeBackup; false for a daily one.
+   *
+   * @generated from field: bool manual = 4;
+   */
+  manual: boolean;
 };
 
 /**
@@ -315,6 +340,13 @@ export type VolumeBackupJson = {
    * @generated from field: int64 size_bytes = 3;
    */
   sizeBytes?: string;
+
+  /**
+   * Whether someone asked for the backup with TriggerVolumeBackup; false for a daily one.
+   *
+   * @generated from field: bool manual = 4;
+   */
+  manual?: boolean;
 };
 
 /**

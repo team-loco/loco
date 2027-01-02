@@ -180,3 +180,18 @@ func (s *fakeResourceService) ListVolumeBackups(
 	}
 	return s.api.platform.volumeBackups[req.GetResourceId()], nil
 }
+
+func (s *fakeResourceService) TriggerVolumeBackup(
+	ctx context.Context, req *resourcev1.TriggerVolumeBackupRequest,
+) (*resourcev1.TriggerVolumeBackupResponse, error) {
+	if err := s.recordObjectCall(ctx, "TriggerVolumeBackup"); err != nil {
+		return nil, err
+	}
+	s.api.mu.Lock()
+	defer s.api.mu.Unlock()
+	if _, _, err := s.volumeEnvironment(req.GetResourceId(), req.GetEnvironmentId()); err != nil {
+		return nil, err
+	}
+	s.api.platform.volumeBackups[req.GetResourceId()].RequestedAt = fakeVolumeTime
+	return &resourcev1.TriggerVolumeBackupResponse{RequestedAt: fakeVolumeTime}, nil
+}

@@ -381,6 +381,39 @@ func TestRetriesDoNotPushOutTheDailyCopies(t *testing.T) {
 	}
 }
 
+func TestManualCopiesAndDailyOnesAreKeptApart(t *testing.T) {
+	r := testRunner(t, t.TempDir())
+	r.Manual = true
+	manual := make([]string, 0, Kept+1)
+	for minute := range Kept + 1 {
+		r.Time = testTime.Add(time.Duration(minute+1) * time.Minute)
+		copies := mustCopy(t, r)
+		if !copies[len(copies)-1].Manual {
+			t.Fatalf("copies = %+v, want the last one to be manual", copies)
+		}
+		manual = append(manual, copies[len(copies)-1].ID)
+	}
+	r.Manual = false
+	r.Time = testTime.Add(time.Hour)
+	first := r.Run(t.Context())
+	daily := first.Copies[len(first.Copies)-1]
+	if got, want := idsOf(first.Copies), append(slices.Clone(manual[1:]), daily.ID); !slices.Equal(got, want) {
+		t.Fatalf("copies = %v, want the last %d manual ones and the daily one %v", got, Kept, want)
+	}
+	if daily.Manual || !slices.Equal(first.Remove, manual[:1]) {
+		t.Fatalf("result = %+v, want a daily copy and the oldest manual one removed", first)
+	}
+	for day := range Kept - 1 {
+		r.Time = testTime.AddDate(0, 0, day+1)
+		mustCopy(t, r)
+	}
+	r.Manual, r.Time = true, r.Time.Add(time.Hour)
+	copies := mustCopy(t, r)
+	if len(copies) != 2*Kept || !slices.Contains(idsOf(copies), daily.ID) || slices.Contains(idsOf(copies), manual[1]) {
+		t.Fatalf("copies = %v, want every daily one and the last %d manual ones", idsOf(copies), Kept)
+	}
+}
+
 func TestANewDiskLeavesTheBackupsOfTheOldOne(t *testing.T) {
 	old := testRunner(t, t.TempDir())
 	var ids []string
@@ -563,9 +596,9 @@ func TestAResultFitsATerminationMessage(t *testing.T) {
 	for range MaxRemoved {
 		result.Remove = append(result.Remove, strings.Repeat("e", 64))
 	}
-	for range Kept {
+	for range 2 * Kept {
 		result.Copies = append(result.Copies, locov1alpha1.VolumeCopy{
-			ID: strings.Repeat("f", 64), Time: metav1.Now(), SizeBytes: 1 << 50,
+			ID: strings.Repeat("f", 64), Time: metav1.Now(), SizeBytes: 1 << 50, Manual: true,
 		})
 	}
 	message := encode(result)
@@ -573,7 +606,7 @@ func TestAResultFitsATerminationMessage(t *testing.T) {
 	if err := json.Unmarshal(message, &decoded); err != nil || len(message) > messageLen {
 		t.Fatalf("result takes %d bytes, %v", len(message), err)
 	}
-	if decoded.Failure != FailureUnreachable || len(decoded.Copies) != Kept ||
+	if decoded.Failure != FailureUnreachable || len(decoded.Copies) != 2*Kept ||
 		!strings.HasSuffix(decoded.Detail, "<the cause") {
 		t.Fatalf("decoded = %+v, want everything but the start of the detail", decoded)
 	}

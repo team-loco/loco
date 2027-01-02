@@ -51,6 +51,7 @@ const (
 	VolumeDeleteScheduled = "volume.delete_scheduled"
 	VolumeRestored        = "volume.restored"
 	VolumeDeleted         = "volume.deleted"
+	VolumeBackupTriggered = "volume.backup_triggered"
 	BucketObjectUploaded  = "bucket_object.uploaded"
 	BucketObjectDeleted   = "bucket_object.deleted"
 	BucketLinkCreated     = "bucket_object.link_created"
@@ -155,6 +156,7 @@ var Actions = []string{
 	VolumeDeleteScheduled,
 	VolumeRestored,
 	VolumeDeleted,
+	VolumeBackupTriggered,
 	BucketObjectUploaded,
 	BucketObjectDeleted,
 	BucketLinkCreated,

@@ -44,7 +44,7 @@ WHERE b.report IS DISTINCT FROM jsonb_build_object('backups', b.report->'backups
 -- name: GetVolumeBackups :one
 -- report is NULL while the region has never reported. The cluster that holds the volume can be gone.
 SELECT b.report, COALESCE(c.volume_backups, false)::boolean AS enabled,
-       b.reported_at, h.last_heartbeat
+       b.reported_at, h.last_heartbeat, p.volume_backup_requested_at AS requested_at
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN volume_backups b ON b.resource_id = re.resource_id AND b.environment_id = re.environment_id

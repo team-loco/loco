@@ -1,4 +1,5 @@
-# loco volume backups lists a volume's backups, and loco volume create --from-backup restores one.
+# loco volume backups lists a volume's backups, loco volume backup asks for one, and loco volume create
+# --from-backup restores one.
 fakeapi volume pgdata us-ca-1 10
 fakeapi volume-backups pgdata backups.json
 exec loco volume backups pgdata
@@ -49,22 +50,37 @@ stdout '^Region us-ca-1 makes no new backups and cannot restore these\.$'
 fakeapi volume-backups pgdata unknown.json
 exec loco volume backups pgdata
 cmp stdout unknown.txt
+exec loco volume backup pgdata
+exec loco volume backups pgdata
+stdout '^Region us-ca-1 has not reported the backups of this volume yet\.$'
+stdout '^The manual backup asked for at 2026-12-04T09:30:00Z waits for its turn\.$'
 fakeapi volume-backups pgdata running.json
 exec loco volume backups pgdata
-stdout '^A backup is being made since 2027-01-01T03:04:05Z\.$'
+stdout '^A daily backup is being made since 2027-01-01T03:04:05Z\.$'
+
+exec loco volume backup pgdata
+stdout '^Region us-ca-1 backs up volume pgdata as soon as it has room\. loco volume backups pgdata shows how it goes\.$'
+exec loco volume backups pgdata
+stdout '^A daily backup is being made since '
+stdout '^The manual backup asked for at 2026-12-04T09:30:00Z waits for its turn\.$'
+exec loco volume backup pgdata -o json
+stdout '"requestedAt":"2026-12-04T09:30:00Z"'
+fakeapi volume-backups pgdata manual.json
+exec loco volume backups pgdata
+cmp stdout manual.txt
 
 -- backups.json --
 {"enabled": true, "regionReportedAt": "2027-01-01T10:00:00Z", "backups": {
   "backups": [
-    {"id": "3fb81122334400000000000000000000000000000000000000000000000000aa", "createdAt": "2026-12-30T03:04:05Z", "sizeBytes": "1610612736"},
+    {"id": "3fb81122334400000000000000000000000000000000000000000000000000aa", "createdAt": "2026-12-30T03:04:05Z", "sizeBytes": "1610612736", "manual": true},
     {"id": "3f9a1c2b7d400000000000000000000000000000000000000000000000000000", "createdAt": "2026-12-31T03:04:05Z", "sizeBytes": "2147483648"}
   ],
   "failure": {"failedAt": "2027-01-01T03:09:05Z", "reason": "the backup storage did not answer"}
 }}
 -- listed.txt --
-BACKUP               CREATED               SIZE
-pgdata/3f9a1c2b7d40  2026-12-31T03:04:05Z  2.0 GiB
-pgdata/3fb811223344  2026-12-30T03:04:05Z  1.5 GiB
+BACKUP               KIND    CREATED               SIZE
+pgdata/3f9a1c2b7d40  daily   2026-12-31T03:04:05Z  2.0 GiB
+pgdata/3fb811223344  manual  2026-12-30T03:04:05Z  1.5 GiB
 The last backup failed at 2027-01-01T03:09:05Z: the backup storage did not answer
 Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
 -- none.json --
@@ -84,6 +100,10 @@ Region us-ca-1 last reported at 2027-01-01T10:00:00Z.
 Region us-ca-1 has not reported the backups of this volume yet.
 -- running.json --
 {"enabled": true, "backups": {"runningSince": "2027-01-01T03:04:05Z"}}
+-- manual.json --
+{"enabled": true, "requestedAt": "2027-01-01T03:04:00Z", "backups": {"runningSince": "2027-01-01T03:04:05Z", "runningManual": true}}
+-- manual.txt --
+A manual backup is being made since 2027-01-01T03:04:05Z.
 -- home/.loco/credentials.json --
 {"Host":"${LOCO_HOST}","ExpiresAt":"2099-01-01T00:00:00Z","Token":"test-token","RefreshToken":""}
 -- home/.loco/config.yaml --

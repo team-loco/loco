@@ -5,17 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 var (
@@ -35,8 +38,20 @@ var (
 		connect.CodeFailedPrecondition,
 		"a backup of this volume is still being restored; wait until it is, or delete the new volume for good first",
 	)
-	errRestoreOff = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the region has no backup storage to restore from")
+	errBackupsOff    = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the volume's region makes no backups")
+	errBackupOffline = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "the volume's region is offline; ask for the backup once it is back",
+	)
+	errBackupNoDisk = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the volume has no disk to back up")
+	errRestoreOff   = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"the region has no backup storage to restore from",
+	)
 )
+
+// volumeBackupAnswerLimit is when a request ends without an answer from its region. A region that knows requests
+// answers in less: it has VolumeBackupRequestLife to start the backup and about as long to make it.
+const volumeBackupAnswerLimit = 3 * locoControllerV1.VolumeBackupRequestLife
 
 // ListVolumeBackups returns the backups of a volume as its region last reported them.
 func (s *ResourceServer) ListVolumeBackups(
@@ -70,7 +85,69 @@ func (s *ResourceServer) ListVolumeBackups(
 	}
 	return &resourcev1.ListVolumeBackupsResponse{
 		Enabled: row.Enabled, Backups: backups, RegionReportedAt: optionalTimestamp(reportedAt),
+		RequestedAt: optionalTimestamp(pendingBackupRequest(row.RequestedAt)),
 	}, nil
+}
+
+// TriggerVolumeBackup asks the volume's region for one backup, unless one that someone asked for is pending.
+func (s *ResourceServer) TriggerVolumeBackup(
+	ctx context.Context,
+	req *resourcev1.TriggerVolumeBackupRequest,
+) (*resourcev1.TriggerVolumeBackupResponse, error) {
+	target, err := s.volumeTarget(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.TriggerVolumeBackup)
+	if err != nil {
+		return nil, err
+	}
+	var requestedAt *time.Time
+	err = s.changeVolume(ctx, target, func(_ pgx.Tx, qtx *genDb.Queries, volume lockedVolume) error {
+		if activeErr := checkOrganizationActive(ctx, qtx, target.resource.ID); activeErr != nil {
+			return activeErr
+		}
+		state, stateErr := qtx.GetVolumeBackups(ctx, genDb.GetVolumeBackupsParams{
+			VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
+		})
+		if stateErr != nil {
+			return fmt.Errorf("get volume backups: %w", stateErr)
+		}
+		pending := pendingBackupRequest(state.RequestedAt)
+		silent := state.LastHeartbeat == nil || time.Since(*state.LastHeartbeat) > s.clusterSilentAfter
+		switch {
+		case volume.VolumeDeleteAfter != nil:
+			return errVolumeDeleting.Detail("%s", volume.Slug)
+		case silent:
+			return errBackupOffline.Detail("%s", volume.Region)
+		case !state.Enabled:
+			return errBackupsOff.Detail("%s", volume.Region)
+		case volume.VolumeSizeGib == nil || *volume.VolumeSizeGib == 0:
+			return errBackupNoDisk.Detail("%s", volume.Slug)
+		case pending != nil:
+			requestedAt = pending
+			return nil
+		}
+		requested, requestErr := qtx.RequestVolumeBackup(ctx, genDb.RequestVolumeBackupParams{
+			VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
+		})
+		if requestErr != nil {
+			return fmt.Errorf("request volume backup: %w", requestErr)
+		}
+		requestedAt = &requested.RequestedAt
+		if notifyErr := notifyCluster(ctx, qtx, requested.ClusterID); notifyErr != nil {
+			return notifyErr
+		}
+		return audit.Record(ctx, qtx, target.action(audit.VolumeBackupTriggered, nil))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &resourcev1.TriggerVolumeBackupResponse{RequestedAt: optionalTimestamp(requestedAt)}, nil
+}
+
+// pendingBackupRequest is the time of a request that its region can still answer, nil for none.
+func pendingBackupRequest(requestedAt *time.Time) *time.Time {
+	if requestedAt == nil || time.Since(*requestedAt) > volumeBackupAnswerLimit {
+		return nil
+	}
+	return requestedAt
 }
 
 // decodeVolumeBackups returns nil for a volume whose region has never reported.

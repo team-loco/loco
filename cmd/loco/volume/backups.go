@@ -34,7 +34,8 @@ func newBackupsCmd() *cobra.Command {
 		Use:   "backups <volume>",
 		Short: "List the backups of a volume",
 		Long: `List the backups of a volume, newest first. In a region with backup storage, Loco backs up a volume once
-a day after it gets its first files, and keeps one backup for each of the last 7 days.
+a day after it gets its first files, and keeps one backup for each of the last 7 days. loco volume backup makes
+a manual one, and Loco keeps the last 7 of those too.
 
 loco volume create <volume> --from-backup makes a new volume from one of them.
 
@@ -71,10 +72,17 @@ func writeBackups(w io.Writer, name, region string, resp *resourcev1.ListVolumeB
 	backups := resp.GetBackups().GetBackups()
 	if len(backups) > 0 {
 		table := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(table, "BACKUP\tCREATED\tSIZE")
+		fmt.Fprintln(table, "BACKUP\tKIND\tCREATED\tSIZE")
 		for _, backup := range slices.Backward(backups) {
-			fmt.Fprintf(table, "%s/%s\t%s\t%s\n", name, backup.GetId()[:shownBackupID],
-				timeLabel(backup.GetCreatedAt()), sourcebuild.FormatBytes(backup.GetSizeBytes()))
+			fmt.Fprintf(
+				table,
+				"%s/%s\t%s\t%s\t%s\n",
+				name,
+				backup.GetId()[:shownBackupID],
+				backupKind(backup.GetManual()),
+				timeLabel(backup.GetCreatedAt()),
+				sourcebuild.FormatBytes(backup.GetSizeBytes()),
+			)
 		}
 		if err := table.Flush(); err != nil {
 			return err
@@ -88,32 +96,46 @@ func writeBackups(w io.Writer, name, region string, resp *resourcev1.ListVolumeB
 	return nil
 }
 
+func backupKind(manual bool) string {
+	if manual {
+		return "manual"
+	}
+	return "daily"
+}
+
 // backupNotes says what the list of backups doesn't: why it is empty, and what happens to the next one.
 func backupNotes(region string, resp *resourcev1.ListVolumeBackupsResponse) []string {
 	state := resp.GetBackups()
 	empty := len(state.GetBackups()) == 0
 	// A region that never made a backup reports in without a list.
 	known := state != nil || (!resp.GetEnabled() && resp.GetRegionReportedAt() != nil)
-	if !known {
-		return []string{fmt.Sprintf("Region %s has not reported the backups of this volume yet.", region)}
-	}
+	waits := resp.GetEnabled() && resp.GetRequestedAt() != nil && !state.GetRunningManual()
+	neverMade := empty && state.GetFailure() == nil && !waits
 	var notes []string
 	switch {
+	case !known:
+		notes = append(notes, fmt.Sprintf("Region %s has not reported the backups of this volume yet.", region))
 	case !resp.GetEnabled() && empty:
 		notes = append(notes, fmt.Sprintf("Region %s makes no backups of volumes.", region))
 	case !resp.GetEnabled():
 		notes = append(notes, fmt.Sprintf("Region %s makes no new backups and cannot restore these.", region))
 	case state.GetRunningSince() != nil:
-		notes = append(notes, fmt.Sprintf("A backup is being made since %s.", timeLabel(state.GetRunningSince())))
-	case empty && state.GetFailure() == nil:
+		notes = append(notes, fmt.Sprintf("A %s backup is being made since %s.",
+			backupKind(state.GetRunningManual()), timeLabel(state.GetRunningSince())))
+	case neverMade:
 		notes = append(notes, neverBackedUp)
+	}
+	if waits {
+		notes = append(notes, fmt.Sprintf(
+			"The manual backup asked for at %s waits for its turn.", timeLabel(resp.GetRequestedAt()),
+		))
 	}
 	if failure := state.GetFailure(); failure != nil {
 		notes = append(notes, fmt.Sprintf(
 			"The last backup failed at %s: %s", timeLabel(failure.GetFailedAt()), failure.GetReason(),
 		))
 	}
-	if reported := resp.GetRegionReportedAt(); reported != nil {
+	if reported := resp.GetRegionReportedAt(); known && reported != nil {
 		notes = append(notes, fmt.Sprintf("Region %s last reported at %s.", region, timeLabel(reported)))
 	}
 	return notes

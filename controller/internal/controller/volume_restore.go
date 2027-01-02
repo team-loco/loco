@@ -149,7 +149,8 @@ func (r *VolumeBackupReconciler) startRestore(
 	app *locov1alpha1.Placement,
 ) (ctrl.Result, error) {
 	now := r.Clock.Now()
-	if due := nextVolumeCopy(app); due.After(now) {
+	due, _ := nextCopy(app, now)
+	if due.After(now) {
 		return ctrl.Result{RequeueAfter: due.Sub(now)}, nil
 	}
 	r.admissions.leave(client.ObjectKeyFromObject(app))
@@ -173,7 +174,7 @@ func (r *VolumeBackupReconciler) startRestore(
 	case refusal == "":
 		return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
 	case r.overdue(app, now) && !saysItWaits(app):
-		return r.fail(ctx, app, refusal, fmt.Sprintf("the restore was due at %s", nextVolumeCopy(app)))
+		return r.fail(ctx, app, refusal, fmt.Sprintf("the restore was due at %s", due))
 	default:
 		return ctrl.Result{RequeueAfter: volumeCopyWait}, nil
 	}
@@ -187,7 +188,9 @@ func (r *VolumeBackupReconciler) begin(
 	phase locov1alpha1.VolumeCopyPhase,
 ) (string, error) {
 	now := metav1.Time{Time: request.at}
-	running := &locov1alpha1.RunningVolumeCopy{Phase: phase, PhaseAt: now, StartedAt: now, Node: request.node}
+	running := &locov1alpha1.RunningVolumeCopy{
+		Phase: phase, PhaseAt: now, StartedAt: now, Node: request.node, RequestedAt: request.requestedAt,
+	}
 	return r.admissions.admit(ctx, r.Client, r.Config.MaxConcurrent, request, running, func() error {
 		return r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) { backups.Running = running })
 	})
@@ -290,20 +293,21 @@ func (r *VolumeBackupReconciler) move(ctx context.Context, app *locov1alpha1.Pla
 				"environment", app.Spec.EnvironmentID, "disk", disk.Name)
 			err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 				backups.Failure = &locov1alpha1.VolumeBackupFailure{
-					Time: metav1.Time{Time: now}, Reason: reasonRestoreMove, RetryAt: metav1.Time{Time: now},
+					Time: metav1.Time{Time: now}, Reason: reasonRestoreMove,
 				}
 			})
 		}
 		return ctrl.Result{RequeueAfter: volumeCopyPoll}, err
 	}
 	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
-		backups.Running, backups.Failure, backups.Restored = nil, nil, true
+		backups.Running, backups.Failure, backups.RetryAt, backups.Restored = nil, nil, nil, true
 	})
 	if err != nil {
 		return ctrl.Result{}, err
 	}
 	r.admissions.forget(client.ObjectKeyFromObject(app))
-	return ctrl.Result{RequeueAfter: max(volumeCopyStep, nextVolumeCopy(app).Sub(now))}, nil
+	due, _ := nextCopy(app, now)
+	return ctrl.Result{RequeueAfter: max(volumeCopyStep, due.Sub(now))}, nil
 }
 
 // handOver takes the next step of a move, and reports true once the volume's claim has the disk.
@@ -426,8 +430,9 @@ func (r *VolumeBackupReconciler) release(ctx context.Context, app *locov1alpha1.
 		return r.abandon(ctx, app, keptBackupsOff)
 	}
 	now := r.Clock.Now()
-	if failure := backupFailure(app); failure.Reason == reasonPurge && failure.RetryAt.After(now) {
-		return ctrl.Result{RequeueAfter: failure.RetryAt.Sub(now)}, nil
+	retry := ptr.Deref(retryAt(app), metav1.Time{})
+	if backupFailure(app).Reason == reasonPurge && retry.After(now) {
+		return ctrl.Result{RequeueAfter: retry.Sub(now)}, nil
 	}
 	read, err := r.restoredFrom(ctx, app)
 	if err != nil {
@@ -471,9 +476,8 @@ func (r *VolumeBackupReconciler) purge(ctx context.Context, app *locov1alpha1.Pl
 	now := r.Clock.Now()
 	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		backups.Running = nil
-		backups.Failure = &locov1alpha1.VolumeBackupFailure{
-			Time: metav1.Time{Time: now}, Reason: reasonPurge, RetryAt: metav1.Time{Time: now.Add(volumeCopyRetry)},
-		}
+		backups.Failure = &locov1alpha1.VolumeBackupFailure{Time: metav1.Time{Time: now}, Reason: reasonPurge}
+		backups.RetryAt = &metav1.Time{Time: now.Add(volumeCopyRetry)}
 	})
 	r.admissions.forget(client.ObjectKeyFromObject(app))
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, err

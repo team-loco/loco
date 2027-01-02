@@ -472,6 +472,9 @@ func readDisk(app *locov1alpha1.Placement, pod *corev1.PodSpec) {
 		corev1.EnvVar{Name: volumecopy.EnvTime, Value: runningCopy(app).StartedAt.UTC().Format(time.RFC3339)},
 		corev1.EnvVar{Name: volumecopy.EnvSince, Value: app.CreationTimestamp.UTC().Format(time.RFC3339)},
 	)
+	if runningCopy(app).RequestedAt != nil {
+		container.Env = append(container.Env, corev1.EnvVar{Name: volumecopy.EnvManual, Value: "true"})
+	}
 	// The node mounts the disk writable, which ext4 and XFS need to replay their journals.
 	container.VolumeMounts[len(container.VolumeMounts)-1].ReadOnly = true
 	// Admission keeps copies apart only for disks that one node reaches.
