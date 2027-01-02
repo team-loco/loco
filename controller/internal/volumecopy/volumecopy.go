@@ -302,22 +302,15 @@ func (r *Runner) copy(ctx context.Context) ([]snapshot, error) {
 	return stored, nil
 }
 
-// kept is the copies a volume lists. Both lists are oldest first.
+// kept is the copies a volume lists, oldest first like the stored ones.
 func kept(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy {
-	var daily, manual []snapshot
+	var manual []locov1alpha1.VolumeCopy
 	for _, next := range stored {
-		switch {
-		case !next.complete():
-		case next.manual():
-			manual = append(manual, next)
-		default:
-			daily = append(daily, next)
+		if next.complete() && next.manual() {
+			manual = append(manual, volumeCopy(next))
 		}
 	}
-	copies := lastOfEachDay(daily, since)
-	for _, next := range manual[max(0, len(manual)-Kept):] {
-		copies = append(copies, volumeCopy(next))
-	}
+	copies := append(lastOfEachDay(stored, since), manual[max(0, len(manual)-Kept):]...)
 	slices.SortStableFunc(copies, func(a, b locov1alpha1.VolumeCopy) int { return a.Time.Compare(b.Time.Time) })
 	return copies
 }
@@ -328,8 +321,8 @@ func volumeCopy(stored snapshot) locov1alpha1.VolumeCopy {
 	}
 }
 
-// lastOfEachDay is the last copy of each of the newest Kept days. A day on which the volume got a new disk has
-// two: the last one of the old disk and the last one of the new. Both lists are oldest first.
+// lastOfEachDay is the last complete daily copy of each of the newest Kept days. A day on which the volume got a new
+// disk has two: the last one of the old disk and the last one of the new. Both lists are oldest first.
 func lastOfEachDay(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy {
 	type slot struct {
 		date    string
@@ -338,6 +331,9 @@ func lastOfEachDay(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy
 	var copies []locov1alpha1.VolumeCopy
 	var last slot
 	for _, next := range stored {
+		if !next.complete() || next.manual() {
+			continue
+		}
 		in := slot{date: next.Time.UTC().Format(time.DateOnly), oldDisk: next.Time.Before(since)}
 		if in == last {
 			copies = copies[:len(copies)-1]
