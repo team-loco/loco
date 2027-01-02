@@ -56,6 +56,9 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		t.Fatalf("the service runs as user %s, want 101", user)
 	}
 
+	if err := a.tryResize(t, 1025); err == nil || !strings.Contains(err.Error(), "a volume can have at most 1024 GiB") {
+		t.Fatalf("grow the volume past the largest size = %v, want the limit", err)
+	}
 	a.resize(t, 2)
 	// kind's storage class cannot grow a disk, which the volume says while it keeps its data.
 	platform.Eventually(t, statusTimeout, "the volume to say its disk did not grow", func(context.Context) error {
@@ -324,12 +327,18 @@ func (a *volumeApp) create(
 
 func (a *volumeApp) resize(t *testing.T, sizeGiB int32) {
 	t.Helper()
-	if _, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
-		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, VolumeSizeGib: &sizeGiB,
-		Revision: environmentConfiguration(t, a.volumeID, a.w.EnvironmentID).GetRevision(),
-	}); err != nil {
+	if err := a.tryResize(t, sizeGiB); err != nil {
 		t.Fatalf("resize the volume to %d GiB: %v", sizeGiB, err)
 	}
+}
+
+func (a *volumeApp) tryResize(t *testing.T, sizeGiB int32) error {
+	t.Helper()
+	_, err := p.User.Resource.UpdateResource(t.Context(), &resourcev1.UpdateResourceRequest{
+		ResourceId: a.volumeID, EnvironmentId: a.w.EnvironmentID, VolumeSizeGib: &sizeGiB,
+		Revision: environmentConfiguration(t, a.volumeID, a.w.EnvironmentID).GetRevision(),
+	})
+	return err
 }
 
 // saveRun saves the service's run settings with the volume, nil for none.

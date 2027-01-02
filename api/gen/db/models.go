@@ -1517,6 +1517,7 @@ type OrgLimitOverride struct {
 	PreviewsPerWorkspace      *int32     `json:"previewsPerWorkspace"`
 	ConcurrentBuildsPerOrg    *int32     `json:"concurrentBuildsPerOrg"`
 	VolumeStorageGib          *int32     `json:"volumeStorageGib"`
+	MaxVolumeSizeGib          *int32     `json:"maxVolumeSizeGib"`
 }
 
 type Organization struct {

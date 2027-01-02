@@ -184,6 +184,7 @@ func (s *OrgServer) SetOrgLimits(
 			PreviewsPerWorkspace:      row.PreviewsPerWorkspace,
 			ConcurrentBuildsPerOrg:    row.ConcurrentBuildsPerOrg,
 			VolumeStorageGib:          row.VolumeStorageGib,
+			MaxVolumeSizeGib:          row.MaxVolumeSizeGib,
 			Reason:                    req.GetReason(),
 			UpdatedBy:                 updatedBy,
 		})

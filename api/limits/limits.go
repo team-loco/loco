@@ -141,6 +141,10 @@ var (
 		counted:  "the organization's volumes hold %d of %d GiB",
 		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.VolumeStorageGib },
 	}
+	MaxVolumeSizeGiB = Limit{
+		Field: "max_volume_size_gib", Env: "LOCO_LIMIT_MAX_VOLUME_SIZE_GIB", fallback: 1024,
+		override: func(o *genDb.OrgLimitOverride) **int32 { return &o.MaxVolumeSizeGib },
+	}
 )
 
 // All lists every limit in CountLimits field order.
@@ -150,7 +154,7 @@ var All = []Limit{
 	SecretsPerEnvironment, DeploymentHistory, BuildHistory,
 	LogRetentionDays, TraceRetentionDays, MetricRetentionDays, ExpiredTokenRetentionDays,
 	ServicesPerFile, JobRunHistory, BucketStorageGiB, PreviewsPerWorkspace,
-	ConcurrentBuildsPerOrg, VolumeStorageGiB,
+	ConcurrentBuildsPerOrg, VolumeStorageGiB, MaxVolumeSizeGiB,
 }
 
 // Defaults returns the built-in defaults; environment variables replace them at startup.

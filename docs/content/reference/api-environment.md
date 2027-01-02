@@ -304,5 +304,6 @@ The API fills these into a service that leaves the field out. See [loco.yaml](..
 | `LOCO_LIMIT_JOB_RUN_HISTORY` | `1000` |
 | `LOCO_LIMIT_BUCKET_STORAGE_GIB` | `1024` |
 | `LOCO_LIMIT_VOLUME_STORAGE_GIB` | `1024` |
+| `LOCO_LIMIT_MAX_VOLUME_SIZE_GIB` | `1024` |
 | `LOCO_LIMIT_PREVIEWS_PER_WORKSPACE` | `5` |
 | `LOCO_LIMIT_CONCURRENT_BUILDS_PER_ORG` | `5` |

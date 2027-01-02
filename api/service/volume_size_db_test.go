@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect/v2"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/limits"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 )
@@ -198,4 +199,23 @@ func TestAVolumeStaysAsLargeAsItsSourceDuringARestore(t *testing.T) {
 		VolumeBackups: &deploymentv1.VolumeBackups{}, VolumeSizeGib: new(int32(testVolumeSize)),
 	})
 	f.wantSize(t, 20, testVolumeSize)
+}
+
+func TestAVolumeStaysWithinTheLargestSizeOfItsOrganization(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.setLimit(t, limits.MaxVolumeSizeGiB, 20)
+	_, err := f.createVolume(t, "large", 21, f.envID)
+	wantDetail(t, err, connect.CodeResourceExhausted, "at most 20 GiB", "LOCO_LIMIT_MAX_VOLUME_SIZE_GIB")
+	if _, err = f.createVolume(t, "fits", 20, f.envID); err != nil {
+		t.Errorf("create a volume of the largest size: %v", err)
+	}
+	wantDetail(t, f.grow(t, 21, f.environment(t).GetRevision()), connect.CodeResourceExhausted, "at most 20 GiB")
+	f.reportSize(t, f.volumePlacement(t), testVolumeSize)
+	f.wantSize(t, testVolumeSize, testVolumeSize)
+	f.resize(t, 20)
+
+	f.setLimit(t, limits.MaxVolumeSizeGiB, 5)
+	f.resize(t, 15)
+	wantCode(t, f.grow(t, 16, f.environment(t).GetRevision()), connect.CodeResourceExhausted)
 }

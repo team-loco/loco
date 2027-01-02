@@ -129,7 +129,7 @@ The service keeps running while the disk grows. A volume cannot get smaller than
 
 For a volume that `loco.yaml` manages, change the file too: otherwise the next plan goes back to the size in the file, or is an error when the disk is larger.
 
-The size of every volume of an organization together counts toward its [volume storage limit](access.md#count-limits). A deleted volume counts until its files are gone. `loco infra apply` checks the limit and changes nothing when the file goes past it; `loco infra plan` does not check it.
+The size of every volume of an organization together counts toward its [volume storage limit](access.md#count-limits). A deleted volume counts until its files are gone. The organization also has a limit for the size of one volume. `loco org limits` shows both, as `volume_storage_gib` and `max_volume_size_gib`. `loco infra apply` checks them and changes nothing when the file goes past one; `loco infra plan` does not check them.
 
 ## Status and used space
 
