@@ -279,8 +279,16 @@ func TestARefusedDatabaseLeavesNothing(t *testing.T) {
 			code: connect.CodeFailedPrecondition, detail: "no storage for volumes",
 		},
 		"the organization's volume storage is used up": {
-			change: func(req *databasev1.CreateDatabaseRequest) { req.DiskGib = 2000 },
+			prepare: func(t *testing.T, f *databaseFixture) {
+				t.Helper()
+				f.setLimit(t, limits.VolumeStorageGiB, 1)
+			},
+			change: func(req *databasev1.CreateDatabaseRequest) { req.DiskGib = 2 },
 			code:   connect.CodeResourceExhausted, detail: "LOCO_LIMIT_VOLUME_STORAGE_GIB",
+		},
+		"the volume is larger than one may be": {
+			change: func(req *databasev1.CreateDatabaseRequest) { req.DiskGib = 2000 },
+			code:   connect.CodeResourceExhausted, detail: "LOCO_LIMIT_MAX_VOLUME_SIZE_GIB",
 		},
 		"no node has room for the service": {
 			prepare: func(t *testing.T, f *databaseFixture) {
