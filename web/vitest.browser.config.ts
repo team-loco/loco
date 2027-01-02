@@ -12,6 +12,9 @@ const locoEnv: Plugin = {
 	load: (id) => (id === "\0loco:env" ? envModule() : undefined),
 };
 
+// Suites that check how a time reads west of UTC.
+const WESTERN = ["browser/observability/time-range.browser.tsx", "browser/volume/usage.browser.tsx"];
+
 export default defineConfig({
 	plugins: [
 		locoEnv,
@@ -50,11 +53,11 @@ export default defineConfig({
 			headless: true,
 			provider: playwright({ contextOptions: { reducedMotion: "reduce" } }),
 			instances: [
-				{ browser: "chromium", exclude: ["browser/observability/time-range.browser.tsx"] },
+				{ browser: "chromium", exclude: WESTERN },
 				{
 					browser: "chromium",
 					name: "chromium-new-york",
-					include: ["browser/observability/time-range.browser.tsx"],
+					include: WESTERN,
 					provider: playwright({ contextOptions: { reducedMotion: "reduce", timezoneId: "America/New_York" } }),
 				},
 			],

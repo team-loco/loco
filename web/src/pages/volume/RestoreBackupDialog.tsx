@@ -75,7 +75,7 @@ export function RestoreBackupDialog({
 				if (!open && !isPending) onClose();
 			}}
 		>
-			<DialogContent title="Restore a backup" size="form">
+			<DialogContent title="Fork a volume from a backup" size="form">
 				<form
 					noValidate
 					className="contents"

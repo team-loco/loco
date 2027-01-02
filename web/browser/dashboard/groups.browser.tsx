@@ -350,8 +350,7 @@ test("a volume's row offers no service actions and deletes it through the volume
 	);
 	await page.getByRole("button", { name: "Actions for pgdata", exact: true }).click();
 	const items = page.getByRole("menu").getByRole("menuitem");
-	await expect.element(items).toHaveLength(2);
-	await expect.element(items.nth(0)).toMatchTextContent("Settings");
+	await expect.element(items).toHaveLength(1);
 	await page.getByRole("menuitem", { name: "Delete volume", exact: true }).click();
 	const dialog = page.getByRole("alertdialog");
 	await dialog.getByRole("textbox").fill("pgdata");

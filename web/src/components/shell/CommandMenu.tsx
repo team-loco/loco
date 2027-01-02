@@ -303,12 +303,13 @@ function useResourceItems(query: string, openResource: Resource | undefined): Pa
 					}),
 				),
 			});
-		sub("settings", {
-			label: "Settings",
-			keywords: "variables env scaling",
-			icon: <Settings2Icon />,
-			...goTo(resourcePath(orgId, workspaceId, r.id, { tab: "settings", env })),
-		});
+		if (r.type !== ResourceType.VOLUME)
+			sub("settings", {
+				label: "Settings",
+				keywords: "variables env scaling",
+				icon: <Settings2Icon />,
+				...goTo(resourcePath(orgId, workspaceId, r.id, { tab: "settings", env })),
+			});
 		sub("copy-id", {
 			...copyItem(copy, `${r.name} resource ID`, r.id, ""),
 			label: "Copy resource ID",

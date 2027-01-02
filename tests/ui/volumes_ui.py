@@ -2,7 +2,7 @@ import argparse
 import re
 from pathlib import Path
 
-from harness import choose, evidence, load_state, open_page, repo, session, sql
+from harness import call, choose, evidence, load_state, open_page, repo, session, sql
 from playwright.sync_api import expect
 
 parser = argparse.ArgumentParser(
@@ -50,16 +50,55 @@ def check_lifecycle(state, browser):
     # The stack has no telemetry store, and the page says the reading failed.
     expect(page.get_by_text("Couldn’t load how full the volume is")).to_be_visible()
 
-    page.get_by_role("button", name="Resource settings", exact=True).click()
-    page.get_by_role("textbox", name="Size", exact=True).fill("20")
-    page.get_by_role("button", name=re.compile("^Save")).click()
-    expect(page.get_by_text("Saved", exact=True)).to_be_visible()
-    page.get_by_role("button", name="Overview", exact=True).click()
+    page.get_by_role("button", name="Grow", exact=True).click()
+    grow = page.get_by_role("dialog", name="Grow volume", exact=True)
+    grow.get_by_role("textbox", name="Size", exact=True).fill("20")
+    grow.get_by_role("button", name="Grow", exact=True).click()
+    expect(page.get_by_text("Size set to 20 GiB", exact=True)).to_be_visible()
+    page.reload()
     expect(page.get_by_text("20 GiB", exact=True)).to_be_visible()
 
-    def delete(menu_item, confirm):
-        page.get_by_role("button", name="More actions", exact=True).click()
-        choose(page.get_by_role("menuitem", name=menu_item, exact=True))
+    org_env = state["environments"]["acme/shared/production"]
+    call(
+        state,
+        "loco.resource.v1.ResourceService/CreateResource",
+        {
+            "workspaceId": workspace,
+            "name": "postgres",
+            "environmentId": org_env,
+            "type": "RESOURCE_TYPE_SERVICE",
+            "spec": {
+                "service": {
+                    "routing": {"port": 5432},
+                    "regions": {
+                        "us-ca-1": {
+                            "enabled": True,
+                            "cpu": "250m",
+                            "memory": "512Mi",
+                            "minReplicas": 1,
+                            "maxReplicas": 1,
+                        }
+                    },
+                }
+            },
+        },
+    )
+    page.reload()
+    page.get_by_role("button", name="Attach to a resource", exact=True).click()
+    attach = page.get_by_role("dialog", name="Attach to a resource", exact=True)
+    attach.get_by_role("button", name="Resource").click()
+    choose(page.get_by_role("option", name="postgres", exact=True))
+    attach.get_by_role("textbox", name="Folder").fill("/var/lib/postgresql")
+    attach.get_by_role("button", name="Attach", exact=True).click()
+    expect(page.get_by_text("/var/lib/postgresql", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Detach from postgres", exact=True).click()
+    detach = page.get_by_role("alertdialog")
+    detach.get_by_role("button", name="Detach from postgres", exact=True).click()
+    expect(page.get_by_text("Not attached", exact=True)).to_be_visible()
+
+    def delete(action, confirm):
+        danger = page.get_by_role("region", name="Danger zone", exact=True)
+        danger.get_by_role("button", name=action, exact=True).click()
         prompt = page.get_by_role("alertdialog")
         prompt.get_by_role("textbox").fill("pgdata")
         prompt.get_by_role("button", name=confirm, exact=True).click()
