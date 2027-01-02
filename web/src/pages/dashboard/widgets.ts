@@ -251,6 +251,7 @@ const WIDGET_KINDS: Partial<Record<WidgetKind, WidgetKindInfo>> = {
 		followsRange: true,
 		settings: [{ control: "query", field: "query", label: "Query" }, ANY_RESOURCES],
 	},
+	volumes: { name: "Volumes", description: "How full each volume is" },
 };
 
 export function widgetKind(widget: DashboardWidget): WidgetKindInfo | undefined {

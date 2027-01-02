@@ -179,6 +179,9 @@ service ResourceService {
   // measured while a service or job mounts it; one never measured in the last 30 days is left out,
   // and so is one the caller cannot read.
   rpc ListVolumeUsage(ListVolumeUsageRequest) returns (ListVolumeUsageResponse);
+  // ListVolumes lists the volumes of one environment that the caller can read, with their size, the
+  // service or job that holds each and how full each was when last measured, sorted and paged.
+  rpc ListVolumes(ListVolumesRequest) returns (ListVolumesResponse);
   // ListVolumeBackups returns the backups of a volume, as its region last reported them. They
   // stay listed while the region is silent and after the disk is lost, until the volume is deleted
   // for good, which also deletes the backups. To restore one, create a volume whose spec names it in
@@ -1501,6 +1504,51 @@ message ListVolumeUsageRequest {
 
 message ListVolumeUsageResponse {
   repeated VolumeUsage volumes = 1;
+}
+
+// VolumeOrder is what ListVolumes sorts by. Ties sort by name, then ID, ascending. A volume without
+// the value sorted by, one never measured or attached to nothing, sorts after the rest in both directions.
+enum VolumeOrder {
+  // USAGE, descending.
+  VOLUME_ORDER_UNSPECIFIED = 0;
+  VOLUME_ORDER_NAME = 1;
+  // The name of the service or job that holds the volume.
+  VOLUME_ORDER_ATTACHED_TO = 2;
+  // Bytes used.
+  VOLUME_ORDER_USED = 3;
+  VOLUME_ORDER_SIZE = 4;
+  // The share of the space in use.
+  VOLUME_ORDER_USAGE = 5;
+}
+
+message ListVolumesRequest {
+  string environment_id = 1 [(buf.validate.field).string.uuid = true];
+  VolumeOrder order_by = 2 [(buf.validate.field).enum.defined_only = true];
+  bool descending = 3;
+  int32 page_size = 4 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }]; // default: 50, max: 200
+  // next_page_token from the previous page of the same order and direction; empty for the first page.
+  string page_token = 5 [(buf.validate.field).string.max_len = 2048];
+}
+
+message ListVolumesResponse {
+  repeated ListedVolume volumes = 1;
+  string next_page_token = 2; // empty if no more pages
+}
+
+// ListedVolume is a volume in one environment.
+message ListedVolume {
+  string resource_id = 1;
+  string name = 2;
+  int32 size_gib = 3;
+  // The service or job that holds the volume; unset while none does.
+  VolumeUser used_by = 4;
+  // Set while the volume is being deleted.
+  google.protobuf.Timestamp delete_after = 5;
+  // Unset for a volume never measured in the last 30 days.
+  VolumeUsage usage = 6;
 }
 
 // VolumeUsage is how full a volume was at measured_at.

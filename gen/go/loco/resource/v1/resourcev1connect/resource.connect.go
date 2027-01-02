@@ -122,6 +122,9 @@ const (
 	// ResourceServiceListVolumeUsageProcedure is the procedure name of the ResourceService's
 	// ListVolumeUsage RPC.
 	ResourceServiceListVolumeUsageProcedure = "/loco.resource.v1.ResourceService/ListVolumeUsage"
+	// ResourceServiceListVolumesProcedure is the procedure name of the ResourceService's ListVolumes
+	// RPC.
+	ResourceServiceListVolumesProcedure = "/loco.resource.v1.ResourceService/ListVolumes"
 	// ResourceServiceListVolumeBackupsProcedure is the procedure name of the ResourceService's
 	// ListVolumeBackups RPC.
 	ResourceServiceListVolumeBackupsProcedure = "/loco.resource.v1.ResourceService/ListVolumeBackups"
@@ -362,6 +365,13 @@ var (
 			Procedure:  ResourceServiceListVolumeUsageProcedure,
 		}
 	})
+	resourceServiceListVolumesSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_loco_resource_v1_resource_proto.Services().ByName("ResourceService").Methods().ByName("ListVolumes"),
+			Procedure:  ResourceServiceListVolumesProcedure,
+		}
+	})
 	resourceServiceListVolumeBackupsSpec = sync.OnceValue(func() connect.Spec {
 		return connect.Spec{
 			StreamType: connect.StreamTypeUnary,
@@ -493,6 +503,9 @@ type ResourceServiceClient interface {
 	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
 	// and so is one the caller cannot read.
 	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
+	// ListVolumes lists the volumes of one environment that the caller can read, with their size, the
+	// service or job that holds each and how full each was when last measured, sorted and paged.
+	ListVolumes(context.Context, *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error)
 	// ListVolumeBackups returns the backups of a volume, as its region last reported them. They
 	// stay listed while the region is silent and after the disk is lost, until the volume is deleted
 	// for good, which also deletes the backups. To restore one, create a volume whose spec names it in
@@ -629,6 +642,9 @@ type ResourceServiceHandler interface {
 	// measured while a service or job mounts it; one never measured in the last 30 days is left out,
 	// and so is one the caller cannot read.
 	ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error)
+	// ListVolumes lists the volumes of one environment that the caller can read, with their size, the
+	// service or job that holds each and how full each was when last measured, sorted and paged.
+	ListVolumes(context.Context, *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error)
 	// ListVolumeBackups returns the backups of a volume, as its region last reported them. They
 	// stay listed while the region is silent and after the disk is lost, until the volume is deleted
 	// for good, which also deletes the backups. To restore one, create a volume whose spec names it in
@@ -682,6 +698,7 @@ func RegisterResourceServiceHandler(server *connect.Server, svc ResourceServiceH
 		connect.Method{Spec: resourceServiceDeleteVolumeSpec(), Handler: adapter.deleteVolume},
 		connect.Method{Spec: resourceServiceRestoreVolumeSpec(), Handler: adapter.restoreVolume},
 		connect.Method{Spec: resourceServiceListVolumeUsageSpec(), Handler: adapter.listVolumeUsage},
+		connect.Method{Spec: resourceServiceListVolumesSpec(), Handler: adapter.listVolumes},
 		connect.Method{Spec: resourceServiceListVolumeBackupsSpec(), Handler: adapter.listVolumeBackups},
 		connect.Method{Spec: resourceServiceTriggerVolumeBackupSpec(), Handler: adapter.triggerVolumeBackup},
 	)
@@ -820,6 +837,10 @@ func (UnimplementedResourceServiceHandler) RestoreVolume(context.Context, *v1.Re
 
 func (UnimplementedResourceServiceHandler) ListVolumeUsage(context.Context, *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListVolumeUsage is not implemented")
+}
+
+func (UnimplementedResourceServiceHandler) ListVolumes(context.Context, *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "loco.resource.v1.ResourceService.ListVolumes is not implemented")
 }
 
 func (UnimplementedResourceServiceHandler) ListVolumeBackups(context.Context, *v1.ListVolumeBackupsRequest) (*v1.ListVolumeBackupsResponse, error) {
@@ -1093,6 +1114,14 @@ func (c *resourceServiceClient) RestoreVolume(ctx context.Context, req *v1.Resto
 func (c *resourceServiceClient) ListVolumeUsage(ctx context.Context, req *v1.ListVolumeUsageRequest) (*v1.ListVolumeUsageResponse, error) {
 	var res v1.ListVolumeUsageResponse
 	if err := c.client.CallUnary(ctx, resourceServiceListVolumeUsageSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *resourceServiceClient) ListVolumes(ctx context.Context, req *v1.ListVolumesRequest) (*v1.ListVolumesResponse, error) {
+	var res v1.ListVolumesResponse
+	if err := c.client.CallUnary(ctx, resourceServiceListVolumesSpec(), req, &res); err != nil {
 		return nil, err
 	}
 	return &res, nil
@@ -1506,6 +1535,18 @@ func (h resourceServiceHandler) listVolumeUsage(ctx context.Context, _ connect.S
 		return err
 	}
 	res, err := h.svc.ListVolumeUsage(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h resourceServiceHandler) listVolumes(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ListVolumesRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ListVolumes(ctx, &req)
 	if err != nil {
 		return err
 	}

@@ -10,6 +10,7 @@ import { RecentBuilds } from "./RecentBuilds";
 import { RecentDeployments } from "./RecentDeployments";
 import { ResourceChart } from "./ResourceChart";
 import { AllocatedWidget, SpendWidget, TrafficWidget } from "./Totals";
+import { VolumeList } from "./VolumeList";
 import type { DashboardScope } from "./widgets";
 
 export function WidgetView({
@@ -48,6 +49,8 @@ export function WidgetView({
 			return <RecentBuilds widget={widget} settings={widget.settings.value} scope={scope} />;
 		case "jobs":
 			return <JobSchedule widget={widget} settings={widget.settings.value} scope={scope} />;
+		case "volumes":
+			return <VolumeList scope={scope} />;
 		case undefined:
 			return null;
 	}

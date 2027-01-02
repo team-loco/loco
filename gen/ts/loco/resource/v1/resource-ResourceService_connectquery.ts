@@ -282,6 +282,14 @@ export const restoreVolume = ResourceService.method.restoreVolume;
 export const listVolumeUsage = ResourceService.method.listVolumeUsage;
 
 /**
+ * ListVolumes lists the volumes of one environment that the caller can read, with their size, the
+ * service or job that holds each and how full each was when last measured, sorted and paged.
+ *
+ * @generated from rpc loco.resource.v1.ResourceService.ListVolumes
+ */
+export const listVolumes = ResourceService.method.listVolumes;
+
+/**
  * ListVolumeBackups returns the backups of a volume, as its region last reported them. They
  * stay listed while the region is silent and after the disk is lost, until the volume is deleted
  * for good, which also deletes the backups. To restore one, create a volume whose spec names it in

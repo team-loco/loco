@@ -226,7 +226,8 @@ func defaultEnvironmentPreferences(mode configv1.DeploymentMode) *userv1.Environ
 // addedByHand reports whether a widget appears on a dashboard only once the person adds it.
 func addedByHand(widget *userv1.DashboardWidget) bool {
 	switch widget.GetSettings().(type) {
-	case *userv1.DashboardWidget_Latency, *userv1.DashboardWidget_ResourceChart, *userv1.DashboardWidget_Logs:
+	case *userv1.DashboardWidget_Latency, *userv1.DashboardWidget_ResourceChart, *userv1.DashboardWidget_Logs,
+		*userv1.DashboardWidget_Volumes:
 		return true
 	default:
 		return false
@@ -285,6 +286,9 @@ func defaultWidgets(mode configv1.DeploymentMode) []*userv1.DashboardWidget {
 		}},
 		{Id: "logs", Width: 12, Height: 9, Settings: &userv1.DashboardWidget_Logs{
 			Logs: &userv1.LogsWidget{},
+		}},
+		{Id: "volumes", Width: 12, Height: 9, Settings: &userv1.DashboardWidget_Volumes{
+			Volumes: &userv1.VolumesWidget{},
 		}},
 	}
 	if mode == configv1.DeploymentMode_DEPLOYMENT_MODE_MULTI_TENANT {

@@ -9903,6 +9903,68 @@
         }
       }
     },
+    "/loco.resource.v1.ResourceService/ListVolumes": {
+      "post": {
+        "tags": [
+          "loco.resource.v1.ResourceService"
+        ],
+        "summary": "ListVolumes",
+        "description": "ListVolumes lists the volumes of one environment that the caller can read, with their size, the\n service or job that holds each and how full each was when last measured, sorted and paged.",
+        "operationId": "loco.resource.v1.ResourceService.ListVolumes",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/loco.resource.v1.ListVolumesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/loco.resource.v1.ListVolumesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/loco.resource.v1.ResourceService/ListWorkspaceResources": {
       "post": {
         "tags": [
@@ -27297,6 +27359,59 @@
         "title": "ListVolumeUsageResponse",
         "additionalProperties": false
       },
+      "loco.resource.v1.ListVolumesRequest": {
+        "type": "object",
+        "properties": {
+          "environmentId": {
+            "type": "string",
+            "title": "environment_id",
+            "format": "uuid"
+          },
+          "orderBy": {
+            "title": "order_by",
+            "$ref": "#/components/schemas/loco.resource.v1.VolumeOrder"
+          },
+          "descending": {
+            "type": "boolean",
+            "title": "descending"
+          },
+          "pageSize": {
+            "type": "integer",
+            "title": "page_size",
+            "maximum": 200,
+            "minimum": 0,
+            "format": "int32",
+            "description": "default: 50, max: 200"
+          },
+          "pageToken": {
+            "type": "string",
+            "title": "page_token",
+            "maxLength": 2048,
+            "description": "next_page_token from the previous page of the same order and direction; empty for the first page."
+          }
+        },
+        "title": "ListVolumesRequest",
+        "additionalProperties": false
+      },
+      "loco.resource.v1.ListVolumesResponse": {
+        "type": "object",
+        "properties": {
+          "volumes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.resource.v1.ListedVolume"
+            },
+            "title": "volumes"
+          },
+          "nextPageToken": {
+            "type": "string",
+            "title": "next_page_token",
+            "description": "empty if no more pages"
+          }
+        },
+        "title": "ListVolumesResponse",
+        "additionalProperties": false
+      },
       "loco.resource.v1.ListWorkspaceResourcesRequest": {
         "type": "object",
         "properties": {
@@ -27457,6 +27572,42 @@
         "title": "ListWorkspaceResourcesResponse",
         "additionalProperties": false,
         "description": "ListWorkspaceResourcesResponse is the response containing the list of resources."
+      },
+      "loco.resource.v1.ListedVolume": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "title": "resource_id"
+          },
+          "name": {
+            "type": "string",
+            "title": "name"
+          },
+          "sizeGib": {
+            "type": "integer",
+            "title": "size_gib",
+            "format": "int32"
+          },
+          "usedBy": {
+            "title": "used_by",
+            "description": "The service or job that holds the volume; unset while none does.",
+            "$ref": "#/components/schemas/loco.resource.v1.VolumeUser"
+          },
+          "deleteAfter": {
+            "title": "delete_after",
+            "description": "Set while the volume is being deleted.",
+            "$ref": "#/components/schemas/google.protobuf.Timestamp"
+          },
+          "usage": {
+            "title": "usage",
+            "description": "Unset for a volume never measured in the last 30 days.",
+            "$ref": "#/components/schemas/loco.resource.v1.VolumeUsage"
+          }
+        },
+        "title": "ListedVolume",
+        "additionalProperties": false,
+        "description": "ListedVolume is a volume in one environment."
       },
       "loco.resource.v1.OrgResource": {
         "type": "object",
@@ -29021,6 +29172,19 @@
         "additionalProperties": false,
         "description": "VariableReference is one reference a variable makes to another resource's output:\n ${{ \u003cslug\u003e.\u003ckey\u003e }} in the variable's value."
       },
+      "loco.resource.v1.VolumeOrder": {
+        "type": "string",
+        "title": "VolumeOrder",
+        "enum": [
+          "VOLUME_ORDER_UNSPECIFIED",
+          "VOLUME_ORDER_NAME",
+          "VOLUME_ORDER_ATTACHED_TO",
+          "VOLUME_ORDER_USED",
+          "VOLUME_ORDER_SIZE",
+          "VOLUME_ORDER_USAGE"
+        ],
+        "description": "VolumeOrder is what ListVolumes sorts by. Ties sort by name, then ID, ascending. A volume without\n the value sorted by, one never measured or attached to nothing, sorts after the rest in both directions."
+      },
       "loco.resource.v1.VolumeState": {
         "type": "object",
         "properties": {
@@ -29978,6 +30142,11 @@
                       "required": [
                         "spend"
                       ]
+                    },
+                    {
+                      "required": [
+                        "volumes"
+                      ]
                     }
                   ]
                 },
@@ -30047,6 +30216,11 @@
                       {
                         "required": [
                           "spend"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "volumes"
                         ]
                       }
                     ]
@@ -30120,6 +30294,11 @@
                   {
                     "required": [
                       "spend"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "volumes"
                     ]
                   }
                 ]
@@ -30229,11 +30408,15 @@
           "spend": {
             "title": "spend",
             "$ref": "#/components/schemas/loco.user.v1.SpendWidget"
+          },
+          "volumes": {
+            "title": "volumes",
+            "$ref": "#/components/schemas/loco.user.v1.VolumesWidget"
           }
         },
         "title": "DashboardWidget",
         "additionalProperties": false,
-        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs`, `spend` must be set.\na widget must end within the 24 columns\n"
+        "description": "DashboardWidget is one card. A resource its settings name may have been deleted since.\n\nExactly one of `requests`, `errors`, `latency`, `bandwidthOut`, `allocated`, `serviceMap`, `errorEvents`, `deployments`, `builds`, `jobs`, `resourceChart`, `logs`, `spend`, `volumes` must be set.\na widget must end within the 24 columns\n"
       },
       "loco.user.v1.DeleteUserRequest": {
         "type": "object",
@@ -30998,6 +31181,12 @@
           "USER_STATUS_SUSPENDED"
         ],
         "description": "UserStatus is whether a user may sign in."
+      },
+      "loco.user.v1.VolumesWidget": {
+        "type": "object",
+        "title": "VolumesWidget",
+        "additionalProperties": false,
+        "description": "VolumesWidget lists the environment's volumes."
       },
       "loco.user.v1.WhoAmIRequest": {
         "type": "object",

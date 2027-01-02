@@ -239,6 +239,7 @@ message DashboardWidget {
     ResourceChartWidget resource_chart = 14;
     LogsWidget logs = 15;
     SpendWidget spend = 16;
+    VolumesWidget volumes = 22;
   }
 }
 
@@ -312,6 +313,9 @@ message BandwidthOutWidget {
 
 // AllocatedWidget shows the CPU and memory reserved at this moment, whatever the time range.
 message AllocatedWidget {}
+
+// VolumesWidget lists the environment's volumes.
+message VolumesWidget {}
 
 // SpendWidget holds the place of the environment's spend.
 message SpendWidget {}
