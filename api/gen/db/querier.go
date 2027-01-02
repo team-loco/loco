@@ -44,7 +44,8 @@ type Querier interface {
 	// Records a cancel request on every Run now request of the job in the environment that has
 	// not started.
 	CancelQueuedJobRuns(ctx context.Context, arg CancelQueuedJobRunsParams) error
-	// Changes nothing while the placement's volume is being deleted.
+	// Changes nothing while the placement's volume is being deleted. A placement whose applies gave up keeps the earlier
+	// start.
 	ChangePlacementProblemReason(ctx context.Context, arg ChangePlacementProblemReasonParams) (int64, error)
 	CheckDomainAvailability(ctx context.Context, domain string) (bool, error)
 	ClaimInvitation(ctx context.Context, arg ClaimInvitationParams) (Invitation, error)

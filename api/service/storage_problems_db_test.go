@@ -59,6 +59,69 @@ func TestAReportedDiskProblemKeepsItsStart(t *testing.T) {
 	}
 }
 
+// A volume has one start of its trouble: a reported problem and applies that gave up can overlap.
+func TestAnOverlappingProblemKeepsTheEarlierStart(t *testing.T) {
+	t.Parallel()
+	failed := time.Now()
+	earlier, later := failed.Add(-time.Hour).Truncate(time.Second), failed.Add(time.Hour).Truncate(time.Second)
+	type step func(*testing.T, *volumeFixture)
+	report := func(since time.Time) step {
+		return func(t *testing.T, f *volumeFixture) {
+			t.Helper()
+			f.reportDisk(t, &agentv1.PlacementStatus{Problem: &agentv1.ProblemReport{
+				Reason: string(locov1alpha1.ProblemVolumeNotReady), Since: timestamppb.New(since),
+			}})
+		}
+	}
+	heal := func(t *testing.T, f *volumeFixture) {
+		t.Helper()
+		f.reportDisk(t, &agentv1.PlacementStatus{Available: true})
+	}
+	apply := func(message string, times int) step {
+		return func(t *testing.T, f *volumeFixture) {
+			t.Helper()
+			server, placement := f.agentServer(), f.volumePlacement(t)
+			for range times {
+				server.recordApplied(t.Context(), f.clusterID, &agentv1.Applied{
+					PlacementId: placement.ID.String(), Revision: placement.DesiredRevision, Error: message,
+				})
+			}
+		}
+	}
+	giveUp, succeed := apply("refused", testApplyAttempts), apply("", 1)
+	for name, test := range map[string]struct {
+		steps []step
+		// since is zero for the moment the applies gave up.
+		since time.Time
+	}{
+		"applies give up after a report":       {[]step{report(earlier), giveUp}, earlier},
+		"a report after applies gave up":       {[]step{giveUp, report(later)}, time.Time{}},
+		"an older report after applies":        {[]step{giveUp, report(earlier)}, earlier},
+		"the report ends first":                {[]step{report(earlier), giveUp, heal}, earlier},
+		"the applies end first":                {[]step{giveUp, report(later), succeed}, time.Time{}},
+		"a new problem after both have ended":  {[]step{report(earlier), giveUp, heal, succeed, report(later)}, later},
+		"applies give up after a past problem": {[]step{report(earlier), heal, giveUp}, time.Time{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newVolumeFixture(t)
+			for _, run := range test.steps {
+				run(t, f)
+			}
+			problems := f.storageProblems(t)
+			if len(problems) != 1 {
+				t.Fatalf("problems = %v, want one", problems)
+			}
+			for problem, since := range problems {
+				gaveUp := test.since.IsZero() && since.Sub(failed).Abs() < 5*time.Minute
+				if !gaveUp && !since.Equal(test.since) {
+					t.Errorf("%s since %s, want %s, or about %s when zero", problem, since, test.since, failed)
+				}
+			}
+		})
+	}
+}
+
 func TestBackupProblemsFollowTheReports(t *testing.T) {
 	t.Parallel()
 	f := newVolumeFixture(t)
