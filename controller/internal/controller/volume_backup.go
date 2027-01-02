@@ -73,7 +73,7 @@ const (
 const (
 	reasonBackupSetup      = "backups are not set up correctly in this region; its operator must fix them"
 	reasonBackupServerDown = "the server that holds the volume's disk is down or closed for maintenance"
-	reasonBackupSnapshot   = "the region's storage could not make a backup of the disk; Loco tries again within a day"
+	reasonBackupSnapshot   = "the region's storage could not make a backup of the disk"
 	reasonBackupNoSpace    = "the server that holds the volume's disk has too little free space to copy it"
 	reasonBackupNotStarted = "the region had no room to run the backup"
 	reasonBackupTooLong    = "the backup took too long for a disk of this size; Loco makes the next one within a day"
@@ -87,6 +87,7 @@ const (
 	reasonBackupFull        = "the region's backup storage is full"
 	reasonBackupUnreadable  = "some files on the disk could not be read"
 	reasonBackupNoDisk      = "the volume has no disk to back up"
+	reasonBackupExpired     = "the region could not start the backup within a day; ask for it again"
 )
 
 // copyFailureReasons are the words for the volume's owner; they name nothing of the region's storage.
@@ -220,7 +221,10 @@ func (r *VolumeBackupReconciler) untilStart(
 	app *locov1alpha1.Placement,
 ) (time.Duration, error) {
 	now := r.Clock.Now()
-	if due := nextVolumeCopy(app); due.After(now) {
+	if expiredRequest(app, now) != nil {
+		return 0, nil
+	}
+	if due, _ := nextCopy(app, now); due.After(now) {
 		return due.Sub(now), nil
 	}
 	if !r.Config.Enabled() {
@@ -303,7 +307,11 @@ func (r *VolumeBackupReconciler) enter(
 // start begins the volume's copy when it is due, has a disk and the region has room for it.
 func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Placement) (ctrl.Result, error) {
 	now := r.Clock.Now()
-	if due := nextVolumeCopy(app); due.After(now) {
+	if request := expiredRequest(app, now); request != nil {
+		r.admissions.leave(client.ObjectKeyFromObject(app))
+		return r.failCopy(ctx, app, request, reasonBackupExpired, fmt.Sprintf("it was asked for at %s", request))
+	}
+	if due, _ := nextCopy(app, now); due.After(now) {
 		return ctrl.Result{RequeueAfter: due.Sub(now)}, nil
 	}
 	refusal := ""
@@ -324,7 +332,7 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 			}
 		}
 		if request := pendingRequest(app); request != nil {
-			return r.failRequest(ctx, app, request, reasonBackupNoDisk, "the claim has no disk")
+			return r.failCopy(ctx, app, request, reasonBackupNoDisk, "the claim has no disk")
 		}
 		next := latestSlot(app.UID, volumeCopyPeriod, now).Add(volumeCopyPeriod)
 		return ctrl.Result{RequeueAfter: next.Sub(now)}, nil
@@ -530,6 +538,8 @@ func (r *VolumeBackupReconciler) upload(ctx context.Context, app *locov1alpha1.P
 		backups.Copies, backups.Failure, backups.Running.Remove = run.result.Copies, nil, run.result.Remove
 		if running.RequestedAt != nil {
 			backups.AnsweredAt = running.RequestedAt
+		} else {
+			backups.RetryAt = nil
 		}
 		backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyCleanup, metav1.Time{
 			Time: r.Clock.Now(),
@@ -566,12 +576,9 @@ func (r *VolumeBackupReconciler) prune(ctx context.Context, app *locov1alpha1.Pl
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, err
 }
 
-// retryVolumeCopy is the earliest time of the next copy after one failed.
+// retryVolumeCopy is the earliest time of the next try after a daily copy or a restore failed.
 func retryVolumeCopy(app *locov1alpha1.Placement, reason string, now time.Time) time.Time {
 	switch reason {
-	case reasonBackupWaited, reasonBackupNodeBusy:
-		// It keeps its turn.
-		return nextVolumeCopy(app)
 	case reasonBackupTooLong, reasonBackupSnapshot, reasonRestoreMissing, reasonRestoreDiskFull:
 		return volumeCopySlot(app, now).Add(volumeCopyPeriod)
 	default:
@@ -579,59 +586,39 @@ func retryVolumeCopy(app *locov1alpha1.Placement, reason string, now time.Time) 
 	}
 }
 
-// fail records why the copy or restore failed, and has a copy that started cleaned up. The detail is for the
-// operator only.
+// fail records why the running copy or restore failed, or the next one without one that runs.
 func (r *VolumeBackupReconciler) fail(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 	reason, detail string,
 ) (ctrl.Result, error) {
-	now := r.Clock.Now()
-	request := dueRequest(app, now)
+	_, request := nextCopy(app, r.Clock.Now())
 	if running := runningCopy(app); running != nil {
 		request = running.RequestedAt
 	}
-	if request != nil {
-		return r.failRequest(ctx, app, request, reason, detail)
-	}
-	return r.recordFailure(ctx, app, reason, detail, retryVolumeCopy(app, reason, now), nil)
+	return r.failCopy(ctx, app, request, reason, detail)
 }
 
-// failRequest is fail for a copy that someone asked for. It leaves the time of the next daily copy as it is.
-func (r *VolumeBackupReconciler) failRequest(
+// failCopy records why the copy that answers the request failed, or the daily copy or restore when that is nil, and
+// has a copy that started cleaned up. The detail is for the operator only.
+func (r *VolumeBackupReconciler) failCopy(
 	ctx context.Context,
 	app *locov1alpha1.Placement,
 	request *metav1.MicroTime,
 	reason, detail string,
 ) (ctrl.Result, error) {
-	retryAt := backupFailure(app).RetryAt.Time
-	if retryAt.IsZero() {
-		retryAt = r.Clock.Now()
-	}
-	if waitsForPlace(reason) {
-		// It keeps its turn.
-		request = nil
-	}
-	return r.recordFailure(ctx, app, reason, detail, retryAt, request)
-}
-
-// recordFailure writes the failure and the request it answers, nil for none.
-func (r *VolumeBackupReconciler) recordFailure(
-	ctx context.Context,
-	app *locov1alpha1.Placement,
-	reason, detail string,
-	retryAt time.Time,
-	answered *metav1.MicroTime,
-) (ctrl.Result, error) {
 	slog.ErrorContext(ctx, "a volume's backup failed", "resource", app.Spec.ResourceID, "environment",
 		app.Spec.EnvironmentID, "reason", reason, "detail", detail)
 	now := r.Clock.Now()
 	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
-		backups.Failure = &locov1alpha1.VolumeBackupFailure{
-			Time: metav1.Time{Time: now}, Reason: reason, RetryAt: metav1.Time{Time: retryAt},
-		}
-		if answered != nil {
-			backups.AnsweredAt = answered
+		backups.Failure = &locov1alpha1.VolumeBackupFailure{Time: metav1.Time{Time: now}, Reason: reason}
+		switch {
+		case waitsForPlace(reason):
+			// It keeps its turn.
+		case request != nil:
+			backups.AnsweredAt = request
+		default:
+			backups.RetryAt = &metav1.Time{Time: retryVolumeCopy(app, reason, now)}
 		}
 		if backups.Running != nil {
 			backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyCleanup, metav1.Time{Time: now}
@@ -641,7 +628,8 @@ func (r *VolumeBackupReconciler) recordFailure(
 		return ctrl.Result{}, err
 	}
 	if runningCopy(app) == nil {
-		return ctrl.Result{RequeueAfter: max(volumeCopyWait, nextVolumeCopy(app).Sub(now))}, nil
+		due, _ := nextCopy(app, now)
+		return ctrl.Result{RequeueAfter: max(volumeCopyWait, due.Sub(now))}, nil
 	}
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
 }
@@ -658,7 +646,7 @@ func (r *VolumeBackupReconciler) cleanUp(ctx context.Context, app *locov1alpha1.
 		if late && app.Status.Backups.Failure == nil {
 			err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 				backups.Failure = &locov1alpha1.VolumeBackupFailure{
-					Time: metav1.Time{Time: now}, Reason: reasonBackupLeftovers, RetryAt: metav1.Time{Time: now},
+					Time: metav1.Time{Time: now}, Reason: reasonBackupLeftovers,
 				}
 			})
 		}
@@ -691,7 +679,8 @@ func (r *VolumeBackupReconciler) cleanUp(ctx context.Context, app *locov1alpha1.
 		return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
 	}
 	r.admissions.forget(client.ObjectKeyFromObject(app))
-	return ctrl.Result{RequeueAfter: max(volumeCopyStep, nextVolumeCopy(app).Sub(now))}, nil
+	due, _ := nextCopy(app, now)
+	return ctrl.Result{RequeueAfter: max(volumeCopyStep, due.Sub(now))}, nil
 }
 
 // removeCopyObjects deletes what the copy made. Until all of it is gone, wait is when to look again, and late is

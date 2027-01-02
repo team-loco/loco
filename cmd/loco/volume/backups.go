@@ -109,6 +109,8 @@ func backupNotes(region string, resp *resourcev1.ListVolumeBackupsResponse) []st
 	empty := len(state.GetBackups()) == 0
 	// A region that never made a backup reports in without a list.
 	known := state != nil || (!resp.GetEnabled() && resp.GetRegionReportedAt() != nil)
+	waits := resp.GetEnabled() && resp.GetRequestedAt() != nil && !state.GetRunningManual()
+	neverMade := empty && state.GetFailure() == nil && !waits
 	var notes []string
 	switch {
 	case !known:
@@ -120,10 +122,10 @@ func backupNotes(region string, resp *resourcev1.ListVolumeBackupsResponse) []st
 	case state.GetRunningSince() != nil:
 		notes = append(notes, fmt.Sprintf("A %s backup is being made since %s.",
 			backupKind(state.GetRunningManual()), timeLabel(state.GetRunningSince())))
-	case empty && state.GetFailure() == nil && resp.GetRequestedAt() == nil:
+	case neverMade:
 		notes = append(notes, neverBackedUp)
 	}
-	if resp.GetEnabled() && resp.GetRequestedAt() != nil && !state.GetRunningManual() {
+	if waits {
 		notes = append(notes, fmt.Sprintf(
 			"The manual backup asked for at %s waits for its turn.", timeLabel(resp.GetRequestedAt()),
 		))

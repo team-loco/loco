@@ -18,6 +18,7 @@ import (
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/rpcerr"
+	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
 var (
@@ -48,8 +49,9 @@ var (
 	)
 )
 
-// volumeBackupRequestLife is how long a request waits for its region, which has made a daily backup by then.
-const volumeBackupRequestLife = 24 * time.Hour
+// volumeBackupAnswerLimit is when a request ends without an answer from its region. A region that knows requests
+// answers in less: it has VolumeBackupRequestLife to start the backup and about as long to make it.
+const volumeBackupAnswerLimit = 3 * locoControllerV1.VolumeBackupRequestLife
 
 // ListVolumeBackups returns the backups of a volume as its region last reported them.
 func (s *ResourceServer) ListVolumeBackups(
@@ -108,10 +110,11 @@ func (s *ResourceServer) TriggerVolumeBackup(
 			return fmt.Errorf("get volume backups: %w", stateErr)
 		}
 		pending := pendingBackupRequest(state.RequestedAt)
+		silent := state.LastHeartbeat == nil || time.Since(*state.LastHeartbeat) > s.clusterSilentAfter
 		switch {
 		case volume.VolumeDeleteAfter != nil:
 			return errVolumeDeleting.Detail("%s", volume.Slug)
-		case !volume.ClusterAvailable:
+		case silent:
 			return errBackupOffline.Detail("%s", volume.Region)
 		case !state.Enabled:
 			return errBackupsOff.Detail("%s", volume.Region)
@@ -141,7 +144,7 @@ func (s *ResourceServer) TriggerVolumeBackup(
 
 // pendingBackupRequest is the time of a request that its region can still answer, nil for none.
 func pendingBackupRequest(requestedAt *time.Time) *time.Time {
-	if requestedAt == nil || time.Since(*requestedAt) > volumeBackupRequestLife {
+	if requestedAt == nil || time.Since(*requestedAt) > volumeBackupAnswerLimit {
 		return nil
 	}
 	return requestedAt

@@ -159,6 +159,10 @@ func TestABackupRequestIsRefused(t *testing.T) {
 		wantDetail(t, err, connect.CodeFailedPrecondition, test.want)
 		f.exec(t, test.mend)
 	}
+	f.exec(t, "UPDATE organizations SET suspended_at = now(), suspension_reason = 'unpaid'")
+	_, err = f.requestBackup(t, genDb.ScopeWrite)
+	wantDetail(t, err, connect.CodeFailedPrecondition, "suspended")
+	f.exec(t, "UPDATE organizations SET suspended_at = NULL, suspension_reason = NULL")
 	if _, err = f.deleteVolume(t, testVolumeSlug, false); err != nil {
 		t.Fatal(err)
 	}
@@ -170,18 +174,18 @@ func TestABackupRequestIsRefused(t *testing.T) {
 }
 
 // A region whose agent is older than the API never answers.
-func TestABackupRequestEndsAfterADay(t *testing.T) {
+func TestABackupRequestWithoutAnAnswerEnds(t *testing.T) {
 	t.Parallel()
 	f := newRequestFixture(t)
 	if _, err := f.requestBackup(t, genDb.ScopeWrite); err != nil {
 		t.Fatal(err)
 	}
 	const age = "UPDATE placements SET volume_backup_requested_at = now() - $1::interval WHERE resource_id = $2"
-	f.exec(t, age, "23 hours", f.volumeID)
+	f.exec(t, age, "71 hours", f.volumeID)
 	if f.listBackups(t).GetRequestedAt() == nil || f.sentVolume(t).BackupRequestedAt == nil {
-		t.Error("the request ended within a day")
+		t.Error("the request ended while its region can still answer")
 	}
-	f.exec(t, age, "25 hours", f.volumeID)
+	f.exec(t, age, "73 hours", f.volumeID)
 	f.reportUsable(t, f.volumePlacement(t), nil)
 	if got := f.listBackups(t).GetRequestedAt(); got != nil {
 		t.Errorf("the list still says %v was asked for", got)
@@ -199,5 +203,15 @@ func TestABackupRequestEndsAfterADay(t *testing.T) {
 	}
 	if got := f.volumePlacement(t).DesiredRevision; got != revision+1 {
 		t.Errorf("revision = %d, want one after %d", got, revision)
+	}
+}
+
+func TestARegionThatTakesNoDeploysStillMakesBackups(t *testing.T) {
+	t.Parallel()
+	f := newRequestFixture(t)
+	f.exec(t, "UPDATE clusters SET is_active = false")
+	f.exec(t, "UPDATE cluster_heartbeats SET health_status = 'degraded'")
+	if _, err := f.requestBackup(t, genDb.ScopeWrite); err != nil {
+		t.Errorf("the region refused: %v", err)
 	}
 }

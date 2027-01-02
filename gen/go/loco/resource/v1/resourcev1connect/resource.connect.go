@@ -501,8 +501,10 @@ type ResourceServiceClient interface {
 	// TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for
 	// it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,
 	// asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is
-	// offline, and when the volume has no disk or is being deleted. A request that the region has not answered
-	// after 24 hours ends. ListVolumeBackups shows how the backup goes.
+	// offline, and when the volume has no disk or is being deleted. The backup fails
+	// when the region could not start it within 24 hours of the request. A request that the region never
+	// answers, as one that lost its cluster or runs an older agent, ends after 3 days. ListVolumeBackups
+	// shows how the backup goes.
 	TriggerVolumeBackup(context.Context, *v1.TriggerVolumeBackupRequest) (*v1.TriggerVolumeBackupResponse, error)
 }
 
@@ -635,8 +637,10 @@ type ResourceServiceHandler interface {
 	// TriggerVolumeBackup is Back up now: the volume's region makes one backup as soon as it has room for
 	// it, and keeps its daily backups as they are. While one that someone asked for waits or is being made,
 	// asking again changes nothing. It fails with FailedPrecondition when the region makes no backups or is
-	// offline, and when the volume has no disk or is being deleted. A request that the region has not answered
-	// after 24 hours ends. ListVolumeBackups shows how the backup goes.
+	// offline, and when the volume has no disk or is being deleted. The backup fails
+	// when the region could not start it within 24 hours of the request. A request that the region never
+	// answers, as one that lost its cluster or runs an older agent, ends after 3 days. ListVolumeBackups
+	// shows how the backup goes.
 	TriggerVolumeBackup(context.Context, *v1.TriggerVolumeBackupRequest) (*v1.TriggerVolumeBackupResponse, error)
 }
 

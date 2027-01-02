@@ -232,7 +232,7 @@ The backup's pod gets the two storage keys and the password of its own volume's 
 
 `volumes.backups.maxConcurrent` limits the backups that run at once, and a node runs one at a time. Restores and the deletion of a volume's backups take places too. A restore goes before every daily backup, and a daily backup before every one that someone asked for. Among backups of one kind, the one that is due longest goes first. A backup that has waited 12 hours says so on its volume and keeps its turn. An upload has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most.
 
-A failed daily backup is tried again after an hour. One that reached its time limit, or whose snapshot or temporary disk failed, waits for the volume's next daily time. A failed backup that someone asked for is not tried again.
+A failed daily backup is tried again after an hour. One that reached its time limit, or whose snapshot or temporary disk failed, waits for the volume's next daily time. A failed backup that someone asked for is not tried again. One that found no place within 24 hours of the request fails too, which happens when the daily backups fill `maxConcurrent` all day.
 
 Once the volume lists the new backup and the temporary disk is gone, a second Job removes the older backups that Loco does not keep. It has an hour, and its failure changes nothing for the volume.
 

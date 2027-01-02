@@ -27,23 +27,21 @@ const (
 	runningCopiesValue = "true"
 )
 
-// nextVolumeCopy is when the volume's next copy, or its restore, is due, in the past for one that is late.
-func nextVolumeCopy(app *locov1alpha1.Placement) time.Time {
-	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
+// nextCopy is when the volume's next copy or restore is due, in the past for one that is late, and the request it
+// answers, nil for none. A daily copy that is due goes before a request.
+func nextCopy(app *locov1alpha1.Placement, now time.Time) (due time.Time, request *metav1.MicroTime) {
 	if app.Restoring() {
-		if backups.Failure != nil {
-			return backups.Failure.RetryAt.Time
-		}
-		return app.CreationTimestamp.Time
+		return ptr.Deref(retryAt(app), app.CreationTimestamp).Time, nil
 	}
-	due := nextDailyCopy(app)
-	if request := pendingRequest(app); request != nil && request.Time.Before(due) {
-		return request.Time
+	daily := nextDailyCopy(app)
+	request = pendingRequest(app)
+	if request == nil || !daily.After(now) {
+		return daily, nil
 	}
-	return due
+	return request.Time, request
 }
 
-// nextDailyCopy is when the volume's next daily copy is due, which no other copy changes.
+// nextDailyCopy is when the volume's next daily copy is due, which no requested one changes.
 func nextDailyCopy(app *locov1alpha1.Placement) time.Time {
 	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
 	last := app.CreationTimestamp.Time
@@ -55,8 +53,8 @@ func nextDailyCopy(app *locov1alpha1.Placement) time.Time {
 	}
 	// The last copy's time has lost its fraction of a second.
 	due := volumeCopySlot(app, last.Add(time.Second)).Add(volumeCopyPeriod)
-	if backups.Failure != nil && backups.Failure.RetryAt.After(due) {
-		return backups.Failure.RetryAt.Time
+	if retry := ptr.Deref(backups.RetryAt, metav1.Time{}); retry.After(due) {
+		return retry.Time
 	}
 	return due
 }
@@ -64,20 +62,28 @@ func nextDailyCopy(app *locov1alpha1.Placement) time.Time {
 // pendingRequest is when someone asked for a copy that is neither made nor failed yet, nil without one.
 func pendingRequest(app *locov1alpha1.Placement) *metav1.MicroTime {
 	request := app.Spec.VolumeSpec.BackupRequestedAt
+	if request == nil {
+		return nil
+	}
 	answered := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{}).AnsweredAt
-	if request == nil || (answered != nil && !request.After(answered.Time)) {
+	if answered != nil && !request.After(answered.Time) {
 		return nil
 	}
 	return request
 }
 
-// dueRequest is the pending request that the volume's next copy answers, nil while a daily copy or a restore goes
-// first.
-func dueRequest(app *locov1alpha1.Placement, now time.Time) *metav1.MicroTime {
-	if app.Restoring() || !nextDailyCopy(app).After(now) {
+// expiredRequest is a pending request that is too old to be answered with a copy, nil without one.
+func expiredRequest(app *locov1alpha1.Placement, now time.Time) *metav1.MicroTime {
+	request := pendingRequest(app)
+	if request == nil || now.Sub(request.Time) <= locov1alpha1.VolumeBackupRequestLife {
 		return nil
 	}
-	return pendingRequest(app)
+	return request
+}
+
+// retryAt is the earliest time of the next try after a daily copy, a restore or a purge failed, nil when none did.
+func retryAt(app *locov1alpha1.Placement) *metav1.Time {
+	return ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{}).RetryAt
 }
 
 // volumeCopySlot is the volume's last daily slot, in whole seconds like the times of copies.
@@ -87,7 +93,7 @@ func volumeCopySlot(app *locov1alpha1.Placement, now time.Time) time.Time {
 
 // overdue is whether a copy has waited too long since it was due and this controller could start it.
 func (r *VolumeBackupReconciler) overdue(app *locov1alpha1.Placement, now time.Time) bool {
-	due := nextVolumeCopy(app)
+	due, _ := nextCopy(app, now)
 	return now.Sub(due) > volumeOverdue && now.Sub(r.began) > volumeOverdue
 }
 
@@ -147,9 +153,10 @@ func (c copyRequest) before(other copyRequest) bool {
 }
 
 func requestCopy(app *locov1alpha1.Placement, node string, now time.Time) copyRequest {
+	due, request := nextCopy(app, now)
 	return copyRequest{
-		key: client.ObjectKeyFromObject(app), node: node, due: nextVolumeCopy(app), at: now, restores: app.Restoring(),
-		requestedAt: dueRequest(app, now),
+		key: client.ObjectKeyFromObject(app), node: node, due: due, at: now, restores: app.Restoring(),
+		requestedAt: request,
 	}
 }
 

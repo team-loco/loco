@@ -725,23 +725,23 @@ spec:
                       reason:
                         maxLength: 1024
                         type: string
-                      retryAt:
-                        description: RetryAt is the earliest time of the next daily
-                          backup.
-                        format: date-time
-                        type: string
                       time:
                         format: date-time
                         type: string
                     required:
                     - reason
-                    - retryAt
                     - time
                     type: object
                   restored:
                     description: Restored is whether the disk holds the files of the
                       spec's RestoreFrom.
                     type: boolean
+                  retryAt:
+                    description: |-
+                      RetryAt is the earliest time of the next daily backup, restore or deletion of the backups after one failed. A
+                      requested backup leaves it as it is.
+                    format: date-time
+                    type: string
                   running:
                     description: Running is the backup being made, restored, deleted
                       or cleaned up after.

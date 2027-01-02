@@ -1,6 +1,10 @@
 package v1alpha1
 
-import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+import (
+	"time"
+
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+)
 
 // ResourceTypeVolume is the Type of a Placement that holds one disk.
 const ResourceTypeVolume = "VOLUME"
@@ -93,6 +97,9 @@ func (spec *PlacementSpec) VolumeMount() *VolumeMount {
 	}
 }
 
+// VolumeBackupRequestLife is how long after BackupRequestedAt a region can start the backup. The request fails then.
+const VolumeBackupRequestLife = 24 * time.Hour
+
 // VolumeBackupStatus is the backups of a volume in the region's backup storage and the backup being made.
 type VolumeBackupStatus struct {
 	// Copies are the backups that can be restored, oldest first.
@@ -103,6 +110,11 @@ type VolumeBackupStatus struct {
 	// Failure is the last failure since the newest backup.
 	// +optional
 	Failure *VolumeBackupFailure `json:"failure,omitempty"`
+
+	// RetryAt is the earliest time of the next daily backup, restore or deletion of the backups after one failed. A
+	// requested backup leaves it as it is.
+	// +optional
+	RetryAt *metav1.Time `json:"retryAt,omitempty"`
 
 	// Running is the backup being made, restored, deleted or cleaned up after.
 	// +optional
@@ -141,9 +153,6 @@ type VolumeBackupFailure struct {
 	// +required
 	// +kubebuilder:validation:MaxLength=1024
 	Reason string `json:"reason"`
-	// RetryAt is the earliest time of the next daily backup.
-	// +required
-	RetryAt metav1.Time `json:"retryAt"`
 }
 
 // VolumeCopyPhase is how far a running backup is: Snapshot, Upload, Cleanup, and then Prune and a second Cleanup when
