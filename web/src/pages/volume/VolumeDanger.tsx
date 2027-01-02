@@ -21,9 +21,25 @@ import { useAttachVolume } from "./useAttachVolume";
 
 /** Takes the volume off the service or job that has it. */
 function Detach({ user, env, onDone }: { user: VolumeUser; env: Environment; onDone: () => Promise<void> }) {
-	const query = useQuery(getResource, { key: { case: "resourceId", value: user.resourceId } });
+	const { activeOrgId, activeWorkspaceId } = useOrgWorkspace();
+	const { holds } = useMyScopes();
+	const hasWs = activeOrgId !== null && activeWorkspaceId !== null;
+	const reads = hasWs && holds(activeOrgId, activeWorkspaceId, Scope.READ, user.resourceId);
+	const query = useQuery(getResource, { key: { case: "resourceId", value: user.resourceId } }, { enabled: reads });
 	const error = useHeldRead(query);
 	const resource = query.data?.resource;
+	if (!reads) {
+		const label = `Detach from ${user.resourceName}`;
+		return (
+			<DangerZone
+				title={label}
+				description="The volume and its data are kept."
+				actionLabel={label}
+				blockedReason={`You need Read on ${user.resourceName} to detach the volume.`}
+				onAction={() => {}}
+			/>
+		);
+	}
 	if (resource !== undefined) return <DetachFrom resource={resource} env={env} onDone={onDone} />;
 	if (error === null) return null;
 	return <PartialError title={`Couldn’t load ${user.resourceName}`} error={error} onRetry={query.refetch} />;

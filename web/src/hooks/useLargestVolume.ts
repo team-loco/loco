@@ -4,10 +4,7 @@ import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useOrgLimitDetails } from "@/hooks/useOrgLimits";
 import { largestVolumeGib } from "@/lib/volume";
 
-/**
- * The largest size in GiB the volume can have: the smallest of the organization's storage left and the region's
- * room, where the API tells them. `currentSizeGib` is the size it has now, 0 for a new volume.
- */
+/** The most GiB a volume of `currentSizeGib` (0 when new) can have, as far as the API says. */
 export function useLargestVolume(region: RegionInfo | undefined, currentSizeGib = 0): number | undefined {
 	const { activeOrgId } = useOrgWorkspace();
 	const details = useOrgLimitDetails(activeOrgId ?? "");

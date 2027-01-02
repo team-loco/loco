@@ -43,9 +43,6 @@ import { VolumeUsageChart } from "./VolumeUsageChart";
 
 const CLOCK_TICK_MS = 60_000;
 
-/** The statuses that say something is wrong with the volume. */
-const TROUBLED = new Set([ResourceStatus.DEGRADED, ResourceStatus.UNAVAILABLE, ResourceStatus.UNKNOWN]);
-
 function stateStyle(deleting: boolean, restoring: boolean, user: VolumeUser | undefined): StatusStyle {
 	if (deleting) return { label: "Deleting", glyph: "err" };
 	if (restoring) return { label: "Restoring", glyph: "spin" };
@@ -89,6 +86,8 @@ export function VolumePage({
 	const deleting = deleteAfterMs !== undefined;
 	const restoring = state?.restoring === true && !deleting;
 	const status = environmentStatus(resource, environmentId);
+	// The state badge says a volume is being deleted, and a healthy one needs no second badge.
+	const showsStatus = !deleting && status?.status !== ResourceStatus.HEALTHY;
 	const backups = useVolumeBackups(resource.id, envId, deleting);
 	const history = useVolumeReadings(resource.workspaceId, envId, resource.id);
 	const notice = failureNotice(status);
@@ -141,9 +140,7 @@ export function VolumePage({
 							<Switcher current={resource} environmentId={envId} offset={titleWidth + 4} />
 						</div>
 						{shown !== undefined && <StatusBadge {...stateStyle(deleting, restoring, user)} />}
-						{shown !== undefined && status !== undefined && TROUBLED.has(status.status) && (
-							<ResourceStatusBadge status={status.status} />
-						)}
+						{shown !== undefined && showsStatus && <ResourceStatusBadge status={status?.status} />}
 					</div>
 					{(resource.description ?? "") !== "" && <p className="m-0 text-[13.5px] text-fg2">{resource.description}</p>}
 				</div>

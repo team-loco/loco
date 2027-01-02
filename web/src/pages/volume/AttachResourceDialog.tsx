@@ -11,7 +11,6 @@ import { Button } from "@/components/design/Button";
 import { Dialog, DialogBody, DialogClose, DialogContent } from "@/components/design/Dialog";
 import { PartialError } from "@/components/design/ErrorState";
 import { Field } from "@/components/design/Field";
-import { Input } from "@/components/design/Input";
 import { Notice } from "@/components/design/Notice";
 import { SearchSelect } from "@/components/design/SearchSelect";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -24,13 +23,14 @@ import { toast } from "@/lib/toast";
 import {
 	DEPLOY_OUTAGE,
 	fitsVolume,
+	mountedVolume,
 	mountPathError,
 	mountUserError,
 	type ReplicaDefaults,
-	USER_HINT,
 	volumeState,
 } from "@/lib/volume";
 
+import { MountFields } from "./MountFields";
 import { useAttachVolume } from "./useAttachVolume";
 
 const REGION_LIST = new Intl.ListFormat("en-US");
@@ -49,7 +49,7 @@ function candidates(resources: readonly Resource[], environmentId: string, regio
 	});
 }
 
-interface MountFields {
+interface Mount {
 	path: string;
 	user: string;
 }
@@ -63,6 +63,7 @@ function MountForm({
 	defaults,
 	fields,
 	onFields,
+	onPending,
 	onDone,
 	onClose,
 }: {
@@ -71,8 +72,9 @@ function MountForm({
 	volumeId: string;
 	region: string;
 	defaults: ReplicaDefaults;
-	fields: MountFields;
-	onFields: (next: Partial<MountFields>) => void;
+	fields: Mount;
+	onFields: (next: Partial<Mount>) => void;
+	onPending: (pending: boolean) => void;
 	onDone: () => Promise<void>;
 	onClose: () => void;
 }) {
@@ -91,7 +93,10 @@ function MountForm({
 		setTried(true);
 		if (pathProblem !== null || userProblem !== null || attach.pending) return;
 		const mount = { volumeId, path: fields.path, ...(fields.user === "" ? {} : { user: BigInt(fields.user) }) };
-		if (!(await attach.save({ moveTo: moves ? region : undefined, mount }))) return;
+		onPending(true);
+		const saved = await attach.save({ moveTo: moves ? region : undefined, mount });
+		onPending(false);
+		if (!saved) return;
 		toast.success(`Attached to ${resource.name}`);
 		await onDone();
 		onClose();
@@ -106,30 +111,15 @@ function MountForm({
 				void submit();
 			}}
 		>
-			<Field label="Folder" hint={`Where the ${noun} sees the volume's files.`} error={refused ?? shownPath}>
-				<Input
-					value={fields.path}
-					className="font-mono"
-					placeholder="/data"
-					autoComplete="off"
-					spellCheck={false}
-					onChange={(e) => {
-						onFields({ path: e.target.value });
-					}}
-				/>
-			</Field>
-			<Field label="Runs as user" hint={USER_HINT} error={userProblem}>
-				<Input
-					value={fields.user}
-					className="font-mono"
-					inputMode="numeric"
-					placeholder="The image's own"
-					autoComplete="off"
-					onChange={(e) => {
-						onFields({ user: e.target.value });
-					}}
-				/>
-			</Field>
+			<MountFields
+				noun={noun}
+				path={fields.path}
+				user={fields.user}
+				pathError={refused ?? shownPath}
+				userError={userProblem}
+				disabled={attach.pending}
+				onChange={onFields}
+			/>
 			<p className="m-0 text-[13px] text-fg2">
 				{job
 					? "A job with a volume runs in the volume's region only."
@@ -164,7 +154,8 @@ export function AttachResourceDialog({
 	const { activeOrgId } = useOrgWorkspace();
 	const { holds } = useMyScopes();
 	const [pickedId, setPickedId] = useState("");
-	const [fields, setFields] = useState<MountFields>({ path: "", user: "" });
+	const [attaching, setAttaching] = useState(false);
+	const [fields, setFields] = useState<Mount>({ path: "", user: "" });
 	const list = useTanstackQuery(useWorkspaceResourcesOptions(volume.workspaceId));
 	const listError = useHeldRead(list);
 	const config = useQuery(getConfig, {});
@@ -183,7 +174,12 @@ export function AttachResourceDialog({
 		const writes = activeOrgId !== null && holds(activeOrgId, other.workspaceId, Scope.WRITE, other.id);
 		return writes ? undefined : `You need Write on ${other.name} to attach a volume.`;
 	};
-	const chosenBlocked = chosen === undefined ? undefined : blocked(chosen);
+	const held = picked.data?.resource;
+	const taken = held !== undefined && mountedVolume(held, env.id) !== undefined;
+	const chosenBlocked =
+		chosen === undefined
+			? undefined
+			: (blocked(chosen) ?? (taken ? `${chosen.name} already has a volume. Detach it first.` : undefined));
 
 	const body = () => {
 		const error = (resources === undefined ? listError : null) ?? (defaults === undefined ? configError : null);
@@ -230,6 +226,7 @@ export function AttachResourceDialog({
 						onFields={(next) => {
 							setFields((current) => ({ ...current, ...next }));
 						}}
+						onPending={setAttaching}
 						onDone={onDone}
 						onClose={onClose}
 					/>
@@ -242,7 +239,7 @@ export function AttachResourceDialog({
 		<Dialog
 			open
 			onOpenChange={(open) => {
-				if (!open) onClose();
+				if (!open && !attaching) onClose();
 			}}
 		>
 			<DialogContent title="Attach to a resource" size="form">

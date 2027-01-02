@@ -26,12 +26,12 @@ export function useVolumeReadings(workspaceId: string, environmentId: string, vo
 	const latest = useQuery(
 		listVolumeUsage,
 		{ environmentId, resourceIds: [volumeId] },
-		{ refetchInterval: USAGE_REFRESH_MS },
+		{ refetchInterval: USAGE_REFRESH_MS, enabled: environmentId !== "" },
 	);
 	const latestError = useHeldRead(latest);
 	const [capacity, available] = useQueries({
-		queries: [CAPACITY_METRIC, AVAILABLE_METRIC].map((metricName) =>
-			metricsQueryOptions(transport, {
+		queries: [CAPACITY_METRIC, AVAILABLE_METRIC].map((metricName) => ({
+			...metricsQueryOptions(transport, {
 				workspaceId,
 				environmentId,
 				resourceIds: [volumeId],
@@ -39,7 +39,8 @@ export function useVolumeReadings(workspaceId: string, environmentId: string, vo
 				intervalSeconds: DAY_SECONDS,
 				metricName,
 			}),
-		),
+			enabled: environmentId !== "",
+		})),
 	});
 	const historyError = useHeldReads([capacity!, available!]);
 

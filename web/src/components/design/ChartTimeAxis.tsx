@@ -18,6 +18,7 @@ export function ChartTimeAxis({
 	fontSize = 10.5,
 	height,
 	axisLine = true,
+	utc = false,
 }: {
 	from: number;
 	to: number;
@@ -26,8 +27,11 @@ export function ChartTimeAxis({
 	fontSize?: number;
 	height?: number;
 	axisLine?: boolean;
+	/** Labels the times in UTC whatever the account shows, for values that belong to a UTC day. */
+	utc?: boolean;
 }) {
-	const timePref = useTimePreferences();
+	const accountPref = useTimePreferences();
+	const timePref = utc ? ({ ...accountPref, zone: "utc" } as const) : accountPref;
 	const chartWidth = useChartWidth();
 	const ticks = fitTimeTicks(
 		from,

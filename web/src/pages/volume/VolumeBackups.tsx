@@ -72,6 +72,7 @@ function BackupSample({
 	readings,
 	used,
 	blocked,
+	daily,
 	onFork,
 }: {
 	/** Newest first. */
@@ -81,6 +82,8 @@ function BackupSample({
 	/** The space used when last measured. */
 	used: number | undefined;
 	blocked: string | undefined;
+	/** Whether the region still makes a backup each day. */
+	daily: boolean;
 	onFork: (backup: VolumeBackup) => void;
 }) {
 	const pref = useTimePreferences();
@@ -170,7 +173,7 @@ function BackupSample({
 					Fork a volume from this backup
 				</Button>
 				<p className="m-0 text-[13px] text-fg3">
-					Taken daily. Forking creates a new volume and leaves this one as it is.
+					{daily ? "Taken daily. " : ""}Forking creates a new volume and leaves this one as it is.
 				</p>
 			</div>
 		</div>
@@ -267,6 +270,7 @@ export function VolumeBackupsSection({
 					readings={readings}
 					used={used}
 					blocked={blockedReason()}
+					daily={response?.enabled === true}
 					onFork={setRestoring}
 				/>
 			)}

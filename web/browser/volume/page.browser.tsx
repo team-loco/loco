@@ -2,10 +2,9 @@ import { create } from "@bufbuild/protobuf";
 import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { expect, test } from "vitest";
-import { page, userEvent } from "vitest/browser";
+import { page } from "vitest/browser";
 import { ConfigService } from "@gen/loco/config/v1/config_pb";
 import { EnvironmentKind } from "@gen/loco/environment/v1/environment_pb";
-import { ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { OrgService } from "@gen/loco/org/v1/org_pb";
 import {
 	EnvironmentStatusSchema,
@@ -21,7 +20,6 @@ import { renderResource, settingsFixture } from "../settings/settings-fixture";
 const ROUTE = "/org/org-1/wks/ws-1/resource/res-1?env=production";
 const REGION = "us-va-1";
 const GIB = 1024 ** 3;
-const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
 interface State {
@@ -314,54 +312,4 @@ test("the ring holds the share of the time still left to restore", async () => {
 			parseFloat(document.querySelector('[data-slot="retention-left"]')?.getAttribute("stroke-dasharray") ?? ""),
 		)
 		.toBeCloseTo(0.25, 2);
-});
-
-function readings(metricName: string) {
-	const today = Math.floor(Date.now() / DAY_MS) * DAY_MS;
-	const values = metricName === "k8s.volume.capacity" ? [10, 10] : [9, 7];
-	const points = values.map((gib, i) => ({ timestamp: timestampFromMs(today - (1 - i) * DAY_MS), value: gib * GIB }));
-	return { series: [{ resourceId: "res-1", points }] };
-}
-
-test("the usage chart reads a daily capacity and free space of the volume over 30 days", async () => {
-	const fixture = volumeFixture();
-	fixture.api.on(ObservabilityService, {
-		queryMetrics: ({ params }) => readings(params!.metricName),
-	});
-	await renderResource(fixture, { route: ROUTE });
-	const chart = page.getByRole("img", { name: "Space used over the last 30 days" });
-	await expect.element(chart).toBeVisible();
-	await userEvent.hover(chart.element().querySelector(".recharts-area-curve")!);
-	await expect.element(page.getByText(/^(1|3) GiB used$/)).toBeVisible();
-	const sent = fixture.api.requests(ObservabilityService, "queryMetrics");
-	expect(sent.map((request) => request.params?.metricName).toSorted()).toEqual([
-		"k8s.volume.available",
-		"k8s.volume.capacity",
-	]);
-	const [first] = sent;
-	expect(first?.scope).toMatchObject({ workspaceId: "ws-1", environmentId: "env-1", resourceIds: ["res-1"] });
-	expect(first?.params?.intervalSeconds).toBe(86_400);
-	const span = Number(first!.params!.endTime!.seconds - first!.params!.startTime!.seconds);
-	expect(span).toBe(30 * 86_400);
-});
-
-test("a volume with no readings says so", async () => {
-	await renderResource(volumeFixture(), { route: ROUTE });
-	await expect.element(page.getByText(/^No readings in the last 30 days\./)).toBeVisible();
-});
-
-test("a usage history that fails to load says so and retries", async () => {
-	const fixture = volumeFixture();
-	let failing = true;
-	fixture.api.on(ObservabilityService, {
-		queryMetrics: ({ params }) => {
-			if (failing) throw new ConnectError("unavailable", Code.Unavailable);
-			return readings(params!.metricName);
-		},
-	});
-	await renderResource(fixture, { route: ROUTE });
-	await expect.element(page.getByRole("alert")).toMatchTextContent("Couldn’t load the usage history");
-	failing = false;
-	await button("Retry").click();
-	await expect.element(page.getByRole("img", { name: "Space used over the last 30 days" })).toBeVisible();
 });

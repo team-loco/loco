@@ -24,6 +24,7 @@ import { mountedVolume, sizeLabel } from "@/lib/volume";
 import { dayLabel } from "@/pages/bucket/bucket-page";
 
 import type { VolumeReadings } from "./useVolumeReadings";
+import { VolumeWarnings } from "./VolumeWarnings";
 
 /** The share of a deleted volume's level that stays drawn when its time runs out. */
 const DRAINED = 0.25;
@@ -49,6 +50,12 @@ function Folder({ user, environmentId }: { user: VolumeUser; environmentId: stri
 	else if (error !== null)
 		value = <PartialError title="Couldn’t load the folder" error={error} onRetry={query.refetch} />;
 	return <Fact label="Folder">{value}</Fact>;
+}
+
+/** What the API warns about the files the service or job does not keep on the volume. */
+function Warnings({ user, environmentId }: { user: VolumeUser; environmentId: string }) {
+	const resource = useQuery(getResource, { key: { case: "resourceId", value: user.resourceId } }).data?.resource;
+	return resource === undefined ? null : <VolumeWarnings resource={resource} environmentId={environmentId} />;
 }
 
 /** The volume as a large tank with its size, use and place. */
@@ -138,6 +145,7 @@ export function VolumeHero({
 						</Fact>
 					)}
 				</dl>
+				{canReadMounter && <Warnings user={mounter} environmentId={environmentId} />}
 				{usage === null && (
 					<p className="m-0 text-[13px] text-fg3">Loco measures a volume while a service or job uses it.</p>
 				)}

@@ -13,10 +13,7 @@ const HEADROOM = 18;
 const RADIUS_X = 70;
 const RADIUS_Y = 13;
 
-/**
- * A volume as a glass core with a layer per reading, the picked backup a level in it and a line from that
- * level to its row. Dragging on it or the arrow keys pick another backup.
- */
+/** A volume as a glass core with a layer per reading and a line from the picked backup's level to its row. */
 export function VolumeCore({
 	size,
 	layers,

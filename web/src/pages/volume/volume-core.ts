@@ -1,7 +1,4 @@
-/**
- * How much of what the volume held at each reading it still holds at the last one: the layers of its
- * core, oldest first, each level the lowest of the reading and every later one.
- */
+/** The core's layers, oldest first: each level is the lowest of its reading and every later one. */
 export function coreLevels(readings: readonly number[]): number[] {
 	const levels: number[] = [];
 	let lowest = Infinity;

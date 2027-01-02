@@ -30,7 +30,7 @@ function ReadingTooltip({ active, payload }: { active?: boolean; payload?: { pay
 	if (!active || point === undefined || used == null) return null;
 	return (
 		<div className="rounded-md border border-line bg-background px-2.5 py-1.5 text-[12px] shadow-overlay">
-			<div className="text-fg3">{formatMonthDayYear(point.t, pref)}</div>
+			<div className="text-fg3">{formatMonthDayYear(point.t, { ...pref, zone: "utc" })}</div>
 			<div className="font-mono">{`${formatBinary(used)} used`}</div>
 		</div>
 	);
@@ -81,7 +81,7 @@ export function VolumeUsageChart({
 			>
 				<AreaChart data={points} margin={MARGIN}>
 					<CartesianGrid vertical={false} />
-					<ChartTimeAxis from={from} to={to} dataKey="t" inset={AXIS_WIDTH + MARGIN.left + MARGIN.right} />
+					<ChartTimeAxis utc from={from} to={to} dataKey="t" inset={AXIS_WIDTH + MARGIN.left + MARGIN.right} />
 					<YAxis
 						width={AXIS_WIDTH}
 						domain={[0, top]}

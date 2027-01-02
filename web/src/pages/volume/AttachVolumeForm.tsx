@@ -30,12 +30,12 @@ import {
 	mountPathError,
 	mountUserError,
 	sizeError,
-	USER_HINT,
 	suggestedVolumeRegion,
 	volumeState,
 } from "@/lib/volume";
 
 import type { Attachment, useAttachVolume } from "./useAttachVolume";
+import { MountFields } from "./MountFields";
 import { VolumeRegionCards, VolumeSizeInput } from "./VolumeFields";
 
 const SOURCES = [
@@ -53,25 +53,6 @@ interface MountForm {
 	region: string;
 	path: string;
 	user: string;
-}
-
-/** What the folder is, and where the database images keep their data. */
-function FolderHint({ noun }: { noun: string }) {
-	return (
-		<>
-			<span className="block">Where the {noun} sees the volume's files.</span>
-			<span className="block">
-				Postgres 18 and newer: <InlineCode>/var/lib/postgresql</InlineCode>
-			</span>
-			<span className="block">
-				Postgres 17 and older: <InlineCode>/var/lib/postgresql/data</InlineCode>, with the variable{" "}
-				<InlineCode>PGDATA</InlineCode> set to <InlineCode>/var/lib/postgresql/data/pgdata</InlineCode>
-			</span>
-			<span className="block">
-				MongoDB: <InlineCode>/data/db</InlineCode>
-			</span>
-		</>
-	);
 }
 
 /** Picks or creates a volume, and the folder and user the service or job sees it as. */
@@ -291,32 +272,15 @@ export function AttachVolumeForm({
 						The files stay on <InlineCode>{replaced.name}</InlineCode>. Nothing is copied to the other volume.
 					</p>
 				)}
-				<Field label="Folder" hint={<FolderHint noun={noun} />} error={refusedFolder ?? shownPathProblem}>
-					<Input
-						value={path}
-						className="font-mono"
-						placeholder="/data"
-						autoComplete="off"
-						spellCheck={false}
-						disabled={busy}
-						onChange={(e) => {
-							patch({ path: e.target.value });
-						}}
-					/>
-				</Field>
-				<Field label="Runs as user" hint={USER_HINT} error={userProblem}>
-					<Input
-						value={user}
-						className="font-mono"
-						inputMode="numeric"
-						placeholder="The image's own"
-						autoComplete="off"
-						disabled={busy}
-						onChange={(e) => {
-							patch({ user: e.target.value });
-						}}
-					/>
-				</Field>
+				<MountFields
+					noun={noun}
+					path={path}
+					user={user}
+					pathError={refusedFolder ?? shownPathProblem}
+					userError={userProblem}
+					disabled={busy}
+					onChange={patch}
+				/>
 				<p className="m-0 text-[13px] text-fg3">
 					{resource.type === ResourceType.JOB
 						? "A job with a volume runs in the volume's region only."
