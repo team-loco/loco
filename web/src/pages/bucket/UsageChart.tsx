@@ -1,7 +1,7 @@
 import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 
 import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
-import { loneSampleDot } from "@/lib/chart-dot";
+import { isolatedDots } from "@/lib/chart-dot";
 import { formatDateTime, formatHourMinute, formatMonthDay, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
@@ -140,7 +140,10 @@ export function UsageChart({
 									dataKey={s.key}
 									stroke={s.color}
 									strokeWidth={1.75}
-									dot={loneSampleDot(rows.filter((row) => row[s.key] !== undefined).length, s.color)}
+									dot={isolatedDots(
+										rows.map((row) => row[s.key]),
+										s.color,
+									)}
 									isAnimationActive={false}
 								/>
 							))}

@@ -90,6 +90,8 @@ export function AttachVolumeForm({
 	const [confirming, setConfirming] = useState(false);
 	/** The volume this form created that the attach then left unattached. */
 	const [leftover, setLeftover] = useState<string | null>(null);
+	/** Creating, then attaching: one run from the first request to the last. */
+	const [saving, setSaving] = useState(false);
 	const [form, setForm] = useState<Partial<MountForm>>({});
 	const defaultName = `${resource.slug}-volume`;
 	const taken = useTakenKeys(resource.workspaceId, [form.name ?? defaultName], []);
@@ -146,7 +148,7 @@ export function AttachVolumeForm({
 	const pathProblem = mountPathError(path);
 	const userProblem = mountUserError(user);
 	const problem = (source === "new" ? newProblem : volumeProblem) ?? pathProblem ?? userProblem;
-	const busy = disabled || attach.pending || creation.isPending;
+	const busy = disabled || saving || attach.pending || creation.isPending;
 	const switches = source === "new" || (picked !== undefined && picked.id !== mount?.volumeId);
 	/** The attached volume, once another is to take its place. */
 	const replaced = switches ? attached : undefined;
@@ -158,8 +160,7 @@ export function AttachVolumeForm({
 		setForm((current) => ({ ...current, ...next }));
 	};
 
-	const save = async () => {
-		setConfirming(false);
+	const run = async () => {
 		let id = volumeId;
 		if (source === "new") {
 			const created = await creation.create({
@@ -184,6 +185,15 @@ export function AttachVolumeForm({
 		}
 		onAttached();
 		onDone();
+	};
+	const save = async () => {
+		setConfirming(false);
+		setSaving(true);
+		try {
+			await run();
+		} finally {
+			setSaving(false);
+		}
 	};
 	const submit = () => {
 		setTried(true);

@@ -6,6 +6,7 @@ import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
 import { formatBinary } from "@/lib/bucket";
+import { isolatedDots } from "@/lib/chart-dot";
 import { DAY_MS, formatMonthDayYear } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { sizeLabel } from "@/lib/volume";
@@ -19,15 +20,6 @@ const MARGIN = { top: 18, right: 4, bottom: 4, left: 4 };
 interface Point {
 	t: number;
 	used: number | null;
-}
-
-/** A dot on each reading with none the day before or after, which has no line to draw it. */
-function loneReadingDot(points: readonly Point[]) {
-	return function LoneReading({ cx, cy, index = 0 }: { cx?: number; cy?: number; index?: number }) {
-		const alone = points[index - 1]?.used == null && points[index + 1]?.used == null;
-		const radius = alone && points[index]?.used != null ? 2.5 : 0;
-		return <circle key={index} data-slot="lone-reading" cx={cx} cy={cy} r={radius} fill="var(--brand)" />;
-	};
 }
 
 /** The day and the space used of the reading under the pointer. */
@@ -114,7 +106,10 @@ export function VolumeUsageChart({
 						strokeWidth={2}
 						fill="var(--brand)"
 						fillOpacity={0.12}
-						dot={loneReadingDot(points)}
+						dot={isolatedDots(
+							points.map((point) => point.used),
+							"var(--brand)",
+						)}
 						isAnimationActive={false}
 						connectNulls={false}
 					/>

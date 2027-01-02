@@ -228,6 +228,22 @@ test("a name someone else saved while the dialog is open is not sent back", asyn
 	expect(updates(fixture)[0]?.name).toBeUndefined();
 });
 
+test("a field someone else changed while it was typed in is not saved over", async () => {
+	holdIntervals();
+	const fixture = volumeFixture();
+	await renderResource(fixture, { route: ROUTE });
+	await button("More actions").click();
+	await page.getByRole("menuitem", { name: "Edit name and description", exact: true }).click();
+	const description = dialog().getByRole("textbox", { name: "Description" });
+	await description.fill("Mine");
+	fixture.volume.description = "Theirs";
+	await vi.advanceTimersByTimeAsync(REFRESH_MS);
+	await dialog().getByRole("button", { name: "Save", exact: true }).click();
+	await expect.element(dialog().getByText(/Nothing was saved\..*Description/)).toBeVisible();
+	await expect.element(description).toHaveValue("Theirs");
+	expect(updates(fixture)).toHaveLength(0);
+});
+
 test("deleting a volume asks for its name and sends it", async () => {
 	const fixture = volumeFixture();
 	await renderResource(fixture, { route: ROUTE });

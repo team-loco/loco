@@ -13,6 +13,7 @@ import { useTakenKeys } from "@/hooks/useTakenKeys";
 import { getErrorMessage } from "@/lib/error-handler";
 import { derivedSlugError, nameError } from "@/lib/slug";
 import { toast } from "@/lib/toast";
+import { ChangedNotice } from "@/pages/resource/ChangedNotice";
 
 const MAX_NAME_LENGTH = 63;
 
@@ -29,8 +30,8 @@ export function RenameVolumeDialog({
 	const saved = { name: resource.name, description: resource.description ?? "" };
 	// A field nobody typed in follows what is saved, and one someone else changed meanwhile is not overwritten.
 	const { form, edits, patch, changed, yieldConflicts } = useFieldEdits(saved, {
-		name: "name",
-		description: "description",
+		name: "Name",
+		description: "Description",
 	});
 	const { name, description } = form;
 	const [error, setError] = useState<string | null>(null);
@@ -103,11 +104,7 @@ export function RenameVolumeDialog({
 								}}
 							/>
 						</Field>
-						{changed.length > 0 && (
-							<Notice tone="warn">
-								{`Someone else changed the ${changed.join(" and ")} while you were editing. Check it and save again.`}
-							</Notice>
-						)}
+						{changed.length > 0 && <ChangedNotice name={resource.name} sections={changed} />}
 						{error !== null && <Notice tone="bad">{error}</Notice>}
 					</DialogBody>
 					<DialogFooter>
