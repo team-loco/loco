@@ -1,7 +1,9 @@
 package ingesttest
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"net"
 	"net/http"
@@ -12,6 +14,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	ingestv1 "github.com/team-loco/loco/gen/go/loco/ingest/v1"
@@ -50,6 +53,7 @@ type ControlPlane struct {
 	mu             sync.Mutex
 	state          State
 	listCalls      int
+	unchangedCalls int
 	jwksCalls      int
 	retentionCalls [][]string
 	server         *httptest.Server
@@ -123,6 +127,13 @@ func (c *ControlPlane) Calls() (list, jwks int) {
 	return c.listCalls, c.jwksCalls
 }
 
+// UnchangedCalls returns how many ListPlacementWindows calls were answered without the list.
+func (c *ControlPlane) UnchangedCalls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.unchangedCalls
+}
+
 // RetentionCalls returns the workspace IDs of each GetRetention call so far.
 func (c *ControlPlane) RetentionCalls() [][]string {
 	c.mu.Lock()
@@ -133,8 +144,12 @@ func (c *ControlPlane) RetentionCalls() [][]string {
 func (c *ControlPlane) serveJWKS(w http.ResponseWriter, _ *http.Request) {
 	c.mu.Lock()
 	c.jwksCalls++
-	set := KeySet(c.state.Keys)
+	set, down := KeySet(c.state.Keys), c.state.Outage
 	c.mu.Unlock()
+	if down {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	body, err := json.Marshal(set)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
@@ -167,11 +182,22 @@ func (c *ControlPlane) ListPlacementWindows(
 	if err := req.GetSince().CheckValid(); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err.Error())
 	}
-	return &ingestv1.ListPlacementWindowsResponse{
+	resp := &ingestv1.ListPlacementWindowsResponse{
 		Windows:            c.state.Windows,
 		Retention:          c.state.Retention,
 		ResourceWorkspaces: c.state.ResourceWorkspaces,
-	}, nil
+	}
+	content, err := proto.MarshalOptions{Deterministic: true}.Marshal(resp)
+	if err != nil {
+		return nil, err
+	}
+	fingerprint := sha256.Sum256(content)
+	if bytes.Equal(req.GetFingerprint(), fingerprint[:]) {
+		c.unchangedCalls++
+		return &ingestv1.ListPlacementWindowsResponse{Unchanged: true}, nil
+	}
+	resp.Fingerprint = fingerprint[:]
+	return resp, nil
 }
 
 func (c *ControlPlane) GetRetention(

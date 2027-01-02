@@ -9,13 +9,17 @@ import (
 	"testing/synctest"
 	"time"
 
+	"connectrpc.com/connect/v2"
 	"go.opentelemetry.io/collector/pdata/pcommon"
 
 	ingestv1 "github.com/team-loco/loco/gen/go/loco/ingest/v1"
 	"github.com/team-loco/loco/internal/ingesttoken/ingesttest"
 )
 
-const testRetentionTTL = 30 * time.Second
+const (
+	testRetentionTTL   = 30 * time.Second
+	testRetentionRetry = 5 * time.Second
+)
 
 func stampedDays(t *testing.T, resource pcommon.Resource) string {
 	t.Helper()
@@ -165,7 +169,7 @@ func (c *countingFetch) recorded() [][]string {
 
 func TestRetentionCacheFetchesOnlyMissingOrStaleWorkspaces(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cache := newRetentionCache(testRetentionTTL)
+		cache := newRetentionCache(testRetentionTTL, testRetentionRetry)
 		fetch := &countingFetch{}
 		lookup := func(ids ...string) {
 			t.Helper()
@@ -191,7 +195,7 @@ func TestRetentionCacheFetchesOnlyMissingOrStaleWorkspaces(t *testing.T) {
 
 func TestRetentionCacheSharesOneFetchAcrossConcurrentLookups(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		cache := newRetentionCache(testRetentionTTL)
+		cache := newRetentionCache(testRetentionTTL, testRetentionRetry)
 		fetch := &countingFetch{release: make(chan struct{})}
 		var lookups sync.WaitGroup
 		for range 3 {
@@ -212,7 +216,7 @@ func TestRetentionCacheSharesOneFetchAcrossConcurrentLookups(t *testing.T) {
 }
 
 func TestRetentionCacheDoesNotKeepAFailedFetch(t *testing.T) {
-	cache := newRetentionCache(testRetentionTTL)
+	cache := newRetentionCache(testRetentionTTL, testRetentionRetry)
 	failure := errors.New("control plane down")
 	_, err := cache.lookup(
 		t.Context(),
@@ -228,4 +232,67 @@ func TestRetentionCacheDoesNotKeepAFailedFetch(t *testing.T) {
 	if _, err = cache.lookup(t.Context(), []string{"a"}, fetch.fetch); err != nil || len(fetch.recorded()) != 1 {
 		t.Fatalf("lookup after a failure = %v, fetches %v", err, fetch.recorded())
 	}
+}
+
+func TestRetentionCacheUsesItsEntriesForAnHourOfOutage(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := newRetentionCache(testRetentionTTL, testRetentionRetry)
+		if _, err := cache.lookup(t.Context(), []string{"a", "b"}, (&countingFetch{}).fetch); err != nil {
+			t.Fatal(err)
+		}
+		calls := 0
+		failure := connect.NewError(connect.CodeUnavailable, "down")
+		lookup := func(ids ...string) error {
+			got, err := cache.lookup(
+				t.Context(),
+				ids,
+				func(context.Context, []string) (map[string]*ingestv1.Retention, error) {
+					calls++
+					return nil, failure
+				},
+			)
+			if err == nil && len(got) != len(ids) {
+				t.Fatalf("lookup %v = %v, want every ID", ids, got)
+			}
+			return err
+		}
+
+		time.Sleep(testRetentionTTL)
+		for _, ids := range [][]string{{"a"}, {"a", "b"}} {
+			if err := lookup(ids...); err != nil {
+				t.Fatalf("lookup %v during the outage: %v", ids, err)
+			}
+		}
+		if err := lookup("a", "never-seen"); !errors.Is(err, failure) {
+			t.Fatalf("lookup of a workspace without an entry = %v, want %v", err, failure)
+		}
+		if calls != 1 {
+			t.Fatalf("asked %d times within the retry interval, want once", calls)
+		}
+
+		time.Sleep(maxOutage - testRetentionTTL - time.Second)
+		if err := lookup("a"); err != nil || calls != 2 {
+			t.Fatalf("lookup within the hour = %v after %d calls, want the entry after 2", err, calls)
+		}
+		time.Sleep(time.Second)
+		if err := lookup("a"); !errors.Is(err, failure) {
+			t.Fatalf("lookup after an hour = %v, want %v", err, failure)
+		}
+	})
+}
+
+func TestRetentionCacheRefusesAStaleEntryWhenTheControlPlaneAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := newRetentionCache(testRetentionTTL, testRetentionRetry)
+		if _, err := cache.lookup(t.Context(), []string{"a"}, (&countingFetch{}).fetch); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(testRetentionTTL)
+		denied := connect.NewError(connect.CodePermissionDenied, "removed")
+		_, err := cache.lookup(t.Context(), []string{"a"},
+			func(context.Context, []string) (map[string]*ingestv1.Retention, error) { return nil, denied })
+		if !errors.Is(err, denied) {
+			t.Fatalf("lookup = %v, want %v", err, denied)
+		}
+	})
 }

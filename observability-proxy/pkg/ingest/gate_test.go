@@ -3,6 +3,7 @@ package ingest
 import (
 	"context"
 	"crypto/rand"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -172,7 +173,7 @@ func TestJWKSRefreshesOnAnUnknownKeyAtMostOncePerInterval(t *testing.T) {
 	}
 	rotated := newSigningKey(t, testRotatedKeyID)
 	cp.Update(func(s *ingesttest.State) { s.Keys = append([]ingesttest.Signer{rotated}, s.Keys...) })
-	gate.keysFetched = time.Now().Add(-2 * time.Hour)
+	gate.keysAsked = time.Now().Add(-2 * time.Hour)
 	if _, err := gate.Admit(ctx, cp.bearer()); err != nil {
 		t.Fatalf("token from the rotated key: %v", err)
 	}
@@ -184,7 +185,7 @@ func TestJWKSRefreshesOnAnUnknownKeyAtMostOncePerInterval(t *testing.T) {
 	if _, jwks := cp.Calls(); jwks != 2 {
 		t.Fatalf("JWKS fetched %d times, want 2", jwks)
 	}
-	gate.keysFetched = time.Now().Add(-2 * time.Hour)
+	gate.keysAsked = time.Now().Add(-2 * time.Hour)
 	_, err = gate.Admit(ctx, bearer.Header(signedWith(t, unpublished, ingesttoken.Audience, time.Now())))
 	if !strings.Contains(err.Error(), ErrUnauthenticated.Error()) {
 		t.Fatalf("unknown key after a refresh = %v, want unauthenticated", err)
@@ -760,6 +761,196 @@ func TestRevocationSeenOnRefetchFailsTheRequest(t *testing.T) {
 	}
 	if len(recorder.received) != 1 {
 		t.Fatalf("consumer received %d requests, want 1", len(recorder.received))
+	}
+}
+
+// age makes everything the gate holds for the test cluster look fetched that long ago.
+func age(gate *Gate, by time.Duration) {
+	cluster := gate.cluster(testClusterID)
+	cluster.snapshot.fetchedAt = cluster.snapshot.fetchedAt.Add(-by)
+	for id, entry := range gate.retention.entries {
+		entry.fetchedAt = entry.fetchedAt.Add(-by)
+		gate.retention.entries[id] = entry
+	}
+}
+
+func TestAnUnchangedListKeepsTheSnapshotCurrent(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	captured := &capturingConsumers{}
+	service := newGatedService(captured.consumers(t), cp)
+	exportFor(t, service, cp, testWorkspaceID)
+	age(service.gate, 2*testPlacementTTL)
+
+	response := exportFor(t, service, cp, testWorkspaceID)
+	if got := response.PartialSuccess().RejectedLogRecords(); got != 0 {
+		t.Fatalf("rejected %d records of a placed workspace, want none", got)
+	}
+	if list, _ := cp.Calls(); list != 2 || cp.UnchangedCalls() != 1 {
+		t.Fatalf("list calls = %d, unchanged = %d, want the first answer and one unchanged", list, cp.UnchangedCalls())
+	}
+
+	admission, err := service.gate.Admit(t.Context(), cp.bearer())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := admission.check(t.Context(), testNeverPlacedID, "", time.Now().Add(-2*testClockSkew))
+	if err != nil || got != rejectNotPlaced {
+		t.Fatalf("check = %q, %v, want %q", got, err, rejectNotPlaced)
+	}
+	if list, _ := cp.Calls(); list != 2 {
+		t.Fatalf("list calls = %d, want none for a record older than the confirmed snapshot", list)
+	}
+
+	cp.Place(testOtherWorkspaceID, time.Now().Add(-time.Minute), time.Time{})
+	age(service.gate, 2*testPlacementTTL)
+	response = exportFor(t, service, cp, testOtherWorkspaceID)
+	if got := response.PartialSuccess().RejectedLogRecords(); got != 0 || cp.UnchangedCalls() != 1 {
+		t.Fatalf("rejected %d records after the list changed, %d unchanged answers", got, cp.UnchangedCalls())
+	}
+}
+
+func TestOutageUsesTheLastAnswersForAnHour(t *testing.T) {
+	answersUnavailable := func(cp *controlPlane) { cp.Update(func(s *ingesttest.State) { s.Outage = true }) }
+	refusesConnections := func(cp *controlPlane) { cp.Close() }
+	for _, test := range []struct {
+		name     string
+		outage   func(*controlPlane)
+		age      time.Duration
+		wantHTTP int
+	}{
+		{"unavailable answers", answersUnavailable, maxOutage - time.Minute, http.StatusOK},
+		{"no connection", refusesConnections, maxOutage - time.Minute, http.StatusOK},
+		{"over an hour", answersUnavailable, maxOutage, http.StatusServiceUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			service, _, cp := newTestService(t, nil)
+			service.gate.cfg.PlacementTTL = time.Minute
+			if got := post(t, service, cp.bearer(), protobufContentType, "", protoBody(t)); got.Code != http.StatusOK {
+				t.Fatalf("status before the outage = %d", got.Code)
+			}
+			test.outage(cp)
+			age(service.gate, test.age)
+			got := post(t, service, cp.bearer(), protobufContentType, "", protoBody(t))
+			if got.Code != test.wantHTTP {
+				t.Fatalf("status = %d, want %d", got.Code, test.wantHTTP)
+			}
+		})
+	}
+}
+
+func TestATimedOutFetchUsesTheLastAnswers(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
+		t.Fatal(err)
+	}
+	age(gate, maxOutage-time.Minute)
+	gate.cfg.PlacementTTL = time.Minute
+	gate.http.Timeout = time.Nanosecond
+	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
+		t.Fatalf("admit while the control plane times out: %v", err)
+	}
+}
+
+func TestOutageAsksTheControlPlaneOncePerRefetchInterval(t *testing.T) {
+	service, _, cp := newTestService(t, nil)
+	if got := post(t, service, cp.bearer(), protobufContentType, "", protoBody(t)); got.Code != http.StatusOK {
+		t.Fatalf("status before the outage = %d", got.Code)
+	}
+	cp.Update(func(s *ingesttest.State) { s.Outage = true })
+	service.gate.cfg.PlacementTTL = time.Minute
+	service.gate.cfg.RefetchInterval = time.Hour
+	service.gate.retention.retryInterval = time.Hour
+	age(service.gate, 2*time.Minute)
+
+	for range 3 {
+		if got := post(t, service, cp.bearer(), protobufContentType, "", protoBody(t)); got.Code != http.StatusOK {
+			t.Fatalf("status during the outage = %d", got.Code)
+		}
+	}
+	if list, _ := cp.Calls(); list != 2 || len(cp.RetentionCalls()) != 2 {
+		t.Fatalf(
+			"list calls = %d, retention calls = %d, want one of each during the outage",
+			list,
+			len(cp.RetentionCalls()),
+		)
+	}
+}
+
+func TestOutageKeepsRecordsOfAnUnknownWorkspaceRetryable(t *testing.T) {
+	service, recorder, cp := newTestService(t, nil)
+	if got := post(t, service, cp.bearer(), protobufContentType, "", protoBody(t)); got.Code != http.StatusOK {
+		t.Fatalf("status before the outage = %d", got.Code)
+	}
+	cp.Place(testOtherWorkspaceID, time.Now(), time.Time{})
+	cp.Update(func(s *ingesttest.State) { s.Outage = true })
+	body, err := logsFor(testOtherWorkspaceID).MarshalProto()
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := post(t, service, cp.bearer(), protobufContentType, "", body)
+	if response.Code != http.StatusServiceUnavailable || response.Header().Get(retryAfterHeader) == "" {
+		t.Fatalf("status = %d, want a retryable 503", response.Code)
+	}
+
+	cp.Update(func(s *ingesttest.State) { s.Outage = false })
+	if got := post(t, service, cp.bearer(), protobufContentType, "", body); got.Code != http.StatusOK {
+		t.Fatalf("retry after the outage = %d", got.Code)
+	}
+	if len(recorder.received) != 2 {
+		t.Fatalf("stored %d batches, want the first and the retried one", len(recorder.received))
+	}
+}
+
+func TestOnlyAnUnreachableControlPlaneLeavesTheSnapshotInUse(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		update   func(*ingesttest.State)
+		wantHTTP int
+	}{
+		{"revoked", func(s *ingesttest.State) { s.Revoked = true }, http.StatusForbidden},
+		{"key retired", func(s *ingesttest.State) { s.Keys = nil }, http.StatusUnauthorized},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			service, _, cp := newTestService(t, nil)
+			service.gate.cfg.PlacementTTL = time.Minute
+			token := cp.bearer()
+			requireStatus := func(want int) {
+				t.Helper()
+				age(service.gate, 2*time.Minute)
+				if got := post(t, service, token, protobufContentType, "", protoBody(t)); got.Code != want {
+					t.Fatalf("status = %d, want %d", got.Code, want)
+				}
+			}
+			requireStatus(http.StatusOK)
+			cp.Update(func(s *ingesttest.State) { s.Outage = true })
+			requireStatus(http.StatusOK)
+			cp.Update(func(s *ingesttest.State) { s.Outage = false })
+			cp.Update(test.update)
+			requireStatus(test.wantHTTP)
+		})
+	}
+}
+
+func TestOutageKeepsTheKeySetAndCountsAFailedRefresh(t *testing.T) {
+	cp := newPlacedControlPlane(t)
+	gate := cp.gate()
+	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
+		t.Fatal(err)
+	}
+	cp.Update(func(s *ingesttest.State) { s.Outage = true })
+	gate.keysAsked = time.Now().Add(-2 * testJWKSRefresh)
+	unknown := bearer.Header(signedWith(t, newSigningKey(t, testRotatedKeyID), ingesttoken.Audience, time.Now()))
+	for range 2 {
+		if _, err := gate.Admit(t.Context(), unknown); !errors.Is(err, ErrAuthUnavailable) {
+			t.Fatalf("token signed by an unknown key = %v, want a retryable failure", err)
+		}
+	}
+	if _, jwks := cp.Calls(); jwks != 2 {
+		t.Fatalf("JWKS fetched %d times, want the first fetch and one failed refresh", jwks)
+	}
+	if _, err := gate.Admit(t.Context(), cp.bearer()); err != nil {
+		t.Fatalf("token signed by a known key: %v", err)
 	}
 }
 

@@ -215,7 +215,7 @@ The API answers a delivery before it builds anything and refuses one without a v
 | Variable | Default | Effect |
 | --- | --- | --- |
 | `LOCO_OBS_PROXY_URL` | empty | Base URL of the observability proxy's `PORT`, where the API calls `TelemetryService.Purge`. Deleting a resource, workspace or organization queues purges of its telemetry. Empty queues none. The chart sets it while `obsProxy.enabled` is true. |
-| `LOCO_TELEMETRY_PURGE_DELAY` | `5m` | How long after a delete the purge of its telemetry runs. The proxy admits a deleted scope's records until it refreshes its cached placements, at most its `INGEST_PLACEMENT_CACHE_TTL` plus a 5-second control-plane call after the delete, and ClickHouse can flush an admitted asynchronous insert after the proxy's 5-second write has timed out. The purge covers only rows that exist when it starts, so keep the delay well above that cache time. |
+| `LOCO_TELEMETRY_PURGE_DELAY` | `5m` | How long after a delete the purge of its telemetry runs. The proxy admits a deleted scope's records until it refreshes its cached placements, at most its `INGEST_PLACEMENT_CACHE_TTL` plus a 5-second control-plane call after the delete, or up to an hour while it cannot reach the API, and ClickHouse can flush an admitted asynchronous insert after the proxy's 5-second write has timed out. The purge covers only rows that exist when it starts, so keep the delay well above that cache time. |
 
 ## Events and webhooks
 

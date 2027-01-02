@@ -32,6 +32,8 @@ message IssueTokenResponse {
 message ListPlacementWindowsRequest {
   // since is required; windows closed at or before it are left out.
   google.protobuf.Timestamp since = 1;
+  // fingerprint is the fingerprint of the answer the caller holds; empty asks for the whole answer.
+  bytes fingerprint = 2;
 }
 
 message ListPlacementWindowsResponse {
@@ -40,6 +42,10 @@ message ListPlacementWindowsResponse {
   Retention retention = 2;
   // resource_workspaces maps every resource of the workspaces in windows to its workspace; a deleted resource is left out.
   map<string, string> resource_workspaces = 3;
+  // fingerprint identifies windows, retention and resource_workspaces. Only the API computes or interprets it.
+  bytes fingerprint = 4;
+  // unchanged reports that the answer matches the request's fingerprint; every other field is then unset.
+  bool unchanged = 5;
 }
 
 // PlacementWindow is the interval [placed_at, removed_at) during which a workspace had a placement on the cluster;

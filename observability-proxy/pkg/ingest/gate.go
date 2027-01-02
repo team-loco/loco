@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -38,6 +39,9 @@ var (
 // maxAnswerBytes is the largest API answer the gate reads; ListPlacementWindows grows with the workspaces on a cluster.
 const maxAnswerBytes = 16 << 20
 
+// maxOutage is how long the proxy uses its last placement and retention answers while the API is unreachable.
+const maxOutage = time.Hour
+
 type GateConfig struct {
 	ControlPlaneURL     string
 	RequestTimeout      time.Duration
@@ -60,9 +64,10 @@ type Gate struct {
 	placements ingestv1connect.IngestServiceClient
 	retention  *retentionCache
 
-	keysMu      sync.Mutex
-	keys        jose.JSONWebKeySet
-	keysFetched time.Time
+	keysMu sync.Mutex
+	keys   jose.JSONWebKeySet
+	// keysAsked is when the last JWKS fetch ended, whether or not it succeeded.
+	keysAsked time.Time
 
 	clustersMu sync.Mutex
 	clusters   map[string]*clusterPlacements
@@ -73,14 +78,16 @@ type window struct {
 	removedAt time.Time
 }
 
-// snapshot is one ListPlacementWindows response; retention applies to records that name no workspace.
+// snapshot is one ListPlacementWindows answer; retention applies to records that name no workspace.
 type snapshot struct {
 	// windows holds each placed workspace's windows.
 	windows   map[string][]window
 	retention *ingestv1.Retention
 	// workspaces maps each resource of the placed workspaces to its workspace.
 	workspaces map[string]string
-	// fetchedAt is when the ListPlacementWindows call that returned the snapshot started.
+	// fingerprint is the API's name for the answer.
+	fingerprint []byte
+	// fetchedAt is when the last ListPlacementWindows call that returned or confirmed the snapshot started.
 	fetchedAt time.Time
 }
 
@@ -88,6 +95,9 @@ type clusterPlacements struct {
 	mu       sync.Mutex
 	snapshot snapshot
 	revoked  bool
+	// outage is the last failure to reach the API, which answers every fetch before retryAt.
+	outage  error
+	retryAt time.Time
 }
 
 func NewGate(cfg GateConfig) *Gate {
@@ -98,7 +108,7 @@ func NewGate(cfg GateConfig) *Gate {
 		cfg:        cfg,
 		http:       httpClient,
 		placements: client,
-		retention:  newRetentionCache(cfg.RetentionTTL),
+		retention:  newRetentionCache(cfg.RetentionTTL, cfg.RefetchInterval),
 		clusters:   map[string]*clusterPlacements{},
 	}
 }
@@ -190,16 +200,16 @@ func (g *Gate) verify(
 func (g *Gate) keySet(ctx context.Context, unknownKey bool) (jose.JSONWebKeySet, bool, error) {
 	g.keysMu.Lock()
 	defer g.keysMu.Unlock()
-	fetched := !g.keysFetched.IsZero()
-	if fetched && (!unknownKey || time.Since(g.keysFetched) < g.cfg.JWKSRefreshInterval) {
+	if g.keys.Keys != nil && (!unknownKey || time.Since(g.keysAsked) < g.cfg.JWKSRefreshInterval) {
 		return g.keys, false, nil
 	}
-	keys, err := g.fetchKeys(ctx)
+	// A canceled request must not use up the refresh interval.
+	keys, err := g.fetchKeys(context.WithoutCancel(ctx))
+	g.keysAsked = time.Now()
 	if err != nil {
 		return jose.JSONWebKeySet{}, false, fmt.Errorf("%w: %w", ErrAuthUnavailable, err)
 	}
 	g.keys = keys
-	g.keysFetched = time.Now()
 	return keys, true, nil
 }
 
@@ -249,7 +259,8 @@ func (c *clusterPlacements) load(ctx context.Context, g *Gate, token string, max
 	return c.snapshot, nil
 }
 
-// loadSince returns a snapshot fetched at or after since, fetching at most once per refetch interval.
+// loadSince returns a snapshot fetched at or after since, fetching at most once per refetch interval. It fails while
+// the API is unreachable: the workspace may have been placed after the held snapshot.
 func (c *clusterPlacements) loadSince(ctx context.Context, g *Gate, token string, since time.Time) (snapshot, error) {
 	c.mu.Lock()
 	stale := c.snapshot.fetchedAt.Before(since)
@@ -270,6 +281,9 @@ func (c *clusterPlacements) loadSince(ctx context.Context, g *Gate, token string
 	if c.revoked {
 		return snapshot{}, ErrClusterRevoked
 	}
+	if c.snapshot.fetchedAt.Before(since) {
+		return snapshot{}, c.outage
+	}
 	return c.snapshot, nil
 }
 
@@ -284,13 +298,41 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 
+// fetch brings the snapshot up to date. While the API is unreachable it keeps a snapshot younger than maxOutage and
+// asks again at most once per refetch interval.
 func (c *clusterPlacements) fetch(ctx context.Context, g *Gate, token string) error {
+	held := time.Since(c.snapshot.fetchedAt) < maxOutage
+	if !time.Now().Before(c.retryAt) {
+		err := c.ask(ctx, g, token)
+		if !unreachable(err) {
+			return err
+		}
+		c.outage, c.retryAt = err, time.Now().Add(g.cfg.RefetchInterval)
+		if held {
+			slog.WarnContext(ctx, "using the last placements while the API is unreachable",
+				"error", err, "fetched_at", c.snapshot.fetchedAt, feedbackLogAttribute, true)
+		}
+	}
+	if held {
+		return nil
+	}
+	return c.outage
+}
+
+// unreachable reports whether an API call failed without an answer about its caller.
+func unreachable(err error) bool {
+	code := connect.CodeOf(err)
+	return code == connect.CodeUnavailable || code == connect.CodeDeadlineExceeded
+}
+
+func (c *clusterPlacements) ask(ctx context.Context, g *Gate, token string) error {
 	started := time.Now()
 	ctx, info := connect.NewClientContext(ctx)
 	info.RequestHeader().Set("Authorization", bearer.Header(token))
 	since := time.Now().Add(-g.cfg.MaxRecordLateness - g.cfg.ClockSkew)
 	resp, err := g.placements.ListPlacementWindows(ctx, &ingestv1.ListPlacementWindowsRequest{
-		Since: timestamppb.New(since),
+		Since:       timestamppb.New(since),
+		Fingerprint: c.snapshot.fingerprint,
 	})
 	if err != nil && connect.CodeOf(err) == connect.CodePermissionDenied {
 		c.revoked = true
@@ -302,6 +344,10 @@ func (c *clusterPlacements) fetch(ctx context.Context, g *Gate, token string) er
 	}
 	if err != nil {
 		return fmt.Errorf("%w: list placement windows: %w", ErrAuthUnavailable, err)
+	}
+	if resp.GetUnchanged() {
+		c.snapshot.fetchedAt = started
+		return nil
 	}
 	if err = checkRetention(resp.GetRetention()); err != nil {
 		return err
@@ -315,7 +361,8 @@ func (c *clusterPlacements) fetch(ctx context.Context, g *Gate, token string) er
 		windows[w.GetWorkspaceId()] = append(windows[w.GetWorkspaceId()], entry)
 	}
 	c.snapshot = snapshot{
-		windows: windows, retention: resp.GetRetention(), workspaces: resp.GetResourceWorkspaces(), fetchedAt: started,
+		windows: windows, retention: resp.GetRetention(), workspaces: resp.GetResourceWorkspaces(),
+		fingerprint: resp.GetFingerprint(), fetchedAt: started,
 	}
 	c.revoked = false
 	return nil
