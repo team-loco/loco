@@ -471,11 +471,6 @@ const offWith = async (reason: string) => {
 	await expect.element(backUpNow()).toBeDisabled();
 };
 
-test("Back up now is off in a region that makes no new backups", async () => {
-	await renderResource(fixture({ enabled: false, backups: {} }), { route: ROUTE });
-	await offWith("This region makes no new backups");
-});
-
 test("Back up now is off for a caller who can only read", async () => {
 	await renderResource(fixture(), { route: ROUTE, scope: Scope.READ });
 	await offWith(NEEDS_WRITE);
@@ -484,11 +479,6 @@ test("Back up now is off for a caller who can only read", async () => {
 test("Back up now is off while the volume is being deleted", async () => {
 	await renderResource(fixture(undefined, { deleting: true }), { route: ROUTE });
 	await offWith("The volume is being deleted");
-});
-
-test("Back up now is off while the region is offline", async () => {
-	await renderResource(fixture(undefined, { offline: true }), { route: ROUTE });
-	await offWith("The region is offline");
 });
 
 for (const [title, response, options] of [

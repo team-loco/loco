@@ -52,14 +52,13 @@ function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
 function listNote(response: ListVolumeBackupsResponse, offline: boolean): string | null {
 	const { enabled, backups: report } = response;
 	const noneMade = "This region makes no backups.";
+	if (response.requestedAt !== undefined) {
+		return report?.runningManual ? "A manual backup is being made." : "A manual backup is waiting to start.";
+	}
 	if (report === undefined) {
-		if (response.requestedAt !== undefined) return "A manual backup is waiting to start.";
 		return reportsNoBackups(response) ? noneMade : "The region hasn't reported this volume's backups yet.";
 	}
 	const empty = report.backups.length === 0;
-	if (response.requestedAt !== undefined) {
-		return report.runningManual ? "A manual backup is being made." : "A manual backup is waiting to start.";
-	}
 	if (!enabled) return empty ? noneMade : "This region makes no new backups.";
 	if (offline) return null;
 	if (report.runningSince !== undefined) return "A backup is being made.";
