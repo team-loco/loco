@@ -95,15 +95,18 @@ func (r *PlacementReconciler) ensureVolume(ctx context.Context, app *locov1alpha
 		return ctrl.Result{}, fmt.Errorf("get claim %s: %w", key, err)
 	}
 	found := err == nil
+	usable := found && claim.DeletionTimestamp.IsZero() && claim.Status.Phase != corev1.ClaimLost
+	if claim.Spec.VolumeName != "" {
+		recordVolumeData(app)
+	}
+	// A volume whose disk is gone has no size.
 	app.Status.VolumeSize = ""
 	switch {
-	case claim.Spec.VolumeName != "":
-		recordVolumeData(app)
+	case usable && claim.Spec.VolumeName != "":
 		app.Status.VolumeSize = claim.Spec.Resources.Requests.Storage().String()
 	case !volumeHeldData(app):
 		app.Status.VolumeSize = "0"
 	}
-	usable := found && claim.DeletionTimestamp.IsZero() && claim.Status.Phase != corev1.ClaimLost
 	if !usable && volumeHeldData(app) {
 		setVolumeProblem(app, detailVolumeGone, false)
 		return ctrl.Result{}, nil

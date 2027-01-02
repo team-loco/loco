@@ -33,14 +33,14 @@ func (f *deployFixture) reportServers(t *testing.T, placedGiB int64, roomsGiB ..
 	for i, room := range roomsGiB {
 		pools.Pools = append(pools.Pools, &clusterv1.VolumePool{
 			Server: "server-" + string(rune('a'+i)), Name: testPoolName,
-			SizeBytes: 1000 * testGiB, RoomBytes: room * testGiB,
+			SizeBytes: 1000 * testGiB, PromisedBytes: (1000 - room) * testGiB, RoomBytes: room * testGiB,
 		})
 	}
 	f.reportPools(t, pools, false)
 }
 
-// adminPools are the pools an operator reads for the fixture's cluster.
-func (f *deployFixture) adminPools(t *testing.T) []*clusterv1.VolumePool {
+// adminCluster is the fixture's cluster as an operator reads it.
+func (f *deployFixture) adminCluster(t *testing.T) *clusterv1.Cluster {
 	t.Helper()
 	cfg := testAgentConfig()
 	server := NewClusterAdminServer(
@@ -52,11 +52,22 @@ func (f *deployFixture) adminPools(t *testing.T) []*clusterv1.VolumePool {
 	}
 	for _, cluster := range listed.GetClusters() {
 		if cluster.GetId() == f.clusterID.String() {
-			return cluster.GetVolumePools()
+			return cluster
 		}
 	}
 	t.Fatal("the cluster is not listed")
 	return nil
+}
+
+func TestOperatorsSeeStorageWithoutAnyPool(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	f.reportPools(t, &agentv1.VolumePools{}, false)
+	if cluster := f.adminCluster(t); !cluster.GetVolumesSharePools() || len(cluster.GetVolumePools()) != 0 {
+		t.Errorf("shares pools = %t, pools = %v; want true and none",
+			cluster.GetVolumesSharePools(), cluster.GetVolumePools())
+	}
+	f.wantRoom(t, 0)
 }
 
 func TestOperatorsSeeWhatEachServerHasPromised(t *testing.T) {
@@ -73,16 +84,17 @@ func TestOperatorsSeeWhatEachServerHasPromised(t *testing.T) {
 	}
 
 	f.reportPools(t, &agentv1.VolumePools{Pools: want, PlacedBytes: 60}, false)
-	if got := f.adminPools(t); !matches(got) {
+	if got := f.adminCluster(t).GetVolumePools(); !matches(got) {
 		t.Fatalf("pools = %v, want %v", got, want)
 	}
 	f.reportPools(t, nil, true)
-	if got := f.adminPools(t); !matches(got) {
+	if got := f.adminCluster(t).GetVolumePools(); !matches(got) {
 		t.Errorf("pools after a failed read = %v, want the last ones", got)
 	}
 	f.reportPools(t, nil, false)
-	if got := f.adminPools(t); len(got) != 0 {
-		t.Errorf("pools of a class that reserves the full size = %v, want none", got)
+	if got := f.adminCluster(t); got.GetVolumesSharePools() || len(got.GetVolumePools()) != 0 {
+		t.Errorf("shares pools = %t, pools = %v; want neither for a class that reserves the full size",
+			got.GetVolumesSharePools(), got.GetVolumePools())
 	}
 }
 
@@ -124,6 +136,17 @@ func TestVolumesWithoutADiskTakeRoom(t *testing.T) {
 	f.wantRoom(t, 6)
 	f.reportServers(t, 44, 0, 6)
 	f.wantRoom(t, 6)
+}
+
+func TestSpaceThatNoVolumeWasPromisedCountsOnce(t *testing.T) {
+	t.Parallel()
+	f := newVolumeFixture(t)
+	// The fixture's volume of 10 GiB waits for its disk while a restore fills a temporary one.
+	f.reportPools(t, &agentv1.VolumePools{Pools: []*clusterv1.VolumePool{{
+		Server: "server-a", Name: testPoolName, SizeBytes: 100 * testGiB, PromisedBytes: 60 * testGiB,
+		UsedBytes: 75 * testGiB, RoomBytes: 25 * testGiB,
+	}}}, false)
+	f.wantRoom(t, 25)
 }
 
 func TestDeletedAndLostDisksInTheRoomForVolumes(t *testing.T) {

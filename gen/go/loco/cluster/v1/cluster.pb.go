@@ -207,11 +207,14 @@ type Cluster struct {
 	// Last successful capacity sample; absent before the first successful sample.
 	Capacity      *ClusterCapacity `protobuf:"bytes,17,opt,name=capacity,proto3" json:"capacity,omitempty"`
 	HealthMessage string           `protobuf:"bytes,18,opt,name=health_message,json=healthMessage,proto3" json:"health_message,omitempty"`
-	// The pools that volumes take space from, by server. Empty for a cluster whose storage reserves a volume's
-	// full size when it makes the disk, and before the first report.
-	VolumePools   []*VolumePool `protobuf:"bytes,19,rep,name=volume_pools,json=volumePools,proto3" json:"volume_pools,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// The pools that volumes take space from, by server. Empty while volumes_share_pools is unset, and for a cluster
+	// where no server has a volume group of the storage class, which has no room for volumes.
+	VolumePools []*VolumePool `protobuf:"bytes,19,rep,name=volume_pools,json=volumePools,proto3" json:"volume_pools,omitempty"`
+	// Whether volumes take space from a pool as files are written. Unset for storage that reserves a volume's full
+	// size when it makes the disk, and before the first report.
+	VolumesSharePools bool `protobuf:"varint,20,opt,name=volumes_share_pools,json=volumesSharePools,proto3" json:"volumes_share_pools,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *Cluster) Reset() {
@@ -356,6 +359,13 @@ func (x *Cluster) GetVolumePools() []*VolumePool {
 	return nil
 }
 
+func (x *Cluster) GetVolumesSharePools() bool {
+	if x != nil {
+		return x.VolumesSharePools
+	}
+	return false
+}
+
 // VolumePool is one server's storage pool. Volumes take space from it as files are written, so the sizes of its
 // volumes can add up to more than it holds.
 type VolumePool struct {
@@ -363,7 +373,8 @@ type VolumePool struct {
 	Server string                 `protobuf:"bytes,1,opt,name=server,proto3" json:"server,omitempty"`
 	// The volume group and the pool, such as data/data_thinpool.
 	Name string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	// 0 for a server whose pool has not been made.
+	// 0 for a server whose storage driver reports no such pool: it has not been made, or the driver is older than
+	// OpenEBS LVM 1.8.0.
 	SizeBytes int64 `protobuf:"varint,3,opt,name=size_bytes,json=sizeBytes,proto3" json:"size_bytes,omitempty"`
 	// The full sizes of the volumes placed in the pool, without the temporary disks of backups and restores.
 	PromisedBytes int64 `protobuf:"varint,4,opt,name=promised_bytes,json=promisedBytes,proto3" json:"promised_bytes,omitempty"`
@@ -3165,7 +3176,7 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\rcluster_count\x18\x02 \x01(\x05R\fclusterCount\"o\n" +
 	"\tNewRegion\x12,\n" +
 	"\acountry\x18\x01 \x01(\tB\x12\xbaH\x0fr\r2\v^[a-z0-9]+$R\acountry\x124\n" +
-	"\vsubdivision\x18\x02 \x01(\tB\x12\xbaH\x0fr\r2\v^[a-z0-9]+$R\vsubdivision\"\xfc\x05\n" +
+	"\vsubdivision\x18\x02 \x01(\tB\x12\xbaH\x0fr\r2\v^[a-z0-9]+$R\vsubdivision\"\xac\x06\n" +
 	"\aCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1f\n" +
 	"\vcluster_key\x18\x02 \x01(\tR\n" +
@@ -3185,7 +3196,8 @@ const file_loco_cluster_v1_cluster_proto_rawDesc = "" +
 	"\fsilent_since\x18\x10 \x01(\v2\x1a.google.protobuf.TimestampR\vsilentSince\x12<\n" +
 	"\bcapacity\x18\x11 \x01(\v2 .loco.cluster.v1.ClusterCapacityR\bcapacity\x12%\n" +
 	"\x0ehealth_message\x18\x12 \x01(\tR\rhealthMessage\x12>\n" +
-	"\fvolume_pools\x18\x13 \x03(\v2\x1b.loco.cluster.v1.VolumePoolR\vvolumePoolsB\x10\n" +
+	"\fvolume_pools\x18\x13 \x03(\v2\x1b.loco.cluster.v1.VolumePoolR\vvolumePools\x12.\n" +
+	"\x13volumes_share_pools\x18\x14 \x01(\bR\x11volumesSharePoolsB\x10\n" +
 	"\x0e_health_statusB\x10\n" +
 	"\x0e_agent_versionB\x18\n" +
 	"\x16_agent_key_fingerprint\"\xa0\x02\n" +

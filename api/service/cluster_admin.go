@@ -277,6 +277,7 @@ func (s *ClusterAdminServer) ListClusters(
 		if cluster.VolumePools, err = volumePoolsProto(row.VolumePools); err != nil {
 			return nil, err
 		}
+		cluster.VolumesSharePools = row.VolumePools != nil
 		if row.AgentPublicKey != nil {
 			fingerprint := sha256.Sum256(row.AgentPublicKey)
 			cluster.AgentKeyFingerprint = new(hex.EncodeToString(fingerprint[:]))

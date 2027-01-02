@@ -206,15 +206,6 @@ func main() {
 		os.Exit(1)
 	}
 	defer inspector.StopCapacity()
-	if cfg.VolumeStorageClass != "" {
-		if err = inspector.StartVolumes(ctx, &inspectorConfig, cluster.VolumeConfig{
-			StorageClass: cfg.VolumeStorageClass, ReservePercent: cfg.VolumeReservePercent,
-			NamespacePrefix: cfg.WorkspaceNamespacePrefix,
-		}); err != nil {
-			slog.Error("failed to watch the cluster's disks", "error", err)
-			os.Exit(1)
-		}
-	}
 	if cfg.CapacityMetricsAddress != "" {
 		capacity := http.NewServeMux()
 		capacity.Handle(capacitymetrics.Path, inspector.CapacityMetrics())
@@ -225,6 +216,15 @@ func main() {
 	if err != nil {
 		slog.Error("failed to watch Placements", "error", err)
 		os.Exit(1)
+	}
+	if cfg.VolumeStorageClass != "" {
+		if err = inspector.StartVolumes(ctx, &inspectorConfig, cluster.VolumeConfig{
+			StorageClass: cfg.VolumeStorageClass, ReservePercent: cfg.VolumeReservePercent,
+			Placements: watcher.Placements(),
+		}); err != nil {
+			slog.Error("failed to watch the cluster's disks", "error", err)
+			os.Exit(1)
+		}
 	}
 
 	var pullSecrets *registrycred.Manager

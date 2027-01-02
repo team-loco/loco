@@ -395,7 +395,7 @@ volumes:
   # @schema maxLength: 253; pattern: ^$|^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$
   storageClassName: ""
   # The share of each server's storage pool that volumes are never promised, for a class whose volumes share a pool
-  # and take space as files are written (OpenEBS LVM with thinProvision "yes"). It holds the temporary copies that
+  # and take space as files are written (OpenEBS LVM 1.8.0 or later with thinProvision "yes"). It holds the temporary copies that
   # backups make and the pool's own records. A class that reserves each volume's full size ignores it.
   # @schema type: integer; minimum: 0; maximum: 90
   reservePercent: 15

@@ -17,6 +17,7 @@ import (
 	corelisters "k8s.io/client-go/listers/core/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
@@ -29,8 +30,8 @@ type VolumeConfig struct {
 	StorageClass string
 	// ReservePercent is the share of each storage pool that volumes are never promised.
 	ReservePercent int64
-	// NamespacePrefix starts the name of every environment namespace.
-	NamespacePrefix string
+	// Placements reads the cluster's Placements from a synced cache.
+	Placements client.Reader
 }
 
 // VolumeRoom is what new and growing volumes can take right now.
@@ -47,7 +48,7 @@ type volumeWatch struct {
 	disks   corelisters.PersistentVolumeLister
 	nodes   dynamic.Interface
 	watches context.Context
-	// missing holds each serverPool whose absence was logged.
+	// missing holds each pool whose absence was logged, and the zero serverPool for a class without any.
 	missing sync.Map
 }
 
@@ -60,18 +61,18 @@ func (i *Inspector) StartVolumes(ctx context.Context, queries *rest.Config, cfg 
 	}
 	watches := rest.CopyConfig(queries)
 	watches.Timeout = 0
-	client, err := kubernetes.NewForConfig(watches)
+	watchClient, err := kubernetes.NewForConfig(watches)
 	if err != nil {
 		return fmt.Errorf("create the disk client: %w", err)
 	}
-	return i.startVolumes(ctx, client, nodes, cfg)
+	return i.startVolumes(ctx, watchClient, nodes, cfg)
 }
 
 func (i *Inspector) startVolumes(
-	ctx context.Context, client kubernetes.Interface, nodes dynamic.Interface, cfg VolumeConfig,
+	ctx context.Context, clientset kubernetes.Interface, nodes dynamic.Interface, cfg VolumeConfig,
 ) error {
 	ctx, onWatchError := kube.StopOnDeadWatch(ctx)
-	disks := informers.NewSharedInformerFactory(client, 0).Core().V1().PersistentVolumes()
+	disks := informers.NewSharedInformerFactory(clientset, 0).Core().V1().PersistentVolumes()
 	informer := disks.Informer()
 	if err := informer.SetWatchErrorHandlerWithContext(onWatchError); err != nil {
 		return fmt.Errorf("watch disks: %w", err)

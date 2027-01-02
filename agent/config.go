@@ -364,8 +364,11 @@ func requirePercent(getenv func(string) string, name string) (int64, error) {
 		return 0, err
 	}
 	value, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || value < 0 || value > maxReservePercent {
-		return 0, fmt.Errorf("%s %q %w", name, raw, errInvalidPercent)
+	if err != nil {
+		return 0, fmt.Errorf("%s: %w: %w", name, errInvalidPercent, err)
+	}
+	if value < 0 || value > maxReservePercent {
+		return 0, fmt.Errorf("%s %d %w", name, value, errInvalidPercent)
 	}
 	return value, nil
 }

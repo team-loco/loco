@@ -224,6 +224,8 @@ The 4 MiB volume keeps the pool: OpenEBS LVM deletes a pool with the last volume
 
 **Watch how full each pool is.** When a pool is full, writes fail on every volume in it, whatever room each volume has left. `lvs data/data_thinpool` shows the use under `Data%`, and `lvextend -L +100G data/data_thinpool` grows the pool.
 
+Loco needs OpenEBS LVM 1.8.0 or later for thin volumes: earlier versions do not report their pools, and Loco then finds no room for any volume. It uses the pool `<volume group>_thinpool`, the only one that OpenEBS LVM up to 1.10.1 makes thin volumes in, whatever `thinPoolName` says.
+
 Loco counts every volume with its full size and refuses a volume, or growth of one, that the pools have no room for. On each node, the room for volumes is the smaller of two numbers:
 
 - the free space of the pool
@@ -231,11 +233,12 @@ Loco counts every volume with its full size and refuses a volume, or growth of o
 
 `volumes.reservePercent`, 15 by default, is the reserve: the share of each pool that volumes are never promised. The temporary disks of backups and the pool's own records use it. A new volume has to fit on the node with the most room, and all volumes that wait for a disk or for growth have to fit in the room of all nodes together. A node that is cordoned, not ready or tainted has no room.
 
-Each node's pool, its size, what it promised, what it uses, its reserve and its room are in `volume_pools` of `ClusterAdminService.ListClusters`. A node whose volume group has no pool is listed with size 0 and no room, and the agent logs its name once, so a region whose nodes all lack the pool refuses every volume until you create it.
+Each node's pool, its size, what it promised, what it uses, its reserve and its room are in `volume_pools` of `ClusterAdminService.ListClusters`. A node whose volume group has no pool is listed with size 0 and no room, and the agent logs its name once. When no node has a volume group of the class, `volumes_share_pools` is set, `volume_pools` is empty, and the agent logs that once. In both cases a region without any pool refuses every volume.
 
-Three things can still fill a pool:
+Four things can still fill a pool:
 
 - **Several nodes.** Kubernetes picks the node of a new volume by the free space OpenEBS LVM publishes, which is what the pool and the volume group have free, and not by what the pool has promised. It can pick a node that has promised its whole pool while another has room. A region with one node is exact.
+- **Several volumes that wait.** Their sizes have to fit in the unpromised space of all nodes together, and two of them can still need the same node.
 - **Growth on a full node.** A volume grows on the node it is on, and Loco checks the growth against the node with the most room.
 - **Disks of other software.** Loco counts them and does not refuse them.
 

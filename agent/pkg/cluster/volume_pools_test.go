@@ -31,6 +31,25 @@ func thinPool(name, size, unused string) any {
 	return map[string]any{keyName: name, keySize: size, "free": unused}
 }
 
+// untrackedDisk is the disk of a volume whose Placement is gone.
+const untrackedDisk = "untracked"
+
+func placementScheme(t *testing.T) *runtime.Scheme {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	if err := locoControllerV1.AddToScheme(scheme); err != nil {
+		t.Fatal(err)
+	}
+	return scheme
+}
+
+func volumePlacement(volumeID string) *locoControllerV1.Placement {
+	return &locoControllerV1.Placement{
+		Name: locoControllerV1.PlacementName(volumeID), Namespace: testWorkspace,
+		Spec: locoControllerV1.PlacementSpec{Type: locoControllerV1.ResourceTypeVolume},
+	}
+}
+
 func lvmServerWith(name, group string, pools ...any) *unstructured.Unstructured {
 	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "local.openebs.io/v1alpha1", "kind": "LVMNode",
@@ -150,15 +169,19 @@ func TestVolumeRoomOfAThinClassCountsWhatEachServerPromised(t *testing.T) {
 				disk("released", "32Gi", func(pv *corev1.PersistentVolume) {
 					pv.Status.Phase = corev1.VolumeReleased
 				}),
+				disk(untrackedDisk, "5Gi", nil),
 			},
 			servers: []runtime.Object{lvmServerWith("a", testGroup, thinPool("data_thinpool", "100Gi", "100Gi"))},
-			largest: 34 * gib, placed: 7 * gib,
+			largest: 29 * gib, placed: 7 * gib,
 			pools: []*clusterv1.VolumePool{{
 				Server: "a", Name: testPool, SizeBytes: 100 * gib, ReserveBytes: 10 * gib,
-				PromisedBytes: 56 * gib, RoomBytes: 34 * gib,
+				PromisedBytes: 61 * gib, RoomBytes: 29 * gib,
 			}},
 		},
-		"a class that names its pool and a pattern of volume groups": {
+		"no server has a volume group of the class": {
+			servers: []runtime.Object{lvmServerWith("a", "other", thinPool("data_thinpool", "50Gi", "50Gi"))},
+		},
+		"the driver's own pool counts for a class that names another": {
 			class: storageClass(testStorageClass, lvmDriver, map[string]string{
 				"vgpattern": "^da.*", "thinProvision": "yes", "thinPoolName": "fast",
 			}),
@@ -168,10 +191,10 @@ func TestVolumeRoomOfAThinClassCountsWhatEachServerPromised(t *testing.T) {
 			},
 			servers: []runtime.Object{lvmServerWith("a", testGroup,
 				thinPool("data_thinpool", "100Gi", "100Gi"), thinPool("fast", "50Gi", "50Gi"))},
-			largest: 31 * gib, placed: 14 * gib,
+			largest: 76 * gib, placed: 14 * gib,
 			pools: []*clusterv1.VolumePool{{
-				Server: "a", Name: "data/fast", SizeBytes: 50 * gib, ReserveBytes: 5 * gib,
-				PromisedBytes: 14 * gib, RoomBytes: 31 * gib,
+				Server: "a", Name: testPool, SizeBytes: 100 * gib, ReserveBytes: 10 * gib,
+				PromisedBytes: 14 * gib, RoomBytes: 76 * gib,
 			}},
 		},
 	} {

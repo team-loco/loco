@@ -17069,7 +17069,12 @@
               "$ref": "#/components/schemas/loco.cluster.v1.VolumePool"
             },
             "title": "volume_pools",
-            "description": "The pools that volumes take space from, by server. Empty for a cluster whose storage reserves a volume's\n full size when it makes the disk, and before the first report."
+            "description": "The pools that volumes take space from, by server. Empty while volumes_share_pools is unset, and for a cluster\n where no server has a volume group of the storage class, which has no room for volumes."
+          },
+          "volumesSharePools": {
+            "type": "boolean",
+            "title": "volumes_share_pools",
+            "description": "Whether volumes take space from a pool as files are written. Unset for storage that reserves a volume's full\n size when it makes the disk, and before the first report."
           }
         },
         "title": "Cluster",
@@ -18079,7 +18084,7 @@
             "type": "string",
             "title": "size_bytes",
             "format": "int64",
-            "description": "0 for a server whose pool has not been made.\nint64.gte = 0\n"
+            "description": "0 for a server whose storage driver reports no such pool: it has not been made, or the driver is older than\n OpenEBS LVM 1.8.0.\nint64.gte = 0\n"
           },
           "promisedBytes": {
             "type": "string",

@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/kubernetes/fake"
 	ktesting "k8s.io/client-go/testing"
+	ctrlfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 const (
@@ -58,7 +59,20 @@ func volumeInspector(t *testing.T, client kubernetes.Interface, lvm ...runtime.O
 	}
 	kinds := map[schema.GroupVersionResource]string{lvmNodes: "LVMNodeList"}
 	nodes := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), kinds, lvm...)
-	cfg := VolumeConfig{StorageClass: testStorageClass, ReservePercent: testReservePercent, NamespacePrefix: "loco-ws-"}
+	// Each disk of a test is of a volume with a Placement, and the claim called tracked-nowhere has none.
+	disks, err := client.CoreV1().PersistentVolumes().List(t.Context(), metav1.ListOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	placements := ctrlfake.NewClientBuilder().WithScheme(placementScheme(t))
+	for _, disk := range disks.Items {
+		if disk.Name != untrackedDisk {
+			placements.WithObjects(volumePlacement(disk.Name))
+		}
+	}
+	cfg := VolumeConfig{
+		StorageClass: testStorageClass, ReservePercent: testReservePercent, Placements: placements.Build(),
+	}
 	if err := inspector.startVolumes(t.Context(), client, nodes, cfg); err != nil {
 		t.Fatal(err)
 	}

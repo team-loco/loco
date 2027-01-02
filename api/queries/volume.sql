@@ -207,13 +207,15 @@ WHERE resource_id = ANY(sqlc.arg(volume_ids)::uuid[]) AND NOT desired_deleted AN
 
 -- name: ListClusterVolumeRoom :many
 -- The largest volume, or growth of one, that fits in each cluster whose volumes share a pool on every server: the room
--- of the roomiest server, or what all servers have room for beside the volumes that wait for a disk or a larger one
--- when that is less. Returns no row for any other cluster.
+-- of the roomiest server, or what the servers with room have not promised beside the volumes that wait for a disk or a
+-- larger one when that is less. Returns no row for any other cluster.
 SELECT h.cluster_id, GREATEST(0, LEAST(servers.largest,
-           servers.room - GREATEST(0, promised.bytes - h.volume_placed_bytes)))::bigint AS room_bytes
+           servers.unpromised - GREATEST(0, promised.bytes - h.volume_placed_bytes)))::bigint AS room_bytes
 FROM cluster_heartbeats h
 CROSS JOIN LATERAL (
-    SELECT COALESCE(max((pool->>'room')::bigint), 0) AS largest, COALESCE(sum((pool->>'room')::bigint), 0) AS room
+    SELECT COALESCE(max((pool->>'room')::bigint), 0) AS largest,
+           COALESCE(sum((pool->>'size')::bigint - (pool->>'reserve')::bigint - (pool->>'promised')::bigint)
+               FILTER (WHERE (pool->>'room')::bigint > 0), 0) AS unpromised
     FROM jsonb_array_elements(h.volume_pools) AS pool
 ) servers
 CROSS JOIN LATERAL (
