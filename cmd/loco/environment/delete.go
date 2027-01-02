@@ -36,15 +36,12 @@ delete --now.`,
 			if err != nil {
 				return err
 			}
-			// The server refuses an environment that still has resources and says why: there is nothing to confirm.
-			if env.GetDeletable() || env.GetDeployedResourceCount() == 0 {
-				confirmed, confirmErr := cmdutil.Confirm(cmd, fmt.Sprintf(
-					"Delete environment %q? This removes its secrets, domains and per-environment settings. It cannot be undone.",
-					env.GetSlug(),
-				))
-				if confirmErr != nil || !confirmed {
-					return confirmErr
-				}
+			confirmed, err := cmdutil.Confirm(cmd, fmt.Sprintf(
+				"Delete environment %q? This removes its secrets, domains and per-environment settings. It cannot be undone.",
+				env.GetSlug(),
+			))
+			if err != nil || !confirmed {
+				return err
 			}
 			resp, err := t.Clients.Environment.DeleteEnvironment(
 				ctx, &environmentv1.DeleteEnvironmentRequest{EnvironmentId: env.GetId()},
