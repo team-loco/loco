@@ -50,28 +50,41 @@ func (s *ResourceServer) ListVolumeUsage(
 	if len(volumes) == 0 {
 		return &resourcev1.ListVolumeUsageResponse{}, nil
 	}
-	if s.clickhouse == nil {
-		return nil, rpcerr.New(connect.CodeUnavailable, errObservabilityUnavailable)
-	}
 	ids := make([]string, 0, len(volumes))
 	for _, volume := range volumes {
 		ids = append(ids, volume.ID.String())
 	}
 	// An environment belongs to one workspace, so every volume in it does.
+	usage, err := s.lastVolumeUsage(ctx, volumes[0].WorkspaceID, environmentID, ids)
+	if err != nil {
+		return nil, err
+	}
+	return &resourcev1.ListVolumeUsageResponse{Volumes: usage}, nil
+}
+
+// lastVolumeUsage returns the last measurement of each of the environment's volumes that has one.
+func (s *ResourceServer) lastVolumeUsage(
+	ctx context.Context,
+	workspaceID, environmentID uuid.UUID,
+	ids []string,
+) ([]*resourcev1.VolumeUsage, error) {
+	if s.clickhouse == nil {
+		return nil, rpcerr.New(connect.CodeUnavailable, errObservabilityUnavailable)
+	}
 	usage, err := s.clickhouse.LastVolumeUsage(
-		ctx, volumes[0].WorkspaceID.String(), environmentID.String(), ids, time.Now().Add(-volumeUsageHistory),
+		ctx, workspaceID.String(), environmentID.String(), ids, time.Now().Add(-volumeUsageHistory),
 	)
 	if err != nil {
 		return nil, err
 	}
-	response := &resourcev1.ListVolumeUsageResponse{Volumes: make([]*resourcev1.VolumeUsage, 0, len(usage))}
+	measured := make([]*resourcev1.VolumeUsage, 0, len(usage))
 	for _, volume := range usage {
-		response.Volumes = append(response.Volumes, &resourcev1.VolumeUsage{
+		measured = append(measured, &resourcev1.VolumeUsage{
 			ResourceId:    volume.ResourceID,
 			UsedBytes:     volume.UsedBytes,
 			CapacityBytes: volume.CapacityBytes,
 			MeasuredAt:    timestamppb.New(volume.MeasuredAt),
 		})
 	}
-	return response, nil
+	return measured, nil
 }

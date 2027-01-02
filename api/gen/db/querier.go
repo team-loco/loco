@@ -492,6 +492,9 @@ type Querier interface {
 	// not connected to the installation.
 	ListPullRequestPreviews(ctx context.Context, arg ListPullRequestPreviewsParams) ([]ListPullRequestPreviewsRow, error)
 	ListQueuedClusterBuilds(ctx context.Context, clusterID *uuid.UUID) ([]ListQueuedClusterBuildsRow, error)
+	// Every volume of the environment that the caller can read, with its stored size. It starts at the environment's
+	// workspace, which holds its volumes.
+	ListReadableEnvironmentVolumes(ctx context.Context, arg ListReadableEnvironmentVolumesParams) ([]ListReadableEnvironmentVolumesRow, error)
 	// The volumes among filter_resource_ids in the environment that the caller can read.
 	ListReadableVolumes(ctx context.Context, arg ListReadableVolumesParams) ([]ListReadableVolumesRow, error)
 	// The resources of the workspace, itself included, whose stored variables hold "<slug>." of the

@@ -192,6 +192,20 @@ WHERE re.environment_id = sqlc.arg(environment_id) AND re.resource_id = ANY(sqlc
        OR w.id = ANY(sqlc.arg(workspace_ids)::uuid[])
        OR r.id = ANY(sqlc.arg(resource_ids)::uuid[]));
 
+-- name: ListReadableEnvironmentVolumes :many
+-- Every volume of the environment that the caller can read, with its stored size. It starts at the environment's
+-- workspace, which holds its volumes.
+SELECT r.id, r.workspace_id, r.name, COALESCE((re.spec->>'sizeGib')::int, 0)::int AS size_gib, re.volume_delete_after
+FROM environments e
+JOIN workspaces w ON w.id = e.workspace_id
+JOIN resources r ON r.workspace_id = w.id AND r.type = 'volume'
+JOIN resource_environments re ON re.resource_id = r.id AND re.environment_id = e.id
+WHERE e.id = sqlc.arg(environment_id)
+  AND (sqlc.arg(system_read)::bool
+       OR w.org_id = ANY(sqlc.arg(organization_ids)::uuid[])
+       OR w.id = ANY(sqlc.arg(workspace_ids)::uuid[])
+       OR r.id = ANY(sqlc.arg(resource_ids)::uuid[]));
+
 -- name: DeleteResourceEnvironmentDeployments :exec
 DELETE FROM deployment_requests WHERE resource_id = $1 AND environment_id = $2;
 

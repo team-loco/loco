@@ -50,9 +50,10 @@ const WIDGETS = [
 		settings: { case: "resourceChart", value: { metric: ResourceMetric.CPU } },
 	},
 	{ id: "logs", x: 0, y: 0, width: 12, height: 9, settings: { case: "logs", value: {} } },
+	{ id: "volumes", x: 0, y: 0, width: 12, height: 9, settings: { case: "volumes", value: {} } },
 ].map((widget) => create(DashboardWidgetSchema, widget as MessageInitShape<typeof DashboardWidgetSchema>));
 
-const ADDED_BY_HAND = new Set(["latency", "resource-chart", "logs"]);
+const ADDED_BY_HAND = new Set(["latency", "resource-chart", "logs", "volumes"]);
 
 /** The widgets the fake API's installation has; spend exists only where organizations share it. */
 export function widgetDefaults(multiTenant: boolean) {

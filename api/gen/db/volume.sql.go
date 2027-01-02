@@ -471,6 +471,69 @@ func (q *Queries) ListMountedVolumes(ctx context.Context, resourceIds []uuid.UUI
 	return items, nil
 }
 
+const listReadableEnvironmentVolumes = `-- name: ListReadableEnvironmentVolumes :many
+SELECT r.id, r.workspace_id, r.name, COALESCE((re.spec->>'sizeGib')::int, 0)::int AS size_gib, re.volume_delete_after
+FROM environments e
+JOIN workspaces w ON w.id = e.workspace_id
+JOIN resources r ON r.workspace_id = w.id AND r.type = 'volume'
+JOIN resource_environments re ON re.resource_id = r.id AND re.environment_id = e.id
+WHERE e.id = $1
+  AND ($2::bool
+       OR w.org_id = ANY($3::uuid[])
+       OR w.id = ANY($4::uuid[])
+       OR r.id = ANY($5::uuid[]))
+`
+
+type ListReadableEnvironmentVolumesParams struct {
+	EnvironmentID   uuid.UUID   `json:"environmentId"`
+	SystemRead      bool        `json:"systemRead"`
+	OrganizationIds []uuid.UUID `json:"organizationIds"`
+	WorkspaceIds    []uuid.UUID `json:"workspaceIds"`
+	ResourceIds     []uuid.UUID `json:"resourceIds"`
+}
+
+type ListReadableEnvironmentVolumesRow struct {
+	ID                uuid.UUID  `json:"id"`
+	WorkspaceID       uuid.UUID  `json:"workspaceId"`
+	Name              string     `json:"name"`
+	SizeGib           int32      `json:"sizeGib"`
+	VolumeDeleteAfter *time.Time `json:"volumeDeleteAfter"`
+}
+
+// Every volume of the environment that the caller can read, with its stored size. It starts at the environment's
+// workspace, which holds its volumes.
+func (q *Queries) ListReadableEnvironmentVolumes(ctx context.Context, arg ListReadableEnvironmentVolumesParams) ([]ListReadableEnvironmentVolumesRow, error) {
+	rows, err := q.db.Query(ctx, listReadableEnvironmentVolumes,
+		arg.EnvironmentID,
+		arg.SystemRead,
+		arg.OrganizationIds,
+		arg.WorkspaceIds,
+		arg.ResourceIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReadableEnvironmentVolumesRow
+	for rows.Next() {
+		var i ListReadableEnvironmentVolumesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.WorkspaceID,
+			&i.Name,
+			&i.SizeGib,
+			&i.VolumeDeleteAfter,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReadableVolumes = `-- name: ListReadableVolumes :many
 SELECT r.id, r.workspace_id
 FROM resource_environments re
