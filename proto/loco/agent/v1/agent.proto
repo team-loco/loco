@@ -82,7 +82,19 @@ message SyncRequest {
     Heartbeat heartbeat = 5;
     JobRunReport job_run = 7;
     JobMissedReport job_missed = 8;
+    EmptyEnvironments empty_environments = 9;
   }
+}
+
+// EmptyEnvironments names environments whose namespace on the cluster holds no Placement. The API answers with
+// a Prune naming the ones to delete, and with nothing when the cluster keeps them all.
+message EmptyEnvironments {
+  repeated string environment_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {uuid: true}
+    }
+  }];
 }
 
 message Inventory {
@@ -290,15 +302,19 @@ message ProblemReport {
 }
 
 message SyncResponse {
+  // An agent built before Prune deletes every environment a message with this number leaves out.
+  reserved 6;
+  reserved "keep_workspaces";
+
   oneof message {
     Apply apply = 1;
     Delete delete = 2;
     StartBuild start_build = 3;
     CancelBuild cancel_build = 4;
-    KeepWorkspaces keep_workspaces = 6;
     JobRunAck job_run_ack = 7;
     JobMissedAck job_missed_ack = 8;
     HeartbeatAck heartbeat_ack = 9;
+    Prune prune = 10;
   }
 }
 
@@ -308,9 +324,15 @@ message SyncResponse {
 // opens a new stream.
 message HeartbeatAck {}
 
-// KeepWorkspaces is the complete set of workspace environments the cluster keeps.
-message KeepWorkspaces {
-  repeated Environment environments = 1;
+// Prune names what the agent deletes from the cluster. Nothing it leaves out is deleted.
+message Prune {
+  // Environments whose namespace the agent deletes, each only while it holds no Placement.
+  repeated string environment_ids = 1 [(buf.validate.field).repeated = {
+    max_items: 1000
+    items: {
+      string: {uuid: true}
+    }
+  }];
   // Placements reported by this cluster that have no row in the API. The agent keeps the ones that
   // hold data.
   repeated string orphan_placement_ids = 2 [(buf.validate.field).repeated = {
@@ -327,11 +349,6 @@ message KeepWorkspaces {
       string: {uuid: true}
     }
   }];
-
-  message Environment {
-    string workspace_id = 1 [(buf.validate.field).string.uuid = true];
-    string environment_id = 2 [(buf.validate.field).string.uuid = true];
-  }
 }
 
 // JobRunAck confirms the control plane committed a JobRunReport. The agent releases a Job only

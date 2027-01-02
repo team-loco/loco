@@ -367,8 +367,6 @@ type Querier interface {
 	// environment whose next deploy cancels a placement that never started.
 	ListClusterCapacityHolds(ctx context.Context, arg ListClusterCapacityHoldsParams) ([]ListClusterCapacityHoldsRow, error)
 	ListClusterDomains(ctx context.Context, ids []uuid.UUID) ([]ListClusterDomainsRow, error)
-	// Lists existing environments with a placement open or removed after since on the cluster.
-	ListClusterEnvironmentsSince(ctx context.Context, arg ListClusterEnvironmentsSinceParams) ([]ListClusterEnvironmentsSinceRow, error)
 	// Lists the resources of the workspaces with a placement on the cluster that is open or was removed after since.
 	ListClusterPlacementResources(ctx context.Context, arg ListClusterPlacementResourcesParams) ([]ListClusterPlacementResourcesRow, error)
 	ListClusterPlacementRevisions(ctx context.Context, clusterID uuid.UUID) ([]ListClusterPlacementRevisionsRow, error)
@@ -532,6 +530,8 @@ type Querier interface {
 	ListSystemRoleHolders(ctx context.Context) ([]ListSystemRoleHoldersRow, error)
 	ListUnclaimedSystemRoleEmails(ctx context.Context) ([]ListUnclaimedSystemRoleEmailsRow, error)
 	ListUndeletedBuildSources(ctx context.Context, maxBuilds int32) ([]ListUndeletedBuildSourcesRow, error)
+	// Lists the given environments that are deleted, or have no placement open or removed after since on the cluster.
+	ListUnplacedEnvironments(ctx context.Context, arg ListUnplacedEnvironmentsParams) ([]uuid.UUID, error)
 	ListUsers(ctx context.Context, arg ListUsersParams) ([]ListUsersRow, error)
 	// The services and jobs that hold each volume: attached is true for the one whose settings name it, and
 	// false for one whose older version may still run with it. That is the newest version placed with the

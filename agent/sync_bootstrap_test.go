@@ -12,10 +12,12 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"github.com/team-loco/loco/agent/pkg/applier"
 	"github.com/team-loco/loco/agent/pkg/appwatch"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/cluster"
 	"github.com/team-loco/loco/agent/pkg/jobwatch"
+	"github.com/team-loco/loco/agent/pkg/kube"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	locov1 "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -23,6 +25,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
+	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
 )
 
 type backloggedSyncServer struct {
@@ -83,7 +86,13 @@ func TestSyncReceivesPendingWorkWhileSendingItsInitialInventory(t *testing.T) {
 	cfg.SyncOutboundBuffer = 4
 	cfg.BuildQueueSize = 4
 	// This test exercises transport startup. Zero reconcile workers prevent application writes.
+	scheme, err := kube.NewScheme()
+	if err != nil {
+		t.Fatal(err)
+	}
+	clusterClient := fakeclient.NewClientBuilder().WithScheme(scheme).Build()
 	a := &Agent{cfg: cfg, client: agentv1connect.NewAgentServiceClient(connect.NewClient(transport)),
+		applier: applier.NewWithClient(clusterClient, testAgentNamespace, testAgentNamespace, nil),
 		watcher: watcher, jobs: jobwatch.New(nil), builds: buildwatch.Disabled{},
 		inspector: cluster.NewInspector(fake.NewClientset(), testAgentNamespace, "loco-controller"),
 		domains:   testDomains(t), heartbeatInterval: time.Hour}

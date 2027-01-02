@@ -112,11 +112,11 @@ func TestApplicationDeletionEntryPointsRetainPlacementUntilReport(t *testing.T) 
 			deletion := slices.IndexFunc(*sent, func(msg *agentv1.SyncResponse) bool {
 				return msg.GetDelete().GetPlacementId() == retired.ID.String()
 			})
-			_, prune := lastKeptWorkspaces(t, *sent)
-			if deletion < 0 || deletion >= prune {
-				t.Fatalf("messages = %v, want placement Delete before namespace pruning", *sent)
+			prune, at := lastPrune(t, *sent)
+			if deletion < 0 || deletion >= at {
+				t.Fatalf("messages = %v, want placement Delete before pruning", *sent)
 			}
-			orphans := (*sent)[prune].GetKeepWorkspaces().GetOrphanPlacementIds()
+			orphans := prune.GetOrphanPlacementIds()
 			if !slices.Equal(orphans, []string{orphan}) {
 				t.Fatalf("orphan placements = %v, want only %s", orphans, orphan)
 			}
@@ -176,8 +176,8 @@ func TestInventoryProtectsHeldPlacementsFromOrphanPruning(t *testing.T) {
 		if err := settle(ctx); err != nil {
 			t.Fatal(err)
 		}
-		_, prune := lastKeptWorkspaces(t, *sent)
-		if got := (*sent)[prune].GetKeepWorkspaces().GetOrphanPlacementIds(); !slices.Equal(got, []string{orphan}) {
+		prune, _ := lastPrune(t, *sent)
+		if got := prune.GetOrphanPlacementIds(); !slices.Equal(got, []string{orphan}) {
 			t.Fatalf("orphans with apply_failed=%v = %v, want %s", failed, got, orphan)
 		}
 	}
@@ -252,11 +252,10 @@ func TestPruningIncludesFailedDeletionAfterParentDeletion(t *testing.T) {
 			if len(*sent) != 1 {
 				t.Fatalf("messages = %v, want pruning without resending failed Delete", *sent)
 			}
-			prune := (*sent)[0].GetKeepWorkspaces()
-			if len(prune.GetEnvironments()) != 0 ||
-				len(prune.GetOrphanPlacementIds()) != 0 ||
+			prune := (*sent)[0].GetPrune()
+			if len(prune.GetOrphanPlacementIds()) != 0 ||
 				!slices.Equal(prune.GetFailedDeletePlacementIds(), []string{retired.ID.String()}) {
-				t.Fatalf("prune = %v, want failed deletion pruned without retaining its namespace", prune)
+				t.Fatalf("prune = %v, want only the failed deletion", prune)
 			}
 		})
 	}

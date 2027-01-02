@@ -77,10 +77,10 @@ func (ss *syncSession) handleBuildStatus(ctx context.Context, status *agentv1.Bu
 
 // isAnswer reports whether the API sends msg only to answer the agent.
 func isAnswer(msg *agentv1.SyncResponse) bool {
-	return msg.GetKeepWorkspaces() != nil || msg.GetHeartbeatAck() != nil
+	return msg.GetPrune() != nil || msg.GetHeartbeatAck() != nil
 }
 
-// skipAnswers forwards every message but the kept workspaces that answer an inventory and the heartbeat acks.
+// skipAnswers forwards every message but the prunes and the heartbeat acks.
 func skipAnswers(send func(*agentv1.SyncResponse) error) func(*agentv1.SyncResponse) error {
 	return func(msg *agentv1.SyncResponse) error {
 		if isAnswer(msg) {

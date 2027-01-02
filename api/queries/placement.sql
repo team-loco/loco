@@ -286,12 +286,15 @@ FROM merged m
 JOIN placement_windows pw ON pw.id = m.last_id
 ORDER BY m.placed_at, pw.workspace_id;
 
--- name: ListClusterEnvironmentsSince :many
--- Lists existing environments with a placement open or removed after since on the cluster.
-SELECT DISTINCT pw.workspace_id, pw.environment_id FROM placement_windows pw
-JOIN environments e ON e.id = pw.environment_id
-WHERE pw.cluster_id = sqlc.arg(cluster_id)
-  AND (pw.removed_at IS NULL OR pw.removed_at > sqlc.arg(since)::timestamptz);
+-- name: ListUnplacedEnvironments :many
+-- Lists the given environments that are deleted, or have no placement open or removed after since on the cluster.
+SELECT given.id::uuid AS id FROM unnest(sqlc.arg(ids)::uuid[]) AS given(id)
+WHERE NOT EXISTS (
+    SELECT 1 FROM placement_windows pw
+    JOIN environments e ON e.id = pw.environment_id
+    WHERE pw.environment_id = given.id AND pw.cluster_id = sqlc.arg(cluster_id)
+      AND (pw.removed_at IS NULL OR pw.removed_at > sqlc.arg(since)::timestamptz)
+);
 
 -- name: ListClusterPlacementResources :many
 -- Lists the resources of the workspaces with a placement on the cluster that is open or was removed after since.

@@ -14339,6 +14339,23 @@
         "title": "Delete",
         "additionalProperties": false
       },
+      "loco.agent.v1.EmptyEnvironments": {
+        "type": "object",
+        "properties": {
+          "environmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "environment_ids",
+            "maxItems": 1000
+          }
+        },
+        "title": "EmptyEnvironments",
+        "additionalProperties": false,
+        "description": "EmptyEnvironments names environments whose namespace on the cluster holds no Placement. The API answers with\n a Prune naming the ones to delete, and with nothing when the cluster keeps them all."
+      },
       "loco.agent.v1.Enrollment": {
         "type": "object",
         "properties": {
@@ -14793,58 +14810,6 @@
         "additionalProperties": false,
         "description": "JobRunReport is the state of a job run's Kubernetes Job. The agent sends it when the Job starts\n or finishes, and after reconnecting for every Job that still holds its run-report finalizer."
       },
-      "loco.agent.v1.KeepWorkspaces": {
-        "type": "object",
-        "properties": {
-          "environments": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/loco.agent.v1.KeepWorkspaces.Environment"
-            },
-            "title": "environments"
-          },
-          "orphanPlacementIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "orphan_placement_ids",
-            "maxItems": 1000,
-            "description": "Placements reported by this cluster that have no row in the API. The agent keeps the ones that\n hold data."
-          },
-          "failedDeletePlacementIds": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid"
-            },
-            "title": "failed_delete_placement_ids",
-            "maxItems": 1000,
-            "description": "Placements the API deleted whose Delete failed on every attempt. The agent deletes them,\n data included."
-          }
-        },
-        "title": "KeepWorkspaces",
-        "additionalProperties": false,
-        "description": "KeepWorkspaces is the complete set of workspace environments the cluster keeps."
-      },
-      "loco.agent.v1.KeepWorkspaces.Environment": {
-        "type": "object",
-        "properties": {
-          "workspaceId": {
-            "type": "string",
-            "title": "workspace_id",
-            "format": "uuid"
-          },
-          "environmentId": {
-            "type": "string",
-            "title": "environment_id",
-            "format": "uuid"
-          }
-        },
-        "title": "Environment",
-        "additionalProperties": false
-      },
       "loco.agent.v1.NodeRoom": {
         "type": "object",
         "properties": {
@@ -15000,6 +14965,44 @@
         },
         "title": "ProblemReport",
         "additionalProperties": false
+      },
+      "loco.agent.v1.Prune": {
+        "type": "object",
+        "properties": {
+          "environmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "environment_ids",
+            "maxItems": 1000,
+            "description": "Environments whose namespace the agent deletes, each only while it holds no Placement."
+          },
+          "orphanPlacementIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "orphan_placement_ids",
+            "maxItems": 1000,
+            "description": "Placements reported by this cluster that have no row in the API. The agent keeps the ones that\n hold data."
+          },
+          "failedDeletePlacementIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "title": "failed_delete_placement_ids",
+            "maxItems": 1000,
+            "description": "Placements the API deleted whose Delete failed on every attempt. The agent deletes them,\n data included."
+          }
+        },
+        "title": "Prune",
+        "additionalProperties": false,
+        "description": "Prune names what the agent deletes from the cluster. Nothing it leaves out is deleted."
       },
       "loco.agent.v1.RegisterRequest": {
         "type": "object",
@@ -15300,6 +15303,11 @@
                   "required": [
                     "jobMissed"
                   ]
+                },
+                {
+                  "required": [
+                    "emptyEnvironments"
+                  ]
                 }
               ]
             },
@@ -15340,6 +15348,11 @@
                     "required": [
                       "jobMissed"
                     ]
+                  },
+                  {
+                    "required": [
+                      "emptyEnvironments"
+                    ]
                   }
                 ]
               }
@@ -15374,11 +15387,15 @@
           "jobMissed": {
             "title": "job_missed",
             "$ref": "#/components/schemas/loco.agent.v1.JobMissedReport"
+          },
+          "emptyEnvironments": {
+            "title": "empty_environments",
+            "$ref": "#/components/schemas/loco.agent.v1.EmptyEnvironments"
           }
         },
         "title": "SyncRequest",
         "additionalProperties": false,
-        "description": "At most one of `inventoryChunk`, `applied`, `status`, `buildStatus`, `heartbeat`, `jobRun`, `jobMissed` may be set."
+        "description": "At most one of `inventoryChunk`, `applied`, `status`, `buildStatus`, `heartbeat`, `jobRun`, `jobMissed`, `emptyEnvironments` may be set."
       },
       "loco.agent.v1.SyncResponse": {
         "type": "object",
@@ -15408,11 +15425,6 @@
                 },
                 {
                   "required": [
-                    "keepWorkspaces"
-                  ]
-                },
-                {
-                  "required": [
                     "jobRunAck"
                   ]
                 },
@@ -15424,6 +15436,11 @@
                 {
                   "required": [
                     "heartbeatAck"
+                  ]
+                },
+                {
+                  "required": [
+                    "prune"
                   ]
                 }
               ]
@@ -15453,11 +15470,6 @@
                   },
                   {
                     "required": [
-                      "keepWorkspaces"
-                    ]
-                  },
-                  {
-                    "required": [
                       "jobRunAck"
                     ]
                   },
@@ -15469,6 +15481,11 @@
                   {
                     "required": [
                       "heartbeatAck"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "prune"
                     ]
                   }
                 ]
@@ -15493,10 +15510,6 @@
             "title": "cancel_build",
             "$ref": "#/components/schemas/loco.agent.v1.CancelBuild"
           },
-          "keepWorkspaces": {
-            "title": "keep_workspaces",
-            "$ref": "#/components/schemas/loco.agent.v1.KeepWorkspaces"
-          },
           "jobRunAck": {
             "title": "job_run_ack",
             "$ref": "#/components/schemas/loco.agent.v1.JobRunAck"
@@ -15508,11 +15521,15 @@
           "heartbeatAck": {
             "title": "heartbeat_ack",
             "$ref": "#/components/schemas/loco.agent.v1.HeartbeatAck"
+          },
+          "prune": {
+            "title": "prune",
+            "$ref": "#/components/schemas/loco.agent.v1.Prune"
           }
         },
         "title": "SyncResponse",
         "additionalProperties": false,
-        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `keepWorkspaces`, `jobRunAck`, `jobMissedAck`, `heartbeatAck` may be set."
+        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `jobRunAck`, `jobMissedAck`, `heartbeatAck`, `prune` may be set."
       },
       "loco.audit.v1.AuditRecord": {
         "type": "object",

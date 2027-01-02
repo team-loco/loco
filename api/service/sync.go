@@ -637,7 +637,8 @@ func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) err
 
 // save applies a report. One about a single subject that the API fails to save is tried again after each
 // heartbeat until it is saved or a newer one about that subject arrives. An unsavable report is dropped. An
-// inventory the API fails to save ends the stream, and the agent sends a new one on its next stream.
+// inventory or a list of empty environments the API fails to handle ends the stream, and the agent sends a new one
+// on its next stream.
 func (ss *syncSession) save(ctx context.Context, msg *agentv1.SyncRequest) (settleFunc, error) {
 	subject := reportSubject(msg)
 	delete(ss.unsaved, subject)
@@ -660,8 +661,8 @@ func (ss *syncSession) save(ctx context.Context, msg *agentv1.SyncRequest) (sett
 	return nil, nil
 }
 
-// reportSubject names the placement, build or job run a report is about. An inventory is about the whole
-// cluster and has none.
+// reportSubject names the placement, build or job run a report is about. An inventory and a
+// list of empty environments are about the whole cluster and have none.
 func reportSubject(msg *agentv1.SyncRequest) string {
 	switch m := msg.GetMessage().(type) {
 	case *agentv1.SyncRequest_Status:
@@ -714,6 +715,8 @@ func (ss *syncSession) apply(ctx context.Context, msg *agentv1.SyncRequest) (set
 		return ss.applyJobRun(ctx, m.JobRun)
 	case *agentv1.SyncRequest_JobMissed:
 		return ss.applyJobMissed(ctx, m.JobMissed)
+	case *agentv1.SyncRequest_EmptyEnvironments:
+		return func(ctx context.Context) error { return ss.pruneEnvironments(ctx, m.EmptyEnvironments) }, nil
 	default:
 		slog.WarnContext(ctx, "ignoring empty sync message", "cluster_id", ss.clusterID)
 		return nil, nil
@@ -799,7 +802,7 @@ func (ss *syncSession) applyInventory(ctx context.Context, inventory *agentv1.In
 				return err
 			}
 		}
-		if err := ss.sendKeptWorkspaces(ctx, unlisted); err != nil {
+		if err := ss.prunePlacements(unlisted); err != nil {
 			return err
 		}
 		ss.builds.track(builds, buildStartSequence)
