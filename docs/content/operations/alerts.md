@@ -67,7 +67,7 @@ The ClickHouse and platform telemetry rules run only when the API has a ClickHou
 
 The ClickHouse user the API reads with needs `SELECT` on `system.metric_log` for `ClickHouseInsertsFailing`. The chart grants it to its built-in reader user; with an external ClickHouse, grant it to the user in `api.clickhouse.existingSecret`.
 
-The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, which stops at 100, and its summary names up to two. They leave out volumes that are being deleted and suspended organizations. `VolumeBackupsOff` names only the cluster, and its value is always 1.
+The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. One API replica counts each cluster once a minute. When a cluster's last count is older than three minutes, its firing alerts stay and no new one starts. They leave out volumes that are being deleted and suspended organizations. `VolumeBackupsOff` names only the cluster, and its value is always 1.
 
 The two pool alerts give the number of servers and name the worst pool. Their value is that pool's share.
 

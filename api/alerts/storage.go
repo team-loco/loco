@@ -9,6 +9,7 @@ import (
 
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/pkg/capacity"
+	"github.com/team-loco/loco/api/storagecount"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 )
 
@@ -21,9 +22,6 @@ const (
 	kindVolume = "volume"
 	kindBucket = "bucket"
 )
-
-// maxCounted is how many volumes or buckets of a cluster each alert counts at most.
-const maxCounted = 100
 
 // storageProblemRules is the alert on each problem of the storage_problems view.
 var storageProblemRules = []struct {
@@ -64,40 +62,55 @@ func (e *Evaluator) storageRules() []rule {
 	for _, p := range storageProblemRules {
 		rules = append(rules, rule{name: p.name, severity: p.severity, reported: true,
 			eval: func(_ context.Context, ev evaluation) ([]sample, error) {
-				rows, err := ev.storageProblems()
-				if err != nil {
-					return nil, err
-				}
-				var samples []sample
-				for _, row := range rows {
-					if row.Problem != p.problem {
-						continue
-					}
-					id := row.ClusterID.String()
-					samples = append(samples, sample{
-						labels:  map[string]string{labelCluster: id},
-						value:   float64(row.Problems),
-						summary: storageSummary(p.cause, p.kind, ev.clusters.name(id), row),
-					})
-				}
-				return samples, nil
+				return storageProblems(ev, p.problem, func(cluster string, found storagecount.Problem) string {
+					return storageSummary(p.cause, p.kind, cluster, found)
+				})
 			}})
 	}
 	return rules
 }
 
+// storageProblems returns one sample for each cluster with the problem. A cluster without a recent count is unknown.
+func storageProblems(
+	ev evaluation,
+	problem string,
+	summarize func(cluster string, found storagecount.Problem) string,
+) ([]sample, error) {
+	rows, err := ev.clusterStorage()
+	if err != nil {
+		return nil, err
+	}
+	var samples []sample
+	for _, row := range rows {
+		id := row.ID.String()
+		labels := map[string]string{labelCluster: id}
+		if !storagecount.Recent(row.CountedAt, ev.now) {
+			samples = append(samples, sample{labels: labels, unknown: true})
+			continue
+		}
+		problems, err := storagecount.Problems(row.Problems)
+		if err != nil {
+			return nil, fmt.Errorf("cluster %s: %w", id, err)
+		}
+		for _, found := range problems {
+			if found.Problem == problem {
+				samples = append(samples, sample{
+					labels: labels, value: float64(found.Count), summary: summarize(ev.clusters.name(id), found),
+				})
+			}
+		}
+	}
+	return samples, nil
+}
+
 // storageSummary is one line with the cause, how many volumes or buckets have it, and the names of up to two.
-func storageSummary(cause, kind, cluster string, row genDb.CountStorageProblemsRow) string {
-	names := strings.Join(row.Examples, " and ")
+func storageSummary(cause, kind, cluster string, found storagecount.Problem) string {
+	names := strings.Join(found.Examples, " and ")
 	lead := ": "
-	if row.Problems > int64(len(row.Examples)) {
+	if found.Count > int64(len(found.Examples)) {
 		lead = ", such as "
 	}
-	count := counted(row.Problems, kind)
-	if row.Problems == maxCounted {
-		count = "at least " + count
-	}
-	return fmt.Sprintf("%s for %s in cluster %s%s%s", cause, count, cluster, lead, names)
+	return fmt.Sprintf("%s for %s in cluster %s%s%s", cause, counted(found.Count, kind), cluster, lead, names)
 }
 
 func counted(n int64, noun string) string {

@@ -71,26 +71,20 @@ type sample struct {
 type evaluation struct {
 	now      time.Time
 	clusters clusterSet
-	// storageProblems and objectStores read once, for the first rule that asks.
-	storageProblems func() ([]genDb.CountStorageProblemsRow, error)
-	objectStores    func() (map[string]chClient.ObjectStore, error)
+	// clusterStorage and objectStores read once, for the first rule that asks.
+	clusterStorage func() ([]genDb.ListClusterStorageRow, error)
+	objectStores   func() (map[string]chClient.ObjectStore, error)
 }
 
 func (e *Evaluator) evaluation(ctx context.Context, now time.Time, clusters clusterSet) evaluation {
 	return evaluation{
 		now: now, clusters: clusters,
-		storageProblems: sync.OnceValues(func() ([]genDb.CountStorageProblemsRow, error) {
-			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "counting storage problems")
+		clusterStorage: sync.OnceValues(func() ([]genDb.ListClusterStorageRow, error) {
+			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "reading storage counts")
 			defer cancel()
-			problems := make([]string, len(storageProblemRules))
-			for i, r := range storageProblemRules {
-				problems[i] = r.problem
-			}
-			rows, err := e.queries.CountStorageProblems(queryCtx, genDb.CountStorageProblemsParams{
-				Problems: problems, MaxCount: maxCounted,
-			})
+			rows, err := e.queries.ListClusterStorage(queryCtx)
 			if err != nil {
-				return nil, fmt.Errorf("count storage problems: %w", err)
+				return nil, fmt.Errorf("list cluster storage: %w", err)
 			}
 			return rows, nil
 		}),

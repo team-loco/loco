@@ -38,7 +38,8 @@ func MissingPools(pools []VolumePool) ([]string, bool) {
 			servers = append(servers, pool.Server)
 		}
 	}
-	return servers, len(servers) > 0 || pools != nil && len(pools) == 0
+	reportsNone := pools != nil && len(pools) == 0
+	return servers, len(servers) > 0 || reportsNone
 }
 
 // Replica is the CPU in millicores and memory in bytes one replica requests.

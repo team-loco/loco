@@ -19,6 +19,7 @@ import (
 	genDb "github.com/team-loco/loco/api/gen/db"
 	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/service"
+	"github.com/team-loco/loco/api/storagecount"
 	"github.com/team-loco/loco/api/storemetrics"
 	"github.com/team-loco/loco/api/sweepers"
 	"github.com/team-loco/loco/api/tvm"
@@ -115,6 +116,7 @@ func (h *housekeeping) schedule(workers *river.Workers, ac *APIConfig) []*river.
 		}),
 		every[clusterSilenceSweepArgs](workers, ac.HeartbeatInterval, h.clusterSilence.Run),
 		every[alertsArgs](workers, alertsInterval, h.alerts.Run),
+		every[storageCountArgs](workers, storagecount.Interval, storagecount.New(h.queries).Run),
 	}
 	if h.sources != nil {
 		jobs = append(jobs, every[sourceSweepArgs](workers, ac.SourceSweep.Interval, h.sources.Run))
@@ -174,6 +176,10 @@ func (w *periodicWorker[T]) Work(ctx context.Context, job *river.Job[T]) error {
 func (w *periodicWorker[T]) Timeout(*river.Job[T]) time.Duration {
 	return w.interval
 }
+
+type storageCountArgs struct{}
+
+func (storageCountArgs) Kind() string { return "storage_count" }
 
 type tokenCleanupArgs struct{}
 

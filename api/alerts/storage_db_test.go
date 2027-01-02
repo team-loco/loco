@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/team-loco/loco/api/storagecount"
 )
 
 const storageTenantSQL = `
@@ -157,13 +159,6 @@ func TestStorageAlertsNameTwoOfMany(t *testing.T) {
 	if strings.Contains(samples[0].summary, "third") || !strings.Contains(samples[0].summary, "3 volumes") {
 		t.Fatalf("summary = %q, want three volumes and two names", samples[0].summary)
 	}
-	for range maxCounted {
-		o.add(t, "v"+uuid.NewString(), kindVolume, failedDisk)
-	}
-	samples = evaluateRule(t, f.evaluator(), "VolumeNotCreated", time.Now())
-	if len(samples) != 1 || !strings.Contains(samples[0].summary, "at least 100 volumes") {
-		t.Fatalf("samples = %+v, want at least 100 volumes", samples)
-	}
 }
 
 func TestStorageAlertsSkipWhatNobodyCanFix(t *testing.T) {
@@ -217,28 +212,62 @@ func TestBackupsAreNotOverdueRightAfterTheClusterStartsMakingThem(t *testing.T) 
 	wantOnly(t, evaluateRule(t, e, "VolumeBackupOverdue", time.Now()), cluster, "data")
 }
 
+// countAt stores the counts as made after the fixture's start, and evaluates the rules at that time.
+func (f *fixture) countAt(t *testing.T, e *Evaluator, after time.Duration) {
+	t.Helper()
+	if err := storagecount.New(e.queries).Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	f.exec(t, "UPDATE cluster_storage SET counted_at = $1", f.start.Add(after))
+	f.at(t, e, after)
+}
+
+func TestAnOldCountStartsAndEndsNoStorageAlert(t *testing.T) {
+	f := newFixture(t)
+	cluster := registerClusters(t, f, 1)[0]
+	o := f.tenant(t, cluster)
+	e := f.evaluator(f.evaluator().storageRules()...)
+	f.at(t, e, 0)
+	lost := o.add(t, "data", kindVolume, failedDisk)
+	f.countAt(t, e, testPendingFor)
+	f.at(t, e, 3*testPendingFor)
+	f.assertDelivered(t)
+
+	f.countAt(t, e, 4*testPendingFor)
+	f.countAt(t, e, 5*testPendingFor)
+	f.assertDelivered(t, "alert.firing")
+	f.at(t, e, 7*testPendingFor)
+	f.at(t, e, 9*testPendingFor)
+	f.assertDelivered(t, "alert.firing")
+
+	f.exec(t, "UPDATE placements SET problem_reason = '' WHERE resource_id = $1", lost)
+	f.countAt(t, e, 10*testPendingFor)
+	f.countAt(t, e, 11*testPendingFor)
+	f.assertDelivered(t, "alert.firing", "alert.resolved")
+}
+
 func TestAStorageAlertStaysWhileItsClusterIsSilent(t *testing.T) {
 	f := newFixture(t)
 	cluster := registerClusters(t, f, 1)[0]
 	o := f.tenant(t, cluster)
 	lost := o.add(t, "data", kindVolume, failedDisk)
 	e := f.evaluator(f.evaluator().storageRules()...)
-	f.at(t, e, 0)
-	f.at(t, e, testPendingFor)
+	f.countAt(t, e, 0)
+	f.countAt(t, e, testPendingFor)
 	f.assertDelivered(t, "alert.firing")
 
 	f.exec(t, "INSERT INTO cluster_heartbeats (cluster_id, silent_since) VALUES ($1, now())", cluster)
 	o.add(t, "late", kindBucket, "problem_reason = 'reconcile_failed', problem_since = now()")
-	f.at(t, e, 2*testPendingFor)
-	f.at(t, e, 4*testPendingFor)
+	f.countAt(t, e, 2*testPendingFor)
+	f.countAt(t, e, 4*testPendingFor)
 	f.assertDelivered(t, "alert.firing")
 
 	f.exec(t, "UPDATE cluster_heartbeats SET silent_since = NULL, last_heartbeat = now(), health_status = 'healthy'")
 	f.exec(t, "UPDATE placements SET problem_reason = ''")
 	f.exec(t, "UPDATE placements SET volume_size_gib = 1 WHERE resource_id = $1", lost)
 	f.exec(t, "UPDATE clusters SET volume_backups = true")
-	f.at(t, e, 5*testPendingFor)
-	f.at(t, e, 6*testPendingFor)
+	f.countAt(t, e, 5*testPendingFor)
+	f.countAt(t, e, 6*testPendingFor)
 	f.assertDelivered(t, "alert.firing", "alert.resolved")
 }
 

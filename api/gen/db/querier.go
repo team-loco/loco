@@ -64,6 +64,8 @@ type Querier interface {
 	// Counts the records audit_matching selects, at most row_limit of them.
 	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
+	// Stores the volumes, buckets and storage problems of one cluster.
+	CountClusterStorage(ctx context.Context, clusterID uuid.UUID) error
 	// A resource that left the environment keeps its deployments there and does not count.
 	CountDeployedResourcesByEnvironment(ctx context.Context, environmentIds []uuid.UUID) ([]CountDeployedResourcesByEnvironmentRow, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
@@ -84,9 +86,6 @@ type Querier interface {
 	CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
 	CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error)
-	// The volumes and buckets of each cluster that have each problem, counted up to max_count, and the names of two of
-	// them, the oldest when the count is exact. The work grows with the clusters, not with what is broken on each.
-	CountStorageProblems(ctx context.Context, arg CountStorageProblemsParams) ([]CountStorageProblemsRow, error)
 	CountUnfinishedManualJobRuns(ctx context.Context, arg CountUnfinishedManualJobRunsParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (CountWebhookDeliveriesRow, error)
@@ -377,11 +376,15 @@ type Querier interface {
 	// merged into non-overlapping intervals.
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
+	// The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
+	ListClusterStorage(ctx context.Context) ([]ListClusterStorageRow, error)
 	// The largest volume, or growth of one, that fits in each cluster whose volumes share a pool on every server: the room
 	// of the roomiest server, or what the servers with room have not promised beside the volumes that wait for a disk or a
 	// larger one when that is less. Returns no row for any other cluster.
 	ListClusterVolumeRoom(ctx context.Context, clusterIds []uuid.UUID) ([]ListClusterVolumeRoomRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
+	// Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
+	ListClustersToCount(ctx context.Context) ([]uuid.UUID, error)
 	// The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
 	// suspended organization does not count. The LIMIT stops at the first volume of each cluster. PostgreSQL turns
 	// an EXISTS into a join that reads every volume.

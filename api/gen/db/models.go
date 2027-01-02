@@ -1247,6 +1247,15 @@ type ClusterHeartbeat struct {
 	VolumePlacedBytes      *int64     `json:"volumePlacedBytes"`
 }
 
+type ClusterStorage struct {
+	ClusterID uuid.UUID `json:"clusterId"`
+	Volumes   int64     `json:"volumes"`
+	VolumeGib int64     `json:"volumeGib"`
+	Buckets   int64     `json:"buckets"`
+	Problems  []byte    `json:"problems"`
+	CountedAt time.Time `json:"countedAt"`
+}
+
 type Deployment struct {
 	ID                 uuid.UUID         `json:"id"`
 	ResourceID         uuid.UUID         `json:"resourceId"`

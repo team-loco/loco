@@ -1,0 +1,77 @@
+// Package storagecount counts the volumes, buckets and storage problems of each cluster. The installation alerts
+// and the operator's storage page read the same stored counts.
+package storagecount
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	genDb "github.com/team-loco/loco/api/gen/db"
+)
+
+const (
+	// Interval is how often one replica counts every cluster.
+	Interval = time.Minute
+	// maxAge is how old a count may be before it says nothing about the cluster: three intervals.
+	maxAge = 3 * Interval
+	// parallel is how many clusters are counted at once.
+	parallel = 4
+)
+
+// Problem is how many volumes or buckets of a cluster have one problem of the storage_problems view.
+type Problem struct {
+	Problem string `json:"problem"`
+	Count   int64  `json:"count"`
+	// Examples names up to two of them, the oldest first.
+	Examples []string `json:"examples"`
+}
+
+// Problems decodes a cluster's stored problems, none before its first count.
+func Problems(stored []byte) ([]Problem, error) {
+	if stored == nil {
+		return nil, nil
+	}
+	var problems []Problem
+	if err := json.Unmarshal(stored, &problems); err != nil {
+		return nil, fmt.Errorf("decode storage problems: %w", err)
+	}
+	return problems, nil
+}
+
+// Recent reports whether a count still describes its cluster at now.
+func Recent(countedAt *time.Time, now time.Time) bool {
+	return countedAt != nil && now.Sub(*countedAt) <= maxAge
+}
+
+// Counter stores the counts.
+type Counter struct {
+	queries genDb.Querier
+}
+
+func New(queries genDb.Querier) *Counter {
+	return &Counter{queries: queries}
+}
+
+// Run counts every cluster once. A cluster whose count fails is logged and keeps its last one.
+func (c *Counter) Run(ctx context.Context) error {
+	clusters, err := c.queries.ListClustersToCount(ctx)
+	if err != nil {
+		return fmt.Errorf("list clusters to count: %w", err)
+	}
+	var group errgroup.Group
+	group.SetLimit(parallel)
+	for _, id := range clusters {
+		group.Go(func() error {
+			if countErr := c.queries.CountClusterStorage(ctx, id); countErr != nil {
+				slog.ErrorContext(ctx, "failed to count a cluster's storage", "cluster_id", id, "error", countErr)
+			}
+			return nil
+		})
+	}
+	return group.Wait()
+}

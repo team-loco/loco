@@ -109,7 +109,19 @@ JOIN workspaces w ON w.id = r.workspace_id
 JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
 JOIN clusters c ON c.id = found.cluster_id AND c.removed_at IS NULL;
 
+-- What each cluster held when it was last counted. problems has one {problem, count, examples} per problem of the view
+-- that a volume or bucket of the cluster has; examples names up to two, the oldest first.
+CREATE TABLE cluster_storage (
+    cluster_id UUID PRIMARY KEY REFERENCES clusters (id) ON DELETE CASCADE,
+    volumes    BIGINT NOT NULL,
+    volume_gib BIGINT NOT NULL,
+    buckets    BIGINT NOT NULL,
+    problems   JSONB NOT NULL,
+    counted_at TIMESTAMPTZ NOT NULL
+);
+
 -- +goose Down
+DROP TABLE cluster_storage;
 DROP VIEW storage_problems;
 DROP INDEX idx_placements_last_daily_backup;
 DROP INDEX idx_placements_backup_failing;

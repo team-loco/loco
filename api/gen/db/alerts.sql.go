@@ -12,58 +12,33 @@ import (
 	"github.com/google/uuid"
 )
 
-const countStorageProblems = `-- name: CountStorageProblems :many
-SELECT x.problem::text AS problem, c.id AS cluster_id, found.problems, found.examples
-FROM clusters c
-CROSS JOIN unnest($1::text[]) AS x(problem)
-CROSS JOIN LATERAL (
-    SELECT count(*) AS problems, ((array_agg(s.name ORDER BY s.since, s.resource_id))[1:2])::text[] AS examples
-    FROM (
-        SELECT name, since, resource_id FROM storage_problems
-        WHERE storage_problems.cluster_id = c.id AND storage_problems.problem = x.problem
-        LIMIT $2
-    ) s
-) found
-WHERE c.removed_at IS NULL AND found.problems > 0
+const countClusterStorage = `-- name: CountClusterStorage :exec
+WITH problems AS (
+    SELECT problem, count(*) AS count, (array_agg(name ORDER BY since, resource_id))[1:2] AS examples
+    FROM storage_problems WHERE cluster_id = $1 GROUP BY problem
+), volumes AS (
+    SELECT count(*) AS volumes, COALESCE(sum(volume_size_gib), 0) AS gib
+    FROM placements
+    WHERE cluster_id = $1 AND volume_size_gib IS NOT NULL AND NOT desired_deleted
+), held AS (
+    SELECT count(*) AS buckets
+    FROM placements p
+    JOIN buckets b ON b.resource_id = p.resource_id AND b.environment_id = p.environment_id
+    WHERE p.cluster_id = $1 AND NOT p.desired_deleted
+)
+INSERT INTO cluster_storage (cluster_id, volumes, volume_gib, buckets, problems, counted_at)
+SELECT $1, volumes.volumes, volumes.gib, held.buckets,
+       COALESCE((SELECT jsonb_agg(to_jsonb(problems)) FROM problems), '[]'), NOW()
+FROM volumes, held
+ON CONFLICT (cluster_id) DO UPDATE
+SET volumes = EXCLUDED.volumes, volume_gib = EXCLUDED.volume_gib, buckets = EXCLUDED.buckets,
+    problems = EXCLUDED.problems, counted_at = EXCLUDED.counted_at
 `
 
-type CountStorageProblemsParams struct {
-	Problems []string `json:"problems"`
-	MaxCount int32    `json:"maxCount"`
-}
-
-type CountStorageProblemsRow struct {
-	Problem   string    `json:"problem"`
-	ClusterID uuid.UUID `json:"clusterId"`
-	Problems  int64     `json:"problems"`
-	Examples  []string  `json:"examples"`
-}
-
-// The volumes and buckets of each cluster that have each problem, counted up to max_count, and the names of two of
-// them, the oldest when the count is exact. The work grows with the clusters, not with what is broken on each.
-func (q *Queries) CountStorageProblems(ctx context.Context, arg CountStorageProblemsParams) ([]CountStorageProblemsRow, error) {
-	rows, err := q.db.Query(ctx, countStorageProblems, arg.Problems, arg.MaxCount)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []CountStorageProblemsRow
-	for rows.Next() {
-		var i CountStorageProblemsRow
-		if err := rows.Scan(
-			&i.Problem,
-			&i.ClusterID,
-			&i.Problems,
-			&i.Examples,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
+// Stores the volumes, buckets and storage problems of one cluster.
+func (q *Queries) CountClusterStorage(ctx context.Context, clusterID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, countClusterStorage, clusterID)
+	return err
 }
 
 const deleteAlert = `-- name: DeleteAlert :exec
@@ -115,6 +90,65 @@ func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClusterStorage = `-- name: ListClusterStorage :many
+SELECT c.id, s.problems, s.counted_at
+FROM clusters c
+LEFT JOIN cluster_storage s ON s.cluster_id = c.id
+WHERE c.removed_at IS NULL
+`
+
+type ListClusterStorageRow struct {
+	ID        uuid.UUID  `json:"id"`
+	Problems  []byte     `json:"problems"`
+	CountedAt *time.Time `json:"countedAt"`
+}
+
+// The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
+func (q *Queries) ListClusterStorage(ctx context.Context) ([]ListClusterStorageRow, error) {
+	rows, err := q.db.Query(ctx, listClusterStorage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClusterStorageRow
+	for rows.Next() {
+		var i ListClusterStorageRow
+		if err := rows.Scan(&i.ID, &i.Problems, &i.CountedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClustersToCount = `-- name: ListClustersToCount :many
+SELECT id FROM clusters WHERE removed_at IS NULL ORDER BY random()
+`
+
+// Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
+func (q *Queries) ListClustersToCount(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listClustersToCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

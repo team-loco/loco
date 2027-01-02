@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/team-loco/loco/api/db/dbtest"
+	"github.com/team-loco/loco/api/storagecount"
 	chClient "github.com/team-loco/loco/internal/clickhouse"
 	"github.com/team-loco/loco/internal/clickhouse/clickhousetest"
 	"github.com/team-loco/loco/internal/clickhouse/migrations"
@@ -144,6 +145,9 @@ func evaluateRule(t *testing.T, e *Evaluator, name string, now time.Time) []samp
 	t.Helper()
 	clusters, err := e.clusterNames(t.Context())
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err = storagecount.New(e.queries).Run(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range e.ruleList() {

@@ -17,21 +17,39 @@ UPDATE alerts SET absent_since = sqlc.arg(now) WHERE fingerprint = sqlc.arg(fing
 -- name: DeleteAlert :exec
 DELETE FROM alerts WHERE fingerprint = $1;
 
--- name: CountStorageProblems :many
--- The volumes and buckets of each cluster that have each problem, counted up to max_count, and the names of two of
--- them, the oldest when the count is exact. The work grows with the clusters, not with what is broken on each.
-SELECT x.problem::text AS problem, c.id AS cluster_id, found.problems, found.examples
+-- name: ListClustersToCount :many
+-- Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
+SELECT id FROM clusters WHERE removed_at IS NULL ORDER BY random();
+
+-- name: CountClusterStorage :exec
+-- Stores the volumes, buckets and storage problems of one cluster.
+WITH problems AS (
+    SELECT problem, count(*) AS count, (array_agg(name ORDER BY since, resource_id))[1:2] AS examples
+    FROM storage_problems WHERE cluster_id = sqlc.arg(cluster_id) GROUP BY problem
+), volumes AS (
+    SELECT count(*) AS volumes, COALESCE(sum(volume_size_gib), 0) AS gib
+    FROM placements
+    WHERE cluster_id = sqlc.arg(cluster_id) AND volume_size_gib IS NOT NULL AND NOT desired_deleted
+), held AS (
+    SELECT count(*) AS buckets
+    FROM placements p
+    JOIN buckets b ON b.resource_id = p.resource_id AND b.environment_id = p.environment_id
+    WHERE p.cluster_id = sqlc.arg(cluster_id) AND NOT p.desired_deleted
+)
+INSERT INTO cluster_storage (cluster_id, volumes, volume_gib, buckets, problems, counted_at)
+SELECT sqlc.arg(cluster_id), volumes.volumes, volumes.gib, held.buckets,
+       COALESCE((SELECT jsonb_agg(to_jsonb(problems)) FROM problems), '[]'), NOW()
+FROM volumes, held
+ON CONFLICT (cluster_id) DO UPDATE
+SET volumes = EXCLUDED.volumes, volume_gib = EXCLUDED.volume_gib, buckets = EXCLUDED.buckets,
+    problems = EXCLUDED.problems, counted_at = EXCLUDED.counted_at;
+
+-- name: ListClusterStorage :many
+-- The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
+SELECT c.id, s.problems, s.counted_at
 FROM clusters c
-CROSS JOIN unnest(sqlc.arg(problems)::text[]) AS x(problem)
-CROSS JOIN LATERAL (
-    SELECT count(*) AS problems, ((array_agg(s.name ORDER BY s.since, s.resource_id))[1:2])::text[] AS examples
-    FROM (
-        SELECT name, since, resource_id FROM storage_problems
-        WHERE storage_problems.cluster_id = c.id AND storage_problems.problem = x.problem
-        LIMIT sqlc.arg(max_count)
-    ) s
-) found
-WHERE c.removed_at IS NULL AND found.problems > 0;
+LEFT JOIN cluster_storage s ON s.cluster_id = c.id
+WHERE c.removed_at IS NULL;
 
 -- name: ListClustersWithoutBackups :many
 -- The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
