@@ -144,7 +144,12 @@ func (c *retentionCache) store(ids []string, fetched *retentionFetch) {
 	}
 	for _, id := range ids {
 		delete(c.pending, id)
-		if days, ok := fetched.days[id]; ok && fetched.err == nil {
+		if fetched.err != nil {
+			continue
+		}
+		// An ID the answer leaves out has no workspace, so an outage must not bring its entry back.
+		delete(c.entries, id)
+		if days, ok := fetched.days[id]; ok {
 			c.entries[id] = retentionEntry{days: days, fetchedAt: now}
 		}
 	}

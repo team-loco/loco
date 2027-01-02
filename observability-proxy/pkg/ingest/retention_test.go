@@ -337,3 +337,23 @@ func TestRetentionCacheLookupsUseTheirEntriesWhileOneAsksInAnOutage(t *testing.T
 		asking.Wait()
 	})
 }
+
+func TestRetentionCacheDropsAnEntryTheControlPlaneLeavesOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cache := newRetentionCache(testRetentionTTL, testRetentionRetry)
+		if _, err := cache.lookup(t.Context(), []string{"a"}, (&countingFetch{}).fetch); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(testRetentionTTL)
+		answer := func(err error) fetchRetention {
+			return func(context.Context, []string) (map[string]*ingestv1.Retention, error) { return nil, err }
+		}
+		if got, err := cache.lookup(t.Context(), []string{"a"}, answer(nil)); err != nil || len(got) != 0 {
+			t.Fatalf("lookup of a deleted workspace = %v, %v, want none", got, err)
+		}
+		down := connect.NewError(connect.CodeUnavailable, "down")
+		if got, err := cache.lookup(t.Context(), []string{"a"}, answer(down)); !errors.Is(err, down) {
+			t.Fatalf("lookup of a deleted workspace during an outage = %v, %v, want %v", got, err, down)
+		}
+	})
+}

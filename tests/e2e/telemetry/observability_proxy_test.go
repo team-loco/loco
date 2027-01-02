@@ -34,7 +34,61 @@ const (
 	queryWindow         = time.Hour
 	ingestTokenTimeout  = time.Minute
 	concurrentExports   = 20
+	// proxyCacheTTL is the proxy's default INGEST_PLACEMENT_CACHE_TTL and INGEST_RETENTION_CACHE_TTL.
+	proxyCacheTTL     = 30 * time.Second
+	apiRestartTimeout = 3 * time.Minute
 )
+
+// TestIngestStoresLogsWhileTheAPIIsDown stops the API until the proxy's cached placements and retention are stale. It
+// runs before the parallel tests, which need the API.
+func TestIngestStoresLogsWhileTheAPIIsDown(t *testing.T) {
+	w := p.NewTenant(t)
+	dir := t.TempDir()
+	const app = "e2e-api-outage"
+	platform.WriteLocoFile(t, dir, locofile.File{
+		Partial:  app,
+		Services: map[string]locofile.Service{app: platform.ImageService(p.PublicImage)},
+	})
+	w.MustLoco(t, dir, "deploy", "--yes")
+	token := ingestToken(t)
+	stored := func(ctx context.Context, body string) error {
+		status, rejected := postLogs(t, ctx, w.ID, "", body, "Bearer "+token)
+		if status != http.StatusOK || rejected != 0 {
+			return fmt.Errorf("HTTP %d with %d rejected, want 200 with none", status, rejected)
+		}
+		return nil
+	}
+	platform.Eventually(t, ingestTokenTimeout, "ingest to accept the placed workspace's log",
+		func(ctx context.Context) error { return stored(ctx, "before the outage") })
+	var generation int64
+	if err := p.DB.QueryRow(t.Context(), "SELECT sync_generation FROM clusters WHERE cluster_key = $1", p.ClusterKey).
+		Scan(&generation); err != nil {
+		t.Fatal(err)
+	}
+
+	p.StopAPI()
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), apiRestartTimeout)
+		defer cancel()
+		if err := p.StartAPI(ctx); err != nil {
+			t.Errorf("start the API after the outage: %v", err)
+			return
+		}
+		if err := p.WaitAgentRegistered(ctx, generation); err != nil {
+			t.Error(err)
+		}
+	})
+	time.Sleep(proxyCacheTTL + 5*time.Second)
+	marker := "e2e-api-outage-" + rand.Text()[:8]
+	if err := stored(t.Context(), marker); err != nil {
+		t.Fatalf("log of a placed workspace during the outage: %v", err)
+	}
+	rows, err := p.ClickHouseCount(t.Context(),
+		"SELECT count() FROM otel_logs WHERE WorkspaceId = '"+w.ID+"' AND Body = '"+marker+"'")
+	if err != nil || rows != 1 {
+		t.Fatalf("ClickHouse holds %d rows of the log sent during the outage, %v, want 1", rows, err)
+	}
+}
 
 // TestObservabilityProxy checks the observability reads and the OTLP ingest proxy: health, token
 // authentication, revocation and workspace scope of QueryLogs, its browser CORS answers, and OTLP
