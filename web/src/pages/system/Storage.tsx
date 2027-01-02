@@ -68,7 +68,7 @@ const PROBLEM_OPTIONS = [
 	...PROBLEM_TYPES.map((type) => ({ value: PROBLEMS[type].slug, label: PROBLEMS[type].label })),
 ];
 
-const CLUSTER_COLUMNS = (metricsUnavailable: boolean): DataColumn<ClusterStorage>[] => [
+const CLUSTER_COLUMNS = (metricsUnavailable: boolean, storeAlertPercent: number): DataColumn<ClusterStorage>[] => [
 	{
 		id: "name",
 		header: "Cluster",
@@ -83,7 +83,8 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean): DataColumn<ClusterStorage
 		size: 90,
 		minSize: 80,
 		meta: { align: "end", cellClassName: COUNT_CELL },
-		cell: ({ row: { original: c } }) => formatCount(Number(c.volumeCount)),
+		cell: ({ row: { original: c } }) =>
+			c.volumesEnabled ? formatCount(Number(c.volumeCount)) : <span className="text-fg3">Off</span>,
 	},
 	{
 		id: "volume-size",
@@ -91,7 +92,8 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean): DataColumn<ClusterStorage
 		size: 105,
 		minSize: 100,
 		meta: { align: "end", cellClassName: COUNT_CELL },
-		cell: ({ row: { original: c } }) => formatBinary(Number(c.volumeBytes)),
+		cell: ({ row: { original: c } }) =>
+			c.volumesEnabled ? formatBinary(Number(c.volumeBytes)) : <span className="text-fg3">—</span>,
 	},
 	{
 		id: "backups",
@@ -114,7 +116,9 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean): DataColumn<ClusterStorage
 		size: 180,
 		minSize: 150,
 		meta: { grow: true, hideOnMobile: true },
-		cell: ({ row: { original: c } }) => <ObjectStoreState cluster={c} unavailable={metricsUnavailable} />,
+		cell: ({ row: { original: c } }) => (
+			<ObjectStoreState cluster={c} unavailable={metricsUnavailable} alertPercent={storeAlertPercent} />
+		),
 	},
 	{
 		id: "problems",
@@ -234,7 +238,7 @@ export function SystemStorage() {
 		[storage.clusters],
 	);
 	const clusterTable = useDataTable("system-storage-clusters", {
-		columns: CLUSTER_COLUMNS(storage.metricsUnavailable),
+		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.storeAlertPercent),
 		data: clusters,
 		getRowId: (c) => c.clusterId,
 	});

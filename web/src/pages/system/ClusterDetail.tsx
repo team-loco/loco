@@ -113,7 +113,7 @@ export function SystemClusterDetail() {
 			<Section title="Capacity">
 				<Capacity capacity={cluster.capacity} />
 			</Section>
-			<ClusterStorageSection clusterId={cluster.id} />
+			<ClusterStorageSection clusterId={cluster.id} pools={cluster.volumePools} />
 
 			<ClusterNodes key={cluster.id} clusterId={cluster.id} />
 		</Page>

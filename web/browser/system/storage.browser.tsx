@@ -9,11 +9,12 @@ import {
 	StorageProblemSchema,
 	StorageProblemType,
 } from "@gen/loco/admin/v1/storage_pb";
-import { ClusterAdminService } from "@gen/loco/cluster/v1/cluster_pb";
+import { ClusterAdminService, ClusterSchema, ClusterRole } from "@gen/loco/cluster/v1/cluster_pb";
 import { Route, Routes } from "react-router";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
+import { SystemClusterDetail } from "@/pages/system/ClusterDetail";
 import { SystemOverview } from "@/pages/system/Overview";
 import { SystemStorage } from "@/pages/system/Storage";
 
@@ -68,7 +69,7 @@ function storageApi(problems = [lost, notReady], clusters = [healthy]) {
 	return systemApi()
 		.on(ClusterAdminService, { listClusters: () => ({ clusters: [] }) })
 		.on(StorageAdminService, {
-			listClusterStorage: () => ({ clusters }),
+			listClusterStorage: () => ({ clusters, volumePoolAlertPercent: 80, objectStoreAlertPercent: 80 }),
 			listStorageProblems: () => ({ problems, totalCount: problems.length }),
 		});
 }
@@ -79,6 +80,7 @@ async function setup(api = storageApi(), route = "/system/storage") {
 		<Routes>
 			<Route path="system" element={<SystemOverview />} />
 			<Route path="system/storage" element={<SystemStorage />} />
+			<Route path="system/clusters/:clusterId" element={<SystemClusterDetail />} />
 		</Routes>,
 		{ api, route },
 	);
@@ -167,7 +169,7 @@ test("a full object store shows what it uses and its offline disks", async () =>
 	});
 	await setup(storageApi([], [full]));
 	const row = page.getByRole("table", { name: "Storage by cluster" }).getByRole("row", { name: /us-ca-1/ });
-	await expect.element(row).toMatchTextContent(/9 GiB of 10 GiB used.*2 disks offline/);
+	await expect.element(row).toMatchTextContent(/9 GiB of 10 GiB used.*Nearly full.*2 disks offline/);
 });
 
 test("the overview counts storage problems and links to them", async () => {
@@ -182,4 +184,48 @@ test("the overview says nothing when there is no storage problem", async () => {
 	await expect.poll(() => api.requests(StorageAdminService, "listStorageProblems").length).toBeGreaterThan(0);
 	await expect.element(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 	expect(page.getByRole("link", { name: /storage problem/ }).query()).toBeNull();
+});
+
+const GiB = 1024n ** 3n;
+
+function clusterPageApi(
+	volumePools: { server: string; sizeBytes: bigint; promisedBytes: bigint; usedBytes: bigint }[],
+) {
+	const cluster = create(ClusterSchema, {
+		id: "cluster-1",
+		name: "us-ca-1",
+		region: "us-ca-1",
+		role: ClusterRole.ALL,
+		isActive: true,
+		volumePools: volumePools.map((pool) => ({ ...pool, name: "data/data_thinpool", reserveBytes: 10n * GiB })),
+	});
+	return storageApi().on(ClusterAdminService, { listClusters: () => ({ clusters: [cluster] }) });
+}
+
+test("the cluster page lists each server's pool and says in words which is in trouble", async () => {
+	await setup(
+		clusterPageApi([
+			{ server: "fine", sizeBytes: 100n * GiB, promisedBytes: 50n * GiB, usedBytes: 20n * GiB },
+			{ server: "filled", sizeBytes: 100n * GiB, promisedBytes: 150n * GiB, usedBytes: 85n * GiB },
+			{ server: "unmade", sizeBytes: 0n, promisedBytes: 0n, usedBytes: 0n },
+		]),
+		"/system/clusters/cluster-1",
+	);
+	const pools = page.getByRole("list", { name: "Server pools" });
+	const pool = (server: string) => pools.getByRole("listitem").filter({ hasText: server });
+	await expect.element(pool("fine")).toMatchTextContent(/Size100 GiB.*Used20 GiB.*Reserved10 GiB/);
+	expect(
+		pool("fine")
+			.getByText(/Nearly full|More promised/)
+			.query(),
+	).toBeNull();
+	await expect.element(pool("filled").getByText("Nearly full")).toBeVisible();
+	await expect.element(pool("filled").getByText("More promised than it holds")).toBeVisible();
+	await expect.element(pool("unmade")).toMatchTextContent("The pool hasn’t been made.");
+});
+
+test("a cluster without pools shows its totals and no pool rows", async () => {
+	await setup(clusterPageApi([]), "/system/clusters/cluster-1");
+	await expect.element(page.getByRole("region", { name: "Storage" })).toMatchTextContent("3 volumes");
+	expect(page.getByRole("list", { name: "Server pools" }).query()).toBeNull();
 });

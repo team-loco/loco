@@ -1,3 +1,5 @@
+import type { VolumePool } from "@gen/loco/cluster/v1/cluster_pb";
+
 import { PartialError } from "@/components/design/ErrorState";
 import { Section } from "@/components/design/Page";
 import { Skeleton } from "@/components/design/Skeleton";
@@ -8,9 +10,10 @@ import { storageProblemsPath } from "@/lib/system";
 import { Fact } from "./shared";
 import { Backups, ObjectStoreState, ProblemLink } from "./StorageValues";
 import { useClusterStorage } from "./useStorage";
+import { VolumePools } from "./VolumePools";
 
 /** The volumes, backups and buckets of one cluster. A removed cluster has none. */
-export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
+export function ClusterStorageSection({ clusterId, pools }: { clusterId: string; pools: VolumePool[] }) {
 	const storage = useClusterStorage();
 	const cluster = storage.clusters.find((c) => c.clusterId === clusterId);
 	if (storage.isLoading) {
@@ -54,7 +57,11 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 				</Fact>
 				<Fact label="Buckets">{formatCount(Number(cluster.bucketCount))}</Fact>
 				<Fact label="Object store">
-					<ObjectStoreState cluster={cluster} unavailable={storage.metricsUnavailable} />
+					<ObjectStoreState
+						cluster={cluster}
+						unavailable={storage.metricsUnavailable}
+						alertPercent={storage.storeAlertPercent}
+					/>
 				</Fact>
 				<Fact label="Problems">
 					{cluster.problemCount === 0n ? (
@@ -66,6 +73,7 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 					)}
 				</Fact>
 			</dl>
+			{pools.length > 0 && <VolumePools pools={pools} alertPercent={storage.poolAlertPercent} />}
 		</Section>
 	);
 }

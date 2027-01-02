@@ -178,7 +178,7 @@ with session(repo / "tests/ui/out/system") as browser:
     sections = page.locator("main section[aria-labelledby]").evaluate_all(
         "elements => elements.map(el => el.querySelector('h2')?.firstChild?.textContent).filter(Boolean)"
     )
-    assert sections == ["Details", "Issues", "Capacity", "Nodes"], sections
+    assert sections == ["Details", "Issues", "Capacity", "Storage", "Nodes"], sections
     expect(page.get_by_role("region", name="Issues", exact=True)).to_contain_text(
         "The build controller is not ready."
     )
