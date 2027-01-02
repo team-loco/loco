@@ -10,7 +10,6 @@ import { pointing, type OnPoint } from "./pointing";
 /** How a line is read out, and its kind for the page's styles and tests. */
 function lineText(edge: MapEdge, from: string, to: string) {
 	if (edge.kind === "traffic") return { kind: "traffic", reading: `${from} calls ${to}` };
-	if (edge.kind === "volume") return { kind: "volume", reading: `${from} uses ${to}` };
 	const reading = `${from} reads variables from ${to}`;
 	return edge.unresolved.length > 0
 		? { kind: "unresolved", reading: `${reading}, can’t resolve in ${edge.unresolved.join(" and ")}` }

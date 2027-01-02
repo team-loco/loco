@@ -28,7 +28,7 @@ function pinchOf([one, other]: globalThis.Touch[]) {
 
 /**
  * Zooms on a pinch and on a wheel turned with Ctrl or Cmd, and moves a box a finger held. Every other wheel and
- * swipe stays the browser's, which scrolls the map and then the page.
+ * swipe stays the browser's, which scrolls the map and then the page. Without `zoomBy`, so do those two.
  */
 export function useMapGestures(
 	ref: RefObject<HTMLElement | null>,
@@ -37,11 +37,14 @@ export function useMapGestures(
 		grab,
 	}: {
 		/** Zooms by a factor, with what was at `from` on screen at `to`. */
-		zoomBy: (factor: number, from: Point, to: Point) => void;
+		zoomBy?: (factor: number, from: Point, to: Point) => void;
 		grab: Grab;
 	},
 ) {
-	const onZoom = useEffectEvent(zoomBy);
+	const zooms = zoomBy !== undefined;
+	const onZoom = useEffectEvent((factor: number, from: Point, to: Point) => {
+		zoomBy?.(factor, from, to);
+	});
 	const onGrab = useEffectEvent(grab);
 	useEffect(() => {
 		const element = ref.current!;
@@ -67,7 +70,7 @@ export function useMapGestures(
 		element.addEventListener(
 			"wheel",
 			(event) => {
-				if (!event.ctrlKey && !event.metaKey) return;
+				if (!zooms || (!event.ctrlKey && !event.metaKey)) return;
 				event.preventDefault();
 				const turned = -event.deltaY * (event.ctrlKey ? PINCH_RATE : WHEEL_RATE);
 				const at = pointOf(event);
@@ -85,7 +88,7 @@ export function useMapGestures(
 				target?.addEventListener("touchcancel", cancel, { signal });
 				if (touch?.kind === "dragging") return;
 				finish(false);
-				if (fingers.length === 2) touch = { kind: "pinching", ...pinchOf(fingers) };
+				if (fingers.length === 2 && zooms) touch = { kind: "pinching", ...pinchOf(fingers) };
 				if (fingers.length !== 1 || !(target instanceof Element)) return;
 				const { clientX, clientY } = fingers[0]!;
 				const from = { x: clientX, y: clientY };
@@ -138,5 +141,5 @@ export function useMapGestures(
 			clearTimeout(hold);
 			finish(false);
 		};
-	}, [ref]);
+	}, [ref, zooms]);
 }

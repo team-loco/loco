@@ -15,7 +15,7 @@ import { configuredJob } from "@/lib/job";
 import { msToTimestamp } from "@/lib/time";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 
-import { buildGraph } from "./graph";
+import { buildGraph, spareVolumes } from "./graph";
 
 /** The environment a map shows. */
 export type MapScope = Pick<DashboardScope, "orgId" | "workspaceId" | "environmentId" | "envSlug">;
@@ -80,21 +80,26 @@ export function useServiceMap(
 ) {
 	const grants = useMyScopes().resourceGrants(orgId, workspaceId);
 	const readsReferences = grants === "workspace";
-	const all = usePollingWorkspaceResources(workspaceId, limit === undefined);
 	// A page holds every resource that could be drawn once the hidden ones are left off.
 	const pageSize = (limit ?? 0) + (hidden.length > 0 ? HIDDEN_MAX : 0);
 	const first = useQuery(
 		listWorkspaceResources,
-		{ workspaceId, pageSize, includeTotalCount: true },
+		{ workspaceId, pageSize, includeTotalCount: true, includeFacets: true },
 		{ enabled: limit !== undefined, refetchInterval: (q) => resourcesPollMs(q.state.data?.resources) },
 	);
-	const listed = limit === undefined ? all : first;
-	const read = limit === undefined ? 0 : (first.data?.totalCount ?? 0);
-	const shown = first.data?.resources.filter((r) => !hidden.includes(r.id)).length ?? 0;
+	// Volumes are not boxes, so they count against neither the limit nor what a page must hold.
+	const volumeCount = first.data?.facets?.types.find((one) => one.type === ResourceType.VOLUME)?.count ?? 0;
+	const listedCount = first.data?.totalCount ?? 0;
+	const read = limit === undefined ? 0 : listedCount - volumeCount;
+	const crowded = limit !== undefined && listedCount > pageSize && read <= pageSize;
+	const all = usePollingWorkspaceResources(workspaceId, limit === undefined || crowded);
+	const listed = limit === undefined || crowded ? all : first;
+	const shown =
+		listed.data?.resources.filter((r) => r.type !== ResourceType.VOLUME && !hidden.includes(r.id)).length ?? 0;
 	// Past one page the hidden ones cannot be counted out, so the whole count stands.
 	const total = read > pageSize ? read : shown;
 	const tooMany = limit !== undefined && total > limit;
-	const small = limit === undefined || (first.data !== undefined && !tooMany);
+	const small = limit === undefined || (listed.data !== undefined && !tooMany);
 	const outputs = useQuery(
 		listResourceOutputs,
 		{ environmentId, referencesOnly: true },
@@ -118,6 +123,9 @@ export function useServiceMap(
 	const linesHidden = grants !== undefined && !readsReferences;
 	return {
 		graph,
+		/** The environment's volumes, docked or not, and those of them on the shelf. */
+		volumes: unbuilt ? [] : resources.filter((r) => r.type === ResourceType.VOLUME),
+		spare: unbuilt ? [] : spareVolumes(resources, environmentId),
 		total: tooMany ? total : undefined,
 		linesHidden,
 		linesUnknown: linesHidden || failed,

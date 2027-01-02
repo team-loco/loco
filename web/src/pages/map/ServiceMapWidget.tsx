@@ -1,4 +1,5 @@
 import type { DashboardWidget, ServiceMapWidget as MapSettings } from "@gen/loco/user/v1/preferences_pb";
+import { pluralize } from "@/lib/format";
 import { ArrowRightIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, ChevronUpIcon } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -22,7 +23,7 @@ import { shrink } from "./arrange";
 import { NO_BOXES, positionsOf } from "./boxes";
 import { createDetailsHandle } from "./details-handle";
 import { PILL_SIZE, fitZoom, type MapLayout } from "./geometry";
-import { boxNames, publicIds, withIcons, type Graph, trafficWithVolumes } from "./graph";
+import { boxNames, publicIds, withIcons, type Graph } from "./graph";
 import { arrangedMap, drawnMap } from "./lines";
 import { LineToggle } from "./LineToggle";
 import { MapCanvas } from "./MapCanvas";
@@ -114,7 +115,7 @@ function WidgetBody({
 	kind: LineKind;
 	showVariables: () => void;
 }) {
-	const { graph, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
+	const { graph, volumes, total, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(
 		scope,
 		LIMIT,
 		hidden,
@@ -147,6 +148,8 @@ function WidgetBody({
 			</div>
 		);
 	if (total !== undefined) return <EmptyState title={`${formatTotal(total)} resources`} />;
+	if (graph?.nodes.length === 0 && volumes.length > 0)
+		return <EmptyState title={pluralize(volumes.length, "volume")} />;
 	if (graph?.nodes.length === 0)
 		return (
 			<EmptyState
@@ -179,15 +182,14 @@ function WidgetBody({
 		references: { error: referencesError, retry: refetch },
 		trafficLines: { error: trafficError, retry: refetchTraffic },
 	});
-	const lines = trafficWithVolumes(graph.edges, called);
 	const drawn = drawnMap({
 		resting: layout,
 		held: null,
 		references: graph.edges,
-		traffic: lines,
+		traffic: called,
 		kind,
 	});
-	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: lines };
+	const shown: Graph = kind === "variables" ? graph : { nodes: graph.nodes, edges: called };
 	const read = kind === "variables" ? !linesUnknown : traffic?.state === "read";
 	return (
 		<div ref={seen} className="flex h-full flex-col">

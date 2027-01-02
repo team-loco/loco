@@ -1,5 +1,6 @@
 import { create } from "@bufbuild/protobuf";
 import {
+	AttachedVolumeSchema,
 	RegionTargetSchema,
 	ResourceOutputsSchema,
 	ResourceSchema,
@@ -8,7 +9,7 @@ import {
 } from "@gen/loco/resource/v1/resource_pb";
 import { describe, expect, test } from "bun:test";
 
-import { buildGraph, matchesFilter, unresolvedRegions } from "./graph";
+import { buildGraph, matchesFilter, spareVolumes, unresolvedRegions } from "./graph";
 import { nodeStatus } from "./node-kind";
 
 const service = (slug: string, regions: string[], environmentId = "env-1") =>
@@ -55,23 +56,46 @@ describe("buildGraph", () => {
 		references: [{ variable: "API_URL", key: "PRIVATE_URL" }],
 	});
 
-	test("draws a line from a service to the volume it uses, whether references are read or not", () => {
-		const volume = create(ResourceSchema, {
-			id: "id-pgdata",
-			slug: "pgdata",
-			name: "pgdata",
+	const volume = (name: string, holder?: string) =>
+		create(ResourceSchema, {
+			id: `id-${name}`,
+			slug: name,
+			name,
 			type: ResourceType.VOLUME,
 			environments: [
 				{
 					environmentId: "env-1",
 					spec: { spec: { case: "volume", value: { region: "us", sizeGib: 10 } } },
-					volume: { usedBy: { resourceId: "id-web" } },
+					volume: holder === undefined ? {} : { usedBy: { resourceId: holder } },
 				},
 			],
 		});
-		const graph = buildGraph([service("web", ["us"]), volume], [], "env-1");
-		expect(graph.edges).toEqual([{ kind: "volume", from: "id-web", to: "id-pgdata" }]);
-		expect(graph.nodes.find((n) => n.id === "id-pgdata")?.regions).toEqual(["us"]);
+	const mounting = (slug: string, mounted: string) => {
+		const resource = service(slug, ["us"]);
+		resource.environments[0]!.attachedVolume = create(AttachedVolumeSchema, {
+			volumeId: `id-${mounted}`,
+			volumeName: mounted,
+		});
+		return resource;
+	};
+
+	test("docks an attached volume under its service and gives it no box", () => {
+		const graph = buildGraph([mounting("web", "pgdata"), volume("pgdata", "id-web")], [], "env-1");
+		expect(graph.nodes.map((n) => [n.id, n.volume?.volumeName])).toEqual([["id-web", "pgdata"]]);
+		expect(graph.edges).toEqual([]);
+	});
+
+	test("shelves the volumes nothing has attached, by name", () => {
+		const resources = [
+			mounting("web", "docked"),
+			volume("docked", "id-web"),
+			volume("held-elsewhere", "id-unlisted"),
+			volume("scratch-10"),
+			volume("scratch-2"),
+			// Detached from web, whose older version still runs with it.
+			volume("old", "id-web"),
+		];
+		expect(spareVolumes(resources, "env-1").map((r) => r.name)).toEqual(["old", "scratch-2", "scratch-10"]);
 	});
 
 	test("draws a line from the caller to what it reads", () => {

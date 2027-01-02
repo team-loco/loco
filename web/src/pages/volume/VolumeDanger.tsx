@@ -45,30 +45,34 @@ function Detach({ user, env, onDone }: { user: VolumeUser; env: Environment; onD
 	return <PartialError title={`Couldn’t load ${user.resourceName}`} error={error} onRetry={query.refetch} />;
 }
 
+/** Detaching the volume from a service or job, read with its run settings. */
+export function useDetach(resource: Resource, env: Environment, onDone: () => Promise<void>) {
+	const attach = useAttachVolume(resource, env.id);
+	const description =
+		resource.type === ResourceType.JOB
+			? "Its runs no longer see the volume. The volume and its data are kept."
+			: `${resource.name} redeploys without the volume, so a database would start empty. The volume and its data are kept.`;
+	/** Resolves to whether it detached. */
+	const detach = async () => {
+		if (!(await attach.save(null))) return false;
+		toast.success(`Detached from ${resource.name}`);
+		await onDone();
+		return true;
+	};
+	return { attach, label: `Detach from ${resource.name}`, description, detach };
+}
+
 function DetachFrom({ resource, env, onDone }: { resource: Resource; env: Environment; onDone: () => Promise<void> }) {
 	const { activeOrgId } = useOrgWorkspace();
 	const { holds } = useMyScopes();
-	const attach = useAttachVolume(resource, env.id);
+	const { attach, label, description, detach } = useDetach(resource, env, onDone);
 	const [confirming, setConfirming] = useState(false);
-	const label = `Detach from ${resource.name}`;
 	const writes = activeOrgId !== null && holds(activeOrgId, resource.workspaceId, Scope.WRITE, resource.id);
 	let blocked: string | null = null;
 	if (!writes) blocked = NEEDS_WRITE;
 	else if (resource.partial !== undefined)
 		blocked = `loco.yaml manages ${resource.name}. Detach the volume in the file.`;
 	else if (attach.pending) blocked = "Detaching";
-	const description =
-		resource.type === ResourceType.JOB
-			? "Its runs no longer see the volume. The volume and its data are kept."
-			: `${resource.name} redeploys without the volume, so a database would start empty. The volume and its data are kept.`;
-
-	const detach = async () => {
-		setConfirming(false);
-		if (!(await attach.save(null))) return;
-		toast.success(`Detached from ${resource.name}`);
-		await onDone();
-	};
-
 	return (
 		<>
 			<DangerZone
@@ -87,7 +91,10 @@ function DetachFrom({ resource, env, onDone }: { resource: Resource; env: Enviro
 				description={description}
 				confirmLabel={label}
 				confirmVariant="destructive"
-				onConfirm={() => void detach()}
+				onConfirm={() => {
+					setConfirming(false);
+					void detach();
+				}}
 				onClose={() => {
 					setConfirming(false);
 				}}

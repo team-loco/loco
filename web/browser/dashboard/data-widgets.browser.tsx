@@ -3,7 +3,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { DeploymentService, DeploymentStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import { LogLevel, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
-import { ResourceService } from "@gen/loco/resource/v1/resource_pb";
+import { ResourceSchema, ResourceService, ResourceType, type Resource } from "@gen/loco/resource/v1/resource_pb";
 import {
 	DashboardWidgetSchema,
 	LatencyPercentile,
@@ -391,6 +391,36 @@ test("a service map below the fold reads no traffic until it is scrolled to", as
 	expect(reads()).toBe(0);
 	section("Service map").element().scrollIntoView();
 	await expect.poll(reads).toBe(1);
+});
+
+/** A map widget over a workspace listing these resources, a page at a time. */
+async function openMap(listed: Resource[]) {
+	const layout = [widget("m", { case: "serviceMap", value: {} }, 24)];
+	const volumes = listed.filter((r) => r.type === ResourceType.VOLUME).length;
+	const fake = api(layout).on(ResourceService, {
+		listWorkspaceResources: (request) => ({
+			resources: listed.slice(0, request.pageSize),
+			totalCount: listed.length,
+			facets: request.includeFacets ? { types: [{ type: ResourceType.VOLUME, count: volumes }] } : undefined,
+		}),
+	});
+	await open(layout, fake);
+	return section("Service map");
+}
+
+const listedAs = (type: ResourceType, name: string) =>
+	create(ResourceSchema, { id: `res-${name}`, workspaceId: "wks-1", slug: name, name, type });
+const disks = (count: number) =>
+	Array.from({ length: count }, (_, i) => listedAs(ResourceType.VOLUME, `disk-${i.toString()}`));
+
+test("the service map of an environment with only volumes says how many", async () => {
+	const map = await openMap(disks(2));
+	await expect.element(map.getByText("2 volumes")).toBeVisible();
+});
+
+test("volumes do not count toward the resources the service map widget draws", async () => {
+	const map = await openMap([...disks(40), listedAs(ResourceType.SERVICE, "shop")]);
+	await expect.element(map.getByRole("region", { name: "Map" })).toMatchTextContent("shop");
 });
 
 const tileReads = (fake: ReturnType<typeof api>) => metrics(fake).filter((r) => r.params!.aggregation === "p95");

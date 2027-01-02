@@ -30,7 +30,7 @@ The volume is deleted when the service leaves the file. To keep it then, declare
 
 `path` is the folder where the container sees the volume's files. `user` is the numeric user and group the container runs as, which also own the files; without it the container runs as the image's user.
 
-Or set up a volume without a file. In the dashboard, open the settings of a service or job, choose **Add volume** under **Volume**, and save: this creates a new volume or attaches a free one. The page of a free volume also has **Attach to a resource**. The CLI creates a volume on its own:
+Or set up a volume without a file. In the dashboard, open the settings of a service or job, choose **Add volume** under **Volume**, and save: this creates a new volume or attaches a free one. The page of a free volume also has **Attach to a resource**, and the service map takes a volume dragged onto a service. The CLI creates a volume on its own:
 
 ```sh
 loco volume create pgdata --region us-ca-1 --size 10Gi --env production
