@@ -247,15 +247,44 @@ test("a half hour of the activity chart narrows the table and its counts to that
 test("Enter picks the half hour the arrow keys point at", async () => {
 	const api = dashboardApi().on(DeploymentService, {
 		listDeployments: () => ({ deployments: rollout }),
-		queryDeploymentBuckets: () => ({ buckets: [{ index: 0, deploymentCount: 3 }] }),
+		queryDeploymentBuckets: () => ({
+			buckets: [{ index: 0, deploymentCount: 3, statusCounts: [{ status: DeploymentStatus.RUNNING, count: 3 }] }],
+		}),
 	});
 	await setup("dashboard", desktop, api);
 	const chart = page.getByRole("group", { name: "Deployments per half hour" });
 	await expect.poll(() => chart.element().querySelector("svg[tabindex]")).not.toBeNull();
 	chart.element().querySelector<SVGElement>("svg[tabindex]")!.focus();
-	await expect.element(chart).toMatchTextContent("Other3");
+	await expect.element(chart).toMatchTextContent("Running3");
 	await userEvent.keyboard("{Enter}");
 	await expect.element(deployments().getByRole("button", { name: /^Show the whole day/ })).toBeVisible();
+});
+
+test("the activity chart names the deployments of a half hour by status", async () => {
+	const statusCounts = [
+		DeploymentStatus.BUILDING,
+		DeploymentStatus.DEPLOYING,
+		DeploymentStatus.RUNNING,
+		DeploymentStatus.FAILED,
+		DeploymentStatus.CANCELED,
+		DeploymentStatus.SUPERSEDED,
+		DeploymentStatus.DEGRADED,
+	].map((status) => ({ status, count: 1 }));
+	const api = dashboardApi().on(DeploymentService, {
+		listDeployments: () => ({ deployments: rollout }),
+		queryDeploymentBuckets: () => ({ buckets: [{ index: 0, deploymentCount: 7, statusCounts }] }),
+	});
+	await setup("dashboard", desktop, api);
+	const chart = page.getByRole("group", { name: "Deployments per half hour" });
+	await expect.poll(() => chart.element().querySelector("svg[tabindex]")).not.toBeNull();
+	chart.element().scrollIntoView();
+	chart.element().querySelector<SVGElement>("svg[tabindex]")!.focus({ preventScroll: true });
+	await expect.element(chart).toMatchTextContent("Failed2In progress2Running1Completed1Canceled1");
+	// The tooltip's last line reaches over the table below, which must not paint over it.
+	const tooltip = chart.element().querySelector<HTMLElement>(".recharts-tooltip-wrapper")!;
+	tooltip.style.pointerEvents = "auto";
+	const last = chart.getByText("Canceled1").element().getBoundingClientRect();
+	expect(tooltip.contains(document.elementFromPoint(last.x + last.width / 2, last.y + last.height / 2))).toBe(true);
 });
 
 test("error events show the environment's last day and open in Events", async () => {

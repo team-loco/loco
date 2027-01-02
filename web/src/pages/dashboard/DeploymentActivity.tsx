@@ -4,14 +4,9 @@ import { ChartContainer, ChartTooltip } from "@/components/design/Chart";
 import { formatHourMinute, type TimePreferences } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 
-import { type ActivityBar, HALF_HOUR_MS, barHeights } from "./deployment-rows";
+import { type ActivityBar, DEPLOYMENT_STATES, HALF_HOUR_MS, barHeight } from "./deployment-rows";
 
 const PLOT_HEIGHT = 56;
-const SERIES = [
-	{ key: "failed", label: "Failed", color: "var(--err)" },
-	{ key: "progress", label: "In progress", color: "var(--info)" },
-	{ key: "rest", label: "Other", color: "var(--fg4)" },
-] as const;
 
 export function halfHourLabel(startMs: number, pref: TimePreferences): string {
 	return `${formatHourMinute(startMs, pref)}–${formatHourMinute(startMs + HALF_HOUR_MS, pref)}`;
@@ -28,7 +23,7 @@ function ActivityTooltip({
 }) {
 	const bar = payload?.[0]?.payload;
 	if (active !== true || bar === undefined) return null;
-	const present = SERIES.filter((s) => bar[s.key] > 0);
+	const present = DEPLOYMENT_STATES.filter((s) => bar.counts.has(s.value));
 	return (
 		<div
 			data-bar-start={bar.startMs}
@@ -37,10 +32,10 @@ function ActivityTooltip({
 			<span className="font-mono text-fg3">{halfHourLabel(bar.startMs, pref)}</span>
 			{present.length === 0 && <span className="text-fg2">No deployments</span>}
 			{present.map((s) => (
-				<span key={s.key} className="flex items-center gap-1.5">
+				<span key={s.value} className="flex items-center gap-1.5">
 					<i aria-hidden className="size-2.5 rounded-[2px]" style={{ backgroundColor: s.color }} />
 					{s.label}
-					<span className="ml-auto pl-3 font-mono">{bar[s.key]}</span>
+					<span className="ml-auto pl-3 font-mono">{bar.counts.get(s.value)}</span>
 				</span>
 			))}
 		</div>
@@ -62,7 +57,7 @@ export function DeploymentActivity({
 	const pick = (bar: ActivityBar | undefined) => {
 		if (bar === undefined) return;
 		if (bar.startMs === selected) onSelect(null);
-		else if (bar.failed + bar.progress + bar.rest > 0) onSelect(bar.startMs);
+		else if (bar.counts.size > 0) onSelect(bar.startMs);
 	};
 	return (
 		<div className="px-3 pt-3">
@@ -90,15 +85,16 @@ export function DeploymentActivity({
 					<XAxis dataKey="startMs" hide />
 					<YAxis hide domain={[0, "dataMax"]} />
 					{selected !== null && <ReferenceArea x1={selected} x2={selected} fill="var(--fg)" fillOpacity={0.09} />}
-					<ChartTooltip content={<ActivityTooltip pref={pref} />} />
+					{/* Above the table's pinned header, which the tooltip hangs over. */}
+					<ChartTooltip content={<ActivityTooltip pref={pref} />} wrapperStyle={{ zIndex: 10 }} />
 					{/* The first bar is the bottom of the stack. */}
-					{SERIES.toReversed().map((s) => (
+					{DEPLOYMENT_STATES.toReversed().map((s) => (
 						<Bar
-							key={s.key}
-							dataKey={(bar: ActivityBar) => barHeights(bar)[s.key]}
+							key={s.value}
+							dataKey={(bar: ActivityBar) => barHeight(bar, s.value)}
 							stackId="deployments"
 							fill={s.color}
-							minPointSize={(_, index) => ((bars[index]?.[s.key] ?? 0) > 0 ? 2 : 0)}
+							minPointSize={(_, index) => (bars[index]?.counts.has(s.value) === true ? 2 : 0)}
 							isAnimationActive={false}
 						/>
 					))}

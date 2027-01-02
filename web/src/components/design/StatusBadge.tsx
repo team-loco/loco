@@ -83,6 +83,20 @@ const TONE_CLASS: Record<Tone, string> = {
 	done: "[--tn:var(--fg)] bg-foreground/7 text-fg2 shadow-[inset_0_0_0_1px_color-mix(in_oklch,var(--ok)_35%,var(--line2))]",
 };
 
+const TONE_COLOR: Record<Tone, string> = {
+	ok: "var(--ok)",
+	info: "var(--info)",
+	warn: "var(--warn)",
+	err: "var(--err)",
+	neutral: "var(--fg4)",
+	done: "color-mix(in oklab, var(--ok) 35%, var(--fg4))",
+};
+
+/** The solid colour of a status outside its badge, such as a chart bar. */
+export function statusColor(glyph: Glyph): string {
+	return TONE_COLOR[TONE[glyph]];
+}
+
 /** A badge with a `reason` takes keyboard focus and shows the reason on hover and focus. */
 export function StatusBadge({
 	glyph,
