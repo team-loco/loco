@@ -96,7 +96,10 @@ func failApplyUntilFailed(t *testing.T, f *deployFixture, attempts, delay int32)
 	t.Helper()
 	placement := f.workerPlacement(t)
 	sent := 0
-	session := newSyncSession(f.agentServer(), f.clusterID, func(_ *agentv1.SyncResponse) error { sent++; return nil })
+	session := newSyncSession(f.agentServer(), f.clusterID, skipAnswers(func(_ *agentv1.SyncResponse) error {
+		sent++
+		return nil
+	}))
 	wantResends(t, session, &sent, 1)
 	failure := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_Applied{Applied: &agentv1.Applied{
 		PlacementId: placement.ID.String(),

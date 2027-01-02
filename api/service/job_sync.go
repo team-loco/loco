@@ -45,6 +45,9 @@ func (ss *syncSession) applyJobMissed(ctx context.Context, report *agentv1.JobMi
 		slog.WarnContext(ctx, "ignoring an invalid job missed report", "cluster_id", ss.clusterID, "error", err)
 		return nil, nil
 	}
+	if job := ss.unsavedBlocker(report); job != "" {
+		return nil, fmt.Errorf("job run %s, which blocked a missed tick, is not saved yet", job)
+	}
 	if err := ss.server.recordJobMissed(ctx, ss.clusterID, ss.generation, report); err != nil {
 		return nil, err
 	}
@@ -53,6 +56,23 @@ func (ss *syncSession) applyJobMissed(ctx context.Context, report *agentv1.JobMi
 		PlacementNamespace: report.GetPlacementNamespace(), PlacementName: report.GetPlacementName(),
 	}}}
 	return func(context.Context) error { return ss.sendFn(ack) }, nil
+}
+
+// unsavedBlocker returns the Job of an unsaved run that blocked one of the report's ticks, or nothing. A missed
+// tick links to the run that blocked it only when that run is saved first.
+func (ss *syncSession) unsavedBlocker(report *agentv1.JobMissedReport) string {
+	for _, msg := range ss.unsaved {
+		run := msg.GetJobRun()
+		if run == nil || run.GetPlacementId() != report.GetPlacementId() {
+			continue
+		}
+		for _, tick := range report.GetTicks() {
+			if tick.GetBlockedByJobName() == run.GetJobName() {
+				return run.GetJobName()
+			}
+		}
+	}
+	return ""
 }
 
 // recordJobHeldDeployments records the deployments the inventory's job placements still run Jobs of.

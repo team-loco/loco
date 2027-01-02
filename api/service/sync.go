@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,9 @@ var errUnsavableReport = errors.New("the report cannot be saved")
 
 // syncReportQueue is how many agent reports one sync stream queues; a full queue pauses reading the stream.
 const syncReportQueue = 1024
+
+// heartbeatAckInterval is the shortest time between two HeartbeatAcks on one stream.
+const heartbeatAckInterval = time.Second
 
 type syncStream = agentv1connect.AgentServiceSyncServerStream
 
@@ -132,6 +136,10 @@ func (s *AgentServer) Sync(ctx context.Context, stream syncStream) (result error
 			dirty = true
 		case <-retryDue:
 			dirty = true
+		case <-session.handled:
+			if err := session.acknowledgeHandled(); err != nil {
+				return err
+			}
 		case <-session.settledReady:
 			if err := session.settle(ctx); err != nil {
 				return err
@@ -214,6 +222,13 @@ type syncSession struct {
 	capabilities chan *agentv1.Heartbeat
 	// inventory is owned by the report worker and discarded when this stream ends.
 	inventory *agentv1.Inventory
+	// unsaved holds the newest report about each subject that the API failed to save, by reportSubject.
+	// The report worker owns it.
+	unsaved map[string]*agentv1.SyncRequest
+	// handled signals the main sync loop that a message from the agent was handled.
+	handled chan struct{}
+	// acknowledged is when the main sync loop last sent a HeartbeatAck.
+	acknowledged time.Time
 }
 
 // settleFunc runs on the main sync loop, which owns the session's state and the stream's sends.
@@ -234,7 +249,31 @@ func newSyncSession(
 		settledReady: make(chan struct{}, 1),
 		capabilities: make(chan *agentv1.Heartbeat, 1),
 		finishing:    make(map[uuid.UUID]struct{}),
+		unsaved:      make(map[string]*agentv1.SyncRequest),
+		handled:      make(chan struct{}, 1),
 	}
+}
+
+// markHandled records progress on what the agent sent. Work the API started does not count: it goes on
+// while nothing from the agent arrives.
+func (ss *syncSession) markHandled() {
+	select {
+	case ss.handled <- struct{}{}:
+	default:
+	}
+}
+
+// acknowledgeHandled tells the agent that the API handles its messages. Only the main sync loop calls it.
+func (ss *syncSession) acknowledgeHandled() error {
+	if time.Since(ss.acknowledged) < heartbeatAckInterval {
+		return nil
+	}
+	ss.acknowledged = time.Now()
+	ack := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_HeartbeatAck{HeartbeatAck: &agentv1.HeartbeatAck{}}}
+	if err := ss.sendFn(ack); err != nil {
+		return fmt.Errorf("send heartbeat ack: %w", err)
+	}
+	return nil
 }
 
 // applyReports applies queued reports and the newest capabilities one at a time until ctx ends.
@@ -249,7 +288,21 @@ func (ss *syncSession) applyReports(ctx context.Context) {
 			}
 			apply(ctx)
 		case heartbeat := <-ss.capabilities:
-			ss.server.recordClusterReport(ctx, ss.clusterID, ss.generation, heartbeat)
+			ss.applyHeartbeat(ctx, heartbeat)
+		}
+	}
+}
+
+// applyHeartbeat stores the heartbeat's capabilities, then tries the reports the API failed to save again.
+func (ss *syncSession) applyHeartbeat(ctx context.Context, heartbeat *agentv1.Heartbeat) {
+	ss.server.recordClusterReport(ctx, ss.clusterID, ss.generation, heartbeat)
+	ss.markHandled()
+	// The map's random order gives every report its turn when new reports cut a pass short.
+	for _, msg := range slices.Collect(maps.Values(ss.unsaved)) {
+		ss.applyReport(ctx, func(ctx context.Context) (settleFunc, error) { return ss.save(ctx, msg) })
+		ss.markHandled()
+		if len(ss.reports) > 0 || ctx.Err() != nil {
+			return
 		}
 	}
 }
@@ -261,19 +314,27 @@ func (ss *syncSession) queueReport(
 	ctx context.Context,
 	apply func(context.Context) (settleFunc, error),
 ) error {
-	report := func(ctx context.Context) {
-		settle, err := apply(ctx)
-		if err != nil {
-			settle = func(context.Context) error { return err }
-		}
-		ss.addSettled(settle)
-	}
 	select {
-	case ss.reports <- report:
+	case ss.reports <- func(ctx context.Context) { ss.applyReport(ctx, apply) }:
 		return nil
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// applyReport runs apply and queues what it settles. An error ends the stream.
+func (ss *syncSession) applyReport(ctx context.Context, apply func(context.Context) (settleFunc, error)) {
+	settle, err := apply(ctx)
+	if err != nil {
+		settle = func(context.Context) error { return err }
+	}
+	ss.addSettled(settle)
+}
+
+// endsStream reports whether a failed write leaves the stream no use: a newer stream took over, the cluster
+// was removed, or the stream is ending.
+func endsStream(ctx context.Context, err error) bool {
+	return errors.Is(err, errSyncSuperseded) || errors.Is(err, ErrClusterRemoved) || ctx.Err() != nil
 }
 
 func (ss *syncSession) addSettled(settle settleFunc) {
@@ -353,6 +414,14 @@ func (ss *syncSession) sendPlacements(ctx context.Context, ids []uuid.UUID) erro
 	for _, placement := range placements {
 		if sendErr := ss.send(ctx, secrets, placement); sendErr != nil {
 			return sendErr
+		}
+		// Placements whose secrets cannot be read send nothing, and each can wait for the key provider's timeout.
+		select {
+		case <-ss.handled:
+			if ackErr := ss.acknowledgeHandled(); ackErr != nil {
+				return ackErr
+			}
+		default:
 		}
 	}
 	return nil
@@ -454,7 +523,8 @@ func (ss *syncSession) send(ctx context.Context, secrets *secretSnapshot, listed
 	return nil
 }
 
-// reject queues the error as the placement's apply error and counts the placement sent until it settles.
+// reject queues the error as the placement's apply error and counts the placement sent until it settles. An
+// error the API fails to save leaves the placement unsent, for the next poll to reject again.
 func (ss *syncSession) reject(ctx context.Context, placement genDb.Placement, err error) error {
 	ss.sent[placement.ID] = placement.DesiredRevision
 	applied := &agentv1.Applied{
@@ -463,8 +533,13 @@ func (ss *syncSession) reject(ctx context.Context, placement genDb.Placement, er
 		Error:       err.Error(),
 	}
 	return ss.queueReport(ctx, func(ctx context.Context) (settleFunc, error) {
-		if err := ss.server.recordApplyError(ctx, ss.clusterID, ss.generation, placement.ID, applied); err != nil {
+		err := ss.server.recordApplyError(ctx, ss.clusterID, ss.generation, placement.ID, applied)
+		if err != nil && endsStream(ctx, err) {
 			return nil, err
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "failed to save why a placement was not sent",
+				"cluster_id", ss.clusterID, "error", err)
 		}
 		return ss.retryUnsent(placement.ID, placement.DesiredRevision), nil
 	})
@@ -547,8 +622,7 @@ func removeNULs(msg protoreflect.Message) {
 	})
 }
 
-// handle records a heartbeat at once and queues every other report. A report the API fails to save
-// ends the stream, and the agent sends it again on its next one; an unsavable report is dropped.
+// handle records a heartbeat at once and queues every other report.
 func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) error {
 	removeNULs(msg.ProtoReflect())
 	if heartbeat := msg.GetHeartbeat(); heartbeat != nil {
@@ -556,16 +630,53 @@ func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) err
 		return nil
 	}
 	return ss.queueReport(ctx, func(ctx context.Context) (settleFunc, error) {
-		ctx, span := ss.server.requestSpan(ctx, ss.clusterID, msg)
-		settle, err := ss.apply(ctx, msg)
-		tracespan.End(span, err)
-		if errors.Is(err, errUnsavableReport) {
-			slog.ErrorContext(ctx, "dropping an agent report that cannot be saved",
-				"cluster_id", ss.clusterID, "error", err)
-			return nil, nil
-		}
-		return settle, err
+		defer ss.markHandled()
+		return ss.save(ctx, msg)
 	})
+}
+
+// save applies a report. One about a single subject that the API fails to save is tried again after each
+// heartbeat until it is saved or a newer one about that subject arrives. An unsavable report is dropped. An
+// inventory the API fails to save ends the stream, and the agent sends a new one on its next stream.
+func (ss *syncSession) save(ctx context.Context, msg *agentv1.SyncRequest) (settleFunc, error) {
+	subject := reportSubject(msg)
+	delete(ss.unsaved, subject)
+	ctx, span := ss.server.requestSpan(ctx, ss.clusterID, msg)
+	settle, err := ss.apply(ctx, msg)
+	tracespan.End(span, err)
+	if err == nil {
+		return settle, nil
+	}
+	if subject == "" || endsStream(ctx, err) {
+		return nil, err
+	}
+	if errors.Is(err, errUnsavableReport) {
+		slog.ErrorContext(ctx, "dropping an agent report that cannot be saved",
+			"cluster_id", ss.clusterID, "error", err)
+		return nil, nil
+	}
+	slog.ErrorContext(ctx, "failed to save an agent report", "cluster_id", ss.clusterID, "error", err)
+	ss.unsaved[subject] = msg
+	return nil, nil
+}
+
+// reportSubject names the placement, build or job run a report is about. An inventory is about the whole
+// cluster and has none.
+func reportSubject(msg *agentv1.SyncRequest) string {
+	switch m := msg.GetMessage().(type) {
+	case *agentv1.SyncRequest_Status:
+		return "status/" + m.Status.GetPlacementId()
+	case *agentv1.SyncRequest_Applied:
+		return "applied/" + m.Applied.GetPlacementId()
+	case *agentv1.SyncRequest_BuildStatus:
+		return "build/" + m.BuildStatus.GetBuildId()
+	case *agentv1.SyncRequest_JobRun:
+		return "job run/" + m.JobRun.GetJobUid()
+	case *agentv1.SyncRequest_JobMissed:
+		return "job missed/" + m.JobMissed.GetPlacementId()
+	default:
+		return ""
+	}
 }
 
 // recordHeartbeat records a valid heartbeat's liveness and hands its capabilities to the worker without waiting.

@@ -27,7 +27,7 @@ func applyQueuedReports(ctx context.Context, session *syncSession) error {
 		case apply := <-session.reports:
 			apply(ctx)
 		case heartbeat := <-session.capabilities:
-			session.server.recordClusterReport(ctx, session.clusterID, session.generation, heartbeat)
+			session.applyHeartbeat(ctx, heartbeat)
 		default:
 			if err := session.settle(ctx); err != nil {
 				return err
@@ -75,10 +75,15 @@ func (ss *syncSession) handleBuildStatus(ctx context.Context, status *agentv1.Bu
 	return ss.handleNow(ctx, &agentv1.SyncRequest{Message: &agentv1.SyncRequest_BuildStatus{BuildStatus: status}})
 }
 
-// skipKeptWorkspaces forwards every message but the kept workspaces each inventory answers with.
-func skipKeptWorkspaces(send func(*agentv1.SyncResponse) error) func(*agentv1.SyncResponse) error {
+// isAnswer reports whether the API sends msg only to answer the agent.
+func isAnswer(msg *agentv1.SyncResponse) bool {
+	return msg.GetKeepWorkspaces() != nil || msg.GetHeartbeatAck() != nil
+}
+
+// skipAnswers forwards every message but the kept workspaces that answer an inventory and the heartbeat acks.
+func skipAnswers(send func(*agentv1.SyncResponse) error) func(*agentv1.SyncResponse) error {
 	return func(msg *agentv1.SyncResponse) error {
-		if msg.GetKeepWorkspaces() != nil {
+		if isAnswer(msg) {
 			return nil
 		}
 		return send(msg)

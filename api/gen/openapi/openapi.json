@@ -14464,6 +14464,12 @@
         "additionalProperties": false,
         "description": "Heartbeat is sent periodically by the agent."
       },
+      "loco.agent.v1.HeartbeatAck": {
+        "type": "object",
+        "title": "HeartbeatAck",
+        "additionalProperties": false,
+        "description": "HeartbeatAck shows that the API handles what the agent sends. The API sends one after it stores a\n heartbeat or handles a report, at most one a second, so heartbeats waiting behind a long run of reports\n do not look like an API that stopped. An agent that receives nothing for three heartbeat intervals\n opens a new stream."
+      },
       "loco.agent.v1.Inventory": {
         "type": "object",
         "properties": {
@@ -15414,6 +15420,11 @@
                   "required": [
                     "jobMissedAck"
                   ]
+                },
+                {
+                  "required": [
+                    "heartbeatAck"
+                  ]
                 }
               ]
             },
@@ -15454,6 +15465,11 @@
                     "required": [
                       "jobMissedAck"
                     ]
+                  },
+                  {
+                    "required": [
+                      "heartbeatAck"
+                    ]
                   }
                 ]
               }
@@ -15488,11 +15504,15 @@
           "jobMissedAck": {
             "title": "job_missed_ack",
             "$ref": "#/components/schemas/loco.agent.v1.JobMissedAck"
+          },
+          "heartbeatAck": {
+            "title": "heartbeat_ack",
+            "$ref": "#/components/schemas/loco.agent.v1.HeartbeatAck"
           }
         },
         "title": "SyncResponse",
         "additionalProperties": false,
-        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `keepWorkspaces`, `jobRunAck`, `jobMissedAck` may be set."
+        "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `keepWorkspaces`, `jobRunAck`, `jobMissedAck`, `heartbeatAck` may be set."
       },
       "loco.audit.v1.AuditRecord": {
         "type": "object",

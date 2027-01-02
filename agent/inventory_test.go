@@ -143,15 +143,18 @@ func TestAStreamSendsItsInventoryAndStatusesAfterTheFirstReadsFail(t *testing.T)
 	builds := &unlistableBuilds{failures: 5}
 	a := &Agent{cfg: cfg, builds: builds, watcher: bootstrapWatcher(t, ctx, 1), jobs: jobwatch.New(nil)}
 	session := &syncSession{outbound: make(chan *agentv1.SyncRequest), done: ctx.Done()}
-	ended := make(chan error, 1)
-	go func() { ended <- a.reportState(ctx, session) }()
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		a.reportState(ctx, session)
+	}()
 	receive := func() *agentv1.SyncRequest {
 		t.Helper()
 		select {
 		case msg := <-session.outbound:
 			return msg
-		case err := <-ended:
-			t.Fatalf("reporting ended before the inventory and statuses were sent: %v", err)
+		case <-ended:
+			t.Fatal("reporting ended before the inventory and statuses were sent")
 			return nil
 		}
 	}
@@ -162,9 +165,7 @@ func TestAStreamSendsItsInventoryAndStatusesAfterTheFirstReadsFail(t *testing.T)
 		t.Fatalf("second message = %v, want the Placement's status", msg)
 	}
 	cancel()
-	if err := <-ended; !errors.Is(err, context.Canceled) {
-		t.Fatalf("reporting ended with %v, want the stream's cancellation", err)
-	}
+	<-ended
 }
 
 func TestInventorySequencesProcessedBuildStarts(t *testing.T) {

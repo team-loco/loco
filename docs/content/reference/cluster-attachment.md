@@ -79,7 +79,7 @@ Do not set it together with the control plane's [`gateway.proxyProtocol.mode`](i
 
 ### Check the stream
 
-The agent logs `sync stream connected` once the API answers its inventory. After two heartbeat intervals without an answer it logs a warning that starts with `the API has not answered the inventory`:
+The agent logs `sync stream connected` once the API answers its first message. When three [heartbeat intervals](api-environment.md) pass without a message from the API, the agent closes the stream and opens a new one. If the API never answered on that stream, the logged error says `the API has not answered on the sync stream`, and a proxy that does not carry two-way HTTP/2 streams is the likely cause:
 
 ```sh
 kubectl --context worker-staging logs -n loco-system -l app.kubernetes.io/name=loco-agent --tail=-1

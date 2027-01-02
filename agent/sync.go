@@ -17,9 +17,16 @@ import (
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 )
 
-// unansweredHeartbeats is how many heartbeat intervals the API may leave a stream unanswered before the agent warns.
-// The API answers every inventory with KeepWorkspaces, so a working stream gets one within seconds.
-const unansweredHeartbeats = 2
+// silentHeartbeats is how many heartbeat intervals the agent waits for a message from the API before it
+// opens a new stream. The API answers with a HeartbeatAck while it handles what the agent sends.
+const silentHeartbeats = 3
+
+var (
+	errAPISilent  = errors.New("the API stopped sending on the sync stream")
+	errAPIUnheard = errors.New("the API has not answered on the sync stream; " +
+		"a proxy or tunnel between the agent and the API may not carry two-way HTTP/2 streams")
+	errStreamClosed = errors.New("the API closed the sync stream")
+)
 
 func (a *Agent) runSync(ctx context.Context) error {
 	return a.reconnectLoop(ctx, a.syncLoop)
@@ -69,20 +76,21 @@ func (ss *syncSession) enqueue(msg *agentv1.SyncRequest) {
 	}
 }
 
-func (ss *syncSession) sendLoop(ctx context.Context, sendErr chan<- error) {
+// sendLoop sends the outbound messages until ctx, the session's context, ends or a send fails.
+func (ss *syncSession) sendLoop(ctx context.Context, endSession, endStream context.CancelCauseFunc) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case msg := <-ss.outbound:
-			if err := ss.stream.Send(msg); err != nil {
-				// Receive owns the response body and returns the server's final status after Send gets EOF.
-				if !errors.Is(err, io.EOF) {
-					select {
-					case sendErr <- err:
-					case <-ctx.Done():
-					}
-				}
+			err := ss.stream.Send(msg)
+			if errors.Is(err, io.EOF) {
+				// The stream stays open for Receive to read the server's final status.
+				endSession(errStreamClosed)
+				return
+			}
+			if err != nil {
+				endStream(fmt.Errorf("send sync message: %w", err))
 				return
 			}
 		}
@@ -90,19 +98,21 @@ func (ss *syncSession) sendLoop(ctx context.Context, sendErr chan<- error) {
 }
 
 func (a *Agent) syncLoop(ctx context.Context) (result error) {
-	streamCtx, cancel := context.WithCancelCause(ctx)
-	defer cancel(fmt.Errorf("sync stream completed: %w", context.Canceled))
+	streamCtx, endStream := context.WithCancelCause(ctx)
+	defer endStream(fmt.Errorf("sync stream completed: %w", context.Canceled))
 
 	stream, err := a.client.Sync(streamCtx)
 	if err != nil {
-		cancel(fmt.Errorf("opening sync stream failed: %w: %w", err, context.Canceled))
+		endStream(fmt.Errorf("opening sync stream failed: %w: %w", err, context.Canceled))
 		return err
 	}
 
+	// The session's work also ends when the API closes the stream, before its final status is read.
+	sessionCtx, endSession := context.WithCancelCause(streamCtx)
 	session := &syncSession{
 		stream:   stream,
 		outbound: make(chan *agentv1.SyncRequest, a.cfg.SyncOutboundBuffer),
-		done:     streamCtx.Done(),
+		done:     sessionCtx.Done(),
 	}
 	reconcilerConfig := reconciler.Config{
 		Workers:        a.cfg.ReconcileWorkers,
@@ -122,72 +132,65 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 		if result != nil {
 			cause = fmt.Errorf("sync stream ended: %w: %w", result, context.Canceled)
 		}
-		cancel(cause)
-		closeStream(ctx, stream)
+		endSession(cause)
+		endStream(cause)
 		workers.Wait()
 		a.stats.connected.Store(0)
 		a.stats.queues.Store(nil)
 	}()
 
-	sendErr := make(chan error, 1)
-	workers.Go(func() { rec.Run(streamCtx) })
-	workers.Go(func() { session.sendLoop(streamCtx, sendErr) })
 	workers.Go(func() {
-		err := a.reportState(streamCtx, session)
-		select {
-		case sendErr <- err:
-		case <-streamCtx.Done():
-		}
+		// Canceling the context alone leaves Receive waiting while the request side is idle.
+		<-streamCtx.Done()
+		closeStream(ctx, stream)
 	})
-	workers.Go(func() { a.sendHeartbeats(streamCtx, session.enqueue) })
-	workers.Go(func() { a.runBuildOps(streamCtx, buildOps, session) })
+	workers.Go(func() { rec.Run(sessionCtx) })
+	workers.Go(func() { session.sendLoop(sessionCtx, endSession, endStream) })
+	workers.Go(func() { a.reportState(sessionCtx, session) })
+	workers.Go(func() { a.sendHeartbeats(sessionCtx, session.enqueue) })
+	workers.Go(func() { a.runBuildOps(sessionCtx, buildOps, session) })
 	prunes := make(chan *agentv1.KeepWorkspaces, 1)
-	workers.Go(func() { a.runPrunes(streamCtx, prunes) })
-	received := make(chan *agentv1.SyncResponse)
-	recvErr := make(chan error, 1)
-	workers.Go(func() { receiveSync(streamCtx, stream, received, recvErr) })
+	workers.Go(func() { a.runPrunes(sessionCtx, prunes) })
 
-	unanswered := time.NewTimer(unansweredHeartbeats * a.heartbeatInterval)
-	defer unanswered.Stop()
+	silenceLimit := silentHeartbeats * a.heartbeatInterval
+	silence := time.AfterFunc(silenceLimit, func() {
+		err := errAPISilent
+		if a.stats.connected.Load() == 0 {
+			err = errAPIUnheard
+		}
+		endStream(fmt.Errorf("nothing received for %s: %w", silenceLimit, err))
+	})
 	for {
-		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-unanswered.C:
-			slog.WarnContext(ctx, "the API has not answered the inventory on the sync stream; "+
-				"a proxy or tunnel between the agent and the API may not carry two-way HTTP/2 streams",
-				"control_plane_url", a.cfg.ControlPlaneURL)
-		case err := <-sendErr:
-			return fmt.Errorf("send sync message: %w", err)
-		case err := <-recvErr:
+		// Only the wait for a message counts as silence, not the agent's own work between two messages.
+		silence.Reset(silenceLimit)
+		msg, err := stream.Receive()
+		silence.Stop()
+		if err != nil {
+			// Receive reports only a cancellation for a stream the agent ended; the cause says why.
+			if streamCtx.Err() != nil {
+				return context.Cause(streamCtx)
+			}
 			return fmt.Errorf("receive sync message: %w", err)
-		case msg := <-received:
-			if keep := msg.GetKeepWorkspaces(); keep != nil {
-				// The API sends pending work unprompted; only this message shows that it receives what the agent sends.
-				if a.stats.connected.Swap(1) == 0 {
-					unanswered.Stop()
-					slog.InfoContext(ctx, "sync stream connected")
-				}
-				queuePrune(prunes, keep)
-				continue
+		}
+		switch m := msg.GetMessage().(type) {
+		case *agentv1.SyncResponse_HeartbeatAck:
+			// The API sends pending work unprompted; only this message shows that it receives what the agent sends.
+			if a.stats.connected.Swap(1) == 0 {
+				slog.InfoContext(ctx, "sync stream connected")
 			}
-			if ack := msg.GetJobRunAck(); ack != nil {
-				a.jobs.Acknowledge(ack)
-				continue
+		case *agentv1.SyncResponse_KeepWorkspaces:
+			queuePrune(prunes, m.KeepWorkspaces)
+		case *agentv1.SyncResponse_JobRunAck:
+			a.jobs.Acknowledge(m.JobRunAck)
+		case *agentv1.SyncResponse_JobMissedAck:
+			a.jobs.AcknowledgeMissed(m.JobMissedAck)
+		case *agentv1.SyncResponse_StartBuild, *agentv1.SyncResponse_CancelBuild:
+			select {
+			case buildOps <- msg:
+			case <-sessionCtx.Done():
 			}
-			if ack := msg.GetJobMissedAck(); ack != nil {
-				a.jobs.AcknowledgeMissed(ack)
-				continue
-			}
-			if isBuildMessage(msg) {
-				select {
-				case buildOps <- msg:
-				case <-streamCtx.Done():
-					return streamCtx.Err()
-				}
-				continue
-			}
-			submitPlacement(streamCtx, rec, msg)
+		default:
+			submitPlacement(sessionCtx, rec, msg)
 		}
 	}
 }
@@ -222,28 +225,8 @@ func (a *Agent) runPrunes(ctx context.Context, prunes <-chan *agentv1.KeepWorksp
 	}
 }
 
-func receiveSync(
-	ctx context.Context,
-	stream agentv1connect.AgentServiceSyncClientStream,
-	received chan<- *agentv1.SyncResponse,
-	recvErr chan<- error,
-) {
-	for {
-		msg, err := stream.Receive()
-		if err != nil {
-			recvErr <- err
-			return
-		}
-		select {
-		case received <- msg:
-		case <-ctx.Done():
-			return
-		}
-	}
-}
-
 // reportState sends inventory before replaying statuses, while syncLoop receives pending work.
-func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
+func (a *Agent) reportState(ctx context.Context, session *syncSession) {
 	send := func(inventory *agentv1.Inventory) error {
 		return sendInventoryChunks(inventory, func(request *agentv1.SyncRequest) error {
 			session.enqueue(request)
@@ -256,7 +239,7 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 		return a.sendInventory(ctx, session, send), nil
 	})
 	if err != nil {
-		return err
+		return
 	}
 	detach := a.watcher.Attach(func(status *agentv1.PlacementStatus) {
 		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_Status{Status: status}})
@@ -277,7 +260,6 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) error {
 	defer detachBuilds()
 
 	a.reportInventory(ctx, session, send)
-	return ctx.Err()
 }
 
 func (a *Agent) reportInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) {
@@ -316,17 +298,6 @@ func (a *Agent) sendInventory(ctx context.Context, session *syncSession, send fu
 
 func buildStatusRequest(status *agentv1.BuildStatus) *agentv1.SyncRequest {
 	return &agentv1.SyncRequest{Message: &agentv1.SyncRequest_BuildStatus{BuildStatus: status}}
-}
-
-func isBuildMessage(msg *agentv1.SyncResponse) bool {
-	switch msg.GetMessage().(type) {
-	case *agentv1.SyncResponse_StartBuild:
-		return true
-	case *agentv1.SyncResponse_CancelBuild:
-		return true
-	default:
-		return false
-	}
 }
 
 func (a *Agent) runBuildOps(

@@ -298,8 +298,15 @@ message SyncResponse {
     KeepWorkspaces keep_workspaces = 6;
     JobRunAck job_run_ack = 7;
     JobMissedAck job_missed_ack = 8;
+    HeartbeatAck heartbeat_ack = 9;
   }
 }
+
+// HeartbeatAck shows that the API handles what the agent sends. The API sends one after it stores a
+// heartbeat or handles a report, at most one a second, so heartbeats waiting behind a long run of reports
+// do not look like an API that stopped. An agent that receives nothing for three heartbeat intervals
+// opens a new stream.
+message HeartbeatAck {}
 
 // KeepWorkspaces is the complete set of workspace environments the cluster keeps.
 message KeepWorkspaces {

@@ -65,7 +65,7 @@ func (s *agentStats) register(meter metric.Meter) error {
 	}{
 		{
 			"loco.agent.sync.connected",
-			"1 while the sync stream is open and the API has answered an inventory on it.",
+			"1 while the sync stream is open and the API has answered on it.",
 			"1",
 			s.connected.Load,
 		},
