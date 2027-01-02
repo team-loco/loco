@@ -66,23 +66,19 @@ function useDeleteAfterMs(row: ListRow): number | undefined {
 
 /** A volume's name, after a closing ring while it is being deleted, with the time left under it. */
 function VolumeNameCell({ row }: { row: ListRow }) {
-	const deleteAfterMs = useDeleteAfterMs(row);
-	if (deleteAfterMs === undefined) return <NameCell row={row} />;
-	return <DeletingNameCell row={row} deleteAfterMs={deleteAfterMs} />;
-}
-
-function DeletingNameCell({ row, deleteAfterMs }: { row: ListRow; deleteAfterMs: number }) {
 	const { nowMs } = useCells();
-	const left = useRetentionLeft(deleteAfterMs, nowMs);
+	const left = useRetentionLeft(useDeleteAfterMs(row), nowMs);
 	return (
 		<NameCell
 			row={row}
 			lead={
-				<RetentionRing remaining={left?.remaining} strokeWidth={7} className="size-6">
-					<VolumeTank deleting strokeWidth={2.4} className="w-2.5 text-fg3" />
-				</RetentionRing>
+				left && (
+					<RetentionRing remaining={left.remaining} strokeWidth={7} className="size-6">
+						<VolumeTank deleting strokeWidth={2.4} className="w-2.5 text-fg3" />
+					</RetentionRing>
+				)
 			}
-			sub={<span className="text-[12.5px] text-fg3">{left?.text}</span>}
+			sub={left && <span className="text-[12.5px] text-fg3">{left.text}</span>}
 		/>
 	);
 }
@@ -109,13 +105,8 @@ function RestoreButton({ resource }: { resource: Resource }) {
 }
 
 function columns(environmentId: string): DataColumn<ListRow>[] {
-	const shared = storageColumns(environmentId, "Volume").map((column) =>
-		column.id === "name"
-			? { ...column, cell: ({ row }: { row: { original: ListRow } }) => <VolumeNameCell row={row.original} /> }
-			: column,
-	);
 	return [
-		...shared,
+		...storageColumns(environmentId, "Volume", (row) => <VolumeNameCell row={row} />),
 		{
 			id: "size",
 			header: "Size",
