@@ -109,15 +109,17 @@ JOIN workspaces w ON w.id = r.workspace_id
 JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
 JOIN clusters c ON c.id = found.cluster_id AND c.removed_at IS NULL;
 
--- What each cluster held when it was last counted. problems has one {problem, count, examples} per problem of the view
+-- What each cluster held when it was last counted. backups_off is whether it held a volume of somebody and made no
+-- backups. problems has one {problem, count, examples} per problem of the view
 -- that a volume or bucket of the cluster has; examples names up to two, the oldest first.
 CREATE TABLE cluster_storage (
-    cluster_id UUID PRIMARY KEY REFERENCES clusters (id) ON DELETE CASCADE,
-    volumes    BIGINT NOT NULL,
-    volume_gib BIGINT NOT NULL,
-    buckets    BIGINT NOT NULL,
-    problems   JSONB NOT NULL,
-    counted_at TIMESTAMPTZ NOT NULL
+    cluster_id  UUID PRIMARY KEY REFERENCES clusters (id) ON DELETE CASCADE,
+    volumes     BIGINT NOT NULL,
+    volume_gib  BIGINT NOT NULL,
+    buckets     BIGINT NOT NULL,
+    backups_off BOOLEAN NOT NULL,
+    problems    JSONB NOT NULL,
+    counted_at  TIMESTAMPTZ NOT NULL
 );
 
 -- +goose Down

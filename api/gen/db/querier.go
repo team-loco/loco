@@ -64,7 +64,8 @@ type Querier interface {
 	// Counts the records audit_matching selects, at most row_limit of them.
 	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
-	// Stores the volumes, buckets and storage problems of one cluster.
+	// Stores the volumes, buckets and storage problems of one cluster. Backups that are off matter only for a volume with
+	// a disk that is not being deleted, of an organization that is not suspended.
 	CountClusterStorage(ctx context.Context, clusterID uuid.UUID) error
 	// A resource that left the environment keeps its deployments there and does not count.
 	CountDeployedResourcesByEnvironment(ctx context.Context, environmentIds []uuid.UUID) ([]CountDeployedResourcesByEnvironmentRow, error)
@@ -385,10 +386,6 @@ type Querier interface {
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
 	// Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
 	ListClustersToCount(ctx context.Context) ([]uuid.UUID, error)
-	// The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
-	// suspended organization does not count. The LIMIT stops at the first volume of each cluster. PostgreSQL turns
-	// an EXISTS into a join that reads every volume.
-	ListClustersWithoutBackups(ctx context.Context) ([]uuid.UUID, error)
 	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 	// region's cluster, each marked serving or not.
 	ListDNSClusters(ctx context.Context, arg ListDNSClustersParams) ([]ListDNSClustersRow, error)

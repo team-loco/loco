@@ -58,6 +58,7 @@ When a cluster's telemetry is stale, the firing alerts that read its platform te
 | [`VolumePoolNearFull`](#volumepoolnearfull) | critical | The files in a server's volume pool reach `volumePoolPercent` of its size | `cluster` | Agent reports |
 | [`VolumePoolOverpromised`](#volumepooloverpromised) | warning | The sizes of the volumes in a server's pool add up to more than the pool holds outside its reserve | `cluster` | Agent reports |
 | [`VolumePoolMissing`](#volumepoolmissing) | warning | A server with a volume group of the storage class reports no pool, or no server has such a volume group | `cluster` | Agent reports |
+| [`StorageCountStale`](#storagecountstale) | warning | Loco has not counted a cluster's volumes and buckets for ten minutes | `cluster` | PostgreSQL |
 | [`BucketNotReady`](#bucketnotready) | warning | A bucket or its keys cannot be set up or changed | `cluster` | Agent reports |
 | [`ObjectStoreDown`](#objectstoredown) | critical | No pod of a cluster's object store is ready, or the store has too few disks to store an object | `cluster` | Platform telemetry |
 | [`ObjectStoreDegraded`](#objectstoredegraded) | warning | A cluster's object store works without some of its pods or disks | `cluster` | Platform telemetry |
@@ -67,7 +68,7 @@ The ClickHouse and platform telemetry rules run only when the API has a ClickHou
 
 The ClickHouse user the API reads with needs `SELECT` on `system.metric_log` for `ClickHouseInsertsFailing`. The chart grants it to its built-in reader user; with an external ClickHouse, grant it to the user in `api.clickhouse.existingSecret`.
 
-The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. One API replica counts each cluster once a minute. When a cluster's last count is older than three minutes, its firing alerts stay and no new one starts. They leave out volumes that are being deleted and suspended organizations. `VolumeBackupsOff` names only the cluster, and its value is always 1.
+The volume and bucket rules raise one alert per cluster, however many volumes have the problem. The alert's value is their number, and its summary names up to two. They leave out volumes that are being deleted and suspended organizations. One API replica counts each cluster once a minute. When a cluster's last count is older than three minutes, these alerts neither start nor end there, and after ten minutes [`StorageCountStale`](#storagecountstale) fires. `VolumeBackupsOff` names only the cluster, and its value is always 1.
 
 The two pool alerts give the number of servers and name the worst pool. Their value is that pool's share.
 
@@ -153,6 +154,13 @@ Loco places no volume on a server that reports no pool, and none in a cluster wi
 1. Check that the storage driver is OpenEBS LVM 1.8.0 or later. Older versions report no pool, even when it exists.
 2. Run `lvs` on the server the alert names. When the pool is not there, create it in the volume group. Its name is `<volume group>/<volume group>_thinpool`.
 3. When no server has the volume group, check the storage class's `volgroup` or `vgpattern` against the output of `vgs`.
+
+### StorageCountStale
+
+While the count is old, the alerts on the cluster's volumes, backups and buckets neither start nor end.
+
+1. Search the API's log for `failed to count a cluster's storage`. The entry has the cluster and the error.
+2. When the error is a statement timeout, compare the database's load with its usual load. A count has as long as every other query, [`DATABASE_STATEMENT_TIMEOUT`](../reference/api-environment.md) (15 seconds).
 
 ### BucketNotReady
 

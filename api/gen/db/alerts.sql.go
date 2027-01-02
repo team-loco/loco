@@ -26,16 +26,28 @@ WITH problems AS (
     JOIN buckets b ON b.resource_id = p.resource_id AND b.environment_id = p.environment_id
     WHERE p.cluster_id = $1 AND NOT p.desired_deleted
 )
-INSERT INTO cluster_storage (cluster_id, volumes, volume_gib, buckets, problems, counted_at)
-SELECT $1, volumes.volumes, volumes.gib, held.buckets,
+INSERT INTO cluster_storage (cluster_id, volumes, volume_gib, buckets, backups_off, problems, counted_at)
+SELECT c.id, volumes.volumes, volumes.gib, held.buckets,
+       NOT c.volume_backups AND EXISTS (
+           SELECT 1
+           FROM placements p
+           JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
+               AND re.volume_delete_after IS NULL
+           JOIN workspaces w ON w.id = re.workspace_id
+           JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
+           WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
+       ),
        COALESCE((SELECT jsonb_agg(to_jsonb(problems)) FROM problems), '[]'), NOW()
-FROM volumes, held
+FROM clusters c, volumes, held
+WHERE c.id = $1
 ON CONFLICT (cluster_id) DO UPDATE
 SET volumes = EXCLUDED.volumes, volume_gib = EXCLUDED.volume_gib, buckets = EXCLUDED.buckets,
-    problems = EXCLUDED.problems, counted_at = EXCLUDED.counted_at
+    backups_off = EXCLUDED.backups_off, problems = EXCLUDED.problems,
+    counted_at = EXCLUDED.counted_at
 `
 
-// Stores the volumes, buckets and storage problems of one cluster.
+// Stores the volumes, buckets and storage problems of one cluster. Backups that are off matter only for a volume with
+// a disk that is not being deleted, of an organization that is not suspended.
 func (q *Queries) CountClusterStorage(ctx context.Context, clusterID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, countClusterStorage, clusterID)
 	return err
@@ -98,16 +110,18 @@ func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
 }
 
 const listClusterStorage = `-- name: ListClusterStorage :many
-SELECT c.id, s.problems, s.counted_at
+SELECT c.id, c.created_at, COALESCE(s.backups_off, false)::boolean AS backups_off, s.problems, s.counted_at
 FROM clusters c
 LEFT JOIN cluster_storage s ON s.cluster_id = c.id
 WHERE c.removed_at IS NULL
 `
 
 type ListClusterStorageRow struct {
-	ID        uuid.UUID  `json:"id"`
-	Problems  []byte     `json:"problems"`
-	CountedAt *time.Time `json:"countedAt"`
+	ID         uuid.UUID  `json:"id"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	BackupsOff bool       `json:"backupsOff"`
+	Problems   []byte     `json:"problems"`
+	CountedAt  *time.Time `json:"countedAt"`
 }
 
 // The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
@@ -120,7 +134,13 @@ func (q *Queries) ListClusterStorage(ctx context.Context) ([]ListClusterStorageR
 	var items []ListClusterStorageRow
 	for rows.Next() {
 		var i ListClusterStorageRow
-		if err := rows.Scan(&i.ID, &i.Problems, &i.CountedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.BackupsOff,
+			&i.Problems,
+			&i.CountedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -138,45 +158,6 @@ SELECT id FROM clusters WHERE removed_at IS NULL ORDER BY random()
 // Every cluster that is not removed, in random order, so that no cluster always waits for the same slow ones.
 func (q *Queries) ListClustersToCount(ctx context.Context) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, listClustersToCount)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listClustersWithoutBackups = `-- name: ListClustersWithoutBackups :many
-SELECT c.id
-FROM clusters c
-CROSS JOIN LATERAL (
-    SELECT 1
-    FROM placements p
-    JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
-        AND re.volume_delete_after IS NULL
-    JOIN workspaces w ON w.id = re.workspace_id
-    JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
-    WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
-    LIMIT 1
-) used
-WHERE NOT c.volume_backups AND c.removed_at IS NULL
-`
-
-// The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a
-// suspended organization does not count. The LIMIT stops at the first volume of each cluster. PostgreSQL turns
-// an EXISTS into a join that reads every volume.
-func (q *Queries) ListClustersWithoutBackups(ctx context.Context) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listClustersWithoutBackups)
 	if err != nil {
 		return nil, err
 	}

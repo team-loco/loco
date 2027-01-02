@@ -52,29 +52,61 @@ var storageProblemRules = []struct {
 // storageRules alert once per cluster on each problem of the storage_problems view, on volumes without backups and
 // on volume pools.
 func (e *Evaluator) storageRules() []rule {
-	rules := make([]rule, 0, len(storageProblemRules)+4)
+	rules := make([]rule, 0, len(storageProblemRules)+5)
 	rules = append(rules,
-		rule{name: "VolumeBackupsOff", severity: severityWarning, reported: true, eval: e.volumesWithoutBackups},
+		rule{name: "VolumeBackupsOff", severity: severityWarning, reported: true, eval: volumesWithoutBackups},
 		rule{name: "VolumePoolNearFull", severity: severityCritical, reported: true, eval: e.volumePoolsNearFull},
 		rule{name: "VolumePoolOverpromised", severity: severityWarning, reported: true, eval: volumePoolsOverpromised},
+		rule{name: "StorageCountStale", severity: severityWarning, eval: storageCountsStale},
 		rule{name: "VolumePoolMissing", severity: severityWarning, reported: true, eval: volumePoolsMissing},
 	)
 	for _, p := range storageProblemRules {
 		rules = append(rules, rule{name: p.name, severity: p.severity, reported: true,
 			eval: func(_ context.Context, ev evaluation) ([]sample, error) {
-				return storageProblems(ev, p.problem, func(cluster string, found storagecount.Problem) string {
-					return storageSummary(p.cause, p.kind, cluster, found)
+				return recentCounts(ev, func(
+					_ genDb.ListClusterStorageRow, problems []storagecount.Problem, cluster string,
+				) *sample {
+					for _, found := range problems {
+						if found.Problem == p.problem {
+							return &sample{
+								value: float64(found.Count), summary: storageSummary(p.cause, p.kind, cluster, found),
+							}
+						}
+					}
+					return nil
 				})
 			}})
 	}
 	return rules
 }
 
-// storageProblems returns one sample for each cluster with the problem. A cluster without a recent count is unknown.
-func storageProblems(
+// storageCountsStale holds for each cluster whose counts fail or never began.
+func storageCountsStale(_ context.Context, ev evaluation) ([]sample, error) {
+	rows, err := ev.clusterStorage()
+	if err != nil {
+		return nil, err
+	}
+	var samples []sample
+	for _, row := range rows {
+		age, stale := storagecount.Stale(row.CountedAt, row.CreatedAt, ev.now)
+		if !stale {
+			continue
+		}
+		id := row.ID.String()
+		samples = append(samples, sample{
+			labels: map[string]string{labelCluster: id}, value: age.Seconds(),
+			summary: fmt.Sprintf("Loco has not counted the volumes and buckets of cluster %s for %.0f minutes",
+				ev.clusters.name(id), age.Minutes()),
+		})
+	}
+	return samples, nil
+}
+
+// recentCounts returns the sample check finds for each cluster's storage count. A cluster without a recent count is
+// unknown.
+func recentCounts(
 	ev evaluation,
-	problem string,
-	summarize func(cluster string, found storagecount.Problem) string,
+	check func(row genDb.ListClusterStorageRow, problems []storagecount.Problem, cluster string) *sample,
 ) ([]sample, error) {
 	rows, err := ev.clusterStorage()
 	if err != nil {
@@ -83,21 +115,17 @@ func storageProblems(
 	var samples []sample
 	for _, row := range rows {
 		id := row.ID.String()
-		labels := map[string]string{labelCluster: id}
-		if !storagecount.Recent(row.CountedAt, ev.now) {
-			samples = append(samples, sample{labels: labels, unknown: true})
-			continue
-		}
-		problems, err := storagecount.Problems(row.Problems)
-		if err != nil {
-			return nil, fmt.Errorf("cluster %s: %w", id, err)
-		}
-		for _, found := range problems {
-			if found.Problem == problem {
-				samples = append(samples, sample{
-					labels: labels, value: float64(found.Count), summary: summarize(ev.clusters.name(id), found),
-				})
+		found := &sample{unknown: true}
+		if storagecount.Recent(row.CountedAt, ev.now) {
+			problems, err := storagecount.Problems(row.Problems)
+			if err != nil {
+				return nil, fmt.Errorf("cluster %s: %w", id, err)
 			}
+			found = check(row, problems, ev.clusters.name(id))
+		}
+		if found != nil {
+			found.labels = map[string]string{labelCluster: id}
+			samples = append(samples, *found)
 		}
 	}
 	return samples, nil
@@ -120,20 +148,13 @@ func counted(n int64, noun string) string {
 	return fmt.Sprintf("%d %ss", n, noun)
 }
 
-func (e *Evaluator) volumesWithoutBackups(ctx context.Context, ev evaluation) ([]sample, error) {
-	clusters, err := e.queries.ListClustersWithoutBackups(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("list clusters without backups: %w", err)
-	}
-	samples := make([]sample, len(clusters))
-	for i, id := range clusters {
-		samples[i] = sample{
-			labels:  map[string]string{labelCluster: id.String()},
-			value:   1,
-			summary: fmt.Sprintf("Cluster %s holds volumes and makes no backups", ev.clusters.name(id.String())),
+func volumesWithoutBackups(_ context.Context, ev evaluation) ([]sample, error) {
+	return recentCounts(ev, func(row genDb.ListClusterStorageRow, _ []storagecount.Problem, cluster string) *sample {
+		if !row.BackupsOff {
+			return nil
 		}
-	}
-	return samples, nil
+		return &sample{value: 1, summary: fmt.Sprintf("Cluster %s holds volumes and makes no backups", cluster)}
+	})
 }
 
 func (e *Evaluator) volumePoolsNearFull(_ context.Context, ev evaluation) ([]sample, error) {

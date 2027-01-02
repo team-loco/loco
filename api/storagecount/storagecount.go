@@ -19,8 +19,10 @@ const (
 	Interval = time.Minute
 	// maxAge is how old a count may be before it says nothing about the cluster: three intervals.
 	maxAge = 3 * Interval
-	// parallel is how many clusters are counted at once.
-	parallel = 4
+	// staleAge is how old a count may be before it needs an operator.
+	staleAge = 10 * time.Minute
+	// parallel is how many clusters are counted at once. The default pooler gives one API replica five connections.
+	parallel = 2
 )
 
 // Problem is how many volumes or buckets of a cluster have one problem of the storage_problems view.
@@ -46,6 +48,17 @@ func Problems(stored []byte) ([]Problem, error) {
 // Recent reports whether a count still describes its cluster at now.
 func Recent(countedAt *time.Time, now time.Time) bool {
 	return countedAt != nil && now.Sub(*countedAt) <= maxAge
+}
+
+// Stale returns how long ago a cluster was counted, or registered when it never was, and whether that needs an
+// operator.
+func Stale(countedAt *time.Time, registeredAt, now time.Time) (time.Duration, bool) {
+	last := registeredAt
+	if countedAt != nil {
+		last = *countedAt
+	}
+	age := now.Sub(last)
+	return age, age > staleAge
 }
 
 // Counter stores the counts.

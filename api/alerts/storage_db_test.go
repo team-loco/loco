@@ -246,6 +246,38 @@ func TestAnOldCountStartsAndEndsNoStorageAlert(t *testing.T) {
 	f.assertDelivered(t, "alert.firing", "alert.resolved")
 }
 
+func TestStorageCountStale(t *testing.T) {
+	f := newFixture(t)
+	e := f.evaluator()
+	clusters := registerClusters(t, f, 5)
+	recent, old, uncounted, joined, removed := clusters[0], clusters[1], clusters[2], clusters[3], clusters[4]
+	now := time.Now()
+	evaluateRule(t, e, "StorageCountStale", now)
+	f.exec(t, "DELETE FROM cluster_storage WHERE cluster_id IN ($1, $2)", uncounted, joined)
+	f.exec(t, "UPDATE cluster_storage SET counted_at = $1", now.Add(-11*time.Minute))
+	f.exec(t, "UPDATE cluster_storage SET counted_at = $2 WHERE cluster_id = $1", recent, now.Add(-9*time.Minute))
+	f.exec(t, "UPDATE clusters SET created_at = $1", now.Add(-time.Hour))
+	f.exec(t, "UPDATE clusters SET created_at = $2 WHERE id = $1", joined, now.Add(-9*time.Minute))
+	f.exec(t, "UPDATE clusters SET removed_at = now() WHERE id = $1", removed)
+	f.exec(t, "INSERT INTO cluster_heartbeats (cluster_id, silent_since) VALUES ($1, now())", old)
+
+	set, err := e.clusterNames(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	samples, err := storageCountsStale(t.Context(), e.evaluation(t.Context(), now, set))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, s := range samples {
+		got[s.labels[labelCluster]] = true
+	}
+	if want := map[string]bool{old: true, uncounted: true}; !maps.Equal(got, want) {
+		t.Errorf("stale = %v, want the silent cluster %s and the uncounted one %s", got, old, uncounted)
+	}
+}
+
 func TestAStorageAlertStaysWhileItsClusterIsSilent(t *testing.T) {
 	f := newFixture(t)
 	cluster := registerClusters(t, f, 1)[0]

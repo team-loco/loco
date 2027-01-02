@@ -1248,12 +1248,13 @@ type ClusterHeartbeat struct {
 }
 
 type ClusterStorage struct {
-	ClusterID uuid.UUID `json:"clusterId"`
-	Volumes   int64     `json:"volumes"`
-	VolumeGib int64     `json:"volumeGib"`
-	Buckets   int64     `json:"buckets"`
-	Problems  []byte    `json:"problems"`
-	CountedAt time.Time `json:"countedAt"`
+	ClusterID  uuid.UUID `json:"clusterId"`
+	Volumes    int64     `json:"volumes"`
+	VolumeGib  int64     `json:"volumeGib"`
+	Buckets    int64     `json:"buckets"`
+	BackupsOff bool      `json:"backupsOff"`
+	Problems   []byte    `json:"problems"`
+	CountedAt  time.Time `json:"countedAt"`
 }
 
 type Deployment struct {
