@@ -257,6 +257,7 @@ export function VolumePage({
 						env={shown.environment}
 						spec={shown.spec}
 						readings={history.readings}
+						deleting={deleting}
 					/>
 					<VolumeDanger
 						resource={resource}

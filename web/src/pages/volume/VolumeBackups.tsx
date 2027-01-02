@@ -1,5 +1,5 @@
-import { useQuery } from "@connectrpc/connect-query";
-import { listRegions } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
+import { useMutation, useQuery } from "@connectrpc/connect-query";
+import { listRegions, triggerVolumeBackup } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import {
 	RegionAvailability,
 	type ListVolumeBackupsResponse,
@@ -9,7 +9,7 @@ import {
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import type { VolumeBackup, VolumeSpec } from "@gen/loco/deployment/v1/volume_pb";
 import type { Environment } from "@gen/loco/environment/v1/environment_pb";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/design/Button";
 import { CopyId } from "@/components/design/CopyId";
@@ -22,7 +22,9 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { BACKUPS_REFRESH_MS, useVolumeBackups } from "@/hooks/useVolumeBackups";
 import { formatBinary } from "@/lib/bucket";
+import { getErrorMessage } from "@/lib/error-handler";
 import { formatDateTime, maybeTsMs, type TimePreferences } from "@/lib/time";
+import { toast } from "@/lib/toast";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { cn } from "@/lib/utils";
 import { reportsNoBackups, volumeRegionNote } from "@/lib/volume";
@@ -35,6 +37,12 @@ import type { Reading } from "./useVolumeReadings";
 const ID_CHARS = 8;
 const HEAD_PX = 28;
 const ROW_PX = 32;
+/** The rows the list shows before it scrolls. */
+const MAX_ROWS = 9;
+/** How close to the list's edge the line to a row that is scrolled away stops. */
+const LINE_INSET_PX = 4;
+const COLUMNS =
+	"grid grid-cols-[minmax(0,1fr)_62px_46px_56px] items-center gap-2 px-3 @min-[420px]:grid-cols-[minmax(0,1fr)_84px_62px_72px] @min-[420px]:gap-2.5";
 
 function madeAt(backup: VolumeBackup, pref: TimePreferences): string {
 	return formatDateTime(maybeTsMs(backup.createdAt) ?? 0, true, false, pref);
@@ -45,11 +53,15 @@ function listNote(response: ListVolumeBackupsResponse, offline: boolean): string
 	const { enabled, backups: report } = response;
 	const noneMade = "This region makes no backups.";
 	if (report === undefined) {
+		if (response.requestedAt !== undefined) return "Your backup is waiting to start.";
 		return reportsNoBackups(response) ? noneMade : "The region hasn't reported this volume's backups yet.";
 	}
 	const empty = report.backups.length === 0;
 	if (!enabled) return empty ? noneMade : "This region makes no new backups.";
 	if (offline) return null;
+	if (response.requestedAt !== undefined) {
+		return report.runningManual ? "Your backup is being made." : "Your backup is waiting to start.";
+	}
 	if (report.runningSince !== undefined) return "A backup is being made.";
 	return empty && report.failure === undefined
 		? "No backups yet. Loco makes the first one within a day after the volume gets its first files."
@@ -88,11 +100,26 @@ function BackupSample({
 	const found = backups.findIndex((backup) => backup.id === pickedId);
 	const row = Math.max(0, found);
 	const picked = backups[row]!;
+	const [scrollTop, setScrollTop] = useState(0);
+	const listRef = useRef<HTMLUListElement>(null);
 	const oldestFirst = backups.toReversed();
 	const held = oldestFirst.map((backup) => Number(backup.sizeBytes));
 	// With no readings, the backups are what is known of the volume's writes.
 	const layers = coreLevels(readings === undefined || readings.length === 0 ? held : readings.map((r) => r.used));
-	const listTop = (CORE_HEIGHT - HEAD_PX - backups.length * ROW_PX) / 2;
+	const listHeight = Math.min(backups.length, MAX_ROWS) * ROW_PX;
+	const listTop = (CORE_HEIGHT - HEAD_PX - listHeight) / 2;
+	const rowMiddle = row * ROW_PX + ROW_PX / 2 - scrollTop;
+	const lineAt = Math.max(LINE_INSET_PX, Math.min(listHeight - LINE_INSET_PX, rowMiddle));
+
+	/** Picks a backup from the core, and scrolls its row into the list. */
+	const pickInCore = (index: number) => {
+		const id = oldestFirst[index]!.id;
+		setPickedId(id);
+		const list = listRef.current;
+		if (list === null) return;
+		const top = (backups.length - 1 - index) * ROW_PX;
+		list.scrollTop = Math.max(top + ROW_PX - listHeight, Math.min(top, list.scrollTop));
+	};
 
 	return (
 		<div className="@container flex flex-col gap-5 px-5 py-5">
@@ -102,26 +129,27 @@ function BackupSample({
 					layers={layers}
 					levels={held}
 					picked={backups.length - 1 - row}
-					lineTo={listTop + HEAD_PX + row * ROW_PX + ROW_PX / 2}
+					lineTo={listTop + HEAD_PX + lineAt}
+					lineOff={lineAt !== rowMiddle}
 					valueText={madeAt(picked, pref)}
-					onPick={(index) => {
-						setPickedId(oldestFirst[index]!.id);
-					}}
+					onPick={pickInCore}
 				/>
-				<div
-					className="max-h-[350px] w-full max-w-[420px] min-w-[260px] overflow-y-auto @max-[672px]:!mt-0"
-					style={{ marginTop: listTop }}
-				>
-					<div
-						aria-hidden
-						className="grid grid-cols-[minmax(0,1fr)_84px_72px] items-center gap-2.5 px-3 text-[12px] text-fg3"
-						style={{ height: HEAD_PX }}
-					>
+				<div className="w-full max-w-[440px] min-w-[260px] @max-[672px]:!mt-0" style={{ marginTop: listTop }}>
+					<div aria-hidden className={cn(COLUMNS, "text-[12px] text-fg3")} style={{ height: HEAD_PX }}>
 						<span>Taken</span>
 						<span>Backup ID</span>
+						<span>Kind</span>
 						<span className="text-right">Held</span>
 					</div>
-					<ul aria-label="Backups" className="m-0 list-none p-0">
+					<ul
+						ref={listRef}
+						aria-label="Backups"
+						className="m-0 list-none overflow-y-auto p-0 [scrollbar-width:thin]"
+						style={{ maxHeight: listHeight }}
+						onScroll={(e) => {
+							setScrollTop(e.currentTarget.scrollTop);
+						}}
+					>
 						{backups.map((backup, i) => (
 							<li key={backup.id} className="flex items-center" style={{ height: ROW_PX }}>
 								<button
@@ -131,7 +159,8 @@ function BackupSample({
 										setPickedId(backup.id);
 									}}
 									className={cn(
-										"grid h-7 w-full grid-cols-[minmax(0,1fr)_84px_72px] items-center gap-2.5 rounded-lg px-3 text-left text-[13px] whitespace-nowrap",
+										COLUMNS,
+										"h-7 w-full rounded-lg text-left text-[13px] whitespace-nowrap",
 										i === row
 											? "bg-brand/14 font-medium shadow-[inset_0_0_0_1.2px_var(--brand)]"
 											: "hover:bg-foreground/6",
@@ -139,6 +168,7 @@ function BackupSample({
 								>
 									<span className="truncate">{madeAt(backup, pref)}</span>
 									<span className="font-mono text-[12px] text-fg3">{backup.id.slice(0, ID_CHARS)}</span>
+									<span className="text-[12.5px] text-fg3">{backup.manual ? "Manual" : "Daily"}</span>
 									<span className="text-right font-mono text-[12px] text-fg3">
 										{formatBinary(Number(backup.sizeBytes))}
 									</span>
@@ -168,24 +198,27 @@ function BackupSample({
 					Fork a volume from this backup
 				</Button>
 				<p className="m-0 text-[13px] text-fg3">
-					{daily ? "Taken daily. " : ""}Forking creates a new volume and leaves this one as it is.
+					{daily ? "Taken daily, and whenever you back up yourself. " : ""}Forking creates a new volume and leaves this
+					one as it is.
 				</p>
 			</div>
 		</div>
 	);
 }
 
-/** The volume's daily backups, newest first, each of which a new volume can be forked from. */
+/** The volume's backups, newest first, each of which a new volume can be forked from, and Back up now. */
 export function VolumeBackupsSection({
 	resource,
 	env,
 	spec,
 	readings,
+	deleting,
 }: {
 	resource: Resource;
 	env: Environment;
 	spec: VolumeSpec;
 	readings: readonly Reading[] | undefined;
+	deleting: boolean;
 }) {
 	const pref = useTimePreferences();
 	const { activeOrgId } = useOrgWorkspace();
@@ -211,15 +244,56 @@ export function VolumeBackupsSection({
 	const mayMissBackups = response?.enabled === true;
 	const failure = report?.failure;
 
+	const trigger = useMutation(triggerVolumeBackup);
+	const writesVolume = activeOrgId !== null && holds(activeOrgId, resource.workspaceId, Scope.WRITE, resource.id);
+	const backupBlocked = () => {
+		if (!writesVolume) return NEEDS_WRITE;
+		if (deleting) return "The volume is being deleted";
+		if (response?.enabled === false) return "This region makes no new backups";
+		if (offline) return "The region is offline";
+		if (response?.requestedAt !== undefined) return "A backup is already on its way";
+		return undefined;
+	};
+	const backupReason = backupBlocked();
+	const backUp = () => {
+		trigger.mutate(
+			{ resourceId: resource.id, environmentId: env.id },
+			{
+				onSuccess: () => {
+					toast.success("Backup requested");
+					void query.refetch();
+				},
+			},
+		);
+	};
+
 	const blockedReason = () => {
-		if (activeOrgId === null || !holds(activeOrgId, resource.workspaceId, Scope.WRITE, resource.id)) return NEEDS_WRITE;
+		if (!writesVolume) return NEEDS_WRITE;
 		if (!holds(activeOrgId, resource.workspaceId, Scope.WRITE)) return "Requires Write on the workspace";
 		const restoreOff = response?.enabled === false ? "This region can’t restore backups" : undefined;
 		return volumeRegionNote(region) ?? restoreOff;
 	};
 
 	return (
-		<Section title="Backups">
+		<Section
+			title="Backups"
+			actions={
+				<Button
+					variant="outline"
+					size="sm"
+					disabled={response === undefined || backupReason !== undefined || trigger.isPending}
+					title={backupReason}
+					onClick={backUp}
+				>
+					Back up now
+				</Button>
+			}
+		>
+			{trigger.error !== null && (
+				<div className="px-5 pt-4 pb-1">
+					<Notice tone="bad">{getErrorMessage(trigger.error, "Couldn't ask for a backup")}</Notice>
+				</div>
+			)}
 			{error !== null && (
 				<div className="px-5 pt-4 pb-1">
 					<PartialError
