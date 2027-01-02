@@ -12,7 +12,7 @@ import {
 	HALF_HOUR_MS,
 	activityBars,
 	activityWindow,
-	barHeights,
+	barHeight,
 	shiftBuckets,
 	deploymentCounts,
 	deploymentState,
@@ -29,7 +29,7 @@ describe("deploymentState", () => {
 		expect(state(DeploymentStatus.SUPERSEDED)).toBe("superseded");
 		expect(state(DeploymentStatus.FAILED)).toBe("failed");
 		expect(state(DeploymentStatus.BUILDING)).toBe("progress");
-		expect(state(DeploymentStatus.CANCELED)).toBe("other");
+		expect(state(DeploymentStatus.CANCELED)).toBe("canceled");
 	});
 
 	test("a degraded deployment counts as failed", () => {
@@ -81,22 +81,36 @@ describe("activity", () => {
 		});
 		const bars = activityBars([bucket], 0);
 		expect(bars).toHaveLength(ACTIVITY_BARS);
-		expect(bars[2]).toEqual({ startMs: 2 * HALF_HOUR_MS, failed: 2, progress: 1, rest: 3 });
-		expect(bars[3]).toEqual({ startMs: 3 * HALF_HOUR_MS, failed: 0, progress: 0, rest: 0 });
+		expect(bars[2]).toEqual({
+			startMs: 2 * HALF_HOUR_MS,
+			counts: new Map([
+				["failed", 2],
+				["progress", 1],
+				["running", 3],
+			]),
+		});
+		expect(bars[3]).toEqual({ startMs: 3 * HALF_HOUR_MS, counts: new Map() });
 	});
 
 	test("a bar is as tall as the root of its total, split by count", () => {
-		const heights = barHeights({ startMs: 0, failed: 100, progress: 0, rest: 100 });
-		expect(heights.failed).toBeCloseTo(Math.sqrt(200) / 2);
-		expect(heights.rest).toBeCloseTo(heights.failed);
-		expect(barHeights({ startMs: 0, failed: 0, progress: 0, rest: 0 })).toEqual({ failed: 0, progress: 0, rest: 0 });
+		const bar = {
+			startMs: 0,
+			counts: new Map([
+				["failed", 100],
+				["running", 100],
+			] as const),
+		};
+		expect(barHeight(bar, "failed")).toBeCloseTo(Math.sqrt(200) / 2);
+		expect(barHeight(bar, "running")).toBeCloseTo(barHeight(bar, "failed"));
+		expect(barHeight({ startMs: 0, counts: new Map() }, "failed")).toBe(0);
 	});
 
 	test("kept buckets stay on their half hour when the window moves on", () => {
-		const buckets = [0, 48].map((index) => create(DeploymentBucketSchema, { index, deploymentCount: 1 }));
+		const statusCounts = [{ status: DeploymentStatus.RUNNING, count: 1 }];
+		const buckets = [0, 48].map((index) => create(DeploymentBucketSchema, { index, statusCounts }));
 		const before = activityBars(buckets, 0);
 		const after = activityBars(shiftBuckets(buckets, 1), HALF_HOUR_MS);
-		expect(after.find((bar) => bar.rest > 0)).toEqual(before[48]);
-		expect(after.filter((bar) => bar.rest > 0)).toHaveLength(1);
+		expect(after.find((bar) => bar.counts.size > 0)).toEqual(before[48]);
+		expect(after.filter((bar) => bar.counts.size > 0)).toHaveLength(1);
 	});
 });
