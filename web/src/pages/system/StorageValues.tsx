@@ -54,8 +54,8 @@ export function ObjectStoreState({
 	alertPercent: number;
 }) {
 	const store = cluster.objectStore;
-	if (unavailable) return <span className="text-warn-fg">Metrics unavailable</span>;
 	if (store === undefined) return <span className="text-fg3">None</span>;
+	if (unavailable) return <span className="text-warn-fg">Metrics unavailable</span>;
 	const { sizeBytes, usedBytes, offlineDiskCount } = store;
 	if (sizeBytes === undefined || usedBytes === undefined) return <span className="text-fg3">No metrics</span>;
 	const offline = offlineDiskCount ?? 0;

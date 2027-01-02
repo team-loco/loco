@@ -172,6 +172,23 @@ test("a full object store shows what it uses and its offline disks", async () =>
 	await expect.element(row).toMatchTextContent(/9 GiB of 10 GiB used.*Nearly full.*2 disks offline/);
 });
 
+test("without object store metrics, a cluster without a store still says it has none", async () => {
+	const bare = create(ClusterStorageSchema, {
+		...healthyInit,
+		clusterId: "cluster-2",
+		clusterName: "eu-de-1",
+		objectStore: undefined,
+	});
+	await setup(
+		storageApi([], [healthy, bare]).on(StorageAdminService, {
+			listClusterStorage: () => ({ clusters: [healthy, bare], objectStoreMetricsUnavailable: true }),
+		}),
+	);
+	const table = page.getByRole("table", { name: "Storage by cluster" });
+	await expect.element(table.getByRole("row", { name: /us-ca-1/ })).toMatchTextContent("Metrics unavailable");
+	await expect.element(table.getByRole("row", { name: /eu-de-1/ })).toMatchTextContent("None");
+});
+
 test("the overview counts storage problems and links to them", async () => {
 	await setup(storageApi(), "/system");
 	await expect
