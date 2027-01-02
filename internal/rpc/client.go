@@ -57,6 +57,7 @@ type Clients struct {
 	Resource           resourcev1connect.ResourceServiceClient
 	Secret             secretv1connect.SecretServiceClient
 	SecretAdmin        adminv1connect.SecretAdminServiceClient
+	StorageAdmin       adminv1connect.StorageAdminServiceClient
 	Token              tokenv1connect.TokenServiceClient
 	User               userv1connect.UserServiceClient
 	UserAdmin          adminv1connect.UserAdminServiceClient
@@ -129,6 +130,7 @@ func NewClients(connectClient *connect.Client) *Clients {
 		Resource:           resourcev1connect.NewResourceServiceClient(connectClient),
 		Secret:             secretv1connect.NewSecretServiceClient(connectClient),
 		SecretAdmin:        adminv1connect.NewSecretAdminServiceClient(connectClient),
+		StorageAdmin:       adminv1connect.NewStorageAdminServiceClient(connectClient),
 		Token:              tokenv1connect.NewTokenServiceClient(connectClient),
 		User:               userv1connect.NewUserServiceClient(connectClient),
 		UserAdmin:          adminv1connect.NewUserAdminServiceClient(connectClient),
