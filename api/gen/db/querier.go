@@ -374,6 +374,10 @@ type Querier interface {
 	// merged into non-overlapping intervals.
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
+	// The largest volume, or growth of one, that fits in each cluster whose volumes share a pool on every server: the room
+	// of the roomiest server, or what the servers with room have not promised beside the volumes that wait for a disk or a
+	// larger one when that is less. Returns no row for any other cluster.
+	ListClusterVolumeRoom(ctx context.Context, clusterIds []uuid.UUID) ([]ListClusterVolumeRoomRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
 	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 	// region's cluster, each marked serving or not.
@@ -557,7 +561,7 @@ type Querier interface {
 	LockBuildImageForDelete(ctx context.Context, id uuid.UUID) (*time.Time, error)
 	LockBuildImageForDeploy(ctx context.Context, id uuid.UUID) (Build, error)
 	LockBuildResource(ctx context.Context, id uuid.UUID) error
-	// Orders the deploys that admit replicas to one cluster's free room.
+	// Orders the transactions of one class that take one cluster's free room.
 	LockClusterCapacity(ctx context.Context, arg LockClusterCapacityParams) error
 	LockClusterHeartbeat(ctx context.Context, clusterID uuid.UUID) (LockClusterHeartbeatRow, error)
 	LockClusterLifecycle(ctx context.Context, id uuid.UUID) (LockClusterLifecycleRow, error)

@@ -42,7 +42,7 @@ import (
 
 // agentLoops is the number of goroutines Agent.Run starts. Each gets a slot in errCh so none
 // blocks on its send after Run has returned.
-const agentLoops = 6
+const agentLoops = 7
 
 // serviceName names the agent in its own telemetry.
 const serviceName = "loco-agent"
@@ -217,6 +217,15 @@ func main() {
 		slog.Error("failed to watch Placements", "error", err)
 		os.Exit(1)
 	}
+	if cfg.VolumeStorageClass != "" {
+		if err = inspector.StartVolumes(ctx, &inspectorConfig, cluster.VolumeConfig{
+			StorageClass: cfg.VolumeStorageClass, ReservePercent: cfg.VolumeReservePercent,
+			Placements: watcher.Placements(),
+		}); err != nil {
+			slog.Error("failed to watch the cluster's disks", "error", err)
+			os.Exit(1)
+		}
+	}
 
 	var pullSecrets *registrycred.Manager
 	if cfg.RegistryTokenMode() {
@@ -378,6 +387,10 @@ func (a *Agent) Run(ctx context.Context) error {
 
 	go func() {
 		errCh <- a.inspector.WaitCapacity(ctx)
+	}()
+
+	go func() {
+		errCh <- a.inspector.WaitVolumes(ctx)
 	}()
 
 	go func() {

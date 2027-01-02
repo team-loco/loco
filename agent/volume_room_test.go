@@ -10,7 +10,9 @@ import (
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/client-go/kubernetes"
+	"k8s.io/client-go/kubernetes/fake"
 	"k8s.io/client-go/rest"
 
 	"github.com/team-loco/loco/agent/pkg/cluster"
@@ -22,14 +24,15 @@ const (
 	testVolumeNode      = "node"
 )
 
-// testVolumeRoom is what a storage driver publishes for testVolumeNode with testVolumeFreeBytes free.
-func testVolumeRoom() *storagev1.CSIStorageCapacity {
-	return &storagev1.CSIStorageCapacity{
+// testVolumeRoom is a storage class and what its driver publishes for testVolumeNode with testVolumeFreeBytes free.
+func testVolumeRoom() []runtime.Object {
+	class := &storagev1.StorageClass{Name: testStorageClass, Provisioner: "disks.test.loco.io"}
+	return []runtime.Object{class, &storagev1.CSIStorageCapacity{
 		Name: testVolumeNode, Namespace: "storage",
 		StorageClassName: testStorageClass,
 		NodeTopology:     &metav1.LabelSelector{MatchLabels: map[string]string{corev1.LabelHostname: testVolumeNode}},
 		Capacity:         resource.NewQuantity(testVolumeFreeBytes, resource.BinarySI),
-	}
+	}}
 }
 
 // volumeInspector watches a cluster whose one node is testVolumeNode.
@@ -51,14 +54,16 @@ func volumeInspector(t *testing.T, client kubernetes.Interface, namespace, deplo
 			<-r.Context().Done()
 			return
 		}
-		var list any = &corev1.PodList{Kind: "PodList", APIVersion: "v1", ResourceVersion: "1"}
-		if r.URL.Path == "/api/v1/nodes" {
+		var list any
+		switch r.URL.Path {
+		case "/api/v1/nodes":
 			list = &corev1.NodeList{
-				Kind:            "NodeList",
-				APIVersion:      "v1",
-				ResourceVersion: "1",
-				Items:           []corev1.Node{node},
+				Kind: "NodeList", APIVersion: "v1", ResourceVersion: "1", Items: []corev1.Node{node},
 			}
+		case "/api/v1/persistentvolumes":
+			list = &corev1.PersistentVolumeList{Kind: "PersistentVolumeList", APIVersion: "v1", ResourceVersion: "1"}
+		default:
+			list = &corev1.PodList{Kind: "PodList", APIVersion: "v1", ResourceVersion: "1"}
 		}
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(list); err != nil {
@@ -71,5 +76,30 @@ func volumeInspector(t *testing.T, client kubernetes.Interface, namespace, deplo
 		t.Fatal(err)
 	}
 	t.Cleanup(inspector.StopCapacity)
+	volumes := cluster.VolumeConfig{StorageClass: testStorageClass}
+	if err := inspector.StartVolumes(t.Context(), &rest.Config{Host: server.URL}, volumes); err != nil {
+		t.Fatal(err)
+	}
 	return inspector
+}
+
+func TestReadVolumeRoomTellsAFailedReadFromNoStorage(t *testing.T) {
+	for name, test := range map[string]struct {
+		class string
+		read  bool
+	}{
+		"a storage class that does not exist": {class: testStorageClass},
+		"a cluster without volumes":           {read: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := &Agent{
+				cfg:       &Config{VolumeStorageClass: test.class},
+				inspector: volumeInspector(t, fake.NewClientset(), testAgentNamespace, ""),
+			}
+			room, read := a.readVolumeRoom(t.Context())
+			if read != test.read || room.LargestFreeBytes != nil {
+				t.Errorf("room = %v, read = %t; want no room, read = %t", room, read, test.read)
+			}
+		})
+	}
 }

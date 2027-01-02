@@ -69,6 +69,32 @@ message Cluster {
   // Last successful capacity sample; absent before the first successful sample.
   ClusterCapacity capacity = 17;
   string health_message = 18;
+  // The pools that volumes take space from, by server. Empty while volumes_share_pools is unset, and for a cluster
+  // where no server has a volume group of the storage class, which has no room for volumes.
+  repeated VolumePool volume_pools = 19;
+  // Whether volumes take space from a pool as files are written. Unset for storage that reserves a volume's full
+  // size when it makes the disk, and before the first report.
+  bool volumes_share_pools = 20;
+}
+
+// VolumePool is one server's storage pool. Volumes take space from it as files are written, so the sizes of its
+// volumes can add up to more than it holds.
+message VolumePool {
+  string server = 1 [(buf.validate.field).string.min_len = 1];
+  // The volume group and the pool, such as data/data_thinpool.
+  string name = 2 [(buf.validate.field).string.min_len = 1];
+  // 0 for a server whose storage driver reports no such pool: it has not been made, or the driver is older than
+  // OpenEBS LVM 1.8.0.
+  int64 size_bytes = 3 [(buf.validate.field).int64.gte = 0];
+  // The full sizes of the volumes placed in the pool, without the temporary disks of backups and restores.
+  int64 promised_bytes = 4 [(buf.validate.field).int64.gte = 0];
+  // The space that is written.
+  int64 used_bytes = 5 [(buf.validate.field).int64.gte = 0];
+  // What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes
+  // no new work.
+  int64 room_bytes = 6 [(buf.validate.field).int64.gte = 0];
+  // The part of the size that volumes are never promised.
+  int64 reserve_bytes = 7 [(buf.validate.field).int64.gte = 0];
 }
 
 // ClusterRole is chosen when the worker is installed and reported by its agent.

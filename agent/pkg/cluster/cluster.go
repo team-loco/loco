@@ -20,6 +20,7 @@ type Inspector struct {
 	controllerNamespace  string
 	controllerDeployment string
 	capacity             *capacityWatch
+	volumes              *volumeWatch
 }
 
 func NewInspector(client kubernetes.Interface, controllerNamespace, controllerDeployment string) *Inspector {

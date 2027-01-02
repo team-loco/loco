@@ -111,9 +111,36 @@ tests:
         template: templates/agent-deployment.yaml
       - contains:
           path: rules
-          content: {apiGroups: ["storage.k8s.io"], resources: ["csistoragecapacities"], verbs: ["list"]}
+          content: {apiGroups: ["storage.k8s.io"], resources: ["csistoragecapacities", "storageclasses"], verbs: ["list"]}
         documentSelector: {path: kind, value: ClusterRole}
         template: templates/agent-rbac.yaml
+      - contains:
+          path: rules
+          content: {apiGroups: [""], resources: ["persistentvolumes"], verbs: ["list", "watch"]}
+        documentSelector: {path: kind, value: ClusterRole}
+        template: templates/agent-rbac.yaml
+      - contains:
+          path: rules
+          content: {apiGroups: ["local.openebs.io"], resources: ["lvmnodes"], verbs: ["list"]}
+        documentSelector: {path: kind, value: ClusterRole}
+        template: templates/agent-rbac.yaml
+  - it: keeps 15 percent of each storage pool free of promises unless told otherwise
+    set:
+      volumes.storageClassName: disks
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_VOLUME_RESERVE_PERCENT, value: "15"}
+  - it: keeps the operator's share of each storage pool free of promises
+    set:
+      volumes.storageClassName: disks
+      volumes.reservePercent: 0
+    template: templates/agent-deployment.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_VOLUME_RESERVE_PERCENT, value: "0"}
   - it: tells the agent the cluster has backup storage
     set:
       volumes.storageClassName: disks

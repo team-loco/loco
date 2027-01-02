@@ -212,6 +212,25 @@ LIMIT sqlc.arg(max_volumes);
 SELECT resource_id, environment_id, volume_size_gib FROM placements
 WHERE resource_id = ANY(sqlc.arg(volume_ids)::uuid[]) AND NOT desired_deleted AND volume_size_gib IS NOT NULL;
 
+-- name: ListClusterVolumeRoom :many
+-- The largest volume, or growth of one, that fits in each cluster whose volumes share a pool on every server: the room
+-- of the roomiest server, or what the servers with room have not promised beside the volumes that wait for a disk or a
+-- larger one when that is less. Returns no row for any other cluster.
+SELECT h.cluster_id, GREATEST(0, LEAST(servers.largest,
+           servers.unpromised - GREATEST(0, promised.bytes - h.volume_placed_bytes)))::bigint AS room_bytes
+FROM cluster_heartbeats h
+CROSS JOIN LATERAL (
+    SELECT COALESCE(max((pool->>'room')::bigint), 0) AS largest,
+           COALESCE(sum((pool->>'size')::bigint - (pool->>'reserve')::bigint - (pool->>'promised')::bigint)
+               FILTER (WHERE (pool->>'room')::bigint > 0), 0) AS unpromised
+    FROM jsonb_array_elements(h.volume_pools) AS pool
+) servers
+CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(p.volume_promised_bytes), 0) AS bytes FROM placements p
+    WHERE p.cluster_id = h.cluster_id AND p.volume_promised_bytes IS NOT NULL
+) promised
+WHERE h.cluster_id = ANY(sqlc.arg(cluster_ids)::uuid[]) AND h.volume_pools IS NOT NULL;
+
 -- name: SumOrgVolumeSize :one
 SELECT COALESCE(sum((re.spec->>'sizeGib')::bigint), 0)::bigint AS size_gib
 FROM workspaces w

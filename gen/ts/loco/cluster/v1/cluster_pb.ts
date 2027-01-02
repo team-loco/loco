@@ -17,7 +17,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/cluster/v1/cluster.proto.
  */
 export const file_loco_cluster_v1_cluster: GenFile = /*@__PURE__*/
-  fileDesc("Ch1sb2NvL2NsdXN0ZXIvdjEvY2x1c3Rlci5wcm90bxIPbG9jby5jbHVzdGVyLnYxIi0KBlJlZ2lvbhIMCgRjb2RlGAEgASgJEhUKDWNsdXN0ZXJfY291bnQYAiABKAUiWQoJTmV3UmVnaW9uEiMKB2NvdW50cnkYASABKAlCErpID3INMgteW2EtejAtOV0rJBInCgtzdWJkaXZpc2lvbhgCIAEoCUISukgPcg0yC15bYS16MC05XSskIpQECgdDbHVzdGVyEgoKAmlkGAEgASgJEhMKC2NsdXN0ZXJfa2V5GAIgASgJEgwKBG5hbWUYAyABKAkSDgoGcmVnaW9uGAQgASgJEhEKCWlzX2FjdGl2ZRgGIAEoCBIuCgpyZW1vdmVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIaCg1oZWFsdGhfc3RhdHVzGAggASgJSACIAQESMgoObGFzdF9oZWFydGJlYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKDWFnZW50X3ZlcnNpb24YCiABKAlIAYgBARIiChVhZ2VudF9rZXlfZmluZ2VycHJpbnQYCyABKAlIAogBARIqCgRyb2xlGAwgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlEg8KB2RvbWFpbnMYDSADKAkSMAoMc2lsZW50X3NpbmNlGBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCghjYXBhY2l0eRgRIAEoCzIgLmxvY28uY2x1c3Rlci52MS5DbHVzdGVyQ2FwYWNpdHkSFgoOaGVhbHRoX21lc3NhZ2UYEiABKAlCEAoOX2hlYWx0aF9zdGF0dXNCEAoOX2FnZW50X3ZlcnNpb25CGAoWX2FnZW50X2tleV9maW5nZXJwcmludCIrCg9DbHVzdGVyV29ya2xvYWQSCgoCaWQYASABKAkSDAoEa2luZBgCIAEoCSJHChBDbHVzdGVyV29ya2xvYWRzEjMKCXdvcmtsb2FkcxgBIAMoCzIgLmxvY28uY2x1c3Rlci52MS5DbHVzdGVyV29ya2xvYWQiSgoJSm9pblRva2VuEg0KBXRva2VuGAEgASgJEi4KCmV4cGlyZXNfYXQYAiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wItUBChRDcmVhdGVDbHVzdGVyUmVxdWVzdBImCgN0dGwYBSABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SHAoKcmVxdWVzdF9pZBgEIAEoCUIIukgFcgOwAQESFgoEbmFtZRgBIAEoCUIIukgFcgMY/wESHAoGcmVnaW9uGAIgASgJQgq6SAdyBRABGP8BSAASMAoKbmV3X3JlZ2lvbhgGIAEoCzIaLmxvY28uY2x1c3Rlci52MS5OZXdSZWdpb25IAEIPCgZ0YXJnZXQSBbpIAggBInkKFUNyZWF0ZUNsdXN0ZXJSZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJEi4KCmpvaW5fdG9rZW4YAiABKAsyGi5sb2NvLmNsdXN0ZXIudjEuSm9pblRva2VuEgwKBG5hbWUYAyABKAkSDgoGcmVnaW9uGAQgASgJIl0KFUlzc3VlSm9pblRva2VuUmVxdWVzdBImCgN0dGwYAiABKAsyGS5nb29nbGUucHJvdG9idWYuRHVyYXRpb24SHAoKY2x1c3Rlcl9pZBgBIAEoCUIIukgFcgOwAQEiXAoWSXNzdWVKb2luVG9rZW5SZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJEi4KCmpvaW5fdG9rZW4YAiABKAsyGi5sb2NvLmNsdXN0ZXIudjEuSm9pblRva2VuIhUKE0xpc3RDbHVzdGVyc1JlcXVlc3QiQgoUTGlzdENsdXN0ZXJzUmVzcG9uc2USKgoIY2x1c3RlcnMYASADKAsyGC5sb2NvLmNsdXN0ZXIudjEuQ2x1c3RlciIzChNQYXVzZUNsdXN0ZXJSZXF1ZXN0EhwKCmNsdXN0ZXJfaWQYASABKAlCCLpIBXIDsAEBIioKFFBhdXNlQ2x1c3RlclJlc3BvbnNlEhIKCmNsdXN0ZXJfaWQYASABKAkiNAoUUmVzdW1lQ2x1c3RlclJlcXVlc3QSHAoKY2x1c3Rlcl9pZBgBIAEoCUIIukgFcgOwAQEiKwoVUmVzdW1lQ2x1c3RlclJlc3BvbnNlEhIKCmNsdXN0ZXJfaWQYASABKAkiQwoUUmVtb3ZlQ2x1c3RlclJlcXVlc3QSHAoKY2x1c3Rlcl9pZBgBIAEoCUIIukgFcgOwAQESDQoFZm9yY2UYAiABKAgiYAoVUmVtb3ZlQ2x1c3RlclJlc3BvbnNlEhIKCmNsdXN0ZXJfaWQYASABKAkSMwoJd29ya2xvYWRzGAIgAygLMiAubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJXb3JrbG9hZCI1ChVSZXN0b3JlQ2x1c3RlclJlcXVlc3QSHAoKY2x1c3Rlcl9pZBgBIAEoCUIIukgFcgOwAQEiLAoWUmVzdG9yZUNsdXN0ZXJSZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJIhQKEkxpc3RSZWdpb25zUmVxdWVzdCI/ChNMaXN0UmVnaW9uc1Jlc3BvbnNlEigKB3JlZ2lvbnMYASADKAsyFy5sb2NvLmNsdXN0ZXIudjEuUmVnaW9uIqACCg9DbHVzdGVyQ2FwYWNpdHkSIgoaY3B1X21pbGxpY29yZXNfYWxsb2NhdGFibGUYASABKAMSIAoYY3B1X21pbGxpY29yZXNfcmVxdWVzdGVkGAIgASgDEiAKGG1lbW9yeV9ieXRlc19hbGxvY2F0YWJsZRgDIAEoAxIeChZtZW1vcnlfYnl0ZXNfcmVxdWVzdGVkGAQgASgDEhgKEHBvZHNfYWxsb2NhdGFibGUYBSABKAUSFAoMcG9kc19ydW5uaW5nGAYgASgFEi8KC3JlcG9ydGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIVCg1wb2RzX2Fzc2lnbmVkGAggASgFEg0KBXN0YWxlGAkgASgIIjsKG0dldENsdXN0ZXJPcGVyYXRpb25zUmVxdWVzdBIcCgpjbHVzdGVyX2lkGAEgASgJQgi6SAVyA7ABASJ4ChxHZXRDbHVzdGVyT3BlcmF0aW9uc1Jlc3BvbnNlEjwKCXdvcmtsb2FkcxgBIAMoCzIpLmxvY28uY2x1c3Rlci52MS5DbHVzdGVyV29ya2xvYWRBdHRlbnRpb24SGgoSaGFzX21vcmVfd29ya2xvYWRzGAIgASgIIuQCChhDbHVzdGVyV29ya2xvYWRBdHRlbnRpb24SCgoCaWQYASABKAkSDAoEa2luZBgCIAEoCRITCgtyZXNvdXJjZV9pZBgDIAEoCRIVCg1yZXNvdXJjZV9uYW1lGAQgASgJEg4KBm9yZ19pZBgFIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBiABKAkSFgoOZW52aXJvbm1lbnRfaWQYByABKAkSGAoQZW52aXJvbm1lbnRfc2x1ZxgIIAEoCRIOCgZzdGF0dXMYCSABKAkSDwoHbWVzc2FnZRgKIAEoCRIuCgp1cGRhdGVkX2F0GAsgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIOCgZkZXRhaWwYDCABKAkSLwoFZmFjdHMYDSABKAsyIC5sb2NvLmRlcGxveW1lbnQudjEuUHJvYmxlbUZhY3RzEhgKEHVuc2VydmVkX2RvbWFpbnMYDiADKAkiogMKDE5vZGVDYXBhY2l0eRIYCgRuYW1lGAEgASgJQgq6SAdyBRABGP0BEhIKBXJlYWR5GAIgASgISACIAQESMAoaY3B1X21pbGxpY29yZXNfYWxsb2NhdGFibGUYAyABKANCB7pIBCICKABIAYgBARIuChhtZW1vcnlfYnl0ZXNfYWxsb2NhdGFibGUYBCABKANCB7pIBCICKABIAogBARIpChhjcHVfbWlsbGljb3Jlc19yZXF1ZXN0ZWQYBSABKANCB7pIBCICKAASJwoWbWVtb3J5X2J5dGVzX3JlcXVlc3RlZBgGIAEoA0IHukgEIgIoABIWCg5yZXNvdXJjZV9jb3VudBgHIAEoBRI4ChRjYXBhY2l0eV9yZXBvcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOY2FwYWNpdHlfc3RhbGUYCSABKAhCCAoGX3JlYWR5Qh0KG19jcHVfbWlsbGljb3Jlc19hbGxvY2F0YWJsZUIbChlfbWVtb3J5X2J5dGVzX2FsbG9jYXRhYmxlIsACChdMaXN0Q2x1c3Rlck5vZGVzUmVxdWVzdBLgAQoKY2x1c3Rlcl9pZBgBIAEoCULLAbpIxwG6AcMBChVjbHVzdGVyX2lkLmtub3duX2Zvcm0SMGNsdXN0ZXJfaWQgbXVzdCBiZSBhIGNsdXN0ZXIgSUQgb3IgY29udHJvbC1wbGFuZRp4dGhpcyA9PSAnY29udHJvbC1wbGFuZScgfHwgdGhpcy5tYXRjaGVzKCdeWzAtOWEtZkEtRl17OH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17MTJ9JCcpEhcKBXF1ZXJ5GAIgASgJQgi6SAVyAxjIARIZCgRwYWdlGAMgASgFQgu6SAgaBhjAhD0oABIOCgZtZW1vcnkYBCABKAgikQEKGExpc3RDbHVzdGVyTm9kZXNSZXNwb25zZRIyCgZzYW1wbGUYASABKAsyIi5sb2NvLmNhcGFjaXR5LnYxLkFsbG9jYXRpb25TYW1wbGUSLAoFbm9kZXMYAiADKAsyHS5sb2NvLmNsdXN0ZXIudjEuTm9kZUNhcGFjaXR5EhMKC3RvdGFsX2NvdW50GAMgASgFIpECCh1MaXN0VGVsZW1ldHJ5RnJlc2huZXNzUmVxdWVzdBLvAQoKY2x1c3Rlcl9pZBgBIAEoCULaAbpI1gG6AdIBChVjbHVzdGVyX2lkLmtub3duX2Zvcm0SMGNsdXN0ZXJfaWQgbXVzdCBiZSBhIGNsdXN0ZXIgSUQgb3IgY29udHJvbC1wbGFuZRqGAXRoaXMgPT0gJycgfHwgdGhpcyA9PSAnY29udHJvbC1wbGFuZScgfHwgdGhpcy5tYXRjaGVzKCdeWzAtOWEtZkEtRl17OH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17NH0tWzAtOWEtZkEtRl17MTJ9JCcpIlUKHkxpc3RUZWxlbWV0cnlGcmVzaG5lc3NSZXNwb25zZRIzCghjbHVzdGVycxgBIAMoCzIhLmxvY28uY2x1c3Rlci52MS5DbHVzdGVyRnJlc2huZXNzInEKE09yZ1RlbGVtZXRyeVN0b3JhZ2USDgoGb3JnX2lkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJbG9nX2J5dGVzGAMgASgDEhQKDG1ldHJpY19ieXRlcxgEIAEoAxITCgt0cmFjZV9ieXRlcxgFIAEoAyIgCh5MaXN0T3JnVGVsZW1ldHJ5U3RvcmFnZVJlcXVlc3QipgEKH0xpc3RPcmdUZWxlbWV0cnlTdG9yYWdlUmVzcG9uc2USMgoEb3JncxgBIAMoCzIkLmxvY28uY2x1c3Rlci52MS5PcmdUZWxlbWV0cnlTdG9yYWdlEhMKC3RvdGFsX2J5dGVzGAIgASgDEjoKDHVuYXR0cmlidXRlZBgDIAEoCzIkLmxvY28uY2x1c3Rlci52MS5PcmdUZWxlbWV0cnlTdG9yYWdlImsKEENsdXN0ZXJGcmVzaG5lc3MSEgoKY2x1c3Rlcl9pZBgBIAEoCRI0ChBsYXN0X3JlY2VpdmVkX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBINCgVzdGFsZRgDIAEoCCIfCh1MaXN0Q29sbGVjdG9yRnJlc2huZXNzUmVxdWVzdCJXCh5MaXN0Q29sbGVjdG9yRnJlc2huZXNzUmVzcG9uc2USNQoIY2x1c3RlcnMYASADKAsyIy5sb2NvLmNsdXN0ZXIudjEuQ29sbGVjdG9yRnJlc2huZXNzIrIBChJDb2xsZWN0b3JGcmVzaG5lc3MSEgoKY2x1c3Rlcl9pZBgBIAEoCRIcChRjb2xsZWN0b3JzX3JlcG9ydGluZxgCIAEoBRIdChVzdGFsZV9jb2xsZWN0b3JfY291bnQYAyABKAUSGAoQc3RhbGVfY29sbGVjdG9ycxgEIAMoCRIaChJtaXNzaW5nX25vZGVfY291bnQYBSABKAUSFQoNbWlzc2luZ19ub2RlcxgGIAMoCSK3AgoSQWxsb2NhdGlvbkNvbnN1bWVyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDgoGb3JnX2lkGAMgASgJEhAKCG9yZ19uYW1lGAQgASgJEhQKDHdvcmtzcGFjZV9pZBgFIAEoCRIMCgRraW5kGAYgASgJEhYKDmNwdV9taWxsaWNvcmVzGAcgASgDEhQKDG1lbW9yeV9ieXRlcxgIIAEoAxIWCg5yZXNvdXJjZV9jb3VudBgJIAEoBRIMCgRwb2RzGAogASgFEh8KF3Jlc291cmNlX2xpbmtfYXZhaWxhYmxlGAsgASgIEhoKEm9yZ19saW5rX2F2YWlsYWJsZRgMIAEoCBIWCg53b3Jrc3BhY2VfbmFtZRgNIAEoCRIYChBlbnZpcm9ubWVudF9uYW1lGA4gASgJItgCChlHZXROb2RlQWxsb2NhdGlvbnNSZXF1ZXN0EhwKCmNsdXN0ZXJfaWQYASABKAlCCLpIBXIDsAEBEhYKBG5vZGUYAiABKAlCCLpIBXIDGP0BEiAKDHdvcmtzcGFjZV9pZBgDIAEoCUIKukgH2AEBcgIYPxIOCgZtZW1vcnkYBCABKAgSFwoFcXVlcnkYBSABKAlCCLpIBXIDGMgBEhkKBHBhZ2UYBiABKAVCC7pICBoGGMCEPSgAEhYKDnJlbWFpbmRlcl9vbmx5GAcgASgIEh0KCXNhbXBsZV9pZBgIIAEoCUIKukgHcgUQARjIARIaCgluYW1lc3BhY2UYCSABKAlCB7pIBHICGD8SOQoEc29ydBgKIAEoCUIrukgociZSAFIEbmFtZVIDY3B1UgZtZW1vcnlSBHBvZHNSCXJlc291cmNlcxIRCglhc2NlbmRpbmcYCyABKAginQMKGkdldE5vZGVBbGxvY2F0aW9uc1Jlc3BvbnNlEjIKBnNhbXBsZRgBIAEoCzIiLmxvY28uY2FwYWNpdHkudjEuQWxsb2NhdGlvblNhbXBsZRIrCgRub2RlGAIgASgLMh0ubG9jby5jbHVzdGVyLnYxLk5vZGVDYXBhY2l0eRIwCgN0b3AYAyADKAsyIy5sb2NvLmNsdXN0ZXIudjEuQWxsb2NhdGlvbkNvbnN1bWVyEjYKCXJlbWFpbmRlchgEIAEoCzIjLmxvY28uY2x1c3Rlci52MS5BbGxvY2F0aW9uQ29uc3VtZXISNgoJY29uc3VtZXJzGAYgAygLMiMubG9jby5jbHVzdGVyLnYxLkFsbG9jYXRpb25Db25zdW1lchITCgt0b3RhbF9jb3VudBgHIAEoBRIOCgZtZW1vcnkYCCABKAgSFAoMd29ya3NwYWNlX2lkGAkgASgJEhYKDndvcmtzcGFjZV9uYW1lGAogASgJEhYKDnJlbWFpbmRlcl9vbmx5GAsgASgIEhEKCW5hbWVzcGFjZRgMIAEoCSKSAQofTGlzdFdvcmtzcGFjZUFsbG9jYXRpb25zUmVxdWVzdBIYCgZvcmdfaWQYASABKAlCCLpIBXIDsAEBEhcKBXF1ZXJ5GAIgASgJQgi6SAVyAxjIARIZCgRwYWdlGAMgASgFQgu6SAgaBhjAhD0oABIOCgZtZW1vcnkYBCABKAgSEQoJYXNjZW5kaW5nGAUgASgIIo8BChNXb3Jrc3BhY2VBbGxvY2F0aW9uEhQKDHdvcmtzcGFjZV9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBm9yZ19pZBgDIAEoCRIWCg5yZXNvdXJjZV9jb3VudBgEIAEoBRIWCg5jcHVfbWlsbGljb3JlcxgFIAEoAxIUCgxtZW1vcnlfYnl0ZXMYBiABKAMiuQEKIExpc3RXb3Jrc3BhY2VBbGxvY2F0aW9uc1Jlc3BvbnNlEjgKCndvcmtzcGFjZXMYASADKAsyJC5sb2NvLmNsdXN0ZXIudjEuV29ya3NwYWNlQWxsb2NhdGlvbhITCgt0b3RhbF9jb3VudBgCIAEoBRI2Cghjb3ZlcmFnZRgDIAEoCzIkLmxvY28uY2FwYWNpdHkudjEuQWxsb2NhdGlvbkNvdmVyYWdlEg4KBm1lbW9yeRgEIAEoCCpxCgtDbHVzdGVyUm9sZRIcChhDTFVTVEVSX1JPTEVfVU5TUEVDSUZJRUQQABIVChFDTFVTVEVSX1JPTEVfQVBQUxABEhcKE0NMVVNURVJfUk9MRV9CVUlMRFMQAhIUChBDTFVTVEVSX1JPTEVfQUxMEAMy9wsKE0NsdXN0ZXJBZG1pblNlcnZpY2USXgoNQ3JlYXRlQ2x1c3RlchIlLmxvY28uY2x1c3Rlci52MS5DcmVhdGVDbHVzdGVyUmVxdWVzdBomLmxvY28uY2x1c3Rlci52MS5DcmVhdGVDbHVzdGVyUmVzcG9uc2USYQoOSXNzdWVKb2luVG9rZW4SJi5sb2NvLmNsdXN0ZXIudjEuSXNzdWVKb2luVG9rZW5SZXF1ZXN0GicubG9jby5jbHVzdGVyLnYxLklzc3VlSm9pblRva2VuUmVzcG9uc2USWwoMTGlzdENsdXN0ZXJzEiQubG9jby5jbHVzdGVyLnYxLkxpc3RDbHVzdGVyc1JlcXVlc3QaJS5sb2NvLmNsdXN0ZXIudjEuTGlzdENsdXN0ZXJzUmVzcG9uc2UScwoUR2V0Q2x1c3Rlck9wZXJhdGlvbnMSLC5sb2NvLmNsdXN0ZXIudjEuR2V0Q2x1c3Rlck9wZXJhdGlvbnNSZXF1ZXN0Gi0ubG9jby5jbHVzdGVyLnYxLkdldENsdXN0ZXJPcGVyYXRpb25zUmVzcG9uc2USZwoQTGlzdENsdXN0ZXJOb2RlcxIoLmxvY28uY2x1c3Rlci52MS5MaXN0Q2x1c3Rlck5vZGVzUmVxdWVzdBopLmxvY28uY2x1c3Rlci52MS5MaXN0Q2x1c3Rlck5vZGVzUmVzcG9uc2USeQoWTGlzdFRlbGVtZXRyeUZyZXNobmVzcxIuLmxvY28uY2x1c3Rlci52MS5MaXN0VGVsZW1ldHJ5RnJlc2huZXNzUmVxdWVzdBovLmxvY28uY2x1c3Rlci52MS5MaXN0VGVsZW1ldHJ5RnJlc2huZXNzUmVzcG9uc2USfAoXTGlzdE9yZ1RlbGVtZXRyeVN0b3JhZ2USLy5sb2NvLmNsdXN0ZXIudjEuTGlzdE9yZ1RlbGVtZXRyeVN0b3JhZ2VSZXF1ZXN0GjAubG9jby5jbHVzdGVyLnYxLkxpc3RPcmdUZWxlbWV0cnlTdG9yYWdlUmVzcG9uc2USeQoWTGlzdENvbGxlY3RvckZyZXNobmVzcxIuLmxvY28uY2x1c3Rlci52MS5MaXN0Q29sbGVjdG9yRnJlc2huZXNzUmVxdWVzdBovLmxvY28uY2x1c3Rlci52MS5MaXN0Q29sbGVjdG9yRnJlc2huZXNzUmVzcG9uc2USbQoSR2V0Tm9kZUFsbG9jYXRpb25zEioubG9jby5jbHVzdGVyLnYxLkdldE5vZGVBbGxvY2F0aW9uc1JlcXVlc3QaKy5sb2NvLmNsdXN0ZXIudjEuR2V0Tm9kZUFsbG9jYXRpb25zUmVzcG9uc2USfwoYTGlzdFdvcmtzcGFjZUFsbG9jYXRpb25zEjAubG9jby5jbHVzdGVyLnYxLkxpc3RXb3Jrc3BhY2VBbGxvY2F0aW9uc1JlcXVlc3QaMS5sb2NvLmNsdXN0ZXIudjEuTGlzdFdvcmtzcGFjZUFsbG9jYXRpb25zUmVzcG9uc2USWwoMUGF1c2VDbHVzdGVyEiQubG9jby5jbHVzdGVyLnYxLlBhdXNlQ2x1c3RlclJlcXVlc3QaJS5sb2NvLmNsdXN0ZXIudjEuUGF1c2VDbHVzdGVyUmVzcG9uc2USXgoNUmVzdW1lQ2x1c3RlchIlLmxvY28uY2x1c3Rlci52MS5SZXN1bWVDbHVzdGVyUmVxdWVzdBomLmxvY28uY2x1c3Rlci52MS5SZXN1bWVDbHVzdGVyUmVzcG9uc2USXgoNUmVtb3ZlQ2x1c3RlchIlLmxvY28uY2x1c3Rlci52MS5SZW1vdmVDbHVzdGVyUmVxdWVzdBomLmxvY28uY2x1c3Rlci52MS5SZW1vdmVDbHVzdGVyUmVzcG9uc2USYQoOUmVzdG9yZUNsdXN0ZXISJi5sb2NvLmNsdXN0ZXIudjEuUmVzdG9yZUNsdXN0ZXJSZXF1ZXN0GicubG9jby5jbHVzdGVyLnYxLlJlc3RvcmVDbHVzdGVyUmVzcG9uc2UybgoSUmVnaW9uQWRtaW5TZXJ2aWNlElgKC0xpc3RSZWdpb25zEiMubG9jby5jbHVzdGVyLnYxLkxpc3RSZWdpb25zUmVxdWVzdBokLmxvY28uY2x1c3Rlci52MS5MaXN0UmVnaW9uc1Jlc3BvbnNlQjxaOmdpdGh1Yi5jb20vdGVhbS1sb2NvL2xvY28vZ2VuL2dvL2xvY28vY2x1c3Rlci92MTtjbHVzdGVydjFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_loco_capacity_v1_capacity, file_loco_deployment_v1_deployment]);
+  fileDesc("Ch1sb2NvL2NsdXN0ZXIvdjEvY2x1c3Rlci5wcm90bxIPbG9jby5jbHVzdGVyLnYxIi0KBlJlZ2lvbhIMCgRjb2RlGAEgASgJEhUKDWNsdXN0ZXJfY291bnQYAiABKAUiWQoJTmV3UmVnaW9uEiMKB2NvdW50cnkYASABKAlCErpID3INMgteW2EtejAtOV0rJBInCgtzdWJkaXZpc2lvbhgCIAEoCUISukgPcg0yC15bYS16MC05XSskIuQECgdDbHVzdGVyEgoKAmlkGAEgASgJEhMKC2NsdXN0ZXJfa2V5GAIgASgJEgwKBG5hbWUYAyABKAkSDgoGcmVnaW9uGAQgASgJEhEKCWlzX2FjdGl2ZRgGIAEoCBIuCgpyZW1vdmVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIaCg1oZWFsdGhfc3RhdHVzGAggASgJSACIAQESMgoObGFzdF9oZWFydGJlYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhoKDWFnZW50X3ZlcnNpb24YCiABKAlIAYgBARIiChVhZ2VudF9rZXlfZmluZ2VycHJpbnQYCyABKAlIAogBARIqCgRyb2xlGAwgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlEg8KB2RvbWFpbnMYDSADKAkSMAoMc2lsZW50X3NpbmNlGBAgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIyCghjYXBhY2l0eRgRIAEoCzIgLmxvY28uY2x1c3Rlci52MS5DbHVzdGVyQ2FwYWNpdHkSFgoOaGVhbHRoX21lc3NhZ2UYEiABKAkSMQoMdm9sdW1lX3Bvb2xzGBMgAygLMhsubG9jby5jbHVzdGVyLnYxLlZvbHVtZVBvb2wSGwoTdm9sdW1lc19zaGFyZV9wb29scxgUIAEoCEIQCg5faGVhbHRoX3N0YXR1c0IQCg5fYWdlbnRfdmVyc2lvbkIYChZfYWdlbnRfa2V5X2ZpbmdlcnByaW50ItQBCgpWb2x1bWVQb29sEhcKBnNlcnZlchgBIAEoCUIHukgEcgIQARIVCgRuYW1lGAIgASgJQge6SARyAhABEhsKCnNpemVfYnl0ZXMYAyABKANCB7pIBCICKAASHwoOcHJvbWlzZWRfYnl0ZXMYBCABKANCB7pIBCICKAASGwoKdXNlZF9ieXRlcxgFIAEoA0IHukgEIgIoABIbCgpyb29tX2J5dGVzGAYgASgDQge6SAQiAigAEh4KDXJlc2VydmVfYnl0ZXMYByABKANCB7pIBCICKAAiKwoPQ2x1c3Rlcldvcmtsb2FkEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkiRwoQQ2x1c3Rlcldvcmtsb2FkcxIzCgl3b3JrbG9hZHMYASADKAsyIC5sb2NvLmNsdXN0ZXIudjEuQ2x1c3Rlcldvcmtsb2FkIkoKCUpvaW5Ub2tlbhINCgV0b2tlbhgBIAEoCRIuCgpleHBpcmVzX2F0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCLVAQoUQ3JlYXRlQ2x1c3RlclJlcXVlc3QSJgoDdHRsGAUgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhwKCnJlcXVlc3RfaWQYBCABKAlCCLpIBXIDsAEBEhYKBG5hbWUYASABKAlCCLpIBXIDGP8BEhwKBnJlZ2lvbhgCIAEoCUIKukgHcgUQARj/AUgAEjAKCm5ld19yZWdpb24YBiABKAsyGi5sb2NvLmNsdXN0ZXIudjEuTmV3UmVnaW9uSABCDwoGdGFyZ2V0EgW6SAIIASJ5ChVDcmVhdGVDbHVzdGVyUmVzcG9uc2USEgoKY2x1c3Rlcl9pZBgBIAEoCRIuCgpqb2luX3Rva2VuGAIgASgLMhoubG9jby5jbHVzdGVyLnYxLkpvaW5Ub2tlbhIMCgRuYW1lGAMgASgJEg4KBnJlZ2lvbhgEIAEoCSJdChVJc3N1ZUpvaW5Ub2tlblJlcXVlc3QSJgoDdHRsGAIgASgLMhkuZ29vZ2xlLnByb3RvYnVmLkR1cmF0aW9uEhwKCmNsdXN0ZXJfaWQYASABKAlCCLpIBXIDsAEBIlwKFklzc3VlSm9pblRva2VuUmVzcG9uc2USEgoKY2x1c3Rlcl9pZBgBIAEoCRIuCgpqb2luX3Rva2VuGAIgASgLMhoubG9jby5jbHVzdGVyLnYxLkpvaW5Ub2tlbiIVChNMaXN0Q2x1c3RlcnNSZXF1ZXN0IkIKFExpc3RDbHVzdGVyc1Jlc3BvbnNlEioKCGNsdXN0ZXJzGAEgAygLMhgubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXIiMwoTUGF1c2VDbHVzdGVyUmVxdWVzdBIcCgpjbHVzdGVyX2lkGAEgASgJQgi6SAVyA7ABASIqChRQYXVzZUNsdXN0ZXJSZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJIjQKFFJlc3VtZUNsdXN0ZXJSZXF1ZXN0EhwKCmNsdXN0ZXJfaWQYASABKAlCCLpIBXIDsAEBIisKFVJlc3VtZUNsdXN0ZXJSZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJIkMKFFJlbW92ZUNsdXN0ZXJSZXF1ZXN0EhwKCmNsdXN0ZXJfaWQYASABKAlCCLpIBXIDsAEBEg0KBWZvcmNlGAIgASgIImAKFVJlbW92ZUNsdXN0ZXJSZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJEjMKCXdvcmtsb2FkcxgCIAMoCzIgLmxvY28uY2x1c3Rlci52MS5DbHVzdGVyV29ya2xvYWQiNQoVUmVzdG9yZUNsdXN0ZXJSZXF1ZXN0EhwKCmNsdXN0ZXJfaWQYASABKAlCCLpIBXIDsAEBIiwKFlJlc3RvcmVDbHVzdGVyUmVzcG9uc2USEgoKY2x1c3Rlcl9pZBgBIAEoCSIUChJMaXN0UmVnaW9uc1JlcXVlc3QiPwoTTGlzdFJlZ2lvbnNSZXNwb25zZRIoCgdyZWdpb25zGAEgAygLMhcubG9jby5jbHVzdGVyLnYxLlJlZ2lvbiKgAgoPQ2x1c3RlckNhcGFjaXR5EiIKGmNwdV9taWxsaWNvcmVzX2FsbG9jYXRhYmxlGAEgASgDEiAKGGNwdV9taWxsaWNvcmVzX3JlcXVlc3RlZBgCIAEoAxIgChhtZW1vcnlfYnl0ZXNfYWxsb2NhdGFibGUYAyABKAMSHgoWbWVtb3J5X2J5dGVzX3JlcXVlc3RlZBgEIAEoAxIYChBwb2RzX2FsbG9jYXRhYmxlGAUgASgFEhQKDHBvZHNfcnVubmluZxgGIAEoBRIvCgtyZXBvcnRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFQoNcG9kc19hc3NpZ25lZBgIIAEoBRINCgVzdGFsZRgJIAEoCCI7ChtHZXRDbHVzdGVyT3BlcmF0aW9uc1JlcXVlc3QSHAoKY2x1c3Rlcl9pZBgBIAEoCUIIukgFcgOwAQEieAocR2V0Q2x1c3Rlck9wZXJhdGlvbnNSZXNwb25zZRI8Cgl3b3JrbG9hZHMYASADKAsyKS5sb2NvLmNsdXN0ZXIudjEuQ2x1c3Rlcldvcmtsb2FkQXR0ZW50aW9uEhoKEmhhc19tb3JlX3dvcmtsb2FkcxgCIAEoCCLkAgoYQ2x1c3Rlcldvcmtsb2FkQXR0ZW50aW9uEgoKAmlkGAEgASgJEgwKBGtpbmQYAiABKAkSEwoLcmVzb3VyY2VfaWQYAyABKAkSFQoNcmVzb3VyY2VfbmFtZRgEIAEoCRIOCgZvcmdfaWQYBSABKAkSFAoMd29ya3NwYWNlX2lkGAYgASgJEhYKDmVudmlyb25tZW50X2lkGAcgASgJEhgKEGVudmlyb25tZW50X3NsdWcYCCABKAkSDgoGc3RhdHVzGAkgASgJEg8KB21lc3NhZ2UYCiABKAkSLgoKdXBkYXRlZF9hdBgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDgoGZGV0YWlsGAwgASgJEi8KBWZhY3RzGA0gASgLMiAubG9jby5kZXBsb3ltZW50LnYxLlByb2JsZW1GYWN0cxIYChB1bnNlcnZlZF9kb21haW5zGA4gAygJIqIDCgxOb2RlQ2FwYWNpdHkSGAoEbmFtZRgBIAEoCUIKukgHcgUQARj9ARISCgVyZWFkeRgCIAEoCEgAiAEBEjAKGmNwdV9taWxsaWNvcmVzX2FsbG9jYXRhYmxlGAMgASgDQge6SAQiAigASAGIAQESLgoYbWVtb3J5X2J5dGVzX2FsbG9jYXRhYmxlGAQgASgDQge6SAQiAigASAKIAQESKQoYY3B1X21pbGxpY29yZXNfcmVxdWVzdGVkGAUgASgDQge6SAQiAigAEicKFm1lbW9yeV9ieXRlc19yZXF1ZXN0ZWQYBiABKANCB7pIBCICKAASFgoOcmVzb3VyY2VfY291bnQYByABKAUSOAoUY2FwYWNpdHlfcmVwb3J0ZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhYKDmNhcGFjaXR5X3N0YWxlGAkgASgIQggKBl9yZWFkeUIdChtfY3B1X21pbGxpY29yZXNfYWxsb2NhdGFibGVCGwoZX21lbW9yeV9ieXRlc19hbGxvY2F0YWJsZSLAAgoXTGlzdENsdXN0ZXJOb2Rlc1JlcXVlc3QS4AEKCmNsdXN0ZXJfaWQYASABKAlCywG6SMcBugHDAQoVY2x1c3Rlcl9pZC5rbm93bl9mb3JtEjBjbHVzdGVyX2lkIG11c3QgYmUgYSBjbHVzdGVyIElEIG9yIGNvbnRyb2wtcGxhbmUaeHRoaXMgPT0gJ2NvbnRyb2wtcGxhbmUnIHx8IHRoaXMubWF0Y2hlcygnXlswLTlhLWZBLUZdezh9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezEyfSQnKRIXCgVxdWVyeRgCIAEoCUIIukgFcgMYyAESGQoEcGFnZRgDIAEoBUILukgIGgYYwIQ9KAASDgoGbWVtb3J5GAQgASgIIpEBChhMaXN0Q2x1c3Rlck5vZGVzUmVzcG9uc2USMgoGc2FtcGxlGAEgASgLMiIubG9jby5jYXBhY2l0eS52MS5BbGxvY2F0aW9uU2FtcGxlEiwKBW5vZGVzGAIgAygLMh0ubG9jby5jbHVzdGVyLnYxLk5vZGVDYXBhY2l0eRITCgt0b3RhbF9jb3VudBgDIAEoBSKRAgodTGlzdFRlbGVtZXRyeUZyZXNobmVzc1JlcXVlc3QS7wEKCmNsdXN0ZXJfaWQYASABKAlC2gG6SNYBugHSAQoVY2x1c3Rlcl9pZC5rbm93bl9mb3JtEjBjbHVzdGVyX2lkIG11c3QgYmUgYSBjbHVzdGVyIElEIG9yIGNvbnRyb2wtcGxhbmUahgF0aGlzID09ICcnIHx8IHRoaXMgPT0gJ2NvbnRyb2wtcGxhbmUnIHx8IHRoaXMubWF0Y2hlcygnXlswLTlhLWZBLUZdezh9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezR9LVswLTlhLWZBLUZdezEyfSQnKSJVCh5MaXN0VGVsZW1ldHJ5RnJlc2huZXNzUmVzcG9uc2USMwoIY2x1c3RlcnMYASADKAsyIS5sb2NvLmNsdXN0ZXIudjEuQ2x1c3RlckZyZXNobmVzcyJxChNPcmdUZWxlbWV0cnlTdG9yYWdlEg4KBm9yZ19pZBgBIAEoCRIMCgRuYW1lGAIgASgJEhEKCWxvZ19ieXRlcxgDIAEoAxIUCgxtZXRyaWNfYnl0ZXMYBCABKAMSEwoLdHJhY2VfYnl0ZXMYBSABKAMiIAoeTGlzdE9yZ1RlbGVtZXRyeVN0b3JhZ2VSZXF1ZXN0IqYBCh9MaXN0T3JnVGVsZW1ldHJ5U3RvcmFnZVJlc3BvbnNlEjIKBG9yZ3MYASADKAsyJC5sb2NvLmNsdXN0ZXIudjEuT3JnVGVsZW1ldHJ5U3RvcmFnZRITCgt0b3RhbF9ieXRlcxgCIAEoAxI6Cgx1bmF0dHJpYnV0ZWQYAyABKAsyJC5sb2NvLmNsdXN0ZXIudjEuT3JnVGVsZW1ldHJ5U3RvcmFnZSJrChBDbHVzdGVyRnJlc2huZXNzEhIKCmNsdXN0ZXJfaWQYASABKAkSNAoQbGFzdF9yZWNlaXZlZF9hdBgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASDQoFc3RhbGUYAyABKAgiHwodTGlzdENvbGxlY3RvckZyZXNobmVzc1JlcXVlc3QiVwoeTGlzdENvbGxlY3RvckZyZXNobmVzc1Jlc3BvbnNlEjUKCGNsdXN0ZXJzGAEgAygLMiMubG9jby5jbHVzdGVyLnYxLkNvbGxlY3RvckZyZXNobmVzcyKyAQoSQ29sbGVjdG9yRnJlc2huZXNzEhIKCmNsdXN0ZXJfaWQYASABKAkSHAoUY29sbGVjdG9yc19yZXBvcnRpbmcYAiABKAUSHQoVc3RhbGVfY29sbGVjdG9yX2NvdW50GAMgASgFEhgKEHN0YWxlX2NvbGxlY3RvcnMYBCADKAkSGgoSbWlzc2luZ19ub2RlX2NvdW50GAUgASgFEhUKDW1pc3Npbmdfbm9kZXMYBiADKAkitwIKEkFsbG9jYXRpb25Db25zdW1lchIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEg4KBm9yZ19pZBgDIAEoCRIQCghvcmdfbmFtZRgEIAEoCRIUCgx3b3Jrc3BhY2VfaWQYBSABKAkSDAoEa2luZBgGIAEoCRIWCg5jcHVfbWlsbGljb3JlcxgHIAEoAxIUCgxtZW1vcnlfYnl0ZXMYCCABKAMSFgoOcmVzb3VyY2VfY291bnQYCSABKAUSDAoEcG9kcxgKIAEoBRIfChdyZXNvdXJjZV9saW5rX2F2YWlsYWJsZRgLIAEoCBIaChJvcmdfbGlua19hdmFpbGFibGUYDCABKAgSFgoOd29ya3NwYWNlX25hbWUYDSABKAkSGAoQZW52aXJvbm1lbnRfbmFtZRgOIAEoCSLYAgoZR2V0Tm9kZUFsbG9jYXRpb25zUmVxdWVzdBIcCgpjbHVzdGVyX2lkGAEgASgJQgi6SAVyA7ABARIWCgRub2RlGAIgASgJQgi6SAVyAxj9ARIgCgx3b3Jrc3BhY2VfaWQYAyABKAlCCrpIB9gBAXICGD8SDgoGbWVtb3J5GAQgASgIEhcKBXF1ZXJ5GAUgASgJQgi6SAVyAxjIARIZCgRwYWdlGAYgASgFQgu6SAgaBhjAhD0oABIWCg5yZW1haW5kZXJfb25seRgHIAEoCBIdCglzYW1wbGVfaWQYCCABKAlCCrpIB3IFEAEYyAESGgoJbmFtZXNwYWNlGAkgASgJQge6SARyAhg/EjkKBHNvcnQYCiABKAlCK7pIKHImUgBSBG5hbWVSA2NwdVIGbWVtb3J5UgRwb2RzUglyZXNvdXJjZXMSEQoJYXNjZW5kaW5nGAsgASgIIp0DChpHZXROb2RlQWxsb2NhdGlvbnNSZXNwb25zZRIyCgZzYW1wbGUYASABKAsyIi5sb2NvLmNhcGFjaXR5LnYxLkFsbG9jYXRpb25TYW1wbGUSKwoEbm9kZRgCIAEoCzIdLmxvY28uY2x1c3Rlci52MS5Ob2RlQ2FwYWNpdHkSMAoDdG9wGAMgAygLMiMubG9jby5jbHVzdGVyLnYxLkFsbG9jYXRpb25Db25zdW1lchI2CglyZW1haW5kZXIYBCABKAsyIy5sb2NvLmNsdXN0ZXIudjEuQWxsb2NhdGlvbkNvbnN1bWVyEjYKCWNvbnN1bWVycxgGIAMoCzIjLmxvY28uY2x1c3Rlci52MS5BbGxvY2F0aW9uQ29uc3VtZXISEwoLdG90YWxfY291bnQYByABKAUSDgoGbWVtb3J5GAggASgIEhQKDHdvcmtzcGFjZV9pZBgJIAEoCRIWCg53b3Jrc3BhY2VfbmFtZRgKIAEoCRIWCg5yZW1haW5kZXJfb25seRgLIAEoCBIRCgluYW1lc3BhY2UYDCABKAkikgEKH0xpc3RXb3Jrc3BhY2VBbGxvY2F0aW9uc1JlcXVlc3QSGAoGb3JnX2lkGAEgASgJQgi6SAVyA7ABARIXCgVxdWVyeRgCIAEoCUIIukgFcgMYyAESGQoEcGFnZRgDIAEoBUILukgIGgYYwIQ9KAASDgoGbWVtb3J5GAQgASgIEhEKCWFzY2VuZGluZxgFIAEoCCKPAQoTV29ya3NwYWNlQWxsb2NhdGlvbhIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCRIOCgZvcmdfaWQYAyABKAkSFgoOcmVzb3VyY2VfY291bnQYBCABKAUSFgoOY3B1X21pbGxpY29yZXMYBSABKAMSFAoMbWVtb3J5X2J5dGVzGAYgASgDIrkBCiBMaXN0V29ya3NwYWNlQWxsb2NhdGlvbnNSZXNwb25zZRI4Cgp3b3Jrc3BhY2VzGAEgAygLMiQubG9jby5jbHVzdGVyLnYxLldvcmtzcGFjZUFsbG9jYXRpb24SEwoLdG90YWxfY291bnQYAiABKAUSNgoIY292ZXJhZ2UYAyABKAsyJC5sb2NvLmNhcGFjaXR5LnYxLkFsbG9jYXRpb25Db3ZlcmFnZRIOCgZtZW1vcnkYBCABKAgqcQoLQ2x1c3RlclJvbGUSHAoYQ0xVU1RFUl9ST0xFX1VOU1BFQ0lGSUVEEAASFQoRQ0xVU1RFUl9ST0xFX0FQUFMQARIXChNDTFVTVEVSX1JPTEVfQlVJTERTEAISFAoQQ0xVU1RFUl9ST0xFX0FMTBADMvcLChNDbHVzdGVyQWRtaW5TZXJ2aWNlEl4KDUNyZWF0ZUNsdXN0ZXISJS5sb2NvLmNsdXN0ZXIudjEuQ3JlYXRlQ2x1c3RlclJlcXVlc3QaJi5sb2NvLmNsdXN0ZXIudjEuQ3JlYXRlQ2x1c3RlclJlc3BvbnNlEmEKDklzc3VlSm9pblRva2VuEiYubG9jby5jbHVzdGVyLnYxLklzc3VlSm9pblRva2VuUmVxdWVzdBonLmxvY28uY2x1c3Rlci52MS5Jc3N1ZUpvaW5Ub2tlblJlc3BvbnNlElsKDExpc3RDbHVzdGVycxIkLmxvY28uY2x1c3Rlci52MS5MaXN0Q2x1c3RlcnNSZXF1ZXN0GiUubG9jby5jbHVzdGVyLnYxLkxpc3RDbHVzdGVyc1Jlc3BvbnNlEnMKFEdldENsdXN0ZXJPcGVyYXRpb25zEiwubG9jby5jbHVzdGVyLnYxLkdldENsdXN0ZXJPcGVyYXRpb25zUmVxdWVzdBotLmxvY28uY2x1c3Rlci52MS5HZXRDbHVzdGVyT3BlcmF0aW9uc1Jlc3BvbnNlEmcKEExpc3RDbHVzdGVyTm9kZXMSKC5sb2NvLmNsdXN0ZXIudjEuTGlzdENsdXN0ZXJOb2Rlc1JlcXVlc3QaKS5sb2NvLmNsdXN0ZXIudjEuTGlzdENsdXN0ZXJOb2Rlc1Jlc3BvbnNlEnkKFkxpc3RUZWxlbWV0cnlGcmVzaG5lc3MSLi5sb2NvLmNsdXN0ZXIudjEuTGlzdFRlbGVtZXRyeUZyZXNobmVzc1JlcXVlc3QaLy5sb2NvLmNsdXN0ZXIudjEuTGlzdFRlbGVtZXRyeUZyZXNobmVzc1Jlc3BvbnNlEnwKF0xpc3RPcmdUZWxlbWV0cnlTdG9yYWdlEi8ubG9jby5jbHVzdGVyLnYxLkxpc3RPcmdUZWxlbWV0cnlTdG9yYWdlUmVxdWVzdBowLmxvY28uY2x1c3Rlci52MS5MaXN0T3JnVGVsZW1ldHJ5U3RvcmFnZVJlc3BvbnNlEnkKFkxpc3RDb2xsZWN0b3JGcmVzaG5lc3MSLi5sb2NvLmNsdXN0ZXIudjEuTGlzdENvbGxlY3RvckZyZXNobmVzc1JlcXVlc3QaLy5sb2NvLmNsdXN0ZXIudjEuTGlzdENvbGxlY3RvckZyZXNobmVzc1Jlc3BvbnNlEm0KEkdldE5vZGVBbGxvY2F0aW9ucxIqLmxvY28uY2x1c3Rlci52MS5HZXROb2RlQWxsb2NhdGlvbnNSZXF1ZXN0GisubG9jby5jbHVzdGVyLnYxLkdldE5vZGVBbGxvY2F0aW9uc1Jlc3BvbnNlEn8KGExpc3RXb3Jrc3BhY2VBbGxvY2F0aW9ucxIwLmxvY28uY2x1c3Rlci52MS5MaXN0V29ya3NwYWNlQWxsb2NhdGlvbnNSZXF1ZXN0GjEubG9jby5jbHVzdGVyLnYxLkxpc3RXb3Jrc3BhY2VBbGxvY2F0aW9uc1Jlc3BvbnNlElsKDFBhdXNlQ2x1c3RlchIkLmxvY28uY2x1c3Rlci52MS5QYXVzZUNsdXN0ZXJSZXF1ZXN0GiUubG9jby5jbHVzdGVyLnYxLlBhdXNlQ2x1c3RlclJlc3BvbnNlEl4KDVJlc3VtZUNsdXN0ZXISJS5sb2NvLmNsdXN0ZXIudjEuUmVzdW1lQ2x1c3RlclJlcXVlc3QaJi5sb2NvLmNsdXN0ZXIudjEuUmVzdW1lQ2x1c3RlclJlc3BvbnNlEl4KDVJlbW92ZUNsdXN0ZXISJS5sb2NvLmNsdXN0ZXIudjEuUmVtb3ZlQ2x1c3RlclJlcXVlc3QaJi5sb2NvLmNsdXN0ZXIudjEuUmVtb3ZlQ2x1c3RlclJlc3BvbnNlEmEKDlJlc3RvcmVDbHVzdGVyEiYubG9jby5jbHVzdGVyLnYxLlJlc3RvcmVDbHVzdGVyUmVxdWVzdBonLmxvY28uY2x1c3Rlci52MS5SZXN0b3JlQ2x1c3RlclJlc3BvbnNlMm4KElJlZ2lvbkFkbWluU2VydmljZRJYCgtMaXN0UmVnaW9ucxIjLmxvY28uY2x1c3Rlci52MS5MaXN0UmVnaW9uc1JlcXVlc3QaJC5sb2NvLmNsdXN0ZXIudjEuTGlzdFJlZ2lvbnNSZXNwb25zZUI8WjpnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2NsdXN0ZXIvdjE7Y2x1c3RlcnYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_loco_capacity_v1_capacity, file_loco_deployment_v1_deployment]);
 
 /**
  * Region is the code clusters share, `{country}-{subdivision}-{n}` or `local-1`.
@@ -195,6 +195,22 @@ export type Cluster = Message<"loco.cluster.v1.Cluster"> & {
    * @generated from field: string health_message = 18;
    */
   healthMessage: string;
+
+  /**
+   * The pools that volumes take space from, by server. Empty while volumes_share_pools is unset, and for a cluster
+   * where no server has a volume group of the storage class, which has no room for volumes.
+   *
+   * @generated from field: repeated loco.cluster.v1.VolumePool volume_pools = 19;
+   */
+  volumePools: VolumePool[];
+
+  /**
+   * Whether volumes take space from a pool as files are written. Unset for storage that reserves a volume's full
+   * size when it makes the disk, and before the first report.
+   *
+   * @generated from field: bool volumes_share_pools = 20;
+   */
+  volumesSharePools: boolean;
 };
 
 /**
@@ -279,6 +295,22 @@ export type ClusterJson = {
    * @generated from field: string health_message = 18;
    */
   healthMessage?: string;
+
+  /**
+   * The pools that volumes take space from, by server. Empty while volumes_share_pools is unset, and for a cluster
+   * where no server has a volume group of the storage class, which has no room for volumes.
+   *
+   * @generated from field: repeated loco.cluster.v1.VolumePool volume_pools = 19;
+   */
+  volumePools?: VolumePoolJson[];
+
+  /**
+   * Whether volumes take space from a pool as files are written. Unset for storage that reserves a volume's full
+   * size when it makes the disk, and before the first report.
+   *
+   * @generated from field: bool volumes_share_pools = 20;
+   */
+  volumesSharePools?: boolean;
 };
 
 /**
@@ -287,6 +319,127 @@ export type ClusterJson = {
  */
 export const ClusterSchema: GenMessage<Cluster, {jsonType: ClusterJson}> = /*@__PURE__*/
   messageDesc(file_loco_cluster_v1_cluster, 2);
+
+/**
+ * VolumePool is one server's storage pool. Volumes take space from it as files are written, so the sizes of its
+ * volumes can add up to more than it holds.
+ *
+ * @generated from message loco.cluster.v1.VolumePool
+ */
+export type VolumePool = Message<"loco.cluster.v1.VolumePool"> & {
+  /**
+   * @generated from field: string server = 1;
+   */
+  server: string;
+
+  /**
+   * The volume group and the pool, such as data/data_thinpool.
+   *
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * 0 for a server whose storage driver reports no such pool: it has not been made, or the driver is older than
+   * OpenEBS LVM 1.8.0.
+   *
+   * @generated from field: int64 size_bytes = 3;
+   */
+  sizeBytes: bigint;
+
+  /**
+   * The full sizes of the volumes placed in the pool, without the temporary disks of backups and restores.
+   *
+   * @generated from field: int64 promised_bytes = 4;
+   */
+  promisedBytes: bigint;
+
+  /**
+   * The space that is written.
+   *
+   * @generated from field: int64 used_bytes = 5;
+   */
+  usedBytes: bigint;
+
+  /**
+   * What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes
+   * no new work.
+   *
+   * @generated from field: int64 room_bytes = 6;
+   */
+  roomBytes: bigint;
+
+  /**
+   * The part of the size that volumes are never promised.
+   *
+   * @generated from field: int64 reserve_bytes = 7;
+   */
+  reserveBytes: bigint;
+};
+
+/**
+ * VolumePool is one server's storage pool. Volumes take space from it as files are written, so the sizes of its
+ * volumes can add up to more than it holds.
+ *
+ * @generated from message loco.cluster.v1.VolumePool
+ */
+export type VolumePoolJson = {
+  /**
+   * @generated from field: string server = 1;
+   */
+  server?: string;
+
+  /**
+   * The volume group and the pool, such as data/data_thinpool.
+   *
+   * @generated from field: string name = 2;
+   */
+  name?: string;
+
+  /**
+   * 0 for a server whose storage driver reports no such pool: it has not been made, or the driver is older than
+   * OpenEBS LVM 1.8.0.
+   *
+   * @generated from field: int64 size_bytes = 3;
+   */
+  sizeBytes?: string;
+
+  /**
+   * The full sizes of the volumes placed in the pool, without the temporary disks of backups and restores.
+   *
+   * @generated from field: int64 promised_bytes = 4;
+   */
+  promisedBytes?: string;
+
+  /**
+   * The space that is written.
+   *
+   * @generated from field: int64 used_bytes = 5;
+   */
+  usedBytes?: string;
+
+  /**
+   * What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes
+   * no new work.
+   *
+   * @generated from field: int64 room_bytes = 6;
+   */
+  roomBytes?: string;
+
+  /**
+   * The part of the size that volumes are never promised.
+   *
+   * @generated from field: int64 reserve_bytes = 7;
+   */
+  reserveBytes?: string;
+};
+
+/**
+ * Describes the message loco.cluster.v1.VolumePool.
+ * Use `create(VolumePoolSchema)` to create a new message.
+ */
+export const VolumePoolSchema: GenMessage<VolumePool, {jsonType: VolumePoolJson}> = /*@__PURE__*/
+  messageDesc(file_loco_cluster_v1_cluster, 3);
 
 /**
  * @generated from message loco.cluster.v1.ClusterWorkload
@@ -323,7 +476,7 @@ export type ClusterWorkloadJson = {
  * Use `create(ClusterWorkloadSchema)` to create a new message.
  */
 export const ClusterWorkloadSchema: GenMessage<ClusterWorkload, {jsonType: ClusterWorkloadJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 3);
+  messageDesc(file_loco_cluster_v1_cluster, 4);
 
 /**
  * @generated from message loco.cluster.v1.ClusterWorkloads
@@ -350,7 +503,7 @@ export type ClusterWorkloadsJson = {
  * Use `create(ClusterWorkloadsSchema)` to create a new message.
  */
 export const ClusterWorkloadsSchema: GenMessage<ClusterWorkloads, {jsonType: ClusterWorkloadsJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 4);
+  messageDesc(file_loco_cluster_v1_cluster, 5);
 
 /**
  * @generated from message loco.cluster.v1.JoinToken
@@ -387,7 +540,7 @@ export type JoinTokenJson = {
  * Use `create(JoinTokenSchema)` to create a new message.
  */
 export const JoinTokenSchema: GenMessage<JoinToken, {jsonType: JoinTokenJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 5);
+  messageDesc(file_loco_cluster_v1_cluster, 6);
 
 /**
  * @generated from message loco.cluster.v1.CreateClusterRequest
@@ -477,7 +630,7 @@ export type CreateClusterRequestJson = {
  * Use `create(CreateClusterRequestSchema)` to create a new message.
  */
 export const CreateClusterRequestSchema: GenMessage<CreateClusterRequest, {jsonType: CreateClusterRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 6);
+  messageDesc(file_loco_cluster_v1_cluster, 7);
 
 /**
  * @generated from message loco.cluster.v1.CreateClusterResponse
@@ -534,7 +687,7 @@ export type CreateClusterResponseJson = {
  * Use `create(CreateClusterResponseSchema)` to create a new message.
  */
 export const CreateClusterResponseSchema: GenMessage<CreateClusterResponse, {jsonType: CreateClusterResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 7);
+  messageDesc(file_loco_cluster_v1_cluster, 8);
 
 /**
  * @generated from message loco.cluster.v1.IssueJoinTokenRequest
@@ -575,7 +728,7 @@ export type IssueJoinTokenRequestJson = {
  * Use `create(IssueJoinTokenRequestSchema)` to create a new message.
  */
 export const IssueJoinTokenRequestSchema: GenMessage<IssueJoinTokenRequest, {jsonType: IssueJoinTokenRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 8);
+  messageDesc(file_loco_cluster_v1_cluster, 9);
 
 /**
  * @generated from message loco.cluster.v1.IssueJoinTokenResponse
@@ -612,7 +765,7 @@ export type IssueJoinTokenResponseJson = {
  * Use `create(IssueJoinTokenResponseSchema)` to create a new message.
  */
 export const IssueJoinTokenResponseSchema: GenMessage<IssueJoinTokenResponse, {jsonType: IssueJoinTokenResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 9);
+  messageDesc(file_loco_cluster_v1_cluster, 10);
 
 /**
  * @generated from message loco.cluster.v1.ListClustersRequest
@@ -631,7 +784,7 @@ export type ListClustersRequestJson = {
  * Use `create(ListClustersRequestSchema)` to create a new message.
  */
 export const ListClustersRequestSchema: GenMessage<ListClustersRequest, {jsonType: ListClustersRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 10);
+  messageDesc(file_loco_cluster_v1_cluster, 11);
 
 /**
  * @generated from message loco.cluster.v1.ListClustersResponse
@@ -658,7 +811,7 @@ export type ListClustersResponseJson = {
  * Use `create(ListClustersResponseSchema)` to create a new message.
  */
 export const ListClustersResponseSchema: GenMessage<ListClustersResponse, {jsonType: ListClustersResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 11);
+  messageDesc(file_loco_cluster_v1_cluster, 12);
 
 /**
  * @generated from message loco.cluster.v1.PauseClusterRequest
@@ -685,7 +838,7 @@ export type PauseClusterRequestJson = {
  * Use `create(PauseClusterRequestSchema)` to create a new message.
  */
 export const PauseClusterRequestSchema: GenMessage<PauseClusterRequest, {jsonType: PauseClusterRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 12);
+  messageDesc(file_loco_cluster_v1_cluster, 13);
 
 /**
  * @generated from message loco.cluster.v1.PauseClusterResponse
@@ -712,7 +865,7 @@ export type PauseClusterResponseJson = {
  * Use `create(PauseClusterResponseSchema)` to create a new message.
  */
 export const PauseClusterResponseSchema: GenMessage<PauseClusterResponse, {jsonType: PauseClusterResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 13);
+  messageDesc(file_loco_cluster_v1_cluster, 14);
 
 /**
  * @generated from message loco.cluster.v1.ResumeClusterRequest
@@ -739,7 +892,7 @@ export type ResumeClusterRequestJson = {
  * Use `create(ResumeClusterRequestSchema)` to create a new message.
  */
 export const ResumeClusterRequestSchema: GenMessage<ResumeClusterRequest, {jsonType: ResumeClusterRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 14);
+  messageDesc(file_loco_cluster_v1_cluster, 15);
 
 /**
  * @generated from message loco.cluster.v1.ResumeClusterResponse
@@ -766,7 +919,7 @@ export type ResumeClusterResponseJson = {
  * Use `create(ResumeClusterResponseSchema)` to create a new message.
  */
 export const ResumeClusterResponseSchema: GenMessage<ResumeClusterResponse, {jsonType: ResumeClusterResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 15);
+  messageDesc(file_loco_cluster_v1_cluster, 16);
 
 /**
  * @generated from message loco.cluster.v1.RemoveClusterRequest
@@ -803,7 +956,7 @@ export type RemoveClusterRequestJson = {
  * Use `create(RemoveClusterRequestSchema)` to create a new message.
  */
 export const RemoveClusterRequestSchema: GenMessage<RemoveClusterRequest, {jsonType: RemoveClusterRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 16);
+  messageDesc(file_loco_cluster_v1_cluster, 17);
 
 /**
  * @generated from message loco.cluster.v1.RemoveClusterResponse
@@ -840,7 +993,7 @@ export type RemoveClusterResponseJson = {
  * Use `create(RemoveClusterResponseSchema)` to create a new message.
  */
 export const RemoveClusterResponseSchema: GenMessage<RemoveClusterResponse, {jsonType: RemoveClusterResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 17);
+  messageDesc(file_loco_cluster_v1_cluster, 18);
 
 /**
  * @generated from message loco.cluster.v1.RestoreClusterRequest
@@ -867,7 +1020,7 @@ export type RestoreClusterRequestJson = {
  * Use `create(RestoreClusterRequestSchema)` to create a new message.
  */
 export const RestoreClusterRequestSchema: GenMessage<RestoreClusterRequest, {jsonType: RestoreClusterRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 18);
+  messageDesc(file_loco_cluster_v1_cluster, 19);
 
 /**
  * @generated from message loco.cluster.v1.RestoreClusterResponse
@@ -894,7 +1047,7 @@ export type RestoreClusterResponseJson = {
  * Use `create(RestoreClusterResponseSchema)` to create a new message.
  */
 export const RestoreClusterResponseSchema: GenMessage<RestoreClusterResponse, {jsonType: RestoreClusterResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 19);
+  messageDesc(file_loco_cluster_v1_cluster, 20);
 
 /**
  * @generated from message loco.cluster.v1.ListRegionsRequest
@@ -913,7 +1066,7 @@ export type ListRegionsRequestJson = {
  * Use `create(ListRegionsRequestSchema)` to create a new message.
  */
 export const ListRegionsRequestSchema: GenMessage<ListRegionsRequest, {jsonType: ListRegionsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 20);
+  messageDesc(file_loco_cluster_v1_cluster, 21);
 
 /**
  * @generated from message loco.cluster.v1.ListRegionsResponse
@@ -940,7 +1093,7 @@ export type ListRegionsResponseJson = {
  * Use `create(ListRegionsResponseSchema)` to create a new message.
  */
 export const ListRegionsResponseSchema: GenMessage<ListRegionsResponse, {jsonType: ListRegionsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 21);
+  messageDesc(file_loco_cluster_v1_cluster, 22);
 
 /**
  * ClusterCapacity is a reservation snapshot, not measured CPU or memory usage.
@@ -1059,7 +1212,7 @@ export type ClusterCapacityJson = {
  * Use `create(ClusterCapacitySchema)` to create a new message.
  */
 export const ClusterCapacitySchema: GenMessage<ClusterCapacity, {jsonType: ClusterCapacityJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 22);
+  messageDesc(file_loco_cluster_v1_cluster, 23);
 
 /**
  * @generated from message loco.cluster.v1.GetClusterOperationsRequest
@@ -1086,7 +1239,7 @@ export type GetClusterOperationsRequestJson = {
  * Use `create(GetClusterOperationsRequestSchema)` to create a new message.
  */
 export const GetClusterOperationsRequestSchema: GenMessage<GetClusterOperationsRequest, {jsonType: GetClusterOperationsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 23);
+  messageDesc(file_loco_cluster_v1_cluster, 24);
 
 /**
  * @generated from message loco.cluster.v1.GetClusterOperationsResponse
@@ -1123,7 +1276,7 @@ export type GetClusterOperationsResponseJson = {
  * Use `create(GetClusterOperationsResponseSchema)` to create a new message.
  */
 export const GetClusterOperationsResponseSchema: GenMessage<GetClusterOperationsResponse, {jsonType: GetClusterOperationsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 24);
+  messageDesc(file_loco_cluster_v1_cluster, 25);
 
 /**
  * ClusterWorkloadAttention identifies current Loco work that is blocked or failing.
@@ -1292,7 +1445,7 @@ export type ClusterWorkloadAttentionJson = {
  * Use `create(ClusterWorkloadAttentionSchema)` to create a new message.
  */
 export const ClusterWorkloadAttentionSchema: GenMessage<ClusterWorkloadAttention, {jsonType: ClusterWorkloadAttentionJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 25);
+  messageDesc(file_loco_cluster_v1_cluster, 26);
 
 /**
  * NodeCapacity combines independently sampled native node capacity and complete pod reservations.
@@ -1403,7 +1556,7 @@ export type NodeCapacityJson = {
  * Use `create(NodeCapacitySchema)` to create a new message.
  */
 export const NodeCapacitySchema: GenMessage<NodeCapacity, {jsonType: NodeCapacityJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 26);
+  messageDesc(file_loco_cluster_v1_cluster, 27);
 
 /**
  * @generated from message loco.cluster.v1.ListClusterNodesRequest
@@ -1464,7 +1617,7 @@ export type ListClusterNodesRequestJson = {
  * Use `create(ListClusterNodesRequestSchema)` to create a new message.
  */
 export const ListClusterNodesRequestSchema: GenMessage<ListClusterNodesRequest, {jsonType: ListClusterNodesRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 27);
+  messageDesc(file_loco_cluster_v1_cluster, 28);
 
 /**
  * @generated from message loco.cluster.v1.ListClusterNodesResponse
@@ -1511,7 +1664,7 @@ export type ListClusterNodesResponseJson = {
  * Use `create(ListClusterNodesResponseSchema)` to create a new message.
  */
 export const ListClusterNodesResponseSchema: GenMessage<ListClusterNodesResponse, {jsonType: ListClusterNodesResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 28);
+  messageDesc(file_loco_cluster_v1_cluster, 29);
 
 /**
  * @generated from message loco.cluster.v1.ListTelemetryFreshnessRequest
@@ -1542,7 +1695,7 @@ export type ListTelemetryFreshnessRequestJson = {
  * Use `create(ListTelemetryFreshnessRequestSchema)` to create a new message.
  */
 export const ListTelemetryFreshnessRequestSchema: GenMessage<ListTelemetryFreshnessRequest, {jsonType: ListTelemetryFreshnessRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 29);
+  messageDesc(file_loco_cluster_v1_cluster, 30);
 
 /**
  * @generated from message loco.cluster.v1.ListTelemetryFreshnessResponse
@@ -1569,7 +1722,7 @@ export type ListTelemetryFreshnessResponseJson = {
  * Use `create(ListTelemetryFreshnessResponseSchema)` to create a new message.
  */
 export const ListTelemetryFreshnessResponseSchema: GenMessage<ListTelemetryFreshnessResponse, {jsonType: ListTelemetryFreshnessResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 30);
+  messageDesc(file_loco_cluster_v1_cluster, 31);
 
 /**
  * OrgTelemetryStorage is the disk one organization's telemetry takes. Each table's disk is split across
@@ -1652,7 +1805,7 @@ export type OrgTelemetryStorageJson = {
  * Use `create(OrgTelemetryStorageSchema)` to create a new message.
  */
 export const OrgTelemetryStorageSchema: GenMessage<OrgTelemetryStorage, {jsonType: OrgTelemetryStorageJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 31);
+  messageDesc(file_loco_cluster_v1_cluster, 32);
 
 /**
  * @generated from message loco.cluster.v1.ListOrgTelemetryStorageRequest
@@ -1671,7 +1824,7 @@ export type ListOrgTelemetryStorageRequestJson = {
  * Use `create(ListOrgTelemetryStorageRequestSchema)` to create a new message.
  */
 export const ListOrgTelemetryStorageRequestSchema: GenMessage<ListOrgTelemetryStorageRequest, {jsonType: ListOrgTelemetryStorageRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 32);
+  messageDesc(file_loco_cluster_v1_cluster, 33);
 
 /**
  * @generated from message loco.cluster.v1.ListOrgTelemetryStorageResponse
@@ -1732,7 +1885,7 @@ export type ListOrgTelemetryStorageResponseJson = {
  * Use `create(ListOrgTelemetryStorageResponseSchema)` to create a new message.
  */
 export const ListOrgTelemetryStorageResponseSchema: GenMessage<ListOrgTelemetryStorageResponse, {jsonType: ListOrgTelemetryStorageResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 33);
+  messageDesc(file_loco_cluster_v1_cluster, 34);
 
 /**
  * When Loco last stored telemetry from one cluster.
@@ -1797,7 +1950,7 @@ export type ClusterFreshnessJson = {
  * Use `create(ClusterFreshnessSchema)` to create a new message.
  */
 export const ClusterFreshnessSchema: GenMessage<ClusterFreshness, {jsonType: ClusterFreshnessJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 34);
+  messageDesc(file_loco_cluster_v1_cluster, 35);
 
 /**
  * @generated from message loco.cluster.v1.ListCollectorFreshnessRequest
@@ -1816,7 +1969,7 @@ export type ListCollectorFreshnessRequestJson = {
  * Use `create(ListCollectorFreshnessRequestSchema)` to create a new message.
  */
 export const ListCollectorFreshnessRequestSchema: GenMessage<ListCollectorFreshnessRequest, {jsonType: ListCollectorFreshnessRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 35);
+  messageDesc(file_loco_cluster_v1_cluster, 36);
 
 /**
  * @generated from message loco.cluster.v1.ListCollectorFreshnessResponse
@@ -1843,7 +1996,7 @@ export type ListCollectorFreshnessResponseJson = {
  * Use `create(ListCollectorFreshnessResponseSchema)` to create a new message.
  */
 export const ListCollectorFreshnessResponseSchema: GenMessage<ListCollectorFreshnessResponse, {jsonType: ListCollectorFreshnessResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 36);
+  messageDesc(file_loco_cluster_v1_cluster, 37);
 
 /**
  * The collectors of one cluster that reported in the last ten of its collection intervals. Node collectors
@@ -1952,7 +2105,7 @@ export type CollectorFreshnessJson = {
  * Use `create(CollectorFreshnessSchema)` to create a new message.
  */
 export const CollectorFreshnessSchema: GenMessage<CollectorFreshness, {jsonType: CollectorFreshnessJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 37);
+  messageDesc(file_loco_cluster_v1_cluster, 38);
 
 /**
  * @generated from message loco.cluster.v1.AllocationConsumer
@@ -2131,7 +2284,7 @@ export type AllocationConsumerJson = {
  * Use `create(AllocationConsumerSchema)` to create a new message.
  */
 export const AllocationConsumerSchema: GenMessage<AllocationConsumer, {jsonType: AllocationConsumerJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 38);
+  messageDesc(file_loco_cluster_v1_cluster, 39);
 
 /**
  * @generated from message loco.cluster.v1.GetNodeAllocationsRequest
@@ -2274,7 +2427,7 @@ export type GetNodeAllocationsRequestJson = {
  * Use `create(GetNodeAllocationsRequestSchema)` to create a new message.
  */
 export const GetNodeAllocationsRequestSchema: GenMessage<GetNodeAllocationsRequest, {jsonType: GetNodeAllocationsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 39);
+  messageDesc(file_loco_cluster_v1_cluster, 40);
 
 /**
  * @generated from message loco.cluster.v1.GetNodeAllocationsResponse
@@ -2401,7 +2554,7 @@ export type GetNodeAllocationsResponseJson = {
  * Use `create(GetNodeAllocationsResponseSchema)` to create a new message.
  */
 export const GetNodeAllocationsResponseSchema: GenMessage<GetNodeAllocationsResponse, {jsonType: GetNodeAllocationsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 40);
+  messageDesc(file_loco_cluster_v1_cluster, 41);
 
 /**
  * @generated from message loco.cluster.v1.ListWorkspaceAllocationsRequest
@@ -2468,7 +2621,7 @@ export type ListWorkspaceAllocationsRequestJson = {
  * Use `create(ListWorkspaceAllocationsRequestSchema)` to create a new message.
  */
 export const ListWorkspaceAllocationsRequestSchema: GenMessage<ListWorkspaceAllocationsRequest, {jsonType: ListWorkspaceAllocationsRequestJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 41);
+  messageDesc(file_loco_cluster_v1_cluster, 42);
 
 /**
  * @generated from message loco.cluster.v1.WorkspaceAllocation
@@ -2545,7 +2698,7 @@ export type WorkspaceAllocationJson = {
  * Use `create(WorkspaceAllocationSchema)` to create a new message.
  */
 export const WorkspaceAllocationSchema: GenMessage<WorkspaceAllocation, {jsonType: WorkspaceAllocationJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 42);
+  messageDesc(file_loco_cluster_v1_cluster, 43);
 
 /**
  * @generated from message loco.cluster.v1.ListWorkspaceAllocationsResponse
@@ -2602,7 +2755,7 @@ export type ListWorkspaceAllocationsResponseJson = {
  * Use `create(ListWorkspaceAllocationsResponseSchema)` to create a new message.
  */
 export const ListWorkspaceAllocationsResponseSchema: GenMessage<ListWorkspaceAllocationsResponse, {jsonType: ListWorkspaceAllocationsResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_cluster_v1_cluster, 43);
+  messageDesc(file_loco_cluster_v1_cluster, 44);
 
 /**
  * ClusterRole is chosen when the worker is installed and reported by its agent.

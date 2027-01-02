@@ -793,7 +793,7 @@ message RegionInfo {
   RegionCluster cluster = 5;
   // Whether that cluster has storage for volumes.
   bool volumes = 6;
-  // The largest volume that fits on that cluster, as it last reported. Unset when it does not know.
+  // The largest volume that fits on that cluster beside the volumes that wait for a disk. Unset when it does not know.
   optional int64 volume_largest_free_bytes = 7;
   // Whether that cluster backs up its volumes every day. False when it has none.
   bool volume_backups = 8;

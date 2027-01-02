@@ -17,3 +17,6 @@ const OrgBuilds int32 = 0x6c6f0006
 
 // OrgVolumes is the lock class that orders the transactions creating or growing one organization's volumes.
 const OrgVolumes int32 = 0x6c6f0007
+
+// ClusterVolumes is the lock class that orders the transactions creating or growing volumes on one cluster.
+const ClusterVolumes int32 = 0x6c6f0008

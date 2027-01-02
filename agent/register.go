@@ -66,6 +66,7 @@ func (a *Agent) register(ctx context.Context) error {
 	}
 	capacity := a.getCapacity(ctx)
 	gateway, read := a.readGateway(ctx)
+	room, roomRead := a.readVolumeRoom(ctx)
 	req := &agentv1.RegisterRequest{
 		AgentVersion:        a.cfg.AgentVersion,
 		ClusterKey:          key,
@@ -79,7 +80,8 @@ func (a *Agent) register(ctx context.Context) error {
 		GatewayUnread:       !read,
 
 		Volumes:                a.cfg.VolumeStorageClass != "",
-		VolumeLargestFreeBytes: a.getVolumeRoom(ctx),
+		VolumeLargestFreeBytes: room.LargestFreeBytes,
+		VolumeRoomUnread:       !roomRead,
 		VolumeBackups:          a.cfg.VolumeBackups,
 	}
 	resp, err := a.announce(ctx, stored, req)

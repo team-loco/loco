@@ -126,6 +126,8 @@ spec:
             {{- end }}
             - name: LOCO_VOLUME_STORAGE_CLASS
               value: {{ . | quote }}
+            - name: LOCO_VOLUME_RESERVE_PERCENT
+              value: {{ $.Values.volumes.reservePercent | quote }}
             {{- end }}
             - name: LOCO_VOLUME_BACKUPS
               value: {{ ne .Values.volumes.backups.endpoint "" | quote }}

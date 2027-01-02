@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,7 @@ import (
 	"github.com/team-loco/loco/api/authz/actions"
 	"github.com/team-loco/loco/api/events"
 	genDb "github.com/team-loco/loco/api/gen/db"
+	"github.com/team-loco/loco/api/pkg/capacity"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
 	"github.com/team-loco/loco/internal/bearer"
 	"github.com/team-loco/loco/internal/rpcerr"
@@ -272,6 +274,10 @@ func (s *ClusterAdminServer) ListClusters(
 				Stale:                    time.Since(*row.CapacityReportedAt) > ClusterSilentAfter(s.heartbeatInterval),
 			}
 		}
+		if cluster.VolumePools, err = volumePoolsProto(row.VolumePools); err != nil {
+			return nil, err
+		}
+		cluster.VolumesSharePools = row.VolumePools != nil
 		if row.AgentPublicKey != nil {
 			fingerprint := sha256.Sum256(row.AgentPublicKey)
 			cluster.AgentKeyFingerprint = new(hex.EncodeToString(fingerprint[:]))
@@ -280,6 +286,25 @@ func (s *ClusterAdminServer) ListClusters(
 			cluster.ClusterKey = row.ClusterKey.String()
 		}
 		result.Clusters = append(result.Clusters, cluster)
+	}
+	return result, nil
+}
+
+func volumePoolsProto(stored []byte) ([]*clusterv1.VolumePool, error) {
+	if stored == nil {
+		return nil, nil
+	}
+	var pools []capacity.VolumePool
+	if err := json.Unmarshal(stored, &pools); err != nil {
+		return nil, fmt.Errorf("decode volume pools: %w", err)
+	}
+	result := make([]*clusterv1.VolumePool, 0, len(pools))
+	for _, pool := range pools {
+		result = append(result, &clusterv1.VolumePool{
+			Server: pool.Server, Name: pool.Name, SizeBytes: pool.Size,
+			PromisedBytes: pool.Promised, UsedBytes: pool.Used, RoomBytes: pool.Room,
+			ReserveBytes: pool.Reserve,
+		})
 	}
 	return result, nil
 }

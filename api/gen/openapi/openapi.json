@@ -14537,6 +14537,16 @@
             "type": "boolean",
             "title": "volume_backups",
             "description": "see RegisterRequest.volume_backups."
+          },
+          "volumeRoomUnread": {
+            "type": "boolean",
+            "title": "volume_room_unread",
+            "description": "set when reading the free space for volumes failed: the API keeps the cluster's stored\n volume_largest_free_bytes and volume_pools."
+          },
+          "volumePools": {
+            "title": "volume_pools",
+            "description": "the pools that volumes take space from as files are written. Unset for a storage class that reserves a\n volume's full size when it makes the disk.",
+            "$ref": "#/components/schemas/loco.agent.v1.VolumePools"
           }
         },
         "title": "Heartbeat",
@@ -15168,6 +15178,11 @@
             "type": "boolean",
             "title": "volume_backups",
             "description": "the worker chart sets volumes.backups: the region backs up its volumes every day."
+          },
+          "volumeRoomUnread": {
+            "type": "boolean",
+            "title": "volume_room_unread",
+            "description": "set when reading the free space for volumes failed: the API keeps the cluster's stored\n volume_largest_free_bytes."
           }
         },
         "title": "RegisterRequest",
@@ -15597,6 +15612,27 @@
         "title": "SyncResponse",
         "additionalProperties": false,
         "description": "At most one of `apply`, `delete`, `startBuild`, `cancelBuild`, `jobRunAck`, `jobMissedAck`, `heartbeatAck`, `prune` may be set."
+      },
+      "loco.agent.v1.VolumePools": {
+        "type": "object",
+        "properties": {
+          "pools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.cluster.v1.VolumePool"
+            },
+            "title": "pools"
+          },
+          "placedBytes": {
+            "type": "string",
+            "title": "placed_bytes",
+            "format": "int64",
+            "description": "The sizes of Loco's volumes that have a disk, on any server. A disk that is being filled from a backup\n counts once its volume has it.\nint64.gte = 0\n"
+          }
+        },
+        "title": "VolumePools",
+        "additionalProperties": false,
+        "description": "VolumePools is what the cluster's volumes have been promised, server by server."
       },
       "loco.audit.v1.AuditRecord": {
         "type": "object",
@@ -17026,6 +17062,19 @@
           "healthMessage": {
             "type": "string",
             "title": "health_message"
+          },
+          "volumePools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/loco.cluster.v1.VolumePool"
+            },
+            "title": "volume_pools",
+            "description": "The pools that volumes take space from, by server. Empty while volumes_share_pools is unset, and for a cluster\n where no server has a volume group of the storage class, which has no room for volumes."
+          },
+          "volumesSharePools": {
+            "type": "boolean",
+            "title": "volumes_share_pools",
+            "description": "Whether volumes take space from a pool as files are written. Unset for storage that reserves a volume's full\n size when it makes the disk, and before the first report."
           }
         },
         "title": "Cluster",
@@ -18016,6 +18065,55 @@
         },
         "title": "ResumeClusterResponse",
         "additionalProperties": false
+      },
+      "loco.cluster.v1.VolumePool": {
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string",
+            "title": "server",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "title": "name",
+            "minLength": 1,
+            "description": "The volume group and the pool, such as data/data_thinpool."
+          },
+          "sizeBytes": {
+            "type": "string",
+            "title": "size_bytes",
+            "format": "int64",
+            "description": "0 for a server whose storage driver reports no such pool: it has not been made, or the driver is older than\n OpenEBS LVM 1.8.0.\nint64.gte = 0\n"
+          },
+          "promisedBytes": {
+            "type": "string",
+            "title": "promised_bytes",
+            "format": "int64",
+            "description": "The full sizes of the volumes placed in the pool, without the temporary disks of backups and restores.\nint64.gte = 0\n"
+          },
+          "usedBytes": {
+            "type": "string",
+            "title": "used_bytes",
+            "format": "int64",
+            "description": "The space that is written.\nint64.gte = 0\n"
+          },
+          "roomBytes": {
+            "type": "string",
+            "title": "room_bytes",
+            "format": "int64",
+            "description": "What new and growing volumes can still be promised, after the operator's reserve. 0 for a server that takes\n no new work.\nint64.gte = 0\n"
+          },
+          "reserveBytes": {
+            "type": "string",
+            "title": "reserve_bytes",
+            "format": "int64",
+            "description": "The part of the size that volumes are never promised.\nint64.gte = 0\n"
+          }
+        },
+        "title": "VolumePool",
+        "additionalProperties": false,
+        "description": "VolumePool is one server's storage pool. Volumes take space from it as files are written, so the sizes of its\n volumes can add up to more than it holds."
       },
       "loco.cluster.v1.WorkspaceAllocation": {
         "type": "object",
@@ -27531,7 +27629,7 @@
             ],
             "title": "volume_largest_free_bytes",
             "format": "int64",
-            "description": "The largest volume that fits on that cluster, as it last reported. Unset when it does not know."
+            "description": "The largest volume that fits on that cluster beside the volumes that wait for a disk. Unset when it does not know."
           },
           "volumeBackups": {
             "type": "boolean",

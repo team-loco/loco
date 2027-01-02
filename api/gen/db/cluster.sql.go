@@ -257,7 +257,7 @@ SELECT id, cluster_key, name, region, is_active, removed_at, health_status,
        last_heartbeat, silent_since, agent_version, agent_public_key, role, domains,
        h.capacity_reported_at, h.reported_cpu_millicores, h.requested_cpu_millicores,
        h.reported_memory_bytes, h.requested_memory_bytes,
-       h.capacity_pods, h.assigned_pods, h.running_pods, h.health_message
+       h.capacity_pods, h.assigned_pods, h.running_pods, h.health_message, h.volume_pools
 FROM clusters LEFT JOIN cluster_heartbeats h ON cluster_id = id
 ORDER BY created_at, id
 `
@@ -285,6 +285,7 @@ type ListAdminClustersRow struct {
 	AssignedPods           *int32      `json:"assignedPods"`
 	RunningPods            *int32      `json:"runningPods"`
 	HealthMessage          *string     `json:"healthMessage"`
+	VolumePools            []byte      `json:"volumePools"`
 }
 
 func (q *Queries) ListAdminClusters(ctx context.Context) ([]ListAdminClustersRow, error) {
@@ -319,6 +320,7 @@ func (q *Queries) ListAdminClusters(ctx context.Context) ([]ListAdminClustersRow
 			&i.AssignedPods,
 			&i.RunningPods,
 			&i.HealthMessage,
+			&i.VolumePools,
 		); err != nil {
 			return nil, err
 		}
@@ -672,7 +674,7 @@ type LockClusterCapacityParams struct {
 	ClusterID uuid.UUID `json:"clusterId"`
 }
 
-// Orders the deploys that admit replicas to one cluster's free room.
+// Orders the transactions of one class that take one cluster's free room.
 func (q *Queries) LockClusterCapacity(ctx context.Context, arg LockClusterCapacityParams) error {
 	_, err := q.db.Exec(ctx, lockClusterCapacity, arg.Class, arg.ClusterID)
 	return err
@@ -820,8 +822,11 @@ SET health_message = $1,
     capacity_pods = CASE WHEN $2::boolean THEN $7::int ELSE capacity_pods END,
     assigned_pods = CASE WHEN $2::boolean THEN $8::int ELSE assigned_pods END,
     running_pods = CASE WHEN $2::boolean THEN $9::int ELSE running_pods END,
-    capacity_nodes = CASE WHEN $2::boolean THEN $10::jsonb ELSE capacity_nodes END
-WHERE cluster_id = $11
+    capacity_nodes = CASE WHEN $2::boolean THEN $10::jsonb ELSE capacity_nodes END,
+    volume_pools = CASE WHEN $11::boolean THEN volume_pools ELSE $12::jsonb END,
+    volume_placed_bytes = CASE WHEN $11::boolean THEN volume_placed_bytes
+                               ELSE $13::bigint END
+WHERE cluster_id = $14
 `
 
 type RecordClusterCapacityParams struct {
@@ -835,6 +840,9 @@ type RecordClusterCapacityParams struct {
 	PodsAssigned      int32     `json:"podsAssigned"`
 	PodsRunning       int32     `json:"podsRunning"`
 	Nodes             []byte    `json:"nodes"`
+	VolumeRoomUnread  bool      `json:"volumeRoomUnread"`
+	VolumePools       []byte    `json:"volumePools"`
+	VolumePlacedBytes *int64    `json:"volumePlacedBytes"`
 	ID                uuid.UUID `json:"id"`
 }
 
@@ -851,6 +859,9 @@ func (q *Queries) RecordClusterCapacity(ctx context.Context, arg RecordClusterCa
 		arg.PodsAssigned,
 		arg.PodsRunning,
 		arg.Nodes,
+		arg.VolumeRoomUnread,
+		arg.VolumePools,
+		arg.VolumePlacedBytes,
 		arg.ID,
 	)
 	return err
@@ -912,10 +923,11 @@ SET agent_version = $2,
     object_store_hostname = $7,
     volumes = $8,
     volume_backups = $9,
-    volume_largest_free_bytes = $10,
+    volume_largest_free_bytes = CASE WHEN $10::boolean THEN volume_largest_free_bytes
+                                     ELSE $11::bigint END,
     gateway_addresses = CASE WHEN $4::boolean THEN gateway_addresses
-                             ELSE $11::text[] END,
-    platforms = CASE WHEN $12::boolean THEN $13::text[] ELSE platforms END,
+                             ELSE $12::text[] END,
+    platforms = CASE WHEN $13::boolean THEN $14::text[] ELSE platforms END,
     updated_at = NOW()
 WHERE id = $1
 `
@@ -930,6 +942,7 @@ type UpdateClusterAgentInfoParams struct {
 	ObjectStoreHostname    string      `json:"objectStoreHostname"`
 	Volumes                bool        `json:"volumes"`
 	VolumeBackups          bool        `json:"volumeBackups"`
+	VolumeRoomUnread       bool        `json:"volumeRoomUnread"`
 	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
 	GatewayAddresses       []string    `json:"gatewayAddresses"`
 	HasCapacity            bool        `json:"hasCapacity"`
@@ -948,6 +961,7 @@ func (q *Queries) UpdateClusterAgentInfo(ctx context.Context, arg UpdateClusterA
 		arg.ObjectStoreHostname,
 		arg.Volumes,
 		arg.VolumeBackups,
+		arg.VolumeRoomUnread,
 		arg.VolumeLargestFreeBytes,
 		arg.GatewayAddresses,
 		arg.HasCapacity,
@@ -993,12 +1007,13 @@ SET role = $1::cluster_role,
     object_store_hostname = $5,
     volumes = $6,
     volume_backups = $7,
-    volume_largest_free_bytes = $8,
+    volume_largest_free_bytes = CASE WHEN $8::boolean THEN volume_largest_free_bytes
+                                     ELSE $9::bigint END,
     gateway_addresses = CASE WHEN $2::boolean THEN gateway_addresses
-                             ELSE $9::text[] END,
-    platforms = CASE WHEN $10::boolean THEN $11::text[] ELSE platforms END,
+                             ELSE $10::text[] END,
+    platforms = CASE WHEN $11::boolean THEN $12::text[] ELSE platforms END,
     updated_at = NOW()
-WHERE id = $12 AND removed_at IS NULL AND sync_generation = $13
+WHERE id = $13 AND removed_at IS NULL AND sync_generation = $14
   AND (role, domains, object_store, object_store_hostname, volumes, volume_backups, volume_largest_free_bytes,
        gateway_addresses, platforms) IS DISTINCT FROM
       ($1::cluster_role,
@@ -1007,9 +1022,10 @@ WHERE id = $12 AND removed_at IS NULL AND sync_generation = $13
        $5::text,
        $6::boolean,
        $7::boolean,
-       $8::bigint,
-       CASE WHEN $2::boolean THEN gateway_addresses ELSE $9::text[] END,
-       CASE WHEN $10::boolean THEN $11::text[] ELSE platforms END)
+       CASE WHEN $8::boolean THEN volume_largest_free_bytes
+            ELSE $9::bigint END,
+       CASE WHEN $2::boolean THEN gateway_addresses ELSE $10::text[] END,
+       CASE WHEN $11::boolean THEN $12::text[] ELSE platforms END)
 `
 
 type UpdateClusterReportParams struct {
@@ -1020,6 +1036,7 @@ type UpdateClusterReportParams struct {
 	ObjectStoreHostname    string      `json:"objectStoreHostname"`
 	Volumes                bool        `json:"volumes"`
 	VolumeBackups          bool        `json:"volumeBackups"`
+	VolumeRoomUnread       bool        `json:"volumeRoomUnread"`
 	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
 	GatewayAddresses       []string    `json:"gatewayAddresses"`
 	HasCapacity            bool        `json:"hasCapacity"`
@@ -1039,6 +1056,7 @@ func (q *Queries) UpdateClusterReport(ctx context.Context, arg UpdateClusterRepo
 		arg.ObjectStoreHostname,
 		arg.Volumes,
 		arg.VolumeBackups,
+		arg.VolumeRoomUnread,
 		arg.VolumeLargestFreeBytes,
 		arg.GatewayAddresses,
 		arg.HasCapacity,

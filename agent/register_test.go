@@ -167,10 +167,10 @@ func newTestRegistrar(t *testing.T) (*fakeRegistrar, *fake.Clientset, func(joinT
 		joinToken:  rand.Text(),
 		jtis:       map[string]bool{},
 	}
-	kube := fake.NewClientset(&corev1.Namespace{
+	kube := fake.NewClientset(append(testVolumeRoom(), &corev1.Namespace{
 		Name: metav1.NamespaceSystem,
 		UID:  types.UID(registrar.clusterKey),
-	}, testVolumeRoom())
+	})...)
 	inspector := volumeInspector(t, kube, metav1.NamespaceDefault, "")
 	server := connect.NewServer()
 	agentv1connect.RegisterAgentServiceHandler(server, registrar)

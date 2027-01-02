@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/team-loco/loco/agent/pkg/cluster"
 	"github.com/team-loco/loco/agent/pkg/domains"
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 )
@@ -27,6 +28,7 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 	capacity := a.getCapacity(ctx)
 	health := a.getHealth(ctx)
 	gateway, read := a.readGateway(ctx)
+	room, roomRead := a.readVolumeRoom(ctx)
 	return &agentv1.Heartbeat{
 		Capacity:            capacity,
 		Health:              health,
@@ -38,7 +40,9 @@ func (a *Agent) heartbeat(ctx context.Context) *agentv1.Heartbeat {
 		GatewayUnread:       !read,
 
 		Volumes:                a.cfg.VolumeStorageClass != "",
-		VolumeLargestFreeBytes: a.getVolumeRoom(ctx),
+		VolumeLargestFreeBytes: room.LargestFreeBytes,
+		VolumePools:            room.Pools,
+		VolumeRoomUnread:       !roomRead,
 		VolumeBackups:          a.cfg.VolumeBackups,
 	}
 }
@@ -67,17 +71,17 @@ func (a *Agent) getCapacity(ctx context.Context) *agentv1.AgentCapacity {
 	return capacity
 }
 
-// getVolumeRoom is the size of the largest volume that fits right now, nil when the cluster does not say.
-func (a *Agent) getVolumeRoom(ctx context.Context) *int64 {
+// readVolumeRoom is the room for volumes, empty without storage for them, and false when reading it failed.
+func (a *Agent) readVolumeRoom(ctx context.Context) (cluster.VolumeRoom, bool) {
 	if a.cfg.VolumeStorageClass == "" {
-		return nil
+		return cluster.VolumeRoom{}, true
 	}
-	room, err := a.inspector.VolumeRoom(ctx, a.cfg.VolumeStorageClass)
+	room, err := a.inspector.VolumeRoom(ctx)
 	if err != nil {
-		slog.WarnContext(ctx, "failed to read the cluster's free volume space", "error", err)
-		return nil
+		slog.WarnContext(ctx, "failed to read the cluster's room for volumes", "error", err)
+		return cluster.VolumeRoom{}, false
 	}
-	return room
+	return room, true
 }
 
 func (a *Agent) getHealth(ctx context.Context) *agentv1.AgentHealth {

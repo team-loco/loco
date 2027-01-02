@@ -282,6 +282,22 @@ var _ = Describe("Volume placements", func() {
 		Expect(f.app.Status.Rollout.DeployedRevision).To(BeEquivalentTo(1))
 	})
 
+	It("reports no size for a claim that lost its disk", func() {
+		createStorageClass("loses", waits, deletes, true)
+		f := newVolumeFixture("loses")
+		f.reconcile()
+		f.bind(testVolumeSize)
+		f.reconcile()
+		Expect(f.app.Status.VolumeSize).To(Equal(testVolumeSize))
+		claim := f.claim()
+		claim.Status.Phase = corev1.ClaimLost
+		Expect(k8sClient.Status().Update(ctx, claim)).To(Succeed())
+		f.reconcile()
+		f.expectReady(false)
+		f.expectProblem("the volume's disk is gone")
+		Expect(f.app.Status.VolumeSize).To(BeEmpty())
+	})
+
 	It("says the region has no room when the disk does not fit", func() {
 		createStorageClass("full", waits, deletes, true)
 		f := newVolumeFixture("full")

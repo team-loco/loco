@@ -2762,7 +2762,7 @@ export type RegionInfo = Message<"loco.resource.v1.RegionInfo"> & {
   volumes: boolean;
 
   /**
-   * The largest volume that fits on that cluster, as it last reported. Unset when it does not know.
+   * The largest volume that fits on that cluster beside the volumes that wait for a disk. Unset when it does not know.
    *
    * @generated from field: optional int64 volume_largest_free_bytes = 7;
    */
@@ -2813,7 +2813,7 @@ export type RegionInfoJson = {
   volumes?: boolean;
 
   /**
-   * The largest volume that fits on that cluster, as it last reported. Unset when it does not know.
+   * The largest volume that fits on that cluster beside the volumes that wait for a disk. Unset when it does not know.
    *
    * @generated from field: optional int64 volume_largest_free_bytes = 7;
    */
