@@ -123,12 +123,11 @@ export function buildGraph(
 			const belongs = unconfigured || configured;
 			return belongs || linked.has(id);
 		})
-		.toSorted(byName);
+		.toSorted((a, b) => byName(a.resource, b.resource));
 	return { nodes, edges };
 }
 
-const byName = (a: { resource: Resource }, b: { resource: Resource }) =>
-	a.resource.name.localeCompare(b.resource.name, undefined, { numeric: true });
+const byName = (a: Resource, b: Resource) => a.name.localeCompare(b.name, undefined, { numeric: true });
 
 /** The environment's volumes that nothing has attached, for the shelf. */
 export function spareVolumes(resources: readonly Resource[], environmentId: string): Resource[] {
@@ -144,9 +143,7 @@ export function spareVolumes(resources: readonly Resource[], environmentId: stri
 			const holder = volumeState(resource, environmentId)?.usedBy;
 			return holder === undefined || listed.has(holder.resourceId);
 		})
-		.map((resource) => ({ resource }))
-		.toSorted(byName)
-		.map(({ resource }) => resource);
+		.toSorted(byName);
 }
 
 /** The graph with each service shown as the icon picked for it. */
