@@ -217,6 +217,13 @@ func TestJobScheduleEditReachesWhatRunsAndWhatBuilds(t *testing.T) {
 				t.Fatalf("the running placement runs %s on %q, want %s on %q",
 					placed.Container.Image, placed.Schedule, running, testNightlySchedule)
 			}
+			if replaced := job.count(t, `SELECT count(*) FROM deployment_regions dr
+JOIN deployments old ON old.id = dr.deployment_id
+JOIN deployments next ON next.id = dr.superseded_by
+WHERE old.resource_id = $1 AND old.status = 'canceled' AND next.status = 'building'
+  AND next.build_id = old.build_id`); replaced != 1 {
+				t.Fatalf("building versions replaced by their copy = %d, want 1", replaced)
+			}
 			job.finishRollouts(t)
 			succeedAndCheck(t, f, buildID, clusters...)
 			for _, cluster := range clusters {
@@ -245,6 +252,13 @@ func TestJobSettingsEditLeavesTheRunningVersionWhenTheBuildFails(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	build, err := f.queries.GetBuildByID(t.Context(), uuid.MustParse(buildID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if build.Status != genDb.BuildStatusFailed {
+		t.Fatalf("the build is %s, want failed", build.Status)
+	}
 	placed := job.jobSpec(t)
 	if placed.Schedule != testNightlySchedule || placed.Container.Image != running {
 		t.Fatalf("the region runs %s on %q, want %s on %q",
