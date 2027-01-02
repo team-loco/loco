@@ -25906,6 +25906,22 @@
         "title": "AbortBucketUploadResponse",
         "additionalProperties": false
       },
+      "loco.resource.v1.AttachedVolume": {
+        "type": "object",
+        "properties": {
+          "volumeId": {
+            "type": "string",
+            "title": "volume_id"
+          },
+          "volumeName": {
+            "type": "string",
+            "title": "volume_name"
+          }
+        },
+        "title": "AttachedVolume",
+        "additionalProperties": false,
+        "description": "AttachedVolume names the volume a service or job mounts in one environment."
+      },
       "loco.resource.v1.BucketCorsRules": {
         "type": "object",
         "properties": {
@@ -27209,7 +27225,7 @@
             "type": "string",
             "title": "query",
             "maxLength": 256,
-            "description": "Case-insensitive substring of the name, slug, description, a domain or a region, or of an\n image of the resource's live deployments."
+            "description": "Case-insensitive substring of the name, slug, description, a domain or a region, of an image\n of the resource's live deployments, or of the name or slug of the volume it mounts."
           },
           "environmentId": {
             "type": "string",
@@ -27289,11 +27305,29 @@
             "title": "resource_ids",
             "maxItems": 100,
             "description": "Only these resources. They also limit the resources the facets count."
+          },
+          "attachedVolumesEnvironmentId": {
+            "type": "string",
+            "anyOf": [
+              {
+                "format": "uuid"
+              },
+              {
+                "const": ""
+              }
+            ],
+            "title": "attached_volumes_environment_id",
+            "description": "The environment that decides which volumes are attached: those a service or job mounts in it,\n and those not in it that are mounted in every environment they are in."
+          },
+          "hideAttachedVolumes": {
+            "type": "boolean",
+            "title": "hide_attached_volumes",
+            "description": "Leaves attached volumes out of the resources, the total and the status and region facets."
           }
         },
         "title": "ListWorkspaceResourcesRequest",
         "additionalProperties": false,
-        "description": "ListWorkspaceResourcesRequest is the request to list resources. A resource's regions are the\n regions its live deployments run in and the enabled regions of its desired configurations. environment_id scopes\n the status, live regions, image and size that query, the filters, the facets and the order read;\n without it they read every environment, and a resource matches a status or region any\n environment has.\nenvironment_scoped needs environment_id\nstatus and not_deployed are mutually exclusive\n"
+        "description": "ListWorkspaceResourcesRequest is the request to list resources. A resource's regions are the\n regions its live deployments run in and the enabled regions of its desired configurations. environment_id scopes\n the status, live regions, image and size that query, the filters, the facets and the order read;\n without it they read every environment, and a resource matches a status or region any\n environment has.\nenvironment_scoped needs environment_id\nhide_attached_volumes needs attached_volumes_environment_id\nstatus and not_deployed are mutually exclusive\n"
       },
       "loco.resource.v1.ListWorkspaceResourcesResponse": {
         "type": "object",
@@ -27831,6 +27865,11 @@
             },
             "title": "volume_warnings",
             "description": "volume_warnings say, as full sentences, which files of the image in run its volume does not keep.\n They stay until the settings are right. GetResource returns them; ListWorkspaceResources leaves them out."
+          },
+          "attachedVolume": {
+            "title": "attached_volume",
+            "description": "The volume the service or job mounts in this environment; unset while it mounts none.",
+            "$ref": "#/components/schemas/loco.resource.v1.AttachedVolume"
           }
         },
         "title": "ResourceEnvironment",
@@ -27869,6 +27908,12 @@
             },
             "title": "types",
             "description": "Ignores type; types no resource has are left out."
+          },
+          "attachedVolumes": {
+            "type": "integer",
+            "title": "attached_volumes",
+            "format": "int32",
+            "description": "The attached volumes that types counts; 0 without attached_volumes_environment_id."
           }
         },
         "title": "ResourceFacets",

@@ -73,12 +73,17 @@ export function useResourceView(orgId: string, workspaceId: string) {
 		void setState({ ...CLEARED_FILTERS, ...FIRST_PAGES });
 	};
 
+	// A volume that is in use is listed only when the type filter asks for volumes.
+	const hidesAttachedVolumes = filter.type !== "volume" && active !== undefined;
+
 	// The counts ignore the status filter, as the region counts do.
 	const counted = {
 		workspaceId,
 		query: filter.query.trim(),
 		region: filter.region === ALL ? "" : filter.region,
 		type: typeInput(filter.type),
+		attachedVolumesEnvironmentId: active?.id ?? "",
+		hideAttachedVolumes: hidesAttachedVolumes,
 	};
 	const draftsOnly = filter.status === DRAFT;
 	const facets = useResourceFacets(counted, filter.region === ALL ? undefined : { ...counted, region: "" });
@@ -126,6 +131,7 @@ export function useResourceView(orgId: string, workspaceId: string) {
 		clearFilters,
 		hasFilters: filtersActive(filter),
 		draftsOnly,
+		hidesAttachedVolumes,
 		facets: facets.facets,
 		counts,
 		regionOptions,

@@ -13,10 +13,12 @@ import { Skeleton } from "@/components/design/Skeleton";
 import { Sparkline } from "@/components/design/Sparkline";
 import { StatusBadge } from "@/components/design/StatusBadge";
 import { Unavailable } from "@/components/design/Unavailable";
+import { VolumeLabel } from "@/components/design/VolumeLabel";
 import { deployMarkers } from "@/lib/deploy-markers";
 import { DRAFT_NOTE, draftRepository, isStorageDraft } from "@/lib/drafts";
 import { HOUR_MS } from "@/lib/obs-time";
 import { reservationLabel } from "@/lib/reservation";
+import { resourceConfiguration } from "@/lib/resource-regions";
 import { draftSearch, resourcePath } from "@/lib/routes";
 import { formatMonthDayYear, formatRelative, readyMs } from "@/lib/time";
 import { latestTraffic, trafficSeries, trafficValue, type TrafficPoint } from "@/lib/traffic";
@@ -158,17 +160,28 @@ export function rowPath(
 		: resourcePath(orgId, workspaceId, row.resource.id, { env: env ?? null });
 }
 
-export function NameCell({ row, sub }: { row: ListRow; sub?: ReactNode }) {
+export function NameCell({ row, sub, lead }: { row: ListRow; sub?: ReactNode; lead?: ReactNode }) {
 	const { orgId, workspaceId, active } = useCells();
 	const { search } = useLocation();
 	const note = isDraftRow(row) ? DRAFT_NOTE : (row.resource.description ?? "");
+	const volume = isDraftRow(row) ? undefined : resourceConfiguration(row.resource, active?.id ?? "")?.attachedVolume;
 	return (
 		<div className="flex min-w-0 flex-col gap-0.5">
-			<CellText
-				text={rowName(row)}
-				render={<Link to={rowPath(row, orgId, workspaceId, search, active?.slug)} />}
-				className="text-[14.5px] font-medium text-foreground"
-			/>
+			<div className="flex min-w-0 items-center gap-2">
+				{lead}
+				<CellText
+					text={rowName(row)}
+					render={<Link to={rowPath(row, orgId, workspaceId, search, active?.slug)} />}
+					className="min-w-0 text-[14.5px] font-medium text-foreground"
+				/>
+				{volume !== undefined && (
+					<VolumeLabel
+						name={volume.volumeName}
+						to={resourcePath(orgId, workspaceId, volume.volumeId, { env: active?.slug ?? null })}
+						className="max-w-35 shrink-0"
+					/>
+				)}
+			</div>
 			{sub ?? <CellText text={note} className="text-[12.5px] text-fg3" />}
 		</div>
 	);

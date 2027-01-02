@@ -316,18 +316,26 @@ export function typeInput(value: string): ResourceType {
 /**
  * How many rows a group's loading placeholder holds: the facet count capped at the page size, and nothing for a type the
  * facets count none of. Before the facets load only services claim rows, the type nearly every workspace has.
+ * `hidden` is how many of the counted rows the view leaves out.
  */
-export function placeholderRows(facets: ResourceFacets | undefined, kind: GroupKind, pageSize: number): number {
+export function placeholderRows(
+	facets: ResourceFacets | undefined,
+	kind: GroupKind,
+	pageSize: number,
+	hidden = 0,
+): number {
 	if (facets === undefined) return kind === "service" ? DEFAULT_PLACEHOLDER_ROWS : 0;
 	const type = TYPE_FILTERS.find((o) => o.value === kind)?.type;
-	return Math.min(facets.types.find((t) => t.type === type)?.count ?? 0, pageSize);
+	const count = facets.types.find((t) => t.type === type)?.count ?? 0;
+	return Math.min(count - hidden, pageSize);
 }
 
 export const DEFAULT_PLACEHOLDER_ROWS = 5;
 
 /** The type filter's options with the facet count of each type. */
 export function typeOptions(facets: ResourceFacets | undefined) {
-	const all = facets?.types.reduce((n, c) => n + c.count, 0);
+	// All types leaves out the volumes in use, which the Volume type lists.
+	const all = facets === undefined ? undefined : facets.types.reduce((n, c) => n + c.count, -facets.attachedVolumes);
 	return [
 		{ value: ALL, label: "All types", ...(all === undefined ? {} : { count: all }) },
 		...TYPE_FILTERS.map((o) => ({

@@ -1,11 +1,21 @@
 import { useMemo } from "react";
 
+import { Scope } from "@gen/loco/token/v1/token_pb";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
+
+import { Button } from "@/components/design/Button";
 import { CellText, type DataColumn } from "@/components/design/DataTable";
+import { RetentionRing } from "@/components/design/RetentionRing";
+import { VolumeTank } from "@/components/design/VolumeTank";
+import { NEEDS_WRITE, useMyScopes } from "@/hooks/useMyScopes";
 import { configuredVolume, sizeLabel, volumeState } from "@/lib/volume";
 import { resourcePath } from "@/lib/routes";
+import { maybeTsMs } from "@/lib/time";
+import { useRetentionLeft } from "@/lib/volume-retention";
+import { useVolumeDeletion } from "@/pages/volume/useVolumeDeletion";
 import { Link } from "react-router";
 
-import { Mono, plainCells, useCells, type SharedCellValues } from "./cells";
+import { Mono, NameCell, plainCells, useCells, type SharedCellValues } from "./cells";
 import { storageColumns, withResourceColumns } from "./columns";
 import { GroupTable } from "./GroupTable";
 import type { ResourceGroup } from "./query";
@@ -25,7 +35,9 @@ function VolumeSizeCell({ row }: { row: ListRow }) {
 /** The service or job a volume is attached to; a dash when the API has not said. */
 function UsedByCell({ row }: { row: ListRow }) {
 	const { orgId, workspaceId, active } = useCells();
+	const deleteAfterMs = useDeleteAfterMs(row);
 	if (isDraftRow(row)) return DASH;
+	if (deleteAfterMs !== undefined) return <RestoreButton resource={row.resource} />;
 	const state = volumeState(row.resource, active?.id ?? "");
 	if (state === undefined) return DASH;
 	const user = state.usedBy;
@@ -45,9 +57,56 @@ function UsedByCell({ row }: { row: ListRow }) {
 	);
 }
 
+/** When Loco removes a deleted volume's files; undefined for one that is not being deleted. */
+function useDeleteAfterMs(row: ListRow): number | undefined {
+	const { active } = useCells();
+	if (isDraftRow(row)) return undefined;
+	return maybeTsMs(volumeState(row.resource, active?.id ?? "")?.deleteAfter);
+}
+
+/** A volume's name, after a closing ring while it is being deleted, with the time left under it. */
+function VolumeNameCell({ row }: { row: ListRow }) {
+	const { nowMs } = useCells();
+	const left = useRetentionLeft(useDeleteAfterMs(row), nowMs);
+	return (
+		<NameCell
+			row={row}
+			lead={
+				left && (
+					<RetentionRing remaining={left.remaining} strokeWidth={7} className="size-6">
+						<VolumeTank deleting strokeWidth={2.4} className="w-2.5 text-fg3" />
+					</RetentionRing>
+				)
+			}
+			sub={left && <span className="text-[12.5px] text-fg3">{left.text}</span>}
+		/>
+	);
+}
+
+/** Restores a deleted volume from its row. */
+function RestoreButton({ resource }: { resource: Resource }) {
+	const { orgId, workspaceId, active } = useCells();
+	const canWrite = useMyScopes().holds(orgId, workspaceId, Scope.WRITE, resource.id);
+	const deletion = useVolumeDeletion(resource, active);
+	return (
+		<Button
+			variant="outline"
+			size="sm"
+			disabled={!canWrite || deletion.restorePending}
+			title={canWrite ? undefined : NEEDS_WRITE}
+			onClick={(event) => {
+				event.stopPropagation();
+				void deletion.confirmRestore();
+			}}
+		>
+			Restore
+		</Button>
+	);
+}
+
 function columns(environmentId: string): DataColumn<ListRow>[] {
 	return [
-		...storageColumns(environmentId, "Volume"),
+		...storageColumns(environmentId, "Volume", (row) => <VolumeNameCell row={row} />),
 		{
 			id: "size",
 			header: "Size",

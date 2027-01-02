@@ -460,6 +460,8 @@ type Querier interface {
 	ListLiveDeploymentsForEnvironment(ctx context.Context, environmentID uuid.UUID) ([]ListLiveDeploymentsForEnvironmentRow, error)
 	ListLiveDeploymentsForResource(ctx context.Context, resourceID uuid.UUID) ([]ListLiveDeploymentsForResourceRow, error)
 	ListMemberWorkspaceScopes(ctx context.Context, arg ListMemberWorkspaceScopesParams) ([]ListMemberWorkspaceScopesRow, error)
+	// The volume each of the services and jobs mounts in each environment.
+	ListMountedVolumes(ctx context.Context, resourceIds []uuid.UUID) ([]ListMountedVolumesRow, error)
 	ListOpenInvitationsForEmail(ctx context.Context, email string) ([]Invitation, error)
 	ListOrgAdmins(ctx context.Context, orgIds []uuid.UUID) ([]ListOrgAdminsRow, error)
 	ListOrgInvitations(ctx context.Context, arg ListOrgInvitationsParams) ([]Invitation, error)

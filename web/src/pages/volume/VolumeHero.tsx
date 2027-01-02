@@ -15,12 +15,11 @@ import { useHeldRead } from "@/hooks/useHeldError";
 import { useMyScopes } from "@/hooks/useMyScopes";
 import { useVolumeRetentionMs } from "@/hooks/useVolumeRetention";
 import { formatBinary } from "@/lib/bucket";
-import { pluralize } from "@/lib/format";
-import { HOUR_MS } from "@/lib/obs-time";
 import { resourcePath } from "@/lib/routes";
 import { formatRelative, maybeTsMs } from "@/lib/time";
 import { useTimePreferences } from "@/lib/useTimePreferences";
 import { mountedVolume, sizeLabel } from "@/lib/volume";
+import { timeLeftLabel } from "@/lib/volume-retention";
 import { dayLabel } from "@/pages/bucket/bucket-page";
 
 import type { VolumeReadings } from "./useVolumeReadings";
@@ -139,11 +138,7 @@ export function VolumeHero({
 					<Fact label="Attached to">{attachedTo()}</Fact>
 					{canReadMounter && <Folder user={mounter} environmentId={environmentId} />}
 					<Fact label="Created">{dayLabel(maybeTsMs(resource.createdAt), nowMs, pref)}</Fact>
-					{deleting && (
-						<Fact label="Gone for good in">
-							{leftMs < HOUR_MS ? "Less than an hour" : pluralize(Math.ceil(leftMs / HOUR_MS), "hour")}
-						</Fact>
-					)}
+					{deleting && <Fact label="Gone for good in">{timeLeftLabel(leftMs)}</Fact>}
 				</dl>
 				{canReadMounter && <Warnings user={mounter} environmentId={environmentId} />}
 				{usage === null && (

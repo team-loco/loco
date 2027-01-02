@@ -331,6 +331,14 @@ message ResourceEnvironment {
   // volume_warnings say, as full sentences, which files of the image in run its volume does not keep.
   // They stay until the settings are right. GetResource returns them; ListWorkspaceResources leaves them out.
   repeated string volume_warnings = 9;
+  // The volume the service or job mounts in this environment; unset while it mounts none.
+  AttachedVolume attached_volume = 10;
+}
+
+// AttachedVolume names the volume a service or job mounts in one environment.
+message AttachedVolume {
+  string volume_id = 1;
+  string volume_name = 2;
 }
 
 // VolumeState is who uses a volume in one environment and whether it is being deleted.
@@ -528,6 +536,11 @@ message ListWorkspaceResourcesRequest {
     message: "environment_scoped needs environment_id"
     expression: "!this.environment_scoped || this.environment_id != ''"
   };
+  option (buf.validate.message).cel = {
+    id: "resources.hide_attached_volumes_requires_environment"
+    message: "hide_attached_volumes needs attached_volumes_environment_id"
+    expression: "!this.hide_attached_volumes || this.attached_volumes_environment_id != ''"
+  };
 
   string workspace_id = 1 [(buf.validate.field).string.uuid = true];
   int32 page_size = 2 [(buf.validate.field).int32 = {
@@ -537,8 +550,8 @@ message ListWorkspaceResourcesRequest {
   // next_page_token from the previous page of the same order, direction and sort_environment_id;
   // empty for the first page.
   string page_token = 3 [(buf.validate.field).string.max_len = 1024];
-  // Case-insensitive substring of the name, slug, description, a domain or a region, or of an
-  // image of the resource's live deployments.
+  // Case-insensitive substring of the name, slug, description, a domain or a region, of an image
+  // of the resource's live deployments, or of the name or slug of the volume it mounts.
   string query = 4 [(buf.validate.field).string.max_len = 256];
   string environment_id = 5 [
     (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
@@ -574,6 +587,14 @@ message ListWorkspaceResourcesRequest {
       string: {uuid: true}
     }
   }];
+  // The environment that decides which volumes are attached: those a service or job mounts in it,
+  // and those not in it that are mounted in every environment they are in.
+  string attached_volumes_environment_id = 17 [
+    (buf.validate.field).ignore = IGNORE_IF_ZERO_VALUE,
+    (buf.validate.field).string.uuid = true
+  ];
+  // Leaves attached volumes out of the resources, the total and the status and region facets.
+  bool hide_attached_volumes = 18;
 }
 
 // ListWorkspaceResourcesResponse is the response containing the list of resources.
@@ -601,6 +622,8 @@ message ResourceFacets {
   repeated ResourceRegionCount regions = 3;
   // Ignores type; types no resource has are left out.
   repeated ResourceTypeCount types = 4;
+  // The attached volumes that types counts; 0 without attached_volumes_environment_id.
+  int32 attached_volumes = 5;
 }
 
 message ResourceStatusCount {

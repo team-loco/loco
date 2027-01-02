@@ -1,3 +1,5 @@
+import type { ReactElement } from "react";
+
 import { type DataColumn } from "@/components/design/DataTable";
 import { SoonTag } from "@/components/design/SoonTag";
 
@@ -38,7 +40,11 @@ function deployedMs(row: ListRow): number {
 }
 
 /** The first columns of a bucket's or volume's table. */
-export function storageColumns(environmentId: string, noun: string): DataColumn<ListRow>[] {
+export function storageColumns(
+	environmentId: string,
+	noun: string,
+	name: (row: ListRow) => ReactElement = (row) => <NameCell row={row} />,
+): DataColumn<ListRow>[] {
 	return [
 		{
 			id: "status",
@@ -54,7 +60,7 @@ export function storageColumns(environmentId: string, noun: string): DataColumn<
 			size: 230,
 			accessorFn: rowName,
 			meta: { primary: true },
-			cell: ({ row }) => <NameCell row={row.original} />,
+			cell: ({ row }) => name(row.original),
 		},
 		{
 			id: "regions",

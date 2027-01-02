@@ -386,6 +386,46 @@ func (q *Queries) ListHeldVolumes(ctx context.Context, arg ListHeldVolumesParams
 	return items, nil
 }
 
+const listMountedVolumes = `-- name: ListMountedVolumes :many
+SELECT m.resource_id, m.environment_id, m.volume_id, v.name AS volume_name
+FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+WHERE m.resource_id = ANY($1::uuid[])
+`
+
+type ListMountedVolumesRow struct {
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	VolumeID      uuid.UUID `json:"volumeId"`
+	VolumeName    string    `json:"volumeName"`
+}
+
+// The volume each of the services and jobs mounts in each environment.
+func (q *Queries) ListMountedVolumes(ctx context.Context, resourceIds []uuid.UUID) ([]ListMountedVolumesRow, error) {
+	rows, err := q.db.Query(ctx, listMountedVolumes, resourceIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMountedVolumesRow
+	for rows.Next() {
+		var i ListMountedVolumesRow
+		if err := rows.Scan(
+			&i.ResourceID,
+			&i.EnvironmentID,
+			&i.VolumeID,
+			&i.VolumeName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReadableVolumes = `-- name: ListReadableVolumes :many
 SELECT r.id, r.workspace_id
 FROM resource_environments re
