@@ -85,14 +85,39 @@ func setVolumeRooms(ctx context.Context, q genDb.Querier, volumes []genDb.ListEn
 func lockVolumeRoom(
 	ctx context.Context, qtx *genDb.Queries, clusterID uuid.UUID, published *int64,
 ) (*int64, error) {
-	if err := qtx.LockClusterCapacity(ctx, genDb.LockClusterCapacityParams{
-		Class: advisorylock.ClusterVolumes, ClusterID: clusterID,
-	}); err != nil {
-		return nil, fmt.Errorf("lock the cluster's room for volumes: %w", err)
+	if err := lockClusterVolumes(ctx, qtx, clusterID); err != nil {
+		return nil, err
 	}
 	rooms, err := readVolumeRooms(ctx, qtx, []uuid.UUID{clusterID})
 	if err != nil {
 		return nil, err
 	}
 	return rooms.largest(clusterID, published), nil
+}
+
+// lockVolumeRooms takes lockVolumeRoom's lock on the cluster of each region, in region order. A transaction that
+// creates volumes in several regions calls it first, which keeps two of them from deadlocking.
+func (p *StoragePlacer) lockVolumeRooms(ctx context.Context, qtx *genDb.Queries, regions []string) error {
+	clusters, err := eligibleClusters(ctx, qtx, p.clusterSilentAfter, p.defaults.TargetPlatform)
+	if err != nil {
+		return err
+	}
+	for _, cluster := range clusters {
+		if !slices.Contains(regions, cluster.Region) {
+			continue
+		}
+		if err = lockClusterVolumes(ctx, qtx, cluster.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func lockClusterVolumes(ctx context.Context, qtx *genDb.Queries, clusterID uuid.UUID) error {
+	if err := qtx.LockClusterCapacity(ctx, genDb.LockClusterCapacityParams{
+		Class: advisorylock.ClusterVolumes, ClusterID: clusterID,
+	}); err != nil {
+		return fmt.Errorf("lock the cluster's room for volumes: %w", err)
+	}
+	return nil
 }

@@ -21955,7 +21955,7 @@
             ],
             "title": "source_environment_id",
             "format": "uuid",
-            "description": "An environment of the workspace to copy from: every service and job with settings there gets\n them in the new environment, as AddResource copies them, in the same transaction. Buckets and\n volumes are not copied, and a service or job comes without its volume."
+            "description": "An environment of the workspace to copy from: every service and job with settings there gets\n them in the new environment, as AddResource copies them, in the same transaction. Each one that\n uses a volume gets its own, empty volume of the same region and size; without room for all of\n them the request fails and creates nothing. Buckets are not copied."
           }
         },
         "title": "CreateEnvironmentRequest",

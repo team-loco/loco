@@ -95,7 +95,11 @@ var declared = map[string][]string{
 	domainv1connect.DomainServiceUpdateResourceDomainProcedure: {DomainUpdated},
 	domainv1connect.DomainServiceDeleteResourceDomainProcedure: {DomainDeleted},
 
-	environmentv1connect.EnvironmentServiceCreateEnvironmentProcedure: {EnvironmentCreated, SecretSet},
+	environmentv1connect.EnvironmentServiceCreateEnvironmentProcedure: {
+		EnvironmentCreated,
+		SecretSet,
+		DeploymentRequested,
+	},
 	environmentv1connect.EnvironmentServiceAddResourceProcedure: {
 		ResourceUpdated,
 		SecretSet,
