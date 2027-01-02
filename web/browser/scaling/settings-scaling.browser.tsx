@@ -61,6 +61,8 @@ function SettingsPage({ onSave }: { onSave: (draft: SettingsDraft) => void }) {
 		<SettingsView
 			resource={create(ResourceSchema, { id: "res-1", workspaceId: "ws-1", slug: "web", name: "web" })}
 			secretsNotice={null}
+			refusedFolder={null}
+			leftover={null}
 			environmentId="env-1"
 			regions={regions}
 			draft={draft}

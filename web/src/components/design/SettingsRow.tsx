@@ -22,7 +22,7 @@ export function SettingsRow({
 }: {
 	id: string;
 	label: string;
-	summary: string;
+	summary: ReactNode;
 	unsaved: boolean;
 	open: boolean;
 	hidden: boolean;

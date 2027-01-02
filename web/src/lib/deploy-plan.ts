@@ -17,12 +17,30 @@ import { envVars, healthCheckSpec, scalingSpec, type NewResourceForm } from "@/l
 
 type Build = MessageInitShape<typeof BuildSourceSchema>;
 
+/** The volume a draft mounts; one without an id is created by the deploy. */
+export interface PlanVolume {
+	id: string | undefined;
+	name: string;
+	region: string;
+	sizeGib: number;
+	path: string;
+	/** Empty runs as the image's own user. */
+	user: string;
+}
+
+function mounted(volume: PlanVolume | undefined, volumeId: string | undefined) {
+	if (volume === undefined || volumeId === undefined) return {};
+	const { path, user } = volume;
+	return { volume: { volumeId, path, ...(user === "" ? {} : { user: BigInt(user) }) } };
+}
+
 /** What a draft creates and deploys. */
 export interface DeployPlan {
 	/** Empty when the draft builds from a repository. */
 	image: string;
 	source: SourceForm | undefined;
 	regions: string[];
+	volume?: PlanVolume | undefined;
 	/** Empty for a resource that listens on no port. */
 	port: string;
 	resource: MessageInitShape<typeof CreateResourceRequestSchema>;
@@ -30,6 +48,7 @@ export interface DeployPlan {
 		resourceId: string,
 		build: Build,
 		idempotencyKey: string,
+		volumeId?: string,
 	) => MessageInitShape<typeof CreateDeploymentRequestSchema>;
 	/** The change that stores the plan's regions in the resource's configuration. */
 	regionUpdate: (stored: ResourceEnvironment) => MessageInitShape<typeof UpdateResourceRequestSchema>;
@@ -40,6 +59,7 @@ export function servicePlan(
 	env: Environment,
 	form: NewResourceForm,
 	defaults: DefaultServiceConfig,
+	volume?: PlanVolume,
 ): DeployPlan {
 	const port = form.port.trim() === "" ? undefined : Number(form.port);
 	const replicas = { cpu: form.cpu.trim(), memory: form.memory.trim(), ...scalingSpec(form) };
@@ -50,6 +70,7 @@ export function servicePlan(
 		image: form.image,
 		source: form.source,
 		regions: form.regions,
+		volume,
 		port: form.port,
 		resource: {
 			workspaceId,
@@ -68,7 +89,7 @@ export function servicePlan(
 				: {}),
 			spec: { spec: { case: "service", value: { routing: { port }, regions: targets, ...health } } },
 		},
-		deployment: (resourceId, build, idempotencyKey) => ({
+		deployment: (resourceId, build, idempotencyKey, volumeId) => ({
 			resourceId,
 			regions: form.regions,
 			environmentId: env.id,
@@ -84,6 +105,7 @@ export function servicePlan(
 						command: form.command,
 						args: form.args,
 						...health,
+						...mounted(volume, volumeId),
 					},
 				},
 			},
@@ -97,6 +119,7 @@ export function jobPlan(
 	env: Environment,
 	form: JobCreateForm,
 	source: SourceForm | undefined,
+	volume?: PlanVolume,
 ): DeployPlan {
 	const sizes = regionSizes(form, {}, true);
 	const targets = Object.fromEntries(Object.entries(sizes).map(([r, size]) => [r, { enabled: true, ...size }]));
@@ -112,6 +135,7 @@ export function jobPlan(
 		image: form.image,
 		source,
 		regions: form.regions,
+		volume,
 		port: "",
 		resource: {
 			workspaceId,
@@ -121,13 +145,19 @@ export function jobPlan(
 			...(description === "" ? {} : { description }),
 			spec: { spec: { case: "job", value: settings } },
 		},
-		deployment: (resourceId, build, idempotencyKey) => ({
+		deployment: (resourceId, build, idempotencyKey, volumeId) => ({
 			resourceId,
 			regions: form.regions,
 			environmentId: env.id,
 			idempotencyKey,
 			spec: {
-				spec: { case: "job", value: jobDeploymentSpec(form, build, Object.fromEntries(envVars(form.vars)), sizes) },
+				spec: {
+					case: "job",
+					value: {
+						...jobDeploymentSpec(form, build, Object.fromEntries(envVars(form.vars)), sizes),
+						...mounted(volume, volumeId),
+					},
+				},
 			},
 		}),
 		// The update replaces the job's configuration, so only its regions differ from the stored one.

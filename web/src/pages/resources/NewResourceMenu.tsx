@@ -3,7 +3,6 @@ import {
 	ChevronDownIcon,
 	CirclePlayIcon,
 	DatabaseIcon,
-	HardDriveIcon,
 	ListOrderedIcon,
 	PlusIcon,
 	ServerIcon,
@@ -26,7 +25,6 @@ export function NewResourceMenu({
 	serviceHref,
 	jobHref,
 	bucketHref,
-	volumeHref,
 	databaseHref,
 	cacheHref,
 	disabled,
@@ -35,7 +33,6 @@ export function NewResourceMenu({
 	serviceHref: string;
 	jobHref: string;
 	bucketHref: string;
-	volumeHref: string;
 	databaseHref: string;
 	cacheHref: string;
 	disabled: boolean;
@@ -48,7 +45,6 @@ export function NewResourceMenu({
 		{ href: databaseHref, label: "New database", icon: <DatabaseIcon /> },
 		{ href: cacheHref, label: "New cache", icon: <ZapIcon /> },
 		{ href: bucketHref, label: "New bucket", icon: <ArchiveIcon /> },
-		{ href: volumeHref, label: "New volume", icon: <HardDriveIcon /> },
 	];
 	return (
 		<DropdownMenu>

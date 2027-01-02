@@ -12,8 +12,9 @@ import { DOMAIN_AVAILABILITY_KEY } from "@/hooks/useDomainAvailability";
 import { resolveDraftImage } from "@/hooks/useImageCheck";
 import { invalidateDeploys } from "@/hooks/workspace-deployments";
 import { countCreatedResource } from "@/hooks/workspace-resources";
+import { createStorage } from "@/hooks/useStorageCreate";
 import type { DeployPlan } from "@/lib/deploy-plan";
-import type { RetainedJob } from "@/lib/drafts";
+import type { DraftVolume, RetainedJob } from "@/lib/drafts";
 import { getErrorMessage, serverAnswered } from "@/lib/error-handler";
 import { configuredRegions, resourceConfiguration } from "@/lib/resource-regions";
 import { leftText, settleFailedDeploy, unconfirmedDeployText, type DeployNoun } from "@/lib/first-deploy";
@@ -32,6 +33,13 @@ export interface DeployError {
 	field: ApiFieldError | null;
 	/** The attempt stopped while saving the repository, which is still editable. */
 	atSource?: boolean;
+	/** What the attempt left behind. */
+	note?: string;
+}
+
+interface Attempt {
+	error: DeployError | null;
+	resourceId: string | undefined;
 }
 
 const API_FIELD_LABEL: Record<ApiField, string> = {
@@ -51,8 +59,11 @@ const API_FIELD_LABEL: Record<ApiField, string> = {
 /** What a footer says about a failed deploy; an image problem shows under its own field. */
 export function deployErrorText(error: DeployError | null): string | null {
 	if (error === null) return null;
-	if (error.field === null) return error.message;
-	return error.field.field === "image" ? null : `${API_FIELD_LABEL[error.field.field]}: ${error.field.message}`;
+	const { field, message, note } = error;
+	const withNote = (text: string) => (note === undefined ? text : `${text} ${note}`);
+	if (field === null) return withNote(message);
+	if (field.field === "image") return note ?? null;
+	return withNote(`${API_FIELD_LABEL[field.field]}: ${field.message}`);
 }
 
 function sameRegions(a: readonly string[], b: readonly string[]): boolean {
@@ -91,6 +102,8 @@ export function useDraftDeploy(
 		onProgress,
 		readProgress,
 		lockName,
+		onVolume,
+		readVolume,
 	}: {
 		noun: DeployNoun;
 		/** Saves the resource while the first deployment of its image is unfinished. */
@@ -100,6 +113,10 @@ export function useDraftDeploy(
 		onProgress?: ((progress: SourceProgress) => boolean) | undefined;
 		/** The attempts of one draft run one at a time, across tabs, under this name. */
 		lockName?: string | undefined;
+		/** Saves a volume the deploy created, which a retry mounts. */
+		onVolume?: ((volumeId: string, region: string) => void) | undefined;
+		/** The volume saved now, which another tab on the same draft may have created. */
+		readVolume?: (() => DraftVolume | undefined) | undefined;
 		/** The progress saved now; another tab on the same draft may have moved it since this one loaded. */
 		readProgress?: (() => SourceProgress | undefined) | undefined;
 	},
@@ -116,16 +133,17 @@ export function useDraftDeploy(
 	);
 	const [progress, setProgress] = useState<SourceProgress>({ ...EMPTY_PROGRESS, ...resumed });
 
-	const attempt = async (plan: DeployPlan): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
+	const attempt = async (plan: DeployPlan, volumeId: string | undefined, image: string): Promise<Attempt> => {
 		try {
 			const deployments = createClient(DeploymentService, transport);
-			const { image } = await resolveDraftImage(queryClient, transport, workspaceId, plan.image);
 			const resources = createClient(ResourceService, transport);
 			const { resourceId } = await resources.createResource(plan.resource);
 			countCreatedResource(queryClient, transport, workspaceId);
 			onRetain?.({ resourceId, failure: "unconfirmed" });
 			try {
-				await deployments.createDeployment(plan.deployment(resourceId, { type: "image", image }, crypto.randomUUID()));
+				await deployments.createDeployment(
+					plan.deployment(resourceId, { type: "image", image }, crypto.randomUUID(), volumeId),
+				);
 			} catch (err) {
 				const message = getErrorMessage(err, "Couldn't start the deployment");
 				const field = apiFieldError(err);
@@ -172,7 +190,8 @@ export function useDraftDeploy(
 		plan: DeployPlan,
 		source: SourceForm,
 		done: SourceProgress,
-	): Promise<{ error: DeployError | null; resourceId: string | undefined }> => {
+		volumeId: string | undefined,
+	): Promise<Attempt> => {
 		let step = `create the ${noun}`;
 		// Each finished step is kept at once, so a reload after it carries on from there.
 		const record = () => {
@@ -269,7 +288,7 @@ export function useDraftDeploy(
 			// that changed since, would make it a different request.
 			const request = create(
 				CreateDeploymentRequestSchema,
-				plan.deployment(resourceId, { type: BUILD_OUTPUT_TYPE, buildId: done.buildId }, crypto.randomUUID()),
+				plan.deployment(resourceId, { type: BUILD_OUTPUT_TYPE, buildId: done.buildId }, crypto.randomUUID(), volumeId),
 			);
 			done.pending = toJson(CreateDeploymentRequestSchema, request);
 			// Nothing is sent unless the request is kept: a retry has to resend it as it was.
@@ -306,6 +325,51 @@ export function useDraftDeploy(
 	const exclusive = async <T>(run: () => Promise<T>): Promise<T> =>
 		lockName === undefined ? await run() : await navigator.locks.request(lockName, run);
 
+	// The volume comes first: when it can't be created, nothing else is.
+	const withVolume = async (
+		plan: DeployPlan,
+		resourceId: string | undefined,
+		run: (volumeId: string | undefined) => Promise<Attempt>,
+	) => {
+		const { volume } = plan;
+		if (volume === undefined) return await run(undefined);
+		const { name, region, sizeGib } = volume;
+		const saved = readVolume?.();
+		let volumeId = volume.id ?? saved?.id;
+		if (saved?.region !== undefined && saved.region !== region) {
+			const message = `${name} is in ${saved.region}. Deploy there to use it.`;
+			return { error: { message, field: null }, resourceId };
+		}
+		if (volumeId === undefined) {
+			try {
+				volumeId = await createStorage(transport, queryClient, workspaceId, env, {
+					name,
+					description: "",
+					spec: { case: "volume", value: { region, sizeGib } },
+				});
+			} catch (err) {
+				const message = `Couldn't create the volume ${name}: ${getErrorMessage(err, "Failed")}`;
+				return { error: { message, field: null }, resourceId };
+			}
+			onVolume?.(volumeId, region);
+		}
+		const result = await run(volumeId);
+		if (result.error === null) return result;
+		return { ...result, error: { ...result.error, note: `The volume ${name} was created and stays.` } };
+	};
+
+	// An image that can't be resolved stops the deploy before anything is created.
+	const attemptImage = async (plan: DeployPlan, resourceId: string | undefined): Promise<Attempt> => {
+		let image: string;
+		try {
+			({ image } = await resolveDraftImage(queryClient, transport, workspaceId, plan.image));
+		} catch (err) {
+			const error = { message: getErrorMessage(err, `Couldn't create the ${noun}`), field: apiFieldError(err) };
+			return { error, resourceId: undefined };
+		}
+		return await withVolume(plan, resourceId, async (volumeId) => await attempt(plan, volumeId, image));
+	};
+
 	const deploy = async (plan: DeployPlan) => {
 		setDeployError(null);
 		setIsPending(true);
@@ -313,7 +377,15 @@ export function useDraftDeploy(
 		const result = await exclusive(async () => {
 			const done = { ...(plan.source === undefined ? progress : (readProgress?.() ?? progress)) };
 			setContinuing(done.resourceId !== undefined);
-			const finished = plan.source === undefined ? await attempt(plan) : await attemptSource(plan, plan.source, done);
+			const { source } = plan;
+			const finished =
+				source === undefined
+					? await attemptImage(plan, done.resourceId)
+					: await withVolume(
+							plan,
+							done.resourceId,
+							async (volumeId) => await attemptSource(plan, source, done, volumeId),
+						);
 			setRetainedResourceId(finished.resourceId);
 			if (plan.source !== undefined) {
 				const next = finished.error === null ? EMPTY_PROGRESS : done;

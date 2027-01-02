@@ -621,12 +621,13 @@ test("a job managed by loco.yaml is read-only apart from its name", async () => 
 	await expect.element(startCommand.getByRole("button", { name: "Add" }).first()).toBeDisabled();
 	await expect.element(page.getByRole("textbox", { name: "Retries", exact: true })).toBeDisabled();
 	await expect.element(page.getByRole("textbox", { name: "Description" })).toBeDisabled();
-	await expect.element(page.getByRole("textbox", { name: "Name", exact: true })).toBeEnabled();
+	const general = page.getByRole("region", { name: "General", exact: true });
+	await expect.element(general.getByRole("textbox", { name: "Name", exact: true })).toBeEnabled();
 	await expect.element(page.getByText("Deleting here causes drift with loco.yaml.")).toBeVisible();
-	await expect.element(page.getByText("/data", { exact: true })).toBeVisible();
+	await expect.element(page.getByRole("textbox", { name: "Folder", exact: true })).toHaveValue("/data");
+	await expect.element(page.getByRole("textbox", { name: "Folder", exact: true })).toBeDisabled();
 	await expect.element(page.getByText("Change its volume in the file.", { exact: false })).toBeVisible();
-	await expect.element(page.getByRole("button", { name: "Change", exact: true })).not.toBeInTheDocument();
-	await expect.element(page.getByRole("button", { name: "Detach" })).not.toBeInTheDocument();
+	await expect.element(page.getByRole("button", { name: "Detach volume" })).not.toBeInTheDocument();
 });
 
 test("edits left unsaved when loco.yaml takes a job over are not saved", async () => {

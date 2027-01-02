@@ -36,15 +36,52 @@ def check_lifecycle(state, browser):
     )
 
     context, page, errors = open_page(browser, state=state)
-    page.goto(f"{state['ui_url']}/org/{org}/wks/{workspace}/resources?env=production")
-    page.get_by_role("button", name="New resource", exact=True).first.click()
-    page.get_by_role("menuitem", name="New volume", exact=True).click()
-    dialog = page.get_by_role("dialog", name="New volume", exact=True)
-    dialog.get_by_role("textbox", name="Name").fill("pgdata")
-    dialog.get_by_role("button", name="Continue", exact=True).click()
-    page.get_by_role("button", name="Store in us-ca-1").click()
-    page.get_by_role("textbox", name="Size", exact=True).fill("10")
-    page.get_by_role("button", name="Create pgdata", exact=True).click()
+    resources = f"{state['ui_url']}/org/{org}/wks/{workspace}"
+    environment = state["environments"]["acme/shared/production"]
+
+    def create(name, kind, spec):
+        body = {
+            "workspaceId": workspace,
+            "name": name,
+            "environmentId": environment,
+            "type": kind,
+            "spec": spec,
+        }
+        return call(state, "loco.resource.v1.ResourceService/CreateResource", body)[
+            "resourceId"
+        ]
+
+    # A volume added in a service's settings is created and attached by one save.
+    target = {"enabled": True, "cpu": "250m", "memory": "512Mi"}
+    service = create(
+        "cache",
+        "RESOURCE_TYPE_SERVICE",
+        {"service": {"routing": {"port": 6379}, "regions": {"us-ca-1": target}}},
+    )
+    page.goto(
+        f"{resources}/resource/{service}?env=production&tab=settings&group=compute"
+    )
+    page.get_by_role("button", name="Add volume", exact=True).click()
+    page.get_by_role("textbox", name="Size", exact=True).fill("5")
+    page.get_by_role("textbox", name="Folder", exact=True).fill("/data")
+    page.get_by_role("button", name=re.compile("^Save")).click()
+    expect(page.get_by_role("link", name="Open volume", exact=True)).to_be_visible()
+    mounted = sql(
+        state,
+        "SELECT r.name FROM resource_environments e JOIN resources r ON r.id ="
+        " (e.run->'volume'->>'volumeId')::uuid WHERE e.resource_id = '" + service + "'",
+    )
+    assert mounted.strip() == "cache-volume", mounted
+    page.get_by_role("button", name="Detach volume", exact=True).click()
+    page.get_by_role("button", name=re.compile("^Save")).click()
+    expect(page.get_by_role("button", name="Add volume", exact=True)).to_be_visible()
+
+    volume = create(
+        "pgdata",
+        "RESOURCE_TYPE_VOLUME",
+        {"volume": {"region": "us-ca-1", "sizeGib": 10}},
+    )
+    page.goto(f"{resources}/resource/{volume}?env=production")
     expect(page.get_by_role("heading", name="pgdata", exact=True)).to_be_visible()
     expect(page.get_by_text("10 GiB", exact=True)).to_be_visible()
     # The stack has no telemetry store, and the page says the reading failed.

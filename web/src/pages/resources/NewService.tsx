@@ -84,9 +84,9 @@ import { derivedSlugError, nameError, slug as slugOf } from "@/lib/slug";
 import { deployErrorText, useDraftDeploy } from "@/hooks/useDraftDeploy";
 import { servicePlan } from "@/lib/deploy-plan";
 import { SourceFields } from "@/pages/resource/SourceFields";
+import { useDraftVolume, VolumeDraftSection } from "./VolumeDraftSection";
 import { BucketForm } from "./BucketForm";
 import { DatabaseForm } from "./DatabaseForm";
-import { VolumeForm } from "./VolumeForm";
 import { CommandSection, DraftSourceSection, EnvSection } from "./DraftSections";
 import { JobForm } from "./JobForm";
 import { TypeChip } from "./TypeChip";
@@ -444,6 +444,12 @@ function DraftPanel({
 		resumed: draft === undefined || isStorageDraft(draft) ? undefined : draft.progress,
 		onProgress: (progress) => store.setProgress(draftId, progress),
 		lockName: `${draftsKey(orgId, workspaceId, env.id)}:${draftId}`,
+		readVolume: () => store.savedVolume(draftId),
+		onVolume: (id, region) => {
+			if (draft === undefined || isStorageDraft(draft)) return;
+			const edits = { volume: { ...draft.edits.volume, id, region } };
+			persist(draft.type === "job" ? store.editJob(draft.id, edits) : store.edit(draft.id, edits));
+		},
 		readProgress: () => store.savedProgress(draftId),
 	});
 	// Holds the retained job when browser storage refuses it.
@@ -597,16 +603,6 @@ function DraftPanel({
 						draft={draft}
 						onEdit={(edits) => {
 							persist(store.editBucket(draft.id, edits));
-						}}
-					/>
-				);
-			if (draft.type === "volume")
-				return (
-					<VolumeForm
-						{...shared}
-						draft={draft}
-						onEdit={(edits) => {
-							persist(store.editVolume(draft.id, edits));
 						}}
 					/>
 				);
@@ -810,7 +806,19 @@ function ServiceForm({
 	const [sizeOpen, setSizeOpen] = useState(false);
 	const [varsOpen, setVarsOpen] = useState(false);
 
-	const selected = draftRegions(draft, defaultRegion);
+	const chosen = draftRegions(draft, defaultRegion);
+	// A volume holds the service to one replica in one region.
+	const selected = edits.volume === undefined ? chosen : chosen.slice(0, 1);
+	const volume = useDraftVolume(
+		env.workspaceId,
+		"service",
+		{ name: draft.name, slug },
+		edits.volume,
+		selected[0],
+		regions,
+	);
+	const volumeInvalid = (volume?.problem ?? null) !== null;
+	const [volumeOpen, setVolumeOpen] = useState(false);
 	const regionNames = [...new Set([...regions.map((region) => region.region), ...selected])];
 	const size = serviceSizing(draft, defaults);
 	const served = servedDomains(appDomains, selected);
@@ -834,8 +842,8 @@ function ServiceForm({
 		regions: selected,
 		cpu: size.cpu,
 		memory: size.memory,
-		replicas: size.replicas,
-		maxReplicas: size.maxReplicas,
+		replicas: volume === undefined ? size.replicas : 1,
+		maxReplicas: volume === undefined ? size.maxReplicas : 1,
 		cpuTarget: size.cpuTarget,
 		isPublic: draftIsPublic(draft),
 		...address(created && !serviceGone, storedDomain, edits, slug, served),
@@ -879,8 +887,12 @@ function ServiceForm({
 				if (errors.scaling !== null) setScalingOpen(true);
 				if (errors.env !== null) setVarsOpen(true);
 				if (errors.command !== null) onCommandOpen(true);
+				if (volumeInvalid) {
+					setVolumeOpen(true);
+					return;
+				}
 				if (blocker !== null || deployHeld) return;
-				void deploy(servicePlan(env.workspaceId, env, form, defaults)).then(
+				void deploy(servicePlan(env.workspaceId, env, form, defaults, volume?.plan(selected[0] ?? ""))).then(
 					({ error, resourceId: createdResourceId }) => {
 						if (error === null && createdResourceId !== undefined) {
 							onDeployed(createdResourceId);
@@ -929,7 +941,11 @@ function ServiceForm({
 								aria-label="Regions"
 								value={selected}
 								onValueChange={(next: string[]) => {
-									if (next.length > 0) set({ regions: next });
+									// With a volume, picking a region moves the service there.
+									const added = next.filter((region) => !selected.includes(region));
+									if (volume === undefined) {
+										if (next.length > 0) set({ regions: next });
+									} else if (added.length > 0) set({ regions: added });
 								}}
 							>
 								{regionNames.map((regionName) => {
@@ -1081,19 +1097,22 @@ function ServiceForm({
 						open={scalingOpen}
 						onOpenChange={setScalingOpen}
 					>
-						<AutoscalingSwitch
-							value={form}
-							replicaRange={sizes.replicas}
-							onChange={set}
-							className="w-full justify-between"
-						/>
-						<ScalingFields
-							value={form}
-							replicaRange={sizes.replicas}
-							onChange={set}
-							error={errors.scaling ?? apiError("replicas")}
-							inDrawer
-						/>
+						{volume !== undefined && <Notice tone="lock">One replica while a volume is attached.</Notice>}
+						<div inert={volume !== undefined} className="flex flex-col gap-3">
+							<AutoscalingSwitch
+								value={form}
+								replicaRange={sizes.replicas}
+								onChange={set}
+								className="w-full justify-between"
+							/>
+							<ScalingFields
+								value={form}
+								replicaRange={sizes.replicas}
+								onChange={set}
+								error={errors.scaling ?? apiError("replicas")}
+								inDrawer
+							/>
+						</div>
 					</CollapsibleRow>
 
 					<CollapsibleRow
@@ -1132,6 +1151,16 @@ function ServiceForm({
 							</Field>
 						</div>
 					</CollapsibleRow>
+					<VolumeDraftSection
+						noun="service"
+						volume={volume}
+						open={volumeOpen}
+						tried={tried}
+						onOpenChange={setVolumeOpen}
+						onChange={(next) => {
+							set({ volume: next });
+						}}
+					/>
 				</div>
 				<div inert={isPending || requestLocked} className={SECTION_GROUP_CLASS}>
 					<EnvSection

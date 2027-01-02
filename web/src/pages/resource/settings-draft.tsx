@@ -18,6 +18,7 @@ import {
 	type SourceCommit,
 	type BuildSource,
 } from "@gen/loco/deployment/v1/deployment_pb";
+import type { VolumeMount } from "@gen/loco/deployment/v1/volume_pb";
 import {
 	RegionTargetSchema,
 	type RegionTarget,
@@ -40,6 +41,7 @@ import {
 } from "@/lib/new-resource";
 import { SUBDOMAIN_RE } from "@/lib/app-domain";
 import { nameError } from "@/lib/slug";
+import { mountChange, type VolumeEdit } from "@/lib/volume-draft";
 
 import { isDeployed, type RegionView } from "./model";
 import { currentSources } from "./redeploy";
@@ -147,6 +149,10 @@ export interface SettingsDraft {
 	isPublic?: boolean;
 	subdomain?: string;
 	appDomain?: string;
+	/** The pending attach or detach of the volume. */
+	volume?: VolumeEdit | undefined;
+	/** The size the attached volume grows to, as typed. */
+	volumeSize?: string | undefined;
 }
 
 export interface Baseline {
@@ -174,6 +180,8 @@ export interface Baseline {
 	scaling: Record<string, Scaling>;
 	regions: Record<string, boolean>;
 	isPublic: boolean;
+	/** The attached volume. */
+	volume?: VolumeMount | undefined;
 	/** The settings the running deployments disagree on. Setting one to the value shown still changes the others. */
 	mixed: ReadonlySet<keyof SettingsDraft>;
 }
@@ -274,6 +282,7 @@ export function baseline(
 		),
 		regions: Object.fromEntries(regions.map((r) => [r.name, isDeployed(r) || configured.includes(r.name)])),
 		isPublic,
+		volume: storedRun?.volume,
 		mixed: mixedSettings(running),
 	};
 }
@@ -300,6 +309,7 @@ export function resolved(draft: SettingsDraft, base: Baseline): Baseline {
 		scaling: { ...base.scaling, ...draft.scaling },
 		regions: { ...base.regions, ...draft.regions },
 		isPublic: draft.isPublic ?? base.isPublic,
+		volume: base.volume,
 		mixed: base.mixed,
 	};
 }
@@ -383,9 +393,31 @@ export function effectiveDraft(draft: SettingsDraft, base: Baseline): SettingsDr
 			next.observability.injectOtel === base.observability.injectOtel &&
 			!differs(next.observability.traceSampling, base.observability.traceSampling),
 	};
+	if (mountChange(draft.volume, base.volume) === undefined) unchanged["volume"] = true;
 	return Object.fromEntries(
 		Object.entries(draft).filter(([k]) => unchanged[k] !== true || base.mixed.has(k as keyof SettingsDraft)),
 	);
+}
+
+/** The draft with the regions and scaling an attach leaves a service: the volume's region only, one replica. */
+export function pinToVolume(
+	draft: SettingsDraft,
+	base: Baseline,
+	attach: { region: string | undefined } | undefined,
+): SettingsDraft {
+	if (attach === undefined) return draft;
+	const { region } = attach;
+	const want = resolved(draft, base);
+	const scaling = Object.entries(want.scaling).map(([name, value]): [string, Scaling] => [
+		name,
+		{ ...value, replicas: 1, maxReplicas: 1 },
+	]);
+	const pinned = { ...draft, scaling: Object.fromEntries(scaling) };
+	// A stopped service stays stopped.
+	const stopped = !Object.values(want.regions).includes(true);
+	if (region === undefined || stopped) return pinned;
+	const names = new Set([...Object.keys(base.regions), region]);
+	return { ...pinned, regions: Object.fromEntries([...names].map((name) => [name, name === region])) };
 }
 
 export function omit(draft: SettingsDraft, keys: readonly (keyof SettingsDraft)[]): SettingsDraft {
@@ -434,8 +466,11 @@ export function validateDraft(
 	env: Record<string, string>,
 	hasDeployments: boolean,
 	takenNames: ReadonlySet<string> = new Set(),
+	volumeProblem: ReactNode = null,
 ): DraftErrors {
 	const next = resolved(draft, base);
+	// An attach saves the variables and regions with it, in one rollout.
+	const attaches = draft.volume !== undefined && draft.volume !== null;
 	const errors: DraftErrors = {};
 	const commandProblem = commandError(next.command);
 	if (commandProblem !== null) errors.command = commandProblem;
@@ -466,13 +501,20 @@ export function validateDraft(
 	if (draft.observability !== undefined && !percent(next.observability.traceSampling))
 		errors.traceSampling = "A whole number from 0 to 100";
 	if (draft.observability !== undefined && !regions.some(isDeployed)) errors.traceSampling = OBSERVABILITY_NEEDS_DEPLOY;
-	if (!Object.values(next.regions).some(Boolean)) errors.regions = "Keep at least one region";
+	if (!attaches && !Object.values(next.regions).some(Boolean)) errors.regions = "Keep at least one region";
 	else if (regionMapChanged(draft, base) && hasDeployments)
 		errors.regions =
 			"Save region, size and scaling changes separately from image, port, health, observability and domain changes";
 	// Each save rolls out once: variables and regions in one save would make two rollouts.
-	else if (regionMapChanged(draft, base) && variablesChanged(draft))
+	else if (!attaches && regionMapChanged(draft, base) && variablesChanged(draft))
 		errors.regions = "Save variables and region, size and scaling changes separately";
+	if (volumeProblem !== null) errors.volume = volumeProblem;
+	const deploysAlone = draft.port ?? draft.health ?? draft.observability;
+	const alsoDeploys = deploysAlone !== undefined || domainsChange(draft, base) !== null;
+	if (draft.volume !== undefined && alsoDeploys)
+		errors.volume = "Save the volume separately from port, health, observability and domain changes";
+	if (draft.volume === null && (draft.cpu ?? draft.memory) !== undefined)
+		errors.volume = "Save the size change and the detach separately";
 	if (domainsChange(draft, base) === "add") {
 		if (draft.appDomain === undefined || !served.includes(draft.appDomain))
 			errors.appDomain = "No app domain is served in every region";
@@ -634,6 +676,8 @@ export function planSave(
 	base: Baseline,
 	env: Record<string, string>,
 ): PlannedDeploy[] {
+	// A save that attaches or detaches a volume rolls out through the stored run settings.
+	if (draft.volume !== undefined) return [];
 	const redeployAll = domainsChange(draft, base) !== null;
 	// Removing a check the resource stores matters even where no deployment runs one.
 	const removesStored = draft.health?.form.enabled === false && base.healthStored;

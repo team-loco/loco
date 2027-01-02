@@ -29,13 +29,11 @@ import {
 	NEW_JOB,
 	NEW_REPOSITORY,
 	NEW_RESOURCE_PARAM,
-	NEW_VOLUME,
 	NEW_SOURCE_PARAM,
 	newBucketPath,
 	newDatabasePath,
 	newJobPath,
 	newResourcePath,
-	newVolumePath,
 	serviceMapPath,
 } from "@/lib/routes";
 import { NewResourceMenu } from "@/pages/resources/NewResourceMenu";
@@ -47,7 +45,6 @@ import { ResourceGroups } from "@/pages/resources/ResourceGroups";
 
 const STORAGE_KINDS = new Map<string, StorageDraft["type"]>([
 	[NEW_BUCKET, "bucket"],
-	[NEW_VOLUME, "volume"],
 	[NEW_DATABASE, "database"],
 	[NEW_CACHE, "database"],
 ]);
@@ -103,7 +100,6 @@ export function Resources() {
 	const serviceHref = newResourcePath(orgId, workspaceId, envParam);
 	const jobHref = newJobPath(orgId, workspaceId, envParam);
 	const bucketHref = newBucketPath(orgId, workspaceId, envParam);
-	const volumeHref = newVolumePath(orgId, workspaceId, envParam);
 	const databaseHref = newDatabasePath(orgId, workspaceId, NEW_DATABASE, envParam);
 	const cacheHref = newDatabasePath(orgId, workspaceId, NEW_CACHE, envParam);
 
@@ -154,7 +150,6 @@ export function Resources() {
 								serviceHref={serviceHref}
 								jobHref={jobHref}
 								bucketHref={bucketHref}
-								volumeHref={volumeHref}
 								databaseHref={databaseHref}
 								cacheHref={cacheHref}
 								disabled={createBlocked !== null || limitsRead.loading}

@@ -19,15 +19,23 @@ export interface Attachment {
 }
 
 /**
- * The regions, or job settings, that run the service or job once in `region`, at the size it has there, else
- * the size another of its regions has.
+ * The regions, or job settings, that run the service or job once in `region`, at the size picked, else the size
+ * it has there, else the size another of its regions has.
  */
-function onePlacement(configuration: ResourceEnvironment, region: string) {
+export function onePlacement(
+	configuration: ResourceEnvironment,
+	region: string,
+	picked: { cpu?: string | undefined; memory?: string | undefined } = {},
+) {
 	const spec = configuration.spec?.spec;
 	const targets = spec?.case === "service" || spec?.case === "job" ? spec.value.regions : {};
 	const current = targets[region] ?? Object.values(targets).find((target) => target.enabled);
 	// The API fills an empty size with its default.
-	const size = { enabled: true, cpu: current?.cpu ?? "", memory: current?.memory ?? "" };
+	const size = {
+		enabled: true,
+		cpu: picked.cpu ?? current?.cpu ?? "",
+		memory: picked.memory ?? current?.memory ?? "",
+	};
 	const { revision } = configuration;
 	if (spec?.case === "job")
 		return { revision, job: { ...spec.value, regions: { [region]: create(RegionTargetSchema, size) } } };
@@ -35,7 +43,7 @@ function onePlacement(configuration: ResourceEnvironment, region: string) {
 }
 
 /** Why the API refused the folder, or undefined when it refused something else. */
-function folderRefusal(error: unknown): string | undefined {
+export function folderRefusal(error: unknown): string | undefined {
 	if (!(error instanceof ConnectError)) return undefined;
 	const violations = error.findDetails(BadRequestSchema).flatMap((detail) => detail.fieldViolations);
 	return violations.find((violation) => violation.field === "volume.path")?.description;

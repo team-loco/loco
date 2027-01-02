@@ -14,6 +14,7 @@ import {
 	SourceCommitSchema,
 } from "@gen/loco/deployment/v1/deployment_pb";
 import { PrincipalSnapshotSchema } from "@gen/loco/audit/v1/audit_pb";
+import { VolumeMountSchema } from "@gen/loco/deployment/v1/volume_pb";
 import { BuildService, BuildStatus } from "@gen/loco/build/v1/build_pb";
 import { LogLevel, LogOrder, ObservabilityService } from "@gen/loco/observability/v1/observability_pb";
 import { ProblemSeverity, RegionStatusSchema, ResourceStatus } from "@gen/loco/resource/v1/resource_pb";
@@ -750,4 +751,15 @@ test("a failed deployment in one region and a degraded service in another both s
 	await expect.element(panel("Deploy failed")).toBeVisible();
 	await expect.element(page.getByText("Replicas answer slowly", { exact: true })).toBeVisible();
 	await expect.element(page.getByRole("heading", { name: /^Service /, level: 2 })).toHaveLength(1);
+});
+
+test("a deploy of a service with a volume says the old version stops before the new one starts", async () => {
+	const f = progressFixture();
+	const spec = f.current.spec!.spec;
+	if (spec.case !== "service") throw new Error("Expected service");
+	spec.value.volume = create(VolumeMountSchema, { volumeId: "res-vol", path: "/data" });
+	await renderProgress(f);
+	await expect
+		.element(panel("Deploying").getByText("The old version stops first, then the new one starts on the same volume."))
+		.toBeVisible();
 });

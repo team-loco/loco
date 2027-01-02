@@ -10,6 +10,7 @@ import {
 	type VolumeState,
 } from "@gen/loco/resource/v1/resource_pb";
 
+import type { Fact } from "@/lib/facts";
 import { resourceConfiguration } from "@/lib/resource-regions";
 
 /** What a person can do to free a volume that an older version of a service or job still runs with. */
@@ -36,6 +37,14 @@ export function mountedVolume(resource: Resource, environmentId: string): Volume
 
 export function sizeLabel(sizeGib: number): string {
 	return `${sizeGib.toLocaleString("en-US")} GiB`;
+}
+
+/** What a closed volume row shows: the name, size and folder of a volume as typed. */
+export function volumeFacts({ name, sizeGib, path }: { name: string | undefined; sizeGib: string; path: string }) {
+	const facts: Fact[] = [{ label: "Name", value: name === undefined || name === "" ? "Unnamed" : name }];
+	if (WHOLE.test(sizeGib)) facts.push({ label: "Size", value: sizeLabel(Number(sizeGib)) });
+	if (path !== "") facts.push({ label: "Folder", value: path });
+	return facts;
 }
 
 const WHOLE = /^\d+$/;

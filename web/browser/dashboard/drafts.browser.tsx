@@ -8,13 +8,13 @@ import { draftsKey } from "@/lib/drafts";
 
 import { dashboardApi, desktop, setup } from "./dashboard-fixture";
 
-function saveDraft(type: "bucket" | "volume", name: string, region?: string) {
+function saveDraft(name: string, region?: string) {
 	localStorage.setItem(
 		draftsKey("org-1", "wks-1", "env-1"),
 		JSON.stringify([
 			{
 				id: `draft-${name}`,
-				type,
+				type: "bucket",
 				name,
 				slug: name,
 				createdMs: Date.now(),
@@ -30,14 +30,12 @@ const regions = (volumes: boolean, availability = RegionAvailability.AVAILABLE) 
 
 const draftRow = () => page.getByRole("row").filter({ hasText: "spare" });
 
-for (const [when, type, listed, shown] of [
-	["a volume draft lists its region", "volume", regions(true), true],
-	["a volume draft lists no region that can't hold volumes", "volume", regions(false), false],
-	["a bucket draft lists its region", "bucket", regions(false), true],
-	["a bucket draft lists no region that is offline", "bucket", regions(true, RegionAvailability.OFFLINE), false],
+for (const [when, listed, shown] of [
+	["a bucket draft lists its region", regions(false), true],
+	["a bucket draft lists no region that is offline", regions(true, RegionAvailability.OFFLINE), false],
 ] as const) {
 	test(when, async () => {
-		saveDraft(type, "spare", "us-va-1");
+		saveDraft("spare", "us-va-1");
 		const api = dashboardApi().on(ResourceService, { listRegions: () => listed });
 		await setup("resources", desktop, api);
 		await expect.element(draftRow()).toBeVisible();
@@ -48,7 +46,7 @@ for (const [when, type, listed, shown] of [
 }
 
 test("a draft keeps its chosen region when the regions can't be read", async () => {
-	saveDraft("volume", "spare", "us-va-1");
+	saveDraft("spare", "us-va-1");
 	const api = dashboardApi().on(ResourceService, {
 		listRegions: () => {
 			throw new ConnectError("unavailable", Code.Unavailable);
@@ -61,14 +59,14 @@ test("a draft keeps its chosen region when the regions can't be read", async () 
 const noResources = { listWorkspaceResources: () => ({ resources: [], totalCount: 0 }) };
 
 test("a region filter shows the drafts in that region", async () => {
-	saveDraft("volume", "spare", "us-va-1");
+	saveDraft("spare", "us-va-1");
 	const api = dashboardApi().on(ResourceService, { ...noResources, listRegions: () => regions(true) });
 	await setup("resources", desktop, api, "?env=production&region=us-va-1");
 	await expect.element(draftRow()).toBeVisible();
 });
 
 test("a region filter finds no match only once a draft's default region is known", async () => {
-	saveDraft("volume", "spare");
+	saveDraft("spare");
 	const api = dashboardApi();
 	const config = api.hold<MessageInitShape<typeof GetConfigResponseSchema>>();
 	api

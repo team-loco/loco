@@ -130,7 +130,7 @@ export function ResourceGroups({ orgId, workspaceId }: { orgId: string; workspac
 					<ServicesGroup view={view} cells={cells} group={services} drafts={draftsOf("service")} />
 					<JobsGroup view={view} cells={cells} group={jobs} drafts={draftsOf("job")} />
 					<BucketsGroup view={view} cells={cells} group={buckets} drafts={draftsOf("bucket")} />
-					<VolumesGroup view={view} cells={cells} group={volumes} drafts={draftsOf("volume")} />
+					<VolumesGroup view={view} cells={cells} group={volumes} drafts={[]} />
 				</>
 			)}
 		</Section>

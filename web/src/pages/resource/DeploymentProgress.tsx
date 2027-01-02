@@ -202,6 +202,8 @@ function ProgressPanel({
 	const canceled = phase === DeploymentStatus.CANCELED;
 	const earlier = previous !== undefined && previous.id !== deployment.id ? previous : undefined;
 	const failed = phase === DeploymentStatus.FAILED;
+	// A volume takes one writer, so a service that has one can't roll.
+	const stopsFirst = live && earlier !== undefined && service?.volume !== undefined;
 	const { refetch: refetchBuild } = buildQuery;
 	// The deployment reports a failure before the next build poll.
 	useEffect(() => {
@@ -419,6 +421,11 @@ function ProgressPanel({
 				serving={servingNow}
 				deployTimeoutSeconds={service?.failurePolicy?.deployTimeoutSeconds}
 			/>
+			{stopsFirst && (
+				<p className="m-0 text-[13px] text-fg2">
+					The old version stops first, then the new one starts on the same volume.
+				</p>
+			)}
 			<div className="flex min-w-0 flex-col gap-3">
 				<RolloutFlow
 					triggeredBy={triggeredByLabel(deployment)}

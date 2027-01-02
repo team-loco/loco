@@ -30,7 +30,7 @@ The volume is deleted when the service leaves the file. To keep it then, declare
 
 `path` is the folder where the container sees the volume's files. `user` is the numeric user and group the container runs as, which also own the files; without it the container runs as the image's user.
 
-Or create a volume without a file, and attach it under **Volume** in the settings of a service or job, or with **Attach to a resource** on the volume's page, in the dashboard:
+Or set up a volume without a file. In the dashboard, open the settings of a service or job, choose **Add volume** under **Volume**, and save: this creates a new volume or attaches a free one. The page of a free volume also has **Attach to a resource**. The CLI creates a volume on its own:
 
 ```sh
 loco volume create pgdata --region us-ca-1 --size 10Gi --env production
@@ -48,7 +48,7 @@ If one of the three names is taken, or the region has no room, it creates nothin
 
 In the dashboard, choose **New resource**, then **New database** or **New cache**, and enter a name. A database starts on PostgreSQL and a cache on Redis. In the draft you can pick another engine, the region and the disk size, then create it. Afterwards, **Connect** on the service's page shows the reference to set as a variable of another service or job.
 
-- **Names.** The environments of a workspace share their names. After `orders-db` exists in production, creating `orders-db` in staging is refused, so give the staging database another name or [add the existing one](#environments-and-previews) to staging. An added database starts empty and has the password of the environment it comes from. To give it its own, set the secret, such as `ORDERS_DB_PASSWORD`, in staging before you add it.
+- **Names.** A database's name can have at most 56 characters, because its volume is called `<name>-volume`. The environments of a workspace share their names. After `orders-db` exists in production, creating `orders-db` in staging is refused, so give the staging database another name or [add the existing one](#environments-and-previews) to staging. An added database starts empty and has the password of the environment it comes from. To give it its own, set the secret, such as `ORDERS_DB_PASSWORD`, in staging before you add it.
 - **Updates.** A database keeps the exact image it was created with. To update it, save the image of the same major version, such as `postgres:18`, in the service's settings and deploy the service. Another major version cannot read the files: move the data with a dump.
 - **Memory.** Redis refuses writes once its data takes 192 MB of its 256 MiB. When you raise the memory of its service, raise `--maxmemory` in its `args` to about three quarters of the new memory. MongoDB sizes its cache by the memory of its service.
 - **Backups.** Loco [backs up](#backups) a database's volume once a day in a region with backup storage. Dump the data yourself in any other region, or when losing up to a day of changes is too much.
