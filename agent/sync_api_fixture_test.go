@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"connectrpc.com/connect/v2"
-	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/team-loco/loco/agent/pkg/applier"
 	"github.com/team-loco/loco/agent/pkg/buildwatch"
 	"github.com/team-loco/loco/agent/pkg/cluster"
@@ -76,10 +75,8 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 	cfg.SyncOutboundBuffer = 256
 	cfg.BuildQueueSize = 64
 	a := &Agent{
-		cfg: cfg,
-		client: agentv1connect.NewAgentServiceClient(
-			connect.NewClient(connecthttp.NewTransport(httpClient, endpoint)),
-		),
+		cfg:     cfg,
+		client:  agentv1connect.NewAgentServiceClient(connect.NewClient(controlPlaneRPC(httpClient, endpoint))),
 		watcher: watcher,
 		jobs:    jobwatch.New(clusterClient),
 		builds:  buildwatch.Disabled{},
