@@ -72,17 +72,9 @@ func (o tenant) backedUp(t *testing.T, name, failingSince, lastBackup string) uu
 	t.Helper()
 	id := o.add(t, name, kindVolume, healthyDisk)
 	o.exec(t, `INSERT INTO volume_backups (resource_id, environment_id, report, failing_since, last_daily_backup_at)
-		VALUES ($1, $2, '{}', now() - $3::interval, now() - $4::interval)`,
-		id, o.environment, interval(failingSince), interval(lastBackup))
+		VALUES ($1, $2, '{}', now() - NULLIF($3, '')::interval, now() - NULLIF($4, '')::interval)`,
+		id, o.environment, failingSince, lastBackup)
 	return id
-}
-
-// interval is nil, SQL's NULL, for an empty age.
-func interval(age string) *string {
-	if age == "" {
-		return nil
-	}
-	return &age
 }
 
 func (f *fixture) backUp(t *testing.T, cluster, since string) {

@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -15,25 +16,15 @@ import (
 // storageProblems is the since of each problem of the fixture's volume.
 func (f *volumeFixture) storageProblems(t *testing.T) map[string]time.Time {
 	t.Helper()
-	rows, err := f.pool.Query(
-		t.Context(),
-		"SELECT problem, since FROM storage_problems WHERE resource_id = $1",
-		f.volumeID,
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
+	rows, _ := f.pool.Query(t.Context(), //nolint:errcheck // ForEachRow returns the error.
+		"SELECT problem, since FROM storage_problems WHERE resource_id = $1", f.volumeID)
 	problems := map[string]time.Time{}
-	for rows.Next() {
-		var problem string
-		var since time.Time
-		if err = rows.Scan(&problem, &since); err != nil {
-			t.Fatal(err)
-		}
+	var problem string
+	var since time.Time
+	if _, err := pgx.ForEachRow(rows, []any{&problem, &since}, func() error {
 		problems[problem] = since
-	}
-	if err = rows.Err(); err != nil {
+		return nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 	return problems
