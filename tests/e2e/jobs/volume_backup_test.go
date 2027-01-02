@@ -263,7 +263,7 @@ func (v *backedUpVolume) makeDue(t *testing.T) {
 	old := v1alpha1.VolumeCopy{ID: madeUpCopy, SizeBytes: 0}
 	old.Time.Time = time.Now().Add(-48 * time.Hour)
 	patch, err := json.Marshal(map[string]any{"status": map[string]any{
-		"backups": map[string]any{"copies": []v1alpha1.VolumeCopy{old}, "failure": nil},
+		"backups": map[string]any{"copies": []v1alpha1.VolumeCopy{old}, "failure": nil, "retryAt": nil},
 	}})
 	if err != nil {
 		t.Fatal(err)
