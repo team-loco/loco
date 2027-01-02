@@ -22,40 +22,45 @@ const (
 	kindBucket = "bucket"
 )
 
+// maxCounted is how many volumes or buckets of a cluster each alert counts at most.
+const maxCounted = 100
+
+// storageProblemRules is the alert on each problem of the storage_problems view.
+var storageProblemRules = []struct {
+	name, severity, problem, kind, cause string
+}{
+	{"VolumeLost", severityCritical, "volume_lost", kindVolume, "The disk is gone"},
+	{"VolumeNotCreated", severityWarning, "volume_not_created", kindVolume, "The cluster could not create a disk"},
+	{
+		"VolumeNotUpdated",
+		severityWarning,
+		"volume_not_updated",
+		kindVolume,
+		"The cluster could not change the disk",
+	},
+	{"VolumeUnreachable", severityWarning, "volume_unreachable", kindVolume, "No server can run the service"},
+	{"VolumeRestoreFailing", severityWarning, "restore_failed", kindVolume, "The restore from a backup failed"},
+	{
+		"VolumeBackupFailing", severityWarning, "backup_failed", kindVolume,
+		"A backup failed or left temporary disks behind",
+	},
+	{
+		"VolumeBackupOverdue", severityWarning, "backup_overdue", kindVolume,
+		"The last two days brought no daily backup",
+	},
+	{"BucketNotReady", severityWarning, "bucket_not_ready", kindBucket, "The cluster could not set up the bucket"},
+}
+
 // storageRules alert once per cluster on each problem of the storage_problems view, on volumes without backups and
 // on volume pools.
 func (e *Evaluator) storageRules() []rule {
-	problems := []struct {
-		name, severity, problem, kind, cause string
-	}{
-		{"VolumeLost", severityCritical, "volume_lost", kindVolume, "The disk is gone"},
-		{"VolumeNotCreated", severityWarning, "volume_not_created", kindVolume, "The cluster could not create a disk"},
-		{
-			"VolumeNotUpdated",
-			severityWarning,
-			"volume_not_updated",
-			kindVolume,
-			"The cluster could not change the disk",
-		},
-		{"VolumeUnreachable", severityWarning, "volume_unreachable", kindVolume, "No server can run the service"},
-		{"VolumeRestoreFailing", severityWarning, "restore_failed", kindVolume, "The restore from a backup failed"},
-		{
-			"VolumeBackupFailing", severityWarning, "backup_failed", kindVolume,
-			"A backup failed or left temporary disks behind",
-		},
-		{
-			"VolumeBackupOverdue", severityWarning, "backup_overdue", kindVolume,
-			"The last two days brought no daily backup",
-		},
-		{"BucketNotReady", severityWarning, "bucket_not_ready", kindBucket, "The cluster could not set up the bucket"},
-	}
-	rules := make([]rule, 0, len(problems)+3)
+	rules := make([]rule, 0, len(storageProblemRules)+3)
 	rules = append(rules,
 		rule{name: "VolumeBackupsOff", severity: severityWarning, reported: true, eval: e.volumesWithoutBackups},
 		rule{name: "VolumePoolNearFull", severity: severityCritical, reported: true, eval: e.volumePoolsNearFull},
 		rule{name: "VolumePoolOverpromised", severity: severityWarning, reported: true, eval: volumePoolsOverpromised},
 	)
-	for _, p := range problems {
+	for _, p := range storageProblemRules {
 		rules = append(rules, rule{name: p.name, severity: p.severity, reported: true,
 			eval: func(_ context.Context, ev evaluation) ([]sample, error) {
 				rows, err := ev.storageProblems()
@@ -87,7 +92,11 @@ func storageSummary(cause, kind, cluster string, row genDb.CountStorageProblemsR
 	if row.Problems > int64(len(row.Examples)) {
 		lead = ", such as "
 	}
-	return fmt.Sprintf("%s for %s in cluster %s%s%s", cause, counted(row.Problems, kind), cluster, lead, names)
+	count := counted(row.Problems, kind)
+	if row.Problems == maxCounted {
+		count = "at least " + count
+	}
+	return fmt.Sprintf("%s for %s in cluster %s%s%s", cause, count, cluster, lead, names)
 }
 
 func counted(n int64, noun string) string {

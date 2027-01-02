@@ -166,6 +166,7 @@ func decodeVolumeBackups(report []byte) (*deploymentv1.VolumeBackups, error) {
 func saveVolumeBackups(
 	ctx context.Context,
 	qtx *genDb.Queries,
+	placementID uuid.UUID,
 	placement genDb.UpdatePlacementStatusRow,
 	backups *deploymentv1.VolumeBackups,
 ) error {
@@ -178,6 +179,7 @@ func saveVolumeBackups(
 	}
 	if err = qtx.SaveVolumeBackups(ctx, genDb.SaveVolumeBackupsParams{
 		Report: report, ResourceID: placement.ResourceID, EnvironmentID: placement.EnvironmentID,
+		PlacementID: placementID,
 	}); err != nil {
 		return fmt.Errorf("save volume backups: %w", err)
 	}

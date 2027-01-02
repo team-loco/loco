@@ -82,7 +82,13 @@ func (e *Evaluator) evaluation(ctx context.Context, now time.Time, clusters clus
 		storageProblems: sync.OnceValues(func() ([]genDb.CountStorageProblemsRow, error) {
 			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "counting storage problems")
 			defer cancel()
-			rows, err := e.queries.CountStorageProblems(queryCtx)
+			problems := make([]string, len(storageProblemRules))
+			for i, r := range storageProblemRules {
+				problems[i] = r.problem
+			}
+			rows, err := e.queries.CountStorageProblems(queryCtx, genDb.CountStorageProblemsParams{
+				Problems: problems, MaxCount: maxCounted,
+			})
 			if err != nil {
 				return nil, fmt.Errorf("count storage problems: %w", err)
 			}

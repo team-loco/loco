@@ -1574,6 +1574,8 @@ type Placement struct {
 	VolumePromisedBytes     *int64            `json:"volumePromisedBytes"`
 	VolumeDiskSince         *time.Time        `json:"volumeDiskSince"`
 	ProblemSince            *time.Time        `json:"problemSince"`
+	BackupFailingSince      *time.Time        `json:"backupFailingSince"`
+	LastDailyBackupAt       *time.Time        `json:"lastDailyBackupAt"`
 }
 
 type PlacementObservation struct {
@@ -1813,12 +1815,10 @@ type UserScope struct {
 }
 
 type VolumeBackup struct {
-	ResourceID        uuid.UUID  `json:"resourceId"`
-	EnvironmentID     uuid.UUID  `json:"environmentId"`
-	Report            []byte     `json:"report"`
-	ReportedAt        time.Time  `json:"reportedAt"`
-	FailingSince      *time.Time `json:"failingSince"`
-	LastDailyBackupAt *time.Time `json:"lastDailyBackupAt"`
+	ResourceID    uuid.UUID `json:"resourceId"`
+	EnvironmentID uuid.UUID `json:"environmentId"`
+	Report        []byte    `json:"report"`
+	ReportedAt    time.Time `json:"reportedAt"`
 }
 
 type VolumeMount struct {

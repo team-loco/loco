@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -84,9 +85,16 @@ func TestBackupProblemsFollowTheReports(t *testing.T) {
 		t.Fatalf("problems = %v, want backup_overdue since the last backup", got)
 	}
 	// A backup someone asked for does not stand in for the daily one.
-	err := genDb.New(f.pool).SaveVolumeBackups(t.Context(), genDb.SaveVolumeBackupsParams{
+	var placementID uuid.UUID
+	err := f.pool.QueryRow(t.Context(), "SELECT id FROM placements WHERE resource_id = $1", f.volumeID).
+		Scan(&placementID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = genDb.New(f.pool).SaveVolumeBackups(t.Context(), genDb.SaveVolumeBackupsParams{
 		ResourceID:    f.volumeID,
 		EnvironmentID: f.envID,
+		PlacementID:   placementID,
 		Report: []byte(
 			`{"backups":[{"createdAt":"` + old.UTC().Format(time.RFC3339) + `"},{"manual":true,"createdAt":"` +
 				now.UTC().Format(time.RFC3339) + `"}]}`,

@@ -13,11 +13,24 @@ import (
 )
 
 const countStorageProblems = `-- name: CountStorageProblems :many
-SELECT problem::text AS problem, cluster_id, count(*) AS problems,
-       ((array_agg(name ORDER BY since, resource_id))[1:2])::text[] AS examples
-FROM storage_problems
-GROUP BY problem, cluster_id
+SELECT x.problem::text AS problem, c.id AS cluster_id, found.problems, found.examples
+FROM clusters c
+CROSS JOIN unnest($1::text[]) AS x(problem)
+CROSS JOIN LATERAL (
+    SELECT count(*) AS problems, ((array_agg(s.name ORDER BY s.since, s.resource_id))[1:2])::text[] AS examples
+    FROM (
+        SELECT name, since, resource_id FROM storage_problems
+        WHERE storage_problems.cluster_id = c.id AND storage_problems.problem = x.problem
+        LIMIT $2
+    ) s
+) found
+WHERE c.removed_at IS NULL AND found.problems > 0
 `
+
+type CountStorageProblemsParams struct {
+	Problems []string `json:"problems"`
+	MaxCount int32    `json:"maxCount"`
+}
 
 type CountStorageProblemsRow struct {
 	Problem   string    `json:"problem"`
@@ -26,9 +39,10 @@ type CountStorageProblemsRow struct {
 	Examples  []string  `json:"examples"`
 }
 
-// The volumes and buckets of each cluster that have each problem, and the names of two of them.
-func (q *Queries) CountStorageProblems(ctx context.Context) ([]CountStorageProblemsRow, error) {
-	rows, err := q.db.Query(ctx, countStorageProblems)
+// The volumes and buckets of each cluster that have each problem, counted up to max_count, and the names of two of
+// them, the oldest when the count is exact. The work grows with the clusters, not with what is broken on each.
+func (q *Queries) CountStorageProblems(ctx context.Context, arg CountStorageProblemsParams) ([]CountStorageProblemsRow, error) {
+	rows, err := q.db.Query(ctx, countStorageProblems, arg.Problems, arg.MaxCount)
 	if err != nil {
 		return nil, err
 	}

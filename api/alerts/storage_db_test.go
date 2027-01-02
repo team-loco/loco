@@ -71,9 +71,10 @@ const (
 func (o tenant) backedUp(t *testing.T, name, failingSince, lastBackup string) uuid.UUID {
 	t.Helper()
 	id := o.add(t, name, kindVolume, healthyDisk)
-	o.exec(t, `INSERT INTO volume_backups (resource_id, environment_id, report, failing_since, last_daily_backup_at)
-		VALUES ($1, $2, '{}', now() - NULLIF($3, '')::interval, now() - NULLIF($4, '')::interval)`,
-		id, o.environment, failingSince, lastBackup)
+	o.exec(t, "INSERT INTO volume_backups (resource_id, environment_id, report) VALUES ($1, $2, '{}')",
+		id, o.environment)
+	o.exec(t, `UPDATE placements SET backup_failing_since = now() - NULLIF($2, '')::interval,
+		last_daily_backup_at = now() - NULLIF($3, '')::interval WHERE resource_id = $1`, id, failingSince, lastBackup)
 	return id
 }
 
@@ -116,8 +117,7 @@ func TestEachStorageProblemRaisesOnlyItsOwnAlert(t *testing.T) {
 	o.add(t, "unapplied", kindVolume, healthyDisk+", apply_failed = true, problem_since = now()")
 	restoring := o.add(t, "unrestored", kindVolume, failedDisk)
 	f.exec(t, `UPDATE resource_environments SET spec = '{"restoreFrom":{}}' WHERE resource_id = $1`, restoring)
-	o.exec(t, `INSERT INTO volume_backups (resource_id, environment_id, report, failing_since)
-		VALUES ($1, $2, '{}', now())`, restoring, o.environment)
+	f.exec(t, "UPDATE placements SET backup_failing_since = now() WHERE resource_id = $1", restoring)
 	o.add(t, "badbucket", kindBucket, "problem_reason = 'reconcile_failed', problem_since = now()")
 	o.add(t, "goodbucket", kindBucket, "problem_reason = ''")
 	unreachable := o.backedUp(t, "unreachable", "", "1 hour")
@@ -155,6 +155,13 @@ func TestStorageAlertsNameTwoOfMany(t *testing.T) {
 	wantOnly(t, samples, cluster, "first", "second", "third")
 	if strings.Contains(samples[0].summary, "third") || !strings.Contains(samples[0].summary, "3 volumes") {
 		t.Fatalf("summary = %q, want three volumes and two names", samples[0].summary)
+	}
+	for range maxCounted {
+		o.add(t, "v"+uuid.NewString(), kindVolume, failedDisk)
+	}
+	samples = evaluateRule(t, f.evaluator(), "VolumeNotCreated", time.Now())
+	if len(samples) != 1 || !strings.Contains(samples[0].summary, "at least 100 volumes") {
+		t.Fatalf("samples = %+v, want at least 100 volumes", samples)
 	}
 }
 

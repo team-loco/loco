@@ -18,11 +18,20 @@ UPDATE alerts SET absent_since = sqlc.arg(now) WHERE fingerprint = sqlc.arg(fing
 DELETE FROM alerts WHERE fingerprint = $1;
 
 -- name: CountStorageProblems :many
--- The volumes and buckets of each cluster that have each problem, and the names of two of them.
-SELECT problem::text AS problem, cluster_id, count(*) AS problems,
-       ((array_agg(name ORDER BY since, resource_id))[1:2])::text[] AS examples
-FROM storage_problems
-GROUP BY problem, cluster_id;
+-- The volumes and buckets of each cluster that have each problem, counted up to max_count, and the names of two of
+-- them, the oldest when the count is exact. The work grows with the clusters, not with what is broken on each.
+SELECT x.problem::text AS problem, c.id AS cluster_id, found.problems, found.examples
+FROM clusters c
+CROSS JOIN unnest(sqlc.arg(problems)::text[]) AS x(problem)
+CROSS JOIN LATERAL (
+    SELECT count(*) AS problems, ((array_agg(s.name ORDER BY s.since, s.resource_id))[1:2])::text[] AS examples
+    FROM (
+        SELECT name, since, resource_id FROM storage_problems
+        WHERE storage_problems.cluster_id = c.id AND storage_problems.problem = x.problem
+        LIMIT sqlc.arg(max_count)
+    ) s
+) found
+WHERE c.removed_at IS NULL AND found.problems > 0;
 
 -- name: ListClustersWithoutBackups :many
 -- The clusters that make no backups and hold a volume with a disk. A volume that is being deleted or belongs to a

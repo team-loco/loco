@@ -84,8 +84,9 @@ type Querier interface {
 	CountOrgsCreatedBy(ctx context.Context, createdBy *uuid.UUID) (int64, error)
 	CountOrgsForUser(ctx context.Context, arg CountOrgsForUserParams) (int64, error)
 	CountSecrets(ctx context.Context, environmentID uuid.UUID) (int64, error)
-	// The volumes and buckets of each cluster that have each problem, and the names of two of them.
-	CountStorageProblems(ctx context.Context) ([]CountStorageProblemsRow, error)
+	// The volumes and buckets of each cluster that have each problem, counted up to max_count, and the names of two of
+	// them, the oldest when the count is exact. The work grows with the clusters, not with what is broken on each.
+	CountStorageProblems(ctx context.Context, arg CountStorageProblemsParams) ([]CountStorageProblemsRow, error)
 	CountUnfinishedManualJobRuns(ctx context.Context, arg CountUnfinishedManualJobRunsParams) (int64, error)
 	CountUsers(ctx context.Context, arg CountUsersParams) (int64, error)
 	CountWebhookDeliveries(ctx context.Context, arg CountWebhookDeliveriesParams) (CountWebhookDeliveriesRow, error)
