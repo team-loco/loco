@@ -8,7 +8,8 @@ import { formatCount, pluralize } from "@/lib/format";
 import { storageProblemsPath } from "@/lib/system";
 
 import { Fact } from "./shared";
-import { Backups, ObjectStoreSummary, ProblemLink, SilentSince, CountedAt } from "./StorageValues";
+import { Backups, ObjectStoreSummary, ProblemLink, SilentSince, CountedAt, Warnings } from "./StorageValues";
+import { clusterWarnings } from "./storage-model";
 import { useClusterStorage } from "./useStorage";
 import { VolumePools } from "./VolumePools";
 
@@ -39,6 +40,9 @@ export function ClusterStorageSection({ clusterId }: { clusterId: string }) {
 	if (cluster === undefined) return null;
 	return (
 		<Section title="Storage" meta={<CountedAt ts={storage.countedAt} />}>
+			<div className="px-5 pt-4 empty:hidden">
+				<Warnings words={clusterWarnings(cluster, false)} />
+			</div>
 			{cluster.silentSince !== undefined && (
 				<div className="px-5 pt-4">
 					<SilentSince ts={cluster.silentSince} />

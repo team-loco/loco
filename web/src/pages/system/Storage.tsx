@@ -27,9 +27,9 @@ import { pageTokensParser, tokenPageLabel, tokenPager } from "@/lib/paging";
 import { clusterPath, storageProblemsPath } from "@/lib/system";
 
 import { SystemTime } from "./shared";
-import { PROBLEMS, PROBLEM_TYPES, problemKey, problemStyle, problemType } from "./storage-model";
+import { PROBLEMS, PROBLEM_TYPES, clusterWarnings, problemKey, problemStyle, problemType } from "./storage-model";
 import { StorageProblemSheet } from "./StorageProblemSheet";
-import { Backups, ObjectStoreSummary, ProblemLink, SilentSince, CountedAt } from "./StorageValues";
+import { Backups, ObjectStoreSummary, ProblemLink, SilentSince, CountedAt, Warnings } from "./StorageValues";
 import { STORAGE_POLL_MS, useClusterStorage } from "./useStorage";
 
 const PAGE_SIZES = [25, 50, 100] as const;
@@ -80,6 +80,7 @@ const CLUSTER_COLUMNS = (metricsUnavailable: boolean, counted: boolean): DataCol
 		cell: ({ row: { original: c } }) => (
 			<span className="flex min-w-0 flex-col">
 				<CellText text={c.clusterName} className="font-mono text-[13px]" />
+				<Warnings words={clusterWarnings(c, metricsUnavailable)} />
 				{c.silentSince !== undefined && <SilentSince ts={c.silentSince} />}
 			</span>
 		),
@@ -258,9 +259,10 @@ export function SystemStorage() {
 		tokenPageLabel(pager.page, size, rows.length, page.total),
 		page.query.isPlaceholderData,
 	);
+	const warned = (c: ClusterStorage) => Number(clusterWarnings(c, storage.metricsUnavailable).length > 0);
 	const clusterTable = useDataTable("system-storage-clusters", {
 		columns: CLUSTER_COLUMNS(storage.metricsUnavailable, storage.counted),
-		data: storage.clusters,
+		data: storage.clusters.toSorted((a, b) => warned(b) - warned(a)),
 		getRowId: (c) => c.clusterId,
 	});
 	const emptied = pager.page > 0 && !page.query.isPlaceholderData && page.query.data?.problems.length === 0;
@@ -284,7 +286,7 @@ export function SystemStorage() {
 	const empty = filtered ? (
 		<EmptyState icon={<SearchXIcon />} title="No matches" query={needle} />
 	) : (
-		<EmptyState icon={<CircleCheckIcon />} title="No storage problems" />
+		<EmptyState icon={<CircleCheckIcon />} title="No volume or bucket problems" />
 	);
 	const listed = rows.find((p) => problemKey(p) === params.open);
 	const [kept, setKept] = useState(listed);

@@ -1,5 +1,11 @@
-import { StorageProblemType, type StorageProblem } from "@gen/loco/admin/v1/storage_pb";
+import {
+	ClusterStorageWarningType,
+	StorageProblemType,
+	type ClusterStorage,
+	type StorageProblem,
+} from "@gen/loco/admin/v1/storage_pb";
 
+import { pluralize } from "@/lib/format";
 import { DOCS_URL } from "@/pages/splash/links";
 
 interface ProblemStyle {
@@ -82,4 +88,49 @@ export function problemDocs(alert: string): string {
 /** Names one problem of one volume or bucket across refreshes of the list. */
 export function problemKey(p: StorageProblem): string {
 	return `${p.resourceId}.${p.environmentId}.${p.clusterId}.${p.type.toString()}`;
+}
+
+type WarningType = Exclude<ClusterStorageWarningType, ClusterStorageWarningType.UNSPECIFIED>;
+
+const POOL_WARNINGS: Partial<Record<ClusterStorageWarningType, (count: number) => string>> = {
+	[ClusterStorageWarningType.POOL_NEAR_FULL]: (count) => `${pluralize(count, "pool")} nearly full`,
+	[ClusterStorageWarningType.POOL_OVERPROMISED]: (count) =>
+		count === 1 ? "1 pool promised into its reserve" : `${pluralize(count, "pool")} promised into their reserve`,
+	[ClusterStorageWarningType.POOL_MISSING]: (count) =>
+		count === 0 ? "No pools" : `${pluralize(count, "server")} without a pool`,
+};
+
+const CLUSTER_WARNINGS: Partial<Record<ClusterStorageWarningType, string>> = {
+	[ClusterStorageWarningType.BACKUPS_OFF]: "Backups off",
+	[ClusterStorageWarningType.OBJECT_STORE_DOWN]: "Object store down",
+	[ClusterStorageWarningType.OBJECT_STORE_DEGRADED]: "Object store degraded",
+	[ClusterStorageWarningType.OBJECT_STORE_NEAR_FULL]: "Object store nearly full",
+};
+
+const NO_METRICS = "Store metrics unavailable";
+
+/** What is wrong with a cluster's storage itself, in words. */
+export function clusterWarnings(cluster: ClusterStorage, metricsUnavailable: boolean): string[] {
+	const words = cluster.warnings.flatMap(
+		({ type, count }) => POOL_WARNINGS[type]?.(count) ?? CLUSTER_WARNINGS[type] ?? [],
+	);
+	return metricsUnavailable && cluster.objectStore !== undefined ? [...words, NO_METRICS] : words;
+}
+
+/** The warnings of every cluster together: servers for the pools, clusters for the rest. */
+export function fleetWarnings(clusters: ClusterStorage[], metricsUnavailable: boolean): string[] {
+	const totals = new Map<WarningType, { clusters: number; count: number }>();
+	for (const { type, count } of clusters.flatMap((c) => c.warnings)) {
+		if (type === ClusterStorageWarningType.UNSPECIFIED) continue;
+		const total = totals.get(type) ?? { clusters: 0, count: 0 };
+		totals.set(type, { clusters: total.clusters + 1, count: total.count + count });
+	}
+	const words = [...totals].flatMap(([type, total]) => {
+		const pools = POOL_WARNINGS[type]?.(total.count);
+		if (pools !== undefined) return pools;
+		const word = CLUSTER_WARNINGS[type];
+		return word === undefined ? [] : `${word} on ${pluralize(total.clusters, "cluster")}`;
+	});
+	const storeUnread = metricsUnavailable && clusters.some((c) => c.objectStore !== undefined);
+	return storeUnread ? [...words, NO_METRICS] : words;
 }

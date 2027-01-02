@@ -38,6 +38,18 @@ export function Backups({ cluster }: { cluster: ClusterStorage }) {
 	);
 }
 
+/** What is wrong with storage itself, one line each. */
+export function Warnings({ words }: { words: string[] }) {
+	if (words.length === 0) return null;
+	return (
+		<ul aria-label="Storage warnings" className="m-0 list-none p-0 text-[12px] whitespace-normal text-warn-fg">
+			{words.map((word) => (
+				<li key={word}>{word}</li>
+			))}
+		</ul>
+	);
+}
+
 /** When the volumes, buckets and problems were counted; nothing before the first count. */
 export function CountedAt({ ts }: { ts: Timestamp | undefined }) {
 	if (ts === undefined) return null;
