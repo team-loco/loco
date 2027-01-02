@@ -3,6 +3,7 @@ import { memo } from "react";
 import { RegionChip } from "@/components/design/PlacementChips";
 import { PopoverTrigger } from "@/components/design/Popover";
 import { StatusGlyph } from "@/components/design/StatusGlyph";
+import { VolumeTank } from "@/components/design/VolumeTank";
 import { cn } from "@/lib/utils";
 
 import type { DetailsHandle } from "./details-handle";
@@ -27,7 +28,7 @@ function CardBody({ node, statusId }: { node: MapNode; statusId: string }) {
 	const { status } = node;
 	const [troubled, ...more] = status?.troubled ?? [];
 	return (
-		<span className="flex size-full items-center gap-2.5 px-3">
+		<span className={cn("flex size-full items-center gap-2.5 px-3", node.volume !== undefined && "pb-6")}>
 			<span className="shrink-0 text-fg2 [&_svg]:size-5">
 				<NodeIcon node={node} />
 			</span>
@@ -59,10 +60,19 @@ function PillBody({ node, statusId }: { node: MapNode; statusId: string }) {
 				<NodeIcon node={node} />
 			</span>
 			<span className="truncate font-medium">{node.resource.name}</span>
+			{node.volume !== undefined && (
+				<span title={`Volume ${node.volume.volumeName} attached`} className="ml-auto flex shrink-0 text-fg3">
+					<VolumeTank className="w-2.5" strokeWidth={2} />
+					<span className="sr-only">Volume {node.volume.volumeName} attached</span>
+				</span>
+			)}
 			{status?.unwell && <Status status={status} id={statusId} />}
 		</span>
 	);
 }
+
+/** A box that has stopped while its volume waits for the new replica. */
+export const LIFTED_BOX = "-translate-y-1.5 shadow-pop";
 
 /** A box being dragged. */
 export const HELD_BOX = "z-10 scale-102 shadow-pop";
@@ -108,6 +118,7 @@ export const MapBox = memo(function MapBox({
 				"absolute block overflow-hidden bg-raise transition-[scale,box-shadow,opacity] duration-150 motion-reduce:transition-none text-left shadow-[0_0_0_1px_var(--line)] outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:shadow-[0_0_0_2px_var(--fg)]",
 				"rounded-control",
 				faded && "opacity-30",
+				node.stopped && !compact && LIFTED_BOX,
 				held && HELD_BOX,
 			)}
 			style={{ left: at.x, top: at.y, width: size.width, height: size.height }}

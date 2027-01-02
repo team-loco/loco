@@ -1,14 +1,15 @@
 import type { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
 import { GlobeIcon } from "lucide-react";
-import { lazy, Suspense, useId, useState, type Ref } from "react";
+import { Fragment, lazy, Suspense, useId, useState, type Ref } from "react";
 
 import { Popover, PopoverContent } from "@/components/design/Popover";
 import { Skeleton } from "@/components/design/Skeleton";
-import type { LineKind } from "@/lib/routes";
+import { resourcePath, type LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 import { INTERNET } from "./boxes";
 import type { DetailsHandle } from "./details-handle";
+import { verdict, type HeldVolume } from "./dock";
 import { lineKey, pathOf, type MapLayout } from "./geometry";
 import { isBad, type Graph, type MapEdge, type MapNode } from "./graph";
 import { LineDetails } from "./LineDetails";
@@ -16,6 +17,7 @@ import { Guides } from "./Guides";
 import { HELD_BOX, MapBox } from "./MapBox";
 import { MapLine } from "./MapLine";
 import { pointing } from "./pointing";
+import { Socket, VolumeFoot } from "./VolumeFoot";
 import type { MapScope } from "./useServiceMap";
 
 /** A box's details bring the Resources page's row menu, so they load when first opened. */
@@ -53,6 +55,7 @@ export function MapCanvas({
 	matches,
 	held,
 	onPickIcon,
+	dock,
 	ref,
 }: {
 	graph: Graph;
@@ -68,6 +71,14 @@ export function MapCanvas({
 	held?: string | undefined;
 	/** Lets the reader pick a service's icon. */
 	onPickIcon?: ((id: string, icon: ServiceMapIcon) => void) | undefined;
+	/** The volume held, and how one is picked up and put down; `onPickUp` is unset for those who can't write. */
+	dock?:
+		| {
+				held: HeldVolume | undefined;
+				onPickUp: ((volumeId: string) => void) | undefined;
+				onPut: (boxId: string) => void;
+		  }
+		| undefined;
 	ref?: Ref<HTMLDivElement> | undefined;
 }) {
 	const canvasId = useId();
@@ -204,19 +215,36 @@ export function MapCanvas({
 					{graph.nodes.map((node) => {
 						const at = positions.get(node.id);
 						if (at === undefined) return null;
+						const says = dock?.held && verdict(node, dock.held, scope.environmentId);
+						const { volume } = node;
 						return (
-							<MapBox
-								key={node.id}
-								id={triggerId(node.id)}
-								node={node}
-								at={at}
-								size={size}
-								details={popover}
-								compact={compact}
-								faded={faded(node.id)}
-								held={node.id === held}
-								onPoint={setActive}
-							/>
+							<Fragment key={node.id}>
+								<MapBox
+									id={triggerId(node.id)}
+									node={node}
+									at={at}
+									size={size}
+									details={popover}
+									compact={compact}
+									faded={faded(node.id)}
+									held={node.id === held}
+									onPoint={setActive}
+								/>
+								{dock && volume && !compact && (
+									<VolumeFoot
+										boxId={node.id}
+										volumeId={volume.volumeId}
+										name={volume.volumeName}
+										at={at}
+										size={size}
+										faded={faded(node.id)}
+										held={dock.held?.volume.id === volume.volumeId}
+										href={resourcePath(scope.orgId, scope.workspaceId, volume.volumeId, { env: scope.envSlug })}
+										onPickUp={dock.onPickUp}
+									/>
+								)}
+								{says && <Socket boxId={node.id} at={at} size={size} {...says} onDrop={dock.onPut} />}
+							</Fragment>
 						);
 					})}
 					{internet !== undefined && (

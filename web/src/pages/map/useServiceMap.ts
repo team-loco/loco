@@ -15,7 +15,7 @@ import { configuredJob } from "@/lib/job";
 import { msToTimestamp } from "@/lib/time";
 import type { DashboardScope } from "@/pages/dashboard/widgets";
 
-import { buildGraph } from "./graph";
+import { buildGraph, spareVolumes } from "./graph";
 
 /** The environment a map shows. */
 export type MapScope = Pick<DashboardScope, "orgId" | "workspaceId" | "environmentId" | "envSlug">;
@@ -118,6 +118,9 @@ export function useServiceMap(
 	const linesHidden = grants !== undefined && !readsReferences;
 	return {
 		graph,
+		/** The environment's volumes, docked or not, and those of them on the shelf. */
+		volumes: unbuilt ? [] : resources.filter((r) => r.type === ResourceType.VOLUME),
+		spare: unbuilt ? [] : spareVolumes(resources, environmentId),
 		total: tooMany ? total : undefined,
 		linesHidden,
 		linesUnknown: linesHidden || failed,

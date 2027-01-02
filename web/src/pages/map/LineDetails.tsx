@@ -1,7 +1,7 @@
 import type { MapEdge } from "./graph";
 import { ReferenceList, Unresolved } from "./References";
 
-const VERBS = { traffic: "calls", variables: "reads from", volume: "uses" } as const;
+const VERBS = { traffic: "calls", variables: "reads from" } as const;
 
 export function LineDetails({ caller, target, edge }: { caller: string; target: string; edge: MapEdge }) {
 	const verb = VERBS[edge.kind];

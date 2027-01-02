@@ -1,6 +1,8 @@
+import { PlacementStatus } from "@gen/loco/deployment/v1/deployment_pb";
 import type { ServiceMapIcon } from "@gen/loco/environment/v1/environment_pb";
 import {
 	ResourceType,
+	type AttachedVolume,
 	type JobActivity,
 	type Resource,
 	type ResourceOutputs,
@@ -8,7 +10,7 @@ import {
 } from "@gen/loco/resource/v1/resource_pb";
 
 import { configuredRegions, resourceConfiguration, storedRegion } from "@/lib/resource-regions";
-import { environmentDomain } from "@/lib/resource-status";
+import { environmentDomain, environmentStatus } from "@/lib/resource-status";
 import { volumeState } from "@/lib/volume";
 
 import { iconOf, INTERNET, type Boxes } from "./boxes";
@@ -22,6 +24,10 @@ export interface MapNode {
 	status?: NodeStatus | undefined;
 	/** What a service is shown as. */
 	icon?: ServiceMapIcon | undefined;
+	/** The volume docked under the box. */
+	volume?: AttachedVolume | undefined;
+	/** A redeploy has stopped the replica that has the volume, and the new one isn't ready. */
+	stopped?: boolean;
 }
 
 interface Ends {
@@ -42,15 +48,7 @@ export interface TrafficEdge extends Ends {
 	kind: "traffic";
 }
 
-/** A line from a service or job to the volume it uses. */
-export interface VolumeEdge extends Ends {
-	kind: "volume";
-}
-
-/** The lines that stand for what is configured, whichever calls are seen. */
-export type ConfiguredEdge = VariableEdge | VolumeEdge;
-
-export type MapEdge = ConfiguredEdge | TrafficEdge;
+export type MapEdge = VariableEdge | TrafficEdge;
 
 /** Whether something is wrong along a line, which draws it red. */
 export const isBad = (edge: MapEdge) => edge.kind === "variables" && edge.unresolved.length > 0;
@@ -60,13 +58,8 @@ export interface Graph<E extends MapEdge = MapEdge> {
 	edges: E[];
 }
 
-/** The calls seen, with the lines to volumes, which no call is seen along. */
-export function trafficWithVolumes(configured: readonly ConfiguredEdge[], calls: readonly TrafficEdge[]): MapEdge[] {
-	return [...calls, ...configured.filter((edge) => edge.kind === "volume")];
-}
-
 /** The dash pattern of each kind of line that isn't solid. */
-export const DASHES: Partial<Record<string, string>> = { unresolved: "5 4", volume: "2 4" };
+export const DASHES: Partial<Record<string, string>> = { unresolved: "5 4" };
 
 /** Outputs that name the bare service, which resolves only inside one region's cluster. */
 const PRIVATE_KEYS = new Set(["PRIVATE_HOST", "PRIVATE_URL"]);
@@ -80,23 +73,39 @@ export function unresolvedRegions(
 	return caller.regions.filter((region) => !target.regions.includes(region));
 }
 
+/** Whether a region that served before has no ready replica while it deploys. */
+function redeploying(resource: Resource, environmentId: string): boolean {
+	const regions = environmentStatus(resource, environmentId)?.regions ?? [];
+	return regions.some(
+		(region) =>
+			region.placementStatus === PlacementStatus.DEPLOYING &&
+			region.readyReplicas === 0 &&
+			region.lastGoodDeploymentId !== "",
+	);
+}
+
 function mapNode(resource: Resource, environmentId: string, activity: JobActivity | undefined): MapNode {
 	const stored = storedRegion(resource, environmentId) ?? "";
 	const regions = stored === "" ? configuredRegions(resource, environmentId) : [stored];
-	return { id: resource.id, resource, regions, status: nodeStatus(resource, environmentId, activity?.lastFinishedRun) };
+	const volume = resourceConfiguration(resource, environmentId)?.attachedVolume;
+	const status = nodeStatus(resource, environmentId, activity?.lastFinishedRun);
+	const stopped = volume !== undefined && redeploying(resource, environmentId);
+	return { id: resource.id, resource, regions, status, volume, stopped };
 }
 
-/** The environment's resources and the references between those of them the caller can read. */
+/** The environment's resources but its volumes, and the references between those of them the caller can read. */
 export function buildGraph(
 	resources: readonly Resource[],
 	outputs: readonly ResourceOutputs[],
 	environmentId: string,
 	activities: ReadonlyMap<string, JobActivity> = new Map(),
-): Graph<ConfiguredEdge> {
+): Graph<VariableEdge> {
 	const bySlug = new Map(
-		resources.map((resource) => [resource.slug, mapNode(resource, environmentId, activities.get(resource.id))]),
+		resources
+			.filter((resource) => resource.type !== ResourceType.VOLUME)
+			.map((resource) => [resource.slug, mapNode(resource, environmentId, activities.get(resource.id))]),
 	);
-	const reads = outputs.flatMap((output) => {
+	const edges = outputs.flatMap((output) => {
 		const target = bySlug.get(output.resourceSlug);
 		if (target === undefined) return [];
 		return output.usedBy.flatMap(({ resourceSlug, references }): VariableEdge[] => {
@@ -106,12 +115,6 @@ export function buildGraph(
 			return [{ kind: "variables" as const, from: caller.id, to: target.id, references, unresolved }];
 		});
 	});
-	const byId = new Set([...bySlug.values()].map(({ id }) => id));
-	const uses = resources.flatMap((volume): VolumeEdge[] => {
-		const user = volumeState(volume, environmentId)?.usedBy?.resourceId;
-		return user !== undefined && byId.has(user) ? [{ kind: "volume", from: user, to: volume.id }] : [];
-	});
-	const edges = [...reads, ...uses];
 	const linked = new Set(edges.flatMap((edge) => [edge.from, edge.to]));
 	const nodes = [...bySlug.values()]
 		.filter(({ id, resource }) => {
@@ -120,8 +123,30 @@ export function buildGraph(
 			const belongs = unconfigured || configured;
 			return belongs || linked.has(id);
 		})
-		.toSorted((a, b) => a.resource.name.localeCompare(b.resource.name, undefined, { numeric: true }));
+		.toSorted(byName);
 	return { nodes, edges };
+}
+
+const byName = (a: { resource: Resource }, b: { resource: Resource }) =>
+	a.resource.name.localeCompare(b.resource.name, undefined, { numeric: true });
+
+/** The environment's volumes that nothing has attached, for the shelf. */
+export function spareVolumes(resources: readonly Resource[], environmentId: string): Resource[] {
+	const attached = new Set(
+		resources.map((resource) => resourceConfiguration(resource, environmentId)?.attachedVolume?.volumeId),
+	);
+	const listed = new Set(resources.map(({ id }) => id));
+	return resources
+		.filter((resource) => resource.type === ResourceType.VOLUME && !attached.has(resource.id))
+		.filter((resource) => resourceConfiguration(resource, environmentId) !== undefined)
+		.filter((resource) => {
+			// A holder the caller can't read keeps the volume off the shelf.
+			const holder = volumeState(resource, environmentId)?.usedBy;
+			return holder === undefined || listed.has(holder.resourceId);
+		})
+		.map((resource) => ({ resource }))
+		.toSorted(byName)
+		.map(({ resource }) => resource);
 }
 
 /** The graph with each service shown as the icon picked for it. */
@@ -145,10 +170,11 @@ export function boxNames(nodes: readonly MapNode[], environmentId: string): Read
 	return publicIds(nodes, environmentId).length === 0 ? names : names.set(INTERNET, "Internet");
 }
 
-/** Whether a node's name or type holds the filter text, and it runs in one of the picked regions (none picked: any). */
+/** Whether a node's name, type or volume holds the filter text, and it runs in one of the picked regions (none picked: any). */
 export function matchesFilter(node: MapNode, typeLabel: string, query: string, regions: readonly string[]): boolean {
 	const text = query.trim().toLowerCase();
-	const named = node.resource.name.toLowerCase().includes(text) || typeLabel.toLowerCase().includes(text);
+	const words = [node.resource.name, typeLabel, node.volume?.volumeName ?? ""];
+	const named = words.some((word) => word.toLowerCase().includes(text));
 	const inPickedRegions = regions.length === 0 || regions.some((region) => node.regions.includes(region));
 	return named && inPickedRegions;
 }

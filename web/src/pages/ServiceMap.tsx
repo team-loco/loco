@@ -1,8 +1,11 @@
+import type { Environment } from "@gen/loco/environment/v1/environment_pb";
+import type { Resource } from "@gen/loco/resource/v1/resource_pb";
 import { Scope } from "@gen/loco/token/v1/token_pb";
 import { listWorkspaceResources } from "@gen/loco/resource/v1/resource-ResourceService_connectquery";
 import { MaximizeIcon, MinusIcon, PlusIcon } from "lucide-react";
 import { useQueryState } from "nuqs";
 import { useRef, useState, type ReactNode } from "react";
+import { Link } from "react-router";
 
 import { Button } from "@/components/design/Button";
 import { ConfirmDialog } from "@/components/design/ConfirmDialog";
@@ -15,6 +18,7 @@ import { Notice } from "@/components/design/Notice";
 import { Page, PageHeader, PageLoading, Section } from "@/components/design/Page";
 import { SaveBar } from "@/components/design/SaveBar";
 import { SearchInput } from "@/components/design/SearchInput";
+import { VolumeTank } from "@/components/design/VolumeTank";
 import { RegionFilter } from "@/components/design/RegionFilter";
 import { useOrgWorkspace } from "@/context/ContextProvider";
 import { useEnvironments } from "@/hooks/useEnvironment";
@@ -22,7 +26,7 @@ import { useMyScopes } from "@/hooks/useMyScopes";
 import { useOnScreen } from "@/hooks/useOnScreen";
 import { useSearchShortcut } from "@/hooks/useSearchShortcut";
 import { useWidth } from "@/hooks/useWidth";
-import { lineKindParser, type LineKind } from "@/lib/routes";
+import { lineKindParser, resourcePath, type LineKind } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { align, drop } from "@/pages/map/arrange";
 import {
@@ -36,6 +40,7 @@ import {
 	type Box,
 	type Boxes,
 } from "@/pages/map/boxes";
+import { DockDialog } from "@/pages/map/DockDialog";
 import { dragBox } from "@/pages/map/drag-box";
 import {
 	boxNames,
@@ -45,10 +50,9 @@ import {
 	withIcons,
 	type Graph,
 	type MapNode,
-	trafficWithVolumes,
 	DASHES,
-	type ConfiguredEdge,
 	type TrafficEdge,
+	type VariableEdge,
 } from "@/pages/map/graph";
 import { CARD_SIZE, fitZoom, join, type Area, type MapLayout, type Point } from "@/pages/map/geometry";
 import { arrangedMap, drawnMap } from "@/pages/map/lines";
@@ -59,6 +63,8 @@ import { MapCanvas } from "@/pages/map/MapCanvas";
 import { nodeLabel } from "@/pages/map/node-kind";
 import { OpenOnProblem } from "@/pages/map/OpenOnProblem";
 import { useBoxes, useSaveBoxes } from "@/pages/map/useBoxes";
+import { SHELF, useDock } from "@/pages/map/useDock";
+import { VolumeShelf } from "@/pages/map/VolumeShelf";
 import { useDragPan, type Grab } from "@/pages/map/useDragPan";
 import { useMapGestures } from "@/pages/map/useMapGestures";
 import { allowedZoom, openingZoom, zoomAround } from "@/pages/map/zoom";
@@ -99,12 +105,16 @@ function MapView({
 	status,
 	layout: resting,
 	scope,
+	env,
+	volumes,
+	spare,
+	writes,
 	arranging,
 	opened,
 	setOpened,
 }: {
 	/** The boxes, with the lines variables draw. */
-	graph: Graph<ConfiguredEdge>;
+	graph: Graph<VariableEdge>;
 	traffic: readonly TrafficEdge[];
 	kind: LineKind;
 	setKind: (kind: LineKind) => void;
@@ -114,6 +124,11 @@ function MapView({
 	status: ReactNode;
 	layout: MapLayout;
 	scope: MapScope;
+	env: Environment;
+	/** The environment's volumes, and those of them that nothing has attached. */
+	volumes: readonly Resource[];
+	spare: readonly Resource[];
+	writes: boolean;
 	arranging: Arranging | undefined;
 	/** Fit and going back to a saved layout close it. */
 	opened: Room | null;
@@ -122,14 +137,15 @@ function MapView({
 	const [details] = useState(createDetailsHandle);
 	// The box being dragged, and the area its drag has opened up so far.
 	const [held, setHeld] = useState<{ id: string; at: Point; area: Area } | null>(null);
-	const called = trafficWithVolumes(references.edges, traffic);
 	const lines = {
 		references: references.edges,
-		traffic: called,
+		traffic,
 		kind,
 	};
 	const map = drawnMap({ ...lines, resting, held });
-	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: called };
+	const graph: Graph = kind === "variables" ? references : { nodes: references.nodes, edges: [...traffic] };
+	const dock = useDock(references.nodes, volumes, env.id);
+	const shelfRef = useRef<HTMLDivElement>(null);
 	const room = held?.area ?? opened?.area;
 	const area = room === undefined ? map : join(room, map);
 	const canvasRef = useRef<HTMLDivElement>(null);
@@ -156,6 +172,11 @@ function MapView({
 		});
 	};
 	const grab: Grab = (target, press) => {
+		const volume = writes ? dock.grab(target, press) : undefined;
+		if (volume) {
+			details.close();
+			return volume;
+		}
 		const id = boxAt(target);
 		if (arranging === undefined || id === undefined) return undefined;
 		const from = resting.positions.get(id);
@@ -201,6 +222,8 @@ function MapView({
 		});
 	};
 	const pan = useDragPan(grab);
+	const shelfDrag = useDragPan(grab);
+	useMapGestures(shelfRef, { grab, zoomBy: () => {} });
 	useMapGestures(viewportRef, {
 		grab,
 		zoomBy: (factor, from, to) => {
@@ -308,6 +331,11 @@ function MapView({
 							details={details}
 							matches={matches}
 							held={held?.id}
+							dock={{
+								held: dock.held,
+								onPickUp: writes ? dock.pickUp : undefined,
+								onPut: dock.put,
+							}}
 							onPickIcon={
 								arranging &&
 								((id, icon) => {
@@ -318,9 +346,54 @@ function MapView({
 					</OpenOnProblem>
 				)}
 			</div>
+			<VolumeShelf
+				ref={shelfRef}
+				drag={shelfDrag}
+				volumes={spare}
+				env={env}
+				orgId={scope.orgId}
+				workspaceId={scope.workspaceId}
+				canWrite={writes}
+				holding={dock.held?.volume.id}
+				detaches={dock.held?.holder !== undefined}
+				onPickUp={dock.pickUp}
+				onDetach={() => {
+					dock.put(SHELF);
+				}}
+			/>
+			<div role="status" className="flex flex-col gap-1 text-[12.5px] text-fg2 empty:hidden">
+				{dock.held && (
+					<span>
+						Pick where <InlineCode>{dock.held.volume.name}</InlineCode> goes, or press Escape.{" "}
+						<Link
+							className="underline"
+							to={resourcePath(scope.orgId, scope.workspaceId, dock.held.volume.id, { env: scope.envSlug })}
+						>
+							Open volume
+						</Link>
+					</span>
+				)}
+				{graph.nodes
+					.filter((node) => node.stopped)
+					.map((node) => (
+						<span key={node.id}>
+							<InlineCode>{node.resource.name}</InlineCode> has stopped. The volume is holding the data.
+						</span>
+					))}
+			</div>
+			{dock.pointer && dock.held && (
+				<div
+					aria-hidden
+					className="pointer-events-none fixed z-50 flex -translate-x-1/2 -translate-y-1/2 items-center gap-1.5 rounded-control border border-brand bg-raise px-2.5 py-1 shadow-pop"
+					style={{ left: dock.pointer.x, top: dock.pointer.y }}
+				>
+					<VolumeTank className="w-2.5 text-brand" strokeWidth={2} />
+					<span className="font-mono text-[11px]">{dock.held.volume.name}</span>
+				</div>
+			)}
+			{dock.drop && <DockDialog drop={dock.drop} environmentId={env.id} onClose={dock.close} />}
 			<div className="flex flex-wrap items-center gap-4 text-[12.5px] text-fg3">
 				{known && <Legend label={kind === "traffic" ? "Calls" : "Reads variables from"} />}
-				{graph.edges.some((edge) => edge.kind === "volume") && <Legend label="Uses a volume" line="volume" />}
 				{graph.edges.some(isBad) && <Legend label="Can’t resolve in a region" line="unresolved" />}
 				{status}
 				{arranging !== undefined && (
@@ -332,7 +405,10 @@ function MapView({
 				<FactChips
 					className="ml-auto"
 					facts={[
-						{ label: "Resources", value: String(graph.nodes.length) },
+						{
+							label: "Resources",
+							value: String(graph.nodes.length + spare.length + graph.nodes.filter((n) => n.volume).length),
+						},
 						...(known
 							? [{ label: COUNTED[kind], value: String(graph.edges.filter((edge) => edge.kind === kind).length) }]
 							: []),
@@ -346,7 +422,7 @@ function MapView({
 /** What the lines of each kind are counted as. */
 const COUNTED: Record<LineKind, string> = { traffic: "Traffic lines", variables: "References" };
 
-function Legend({ label, line }: { label: string; line?: "unresolved" | "volume" }) {
+function Legend({ label, line }: { label: string; line?: "unresolved" }) {
 	return (
 		<span className="flex items-center gap-2">
 			<svg width={28} height={16} aria-hidden>
@@ -362,8 +438,9 @@ function Legend({ label, line }: { label: string; line?: "unresolved" | "volume"
 	);
 }
 
-function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
-	const { graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } = useServiceMap(scope);
+function MapBody({ scope, env }: { scope: MapScope; env: Environment }) {
+	const { volumes, spare, graph, linesHidden, linesUnknown, error, referencesError, jobRunsError, refetch } =
+		useServiceMap(scope);
 	const { layout: automatic, error: layoutError, retry } = useMapLayout(graph, scope.environmentId);
 	const { saved, error: boxesError, refetch: refetchBoxes } = useBoxes(scope.environmentId);
 	const { save, clear } = useSaveBoxes(scope.environmentId);
@@ -384,13 +461,13 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 	if (layoutError !== null) return <PartialError title="Couldn’t draw the map" error={layoutError} onRetry={retry} />;
 	const loaded = graph !== undefined && saved !== undefined;
 	if (!loaded || automatic === undefined) return <PageLoading />;
-	if (graph.nodes.length === 0)
+	if (graph.nodes.length === 0 && spare.length === 0)
 		return (
 			<Section>
 				<EmptyState
 					title={
 						<>
-							No resources in <InlineCode>{envName}</InlineCode>
+							No resources in <InlineCode>{env.name}</InlineCode>
 						</>
 					}
 				/>
@@ -427,7 +504,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 		references: { error: referencesError, retry: refetch },
 		trafficLines: { error: trafficError, retry: refetchTraffic },
 	});
-	const noReferences = kind === "variables" && !linesUnknown && !graph.edges.some((edge) => edge.kind === "variables");
+	const noReferences = kind === "variables" && !linesUnknown && graph.edges.length === 0;
 	const status =
 		kind === "traffic" ? (
 			<TrafficStatus
@@ -466,6 +543,10 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 					status={status}
 					layout={layout}
 					scope={scope}
+					env={env}
+					volumes={volumes}
+					spare={spare}
+					writes={writes}
 					arranging={writes && boxesError === null ? arranging : undefined}
 					opened={opened}
 					setOpened={setOpened}
@@ -498,7 +579,7 @@ function MapBody({ scope, envName }: { scope: MapScope; envName: string }) {
 				title="Go back to the automatic layout?"
 				description={
 					<>
-						Every box on the map of <InlineCode>{envName}</InlineCode> goes back to its automatic place, for everyone.
+						Every box on the map of <InlineCode>{env.name}</InlineCode> goes back to its automatic place, for everyone.
 						Unsaved moves are discarded. Icons stay.
 					</>
 				}
@@ -540,7 +621,7 @@ export function ServiceMap() {
 						environmentId: active.id,
 						envSlug: active.slug,
 					}}
-					envName={active.name}
+					env={active}
 				/>
 			)}
 		</Page>
