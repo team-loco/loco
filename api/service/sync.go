@@ -635,8 +635,9 @@ func (ss *syncSession) handle(ctx context.Context, msg *agentv1.SyncRequest) err
 	})
 }
 
-// save applies a report. One the API fails to save is tried again after each heartbeat until it is saved or a
-// newer report about the same subject arrives; an unsavable report is dropped. Neither ends the stream.
+// save applies a report. One about a single subject that the API fails to save is tried again after each
+// heartbeat until it is saved or a newer one about that subject arrives. An unsavable report is dropped. An
+// inventory the API fails to save ends the stream, and the agent sends a new one on its next stream.
 func (ss *syncSession) save(ctx context.Context, msg *agentv1.SyncRequest) (settleFunc, error) {
 	subject := reportSubject(msg)
 	delete(ss.unsaved, subject)
@@ -646,7 +647,7 @@ func (ss *syncSession) save(ctx context.Context, msg *agentv1.SyncRequest) (sett
 	if err == nil {
 		return settle, nil
 	}
-	if endsStream(ctx, err) {
+	if subject == "" || endsStream(ctx, err) {
 		return nil, err
 	}
 	if errors.Is(err, errUnsavableReport) {
@@ -655,14 +656,12 @@ func (ss *syncSession) save(ctx context.Context, msg *agentv1.SyncRequest) (sett
 		return nil, nil
 	}
 	slog.ErrorContext(ctx, "failed to save an agent report", "cluster_id", ss.clusterID, "error", err)
-	if subject != "" {
-		ss.unsaved[subject] = msg
-	}
+	ss.unsaved[subject] = msg
 	return nil, nil
 }
 
-// reportSubject names what a report is about; a newer report about the same subject replaces an older one. An
-// inventory has none: a late one would fail the builds started since, and the agent sends a new one soon.
+// reportSubject names the placement, build or job run a report is about. An inventory is about the whole
+// cluster and has none.
 func reportSubject(msg *agentv1.SyncRequest) string {
 	switch m := msg.GetMessage().(type) {
 	case *agentv1.SyncRequest_Status:

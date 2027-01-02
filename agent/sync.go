@@ -100,15 +100,6 @@ func (ss *syncSession) sendLoop(ctx context.Context, endSession, endStream conte
 func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	streamCtx, endStream := context.WithCancelCause(ctx)
 	defer endStream(fmt.Errorf("sync stream completed: %w", context.Canceled))
-	silenceLimit := silentHeartbeats * a.heartbeatInterval
-	silence := time.AfterFunc(silenceLimit, func() {
-		err := errAPISilent
-		if a.stats.connected.Load() == 0 {
-			err = errAPIUnheard
-		}
-		endStream(fmt.Errorf("nothing received for %s: %w", silenceLimit, err))
-	})
-	defer silence.Stop()
 
 	stream, err := a.client.Sync(streamCtx)
 	if err != nil {
@@ -161,8 +152,19 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	prunes := make(chan *agentv1.KeepWorkspaces, 1)
 	workers.Go(func() { a.runPrunes(sessionCtx, prunes) })
 
+	silenceLimit := silentHeartbeats * a.heartbeatInterval
+	silence := time.AfterFunc(silenceLimit, func() {
+		err := errAPISilent
+		if a.stats.connected.Load() == 0 {
+			err = errAPIUnheard
+		}
+		endStream(fmt.Errorf("nothing received for %s: %w", silenceLimit, err))
+	})
 	for {
+		// Only the wait for a message counts as silence, not the agent's own work between two messages.
+		silence.Reset(silenceLimit)
 		msg, err := stream.Receive()
+		silence.Stop()
 		if err != nil {
 			// Receive reports only a cancellation for a stream the agent ended; the cause says why.
 			if streamCtx.Err() != nil {
@@ -170,7 +172,6 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 			}
 			return fmt.Errorf("receive sync message: %w", err)
 		}
-		silence.Reset(silenceLimit)
 		switch m := msg.GetMessage().(type) {
 		case *agentv1.SyncResponse_HeartbeatAck:
 			// The API sends pending work unprompted; only this message shows that it receives what the agent sends.

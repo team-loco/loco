@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	agentv1 "github.com/team-loco/loco/gen/go/loco/agent/v1"
 	buildv1 "github.com/team-loco/loco/gen/go/loco/build/v1"
@@ -148,7 +149,51 @@ func TestAJobRunTheAPIFailedToSaveIsAcknowledgedOnceSaved(t *testing.T) {
 	}
 }
 
-func TestAnInventoryTheAPIFailedToSaveKeepsTheStream(t *testing.T) {
+func TestAMissedTickWaitsForTheUnsavedRunThatBlockedIt(t *testing.T) {
+	t.Parallel()
+	f := newRunReportFixture(t)
+	session := newSyncSession(f.server, f.clusterID, func(*agentv1.SyncResponse) error { return nil })
+	session.generation = f.generation
+	tick := time.Now().Truncate(time.Minute)
+	blocker := f.report("job-1", jobRunning, tick)
+	missed := &agentv1.JobMissedReport{
+		PlacementId: f.placementID.String(), PlacementNamespace: defaultEnvironmentName, PlacementName: testJobUID,
+		Ticks: []*agentv1.JobMissedTick{{
+			ScheduledAt:      timestamppb.New(tick.Add(time.Minute)),
+			Reason:           deploymentv1.JobMissedReason_JOB_MISSED_REASON_STILL_RUNNING,
+			BlockedByJobName: blocker.GetJobName(),
+		}},
+	}
+	if _, err := f.pool.Exec(t.Context(), `ALTER TABLE job_runs RENAME TO job_runs_gone`); err != nil {
+		t.Fatal(err)
+	}
+	run := &agentv1.SyncRequest{Message: &agentv1.SyncRequest_JobRun{JobRun: blocker}}
+	if err := session.handleNow(t.Context(), run); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.pool.Exec(t.Context(), `ALTER TABLE job_runs_gone RENAME TO job_runs`); err != nil {
+		t.Fatal(err)
+	}
+	// The first heartbeat saves the run, and the second the tick when it was tried before the run.
+	for _, msg := range []*agentv1.SyncRequest{
+		{Message: &agentv1.SyncRequest_JobMissed{JobMissed: missed}}, heartbeatReport(), heartbeatReport(),
+	} {
+		if err := session.handleNow(t.Context(), msg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var linked int
+	if err := f.pool.QueryRow(t.Context(), `
+SELECT count(*) FROM job_runs missed JOIN job_runs blocker ON blocker.id = missed.blocked_by_run_id
+WHERE missed.outcome = 'missed' AND blocker.job_uid = 'job-1'`).Scan(&linked); err != nil {
+		t.Fatal(err)
+	}
+	if linked != 1 {
+		t.Fatalf("missed ticks linked to the run that blocked them = %d, want 1", linked)
+	}
+}
+
+func TestAnInventoryTheAPIFailedToSaveEndsTheStream(t *testing.T) {
 	t.Parallel()
 	f := newDeployFixture(t)
 	if _, err := f.deploy(t.Context(), staticSpec); err != nil {
@@ -156,22 +201,11 @@ func TestAnInventoryTheAPIFailedToSaveKeepsTheStream(t *testing.T) {
 	}
 	p := f.placement(t, f.clusterID)
 	session := newSyncSession(f.agentServer(), f.clusterID, func(*agentv1.SyncResponse) error { return nil })
-	inventory := func() *agentv1.Inventory {
-		return &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
-			PlacementId: p.ID.String(), Revision: p.DesiredRevision,
-		}}}
-	}
-
-	restore := failPlacementWrites(t, f)
-	if err := session.reconcileInventory(t.Context(), inventory()); err != nil {
-		t.Fatalf("an inventory that was not saved ended the stream: %v", err)
-	}
-	restore()
-	if err := session.reconcileInventory(t.Context(), inventory()); err != nil {
-		t.Fatal(err)
-	}
-	if got := f.placement(t, f.clusterID); got.AppliedRevision != p.DesiredRevision {
-		t.Fatalf("applied revision after the next inventory = %d, want %d", got.AppliedRevision, p.DesiredRevision)
+	failPlacementWrites(t, f)
+	if err := session.reconcileInventory(t.Context(), &agentv1.Inventory{Entries: []*agentv1.InventoryEntry{{
+		PlacementId: p.ID.String(), Revision: p.DesiredRevision,
+	}}}); err == nil {
+		t.Fatal("an inventory that was not saved kept the stream, want an error that ends it")
 	}
 }
 

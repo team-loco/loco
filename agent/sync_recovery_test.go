@@ -125,11 +125,80 @@ func TestSyncOutlastsAStatusBacklogLongerThanTheSilenceLimit(t *testing.T) {
 	}
 }
 
-// heldBuilds handles one build until its context ends.
-type heldBuilds struct{ buildwatch.Disabled }
+// heldBuilds holds every build until release closes, then counts it in handled.
+type heldBuilds struct {
+	buildwatch.Disabled
+	release chan struct{}
+	handled chan struct{}
+}
 
-func (heldBuilds) Handle(ctx context.Context, _ *agentv1.SyncResponse, _ buildwatch.Sink) {
-	<-ctx.Done()
+func (b heldBuilds) Handle(ctx context.Context, _ *agentv1.SyncResponse, _ buildwatch.Sink) {
+	select {
+	case <-b.release:
+		b.handled <- struct{}{}
+	case <-ctx.Done():
+	}
+}
+
+func sendBuilds(stream agentv1connect.AgentServiceSyncServerStream, count int) error {
+	for range count {
+		start := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_StartBuild{StartBuild: &agentv1.StartBuild{}}}
+		if err := stream.Send(start); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// buildingServer sends builds, then answers all the time.
+type buildingServer struct {
+	agentv1connect.UnimplementedAgentServiceHandler
+	builds int
+}
+
+func (s *buildingServer) Sync(ctx context.Context, stream agentv1connect.AgentServiceSyncServerStream) error {
+	if err := sendBuilds(stream, s.builds); err != nil {
+		return err
+	}
+	answer := time.NewTicker(testStreamHeartbeat / 10)
+	defer answer.Stop()
+	for {
+		select {
+		case <-answer.C:
+			if err := stream.Send(heartbeatAck()); err != nil {
+				return err
+			}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func TestSyncOutlastsABuildQueueFullForLongerThanTheSilenceLimit(t *testing.T) {
+	server := &buildingServer{}
+	a := syncAgent(t, startSyncServer(t, server), 1)
+	// One build is in hand, the queue is full and the rest wait on the stream.
+	server.builds = 2 * (a.cfg.BuildQueueSize + 1)
+	builds := heldBuilds{release: make(chan struct{}), handled: make(chan struct{}, server.builds)}
+	a.builds = builds
+	a.heartbeatInterval = testStreamHeartbeat
+	done, syncErr := runSyncLoop(t, a)
+	select {
+	case <-done:
+		t.Fatalf("sync ended while the agent's build queue was full: %v", *syncErr)
+	case <-time.After(3 * silentHeartbeats * testStreamHeartbeat):
+	}
+	close(builds.release)
+	deadline := time.After(testStreamWait)
+	for handled := range server.builds {
+		select {
+		case <-builds.handled:
+		case <-done:
+			t.Fatalf("sync ended after %d of %d builds: %v", handled, server.builds, *syncErr)
+		case <-deadline:
+			t.Fatalf("the agent handled %d of %d builds", handled, server.builds)
+		}
+	}
 }
 
 // removingServer sends builds, then ends the stream as the API does for a removed cluster.
@@ -139,11 +208,8 @@ type removingServer struct {
 }
 
 func (s *removingServer) Sync(_ context.Context, stream agentv1connect.AgentServiceSyncServerStream) error {
-	for range s.builds {
-		start := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_StartBuild{StartBuild: &agentv1.StartBuild{}}}
-		if err := stream.Send(start); err != nil {
-			return err
-		}
+	if err := sendBuilds(stream, s.builds); err != nil {
+		return err
 	}
 	return connect.NewError(connect.CodePermissionDenied, testClusterRemoved)
 }
