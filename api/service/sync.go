@@ -832,8 +832,8 @@ func (ss *syncSession) askStatuses(placementIDs []string) error {
 	return nil
 }
 
-// savedStatus identifies a status saved at a desired revision; nil for a status without a fingerprint. A new desired
-// revision makes the same status count as unsaved, because the API handles it differently.
+// savedStatus identifies a status saved at a desired revision; nil for a status without a fingerprint. The same
+// status at another desired revision counts as unsaved.
 func savedStatus(desiredRevision int64, fingerprint []byte) *string {
 	if len(fingerprint) == 0 {
 		return nil
@@ -1124,6 +1124,7 @@ func (s *AgentServer) saveStatus(
 	var saved genDb.UpdatePlacementStatusRow
 	err = inTx(ctx, s.db, func(tx pgx.Tx) error {
 		qtx := genDb.New(tx)
+		// A revision raised after this read makes the saved value stale, and the next inventory asks again.
 		placement, resourceErr := qtx.LockPlacementResource(ctx, genDb.LockPlacementResourceParams{
 			ID: placementID, ClusterID: clusterID,
 		})

@@ -73,7 +73,7 @@ func TestAnInventoryAsksForStatusesThatAreNotSaved(t *testing.T) {
 		t.Errorf("sent %v, want a request for the placement's status", *sent)
 	}
 
-	// The newest status has no fingerprint, so the one of the status before it no longer counts.
+	// A saved status without a fingerprint matches no inventory.
 	unmarked := servingStatus(placement)
 	unmarked.Fingerprint = nil
 	f.agentServer().recordStatus(t.Context(), f.clusterID, 0, unmarked)
