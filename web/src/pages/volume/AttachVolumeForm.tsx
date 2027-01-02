@@ -110,8 +110,10 @@ export function AttachVolumeForm({
 	/** The volume this form created that the attach then left unattached. */
 	const [leftover, setLeftover] = useState<string | null>(null);
 	const [form, setForm] = useState<Partial<MountForm>>({});
-	const name = form.name ?? `${resource.slug}-volume`;
-	const taken = useTakenKeys(resource.workspaceId, [name], []);
+	const defaultName = `${resource.slug}-volume`;
+	const taken = useTakenKeys(resource.workspaceId, [form.name ?? defaultName], []);
+	const defaultProblem = nameError(defaultName, taken.names) ?? derivedSlugError(defaultName, taken.slugs);
+	const name = form.name ?? (defaultProblem === null ? defaultName : "");
 
 	const loading = <Skeleton role="status" aria-label="Loading volumes" className="h-20 w-full" />;
 	if (list.data === undefined)
