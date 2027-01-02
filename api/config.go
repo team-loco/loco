@@ -187,7 +187,9 @@ const (
 	defaultAlertPodLimitPercent            = 90
 	defaultAlertAgentReconnects            = 3
 	defaultAlertClickHouseDiskPercent      = 85
+	defaultAlertObjectStorePercent         = 80
 	defaultAlertPostgresConnectionsPercent = 80
+	defaultAlertVolumePoolPercent          = 80
 )
 
 var defaultWebhookRetryDelays = []time.Duration{
@@ -433,6 +435,8 @@ func newAlertsConfig() alerts.Config {
 		PodLimitPercent:       percentEnv("LOCO_ALERT_POD_LIMIT_PERCENT", defaultAlertPodLimitPercent),
 		AgentReconnects:       envconfig.PositiveInt32("LOCO_ALERT_AGENT_RECONNECTS", defaultAlertAgentReconnects),
 		ClickHouseDiskPercent: percentEnv("LOCO_ALERT_CLICKHOUSE_DISK_PERCENT", defaultAlertClickHouseDiskPercent),
+		ObjectStorePercent:    percentEnv("LOCO_ALERT_OBJECT_STORE_PERCENT", defaultAlertObjectStorePercent),
+		VolumePoolPercent:     percentEnv("LOCO_ALERT_VOLUME_POOL_PERCENT", defaultAlertVolumePoolPercent),
 		PostgresConnectionsPercent: percentEnv(
 			"LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT", defaultAlertPostgresConnectionsPercent,
 		),

@@ -66,6 +66,8 @@ tests:
     set:
       api.alerts.pendingFor: 10m
       api.alerts.clickhouseDiskPercent: 90
+      api.alerts.objectStorePercent: 70
+      api.alerts.volumePoolPercent: 75
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -73,6 +75,12 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_ALERT_CLICKHOUSE_DISK_PERCENT, value: '90'}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_ALERT_OBJECT_STORE_PERCENT, value: '70'}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: LOCO_ALERT_VOLUME_POOL_PERCENT, value: '75'}
       - notContains:
           path: spec.template.spec.containers[0].env
           content: {name: LOCO_ALERT_POD_LIMIT_PERCENT}

@@ -156,7 +156,7 @@ func TestDeletedAndLostDisksInTheRoomForVolumes(t *testing.T) {
 	f.wantRoom(t, 30)
 
 	// The cluster still has the disk until it confirms the deletion.
-	const update = "UPDATE placements SET volume_had_disk = true, volume_size_gib = $2, desired_deleted = $3, " +
+	const update = "UPDATE placements SET volume_disk_since = now(), volume_size_gib = $2, desired_deleted = $3, " +
 		"desired_spec = CASE WHEN NOT $3 THEN desired_spec END WHERE resource_id = $1"
 	f.exec(t, update, f.volumeID, nil, false)
 	if _, err := f.createVolume(t, "beside-a-lost-disk", 40, f.envID); err != nil {

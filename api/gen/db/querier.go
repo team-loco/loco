@@ -64,6 +64,9 @@ type Querier interface {
 	// Counts the records audit_matching selects, at most row_limit of them.
 	CountAuditRecords(ctx context.Context, arg CountAuditRecordsParams) (int64, error)
 	CountBuildsForResource(ctx context.Context, arg CountBuildsForResourceParams) (int64, error)
+	// Stores the volumes, buckets and storage problems of one cluster. Backups that are off matter only for a volume with
+	// a disk that is not being deleted, of an organization that is not suspended.
+	CountClusterStorage(ctx context.Context, clusterID uuid.UUID) error
 	// A resource that left the environment keeps its deployments there and does not count.
 	CountDeployedResourcesByEnvironment(ctx context.Context, environmentIds []uuid.UUID) ([]CountDeployedResourcesByEnvironmentRow, error)
 	CountDeployments(ctx context.Context, arg CountDeploymentsParams) (int64, error)
@@ -374,11 +377,15 @@ type Querier interface {
 	// merged into non-overlapping intervals.
 	ListClusterPlacementWindows(ctx context.Context, arg ListClusterPlacementWindowsParams) ([]ListClusterPlacementWindowsRow, error)
 	ListClusterRegions(ctx context.Context, arg ListClusterRegionsParams) ([]ListClusterRegionsRow, error)
+	// The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
+	ListClusterStorage(ctx context.Context) ([]ListClusterStorageRow, error)
 	// The largest volume, or growth of one, that fits in each cluster whose volumes share a pool on every server: the room
 	// of the roomiest server, or what the servers with room have not promised beside the volumes that wait for a disk or a
 	// larger one when that is less. Returns no row for any other cluster.
 	ListClusterVolumeRoom(ctx context.Context, clusterIds []uuid.UUID) ([]ListClusterVolumeRoomRow, error)
 	ListClusterWorkloads(ctx context.Context, clusterID uuid.UUID) ([]ListClusterWorkloadsRow, error)
+	// Every cluster that is not removed, those never tried first and then the oldest try first.
+	ListClustersToCount(ctx context.Context) ([]uuid.UUID, error)
 	// The clusters that run apps on the platform and are not removed, in the order ListEligibleClusters picks a
 	// region's cluster, each marked serving or not.
 	ListDNSClusters(ctx context.Context, arg ListDNSClustersParams) ([]ListDNSClustersRow, error)
@@ -727,6 +734,8 @@ type Querier interface {
 	// SaveServiceMapInternet places the Internet's box. An unplaced one takes the position only when none is stored.
 	// It runs after SaveServiceMapBoxes in a save, which keeps overlapping saves from deadlocking.
 	SaveServiceMapInternet(ctx context.Context, arg SaveServiceMapInternetParams) error
+	// Stores that the count of a cluster failed.
+	SaveStorageCountFailure(ctx context.Context, clusterID uuid.UUID) error
 	// An unchanged report writes nothing. A volume that lost its disk reports no copies until the next one, and keeps the
 	// ones it had. Stores nothing for a volume that has been deleted.
 	SaveVolumeBackups(ctx context.Context, arg SaveVolumeBackupsParams) error

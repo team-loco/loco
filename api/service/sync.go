@@ -459,7 +459,7 @@ func changesOnDelivery(row genDb.ListPlacementsByIDsRow) bool {
 		return false
 	}
 	limited := row.Suspended || row.OrgStorageFull
-	reported := row.Placement.VolumeHadDisk || row.VolumeReported
+	reported := row.Placement.VolumeDiskSince != nil || row.VolumeReported
 	return limited || reported || pendingBackupRequest(row.Placement.VolumeBackupRequestedAt) != nil
 }
 
@@ -488,7 +488,7 @@ func deliveredPlacement(placement genDb.Placement, suspended, volumeReported boo
 		}
 		// A region reports backups for a volume without a disk too, but for a restored one only once its files are there.
 		restored := volume.RestoreFrom != nil && volumeReported
-		if volume.HadDisk = placement.VolumeHadDisk || restored; volume.HadDisk {
+		if volume.HadDisk = placement.VolumeDiskSince != nil || restored; volume.HadDisk {
 			volume.RestoreFrom = nil
 		}
 	}
@@ -1126,7 +1126,7 @@ func (s *AgentServer) saveStatus(
 				return fmt.Errorf("set next job run: %w", setErr)
 			}
 		}
-		if backupsErr := saveVolumeBackups(ctx, qtx, row, status.GetVolumeBackups()); backupsErr != nil {
+		if backupsErr := saveVolumeBackups(ctx, qtx, placementID, row, status.GetVolumeBackups()); backupsErr != nil {
 			return backupsErr
 		}
 		if reportErr := s.applyPlacementReport(ctx, qtx, clusterID, placementID, status, row); reportErr != nil {
@@ -1166,8 +1166,12 @@ func (*AgentServer) applyPlacementReport(
 	// their own failures.
 	currentService := status.GetJob() == nil && status.GetObservedRevision() == row.DesiredRevision
 	if currentService && (reason != "" || status.GetAvailable()) {
+		since := time.Now()
+		if reported := status.GetProblem().GetSince(); reported != nil {
+			since = reported.AsTime()
+		}
 		changed, changeErr := qtx.ChangePlacementProblemReason(ctx, genDb.ChangePlacementProblemReasonParams{
-			ID: placementID, Reason: reason,
+			ID: placementID, Reason: reason, Since: since,
 		})
 		if changeErr != nil {
 			return fmt.Errorf("change placement problem: %w", changeErr)

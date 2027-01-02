@@ -50,6 +50,10 @@ type Config struct {
 	AgentReconnects int32
 	// ClickHouseDiskPercent is the share of a ClickHouse disk in use, in percent, that alerts.
 	ClickHouseDiskPercent int32
+	// ObjectStorePercent is the share of a cluster's object store in use, in percent, that alerts.
+	ObjectStorePercent int32
+	// VolumePoolPercent is the share of a server's volume pool in use, in percent, that alerts.
+	VolumePoolPercent int32
 	// PostgresConnectionsPercent is the share of the server's maximum connections open, in percent, that alerts.
 	PostgresConnectionsPercent int32
 }
@@ -59,12 +63,37 @@ type sample struct {
 	labels  map[string]string
 	value   float64
 	summary string
+	// unknown marks an instance whose condition nothing tells: a firing alert stays, and none starts.
+	unknown bool
 }
 
 // evaluation is what every rule of one evaluation reads: its time and the registered clusters.
 type evaluation struct {
 	now      time.Time
 	clusters clusterSet
+	// clusterStorage and objectStores read once, for the first rule that asks.
+	clusterStorage func() ([]genDb.ListClusterStorageRow, error)
+	objectStores   func() (map[string]chClient.ObjectStore, error)
+}
+
+func (e *Evaluator) evaluation(ctx context.Context, now time.Time, clusters clusterSet) evaluation {
+	return evaluation{
+		now: now, clusters: clusters,
+		clusterStorage: sync.OnceValues(func() ([]genDb.ListClusterStorageRow, error) {
+			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "reading storage counts")
+			defer cancel()
+			rows, err := e.queries.ListClusterStorage(queryCtx)
+			if err != nil {
+				return nil, fmt.Errorf("list cluster storage: %w", err)
+			}
+			return rows, nil
+		}),
+		objectStores: sync.OnceValues(func() (map[string]chClient.ObjectStore, error) {
+			queryCtx, cancel := contextcause.WithTimeout(ctx, e.ruleTimeout, "reading object stores")
+			defer cancel()
+			return e.clickhouse.ObjectStores(queryCtx, now.Add(-lookback), now.Add(-storeWindow))
+		}),
+	}
 }
 
 // rule is a condition the evaluator checks; eval returns every instance of it that holds.
@@ -73,7 +102,9 @@ type rule struct {
 	severity string
 	// telemetry marks a rule over platform telemetry, whose alerts stay while their cluster's telemetry is stale.
 	telemetry bool
-	eval      func(ctx context.Context, ev evaluation) ([]sample, error)
+	// reported marks a rule over what agents report, whose alerts stay while their cluster is silent.
+	reported bool
+	eval     func(ctx context.Context, ev evaluation) ([]sample, error)
 }
 
 // Evaluator checks the rules and keeps each alert's state.
@@ -114,7 +145,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	results := e.evaluate(ctx, evaluation{now: now, clusters: clusters})
+	results := e.evaluate(ctx, e.evaluation(ctx, now, clusters))
 	applyCtx, cancel := contextcause.WithTimeout(
 		context.WithoutCancel(ctx),
 		applyTimeout,
@@ -122,7 +153,7 @@ func (e *Evaluator) Evaluate(ctx context.Context, now time.Time) error {
 	)
 	defer cancel()
 	err = pgx.BeginFunc(applyCtx, e.pool, func(tx pgx.Tx) error {
-		return e.apply(applyCtx, genDb.New(tx), results, now)
+		return e.apply(applyCtx, genDb.New(tx), results, clusters, now)
 	})
 	if err != nil {
 		return err
@@ -160,20 +191,33 @@ func (e *Evaluator) evaluate(ctx context.Context, ev evaluation) []result {
 	return results
 }
 
-func (e *Evaluator) apply(ctx context.Context, q *genDb.Queries, results []result, now time.Time) error {
+func (e *Evaluator) apply(
+	ctx context.Context,
+	q *genDb.Queries,
+	results []result,
+	clusters clusterSet,
+	now time.Time,
+) error {
 	holding := map[string]genDb.ObserveAlertParams{}
-	kept := map[string]bool{}
-	telemetry := map[string]bool{}
+	kept, unknown := map[string]bool{}, map[string]bool{}
+	rules := map[string]rule{}
 	for _, r := range results {
-		telemetry[r.rule.name] = r.rule.telemetry
+		rules[r.rule.name] = r.rule
 		if r.err != nil {
 			kept[r.rule.name] = true
 			continue
 		}
 		for _, s := range r.samples {
+			if r.rule.reported && clusters.silent(s.labels[labelCluster]) {
+				continue
+			}
 			labels := map[string]string{LabelName: r.rule.name, LabelSeverity: r.rule.severity}
 			maps.Copy(labels, s.labels)
 			fp := fingerprint(labels)
+			if s.unknown {
+				unknown[fp] = true
+				continue
+			}
 			holding[fp] = genDb.ObserveAlertParams{
 				Fingerprint: fp, Labels: labels, Value: s.value, Summary: s.summary, Now: now,
 			}
@@ -187,9 +231,11 @@ func (e *Evaluator) apply(ctx context.Context, q *genDb.Queries, results []resul
 	for _, row := range known {
 		name := row.Labels[LabelName]
 		_, holds := holding[row.Fingerprint]
-		inhibited := telemetry[name] && stale.covers(row.Labels[labelCluster])
-		// A firing alert stays while its rule failed or its telemetry is stale; a pending one ends.
-		held := row.FiredAt != nil && (kept[name] || inhibited)
+		cluster := row.Labels[labelCluster]
+		unheard := rules[name].telemetry && stale.covers(cluster) || rules[name].reported && clusters.silent(cluster)
+		undecided := kept[name] || unheard || unknown[row.Fingerprint]
+		// A firing alert stays while nothing tells whether its condition holds; a pending one ends.
+		held := row.FiredAt != nil && undecided
 		if holds || held {
 			continue
 		}

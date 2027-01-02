@@ -1219,6 +1219,7 @@ type Cluster struct {
 	Volumes                bool        `json:"volumes"`
 	VolumeLargestFreeBytes *int64      `json:"volumeLargestFreeBytes"`
 	VolumeBackups          bool        `json:"volumeBackups"`
+	VolumeBackupsSince     *time.Time  `json:"volumeBackupsSince"`
 }
 
 type ClusterAssertion struct {
@@ -1244,6 +1245,17 @@ type ClusterHeartbeat struct {
 	HealthMessage          string     `json:"healthMessage"`
 	VolumePools            []byte     `json:"volumePools"`
 	VolumePlacedBytes      *int64     `json:"volumePlacedBytes"`
+}
+
+type ClusterStorage struct {
+	ClusterID  uuid.UUID  `json:"clusterId"`
+	Volumes    int64      `json:"volumes"`
+	VolumeGib  int64      `json:"volumeGib"`
+	Buckets    int64      `json:"buckets"`
+	BackupsOff bool       `json:"backupsOff"`
+	Problems   []byte     `json:"problems"`
+	CountedAt  *time.Time `json:"countedAt"`
+	FailedAt   *time.Time `json:"failedAt"`
 }
 
 type Deployment struct {
@@ -1569,9 +1581,12 @@ type Placement struct {
 	CreatedAt               time.Time         `json:"createdAt"`
 	UpdatedAt               time.Time         `json:"updatedAt"`
 	VolumeSizeGib           *int32            `json:"volumeSizeGib"`
-	VolumeHadDisk           bool              `json:"volumeHadDisk"`
 	VolumeBackupRequestedAt *time.Time        `json:"volumeBackupRequestedAt"`
 	VolumePromisedBytes     *int64            `json:"volumePromisedBytes"`
+	VolumeDiskSince         *time.Time        `json:"volumeDiskSince"`
+	ProblemSince            *time.Time        `json:"problemSince"`
+	BackupFailingSince      *time.Time        `json:"backupFailingSince"`
+	LastDailyBackupAt       *time.Time        `json:"lastDailyBackupAt"`
 }
 
 type PlacementObservation struct {
@@ -1734,6 +1749,22 @@ type SessionToken struct {
 	IpAddress        *netip.Addr `json:"ipAddress"`
 	UserAgent        *string     `json:"userAgent"`
 	CreatedAt        time.Time   `json:"createdAt"`
+}
+
+type StorageProblem struct {
+	Problem       string       `json:"problem"`
+	PlacementID   uuid.UUID    `json:"placementId"`
+	ClusterID     uuid.UUID    `json:"clusterId"`
+	Region        string       `json:"region"`
+	ResourceID    uuid.UUID    `json:"resourceId"`
+	EnvironmentID uuid.UUID    `json:"environmentId"`
+	Since         *time.Time   `json:"since"`
+	Name          string       `json:"name"`
+	Kind          ResourceType `json:"kind"`
+	OrgID         uuid.UUID    `json:"orgId"`
+	OrgName       string       `json:"orgName"`
+	WorkspaceID   uuid.UUID    `json:"workspaceId"`
+	WorkspaceName string       `json:"workspaceName"`
 }
 
 type SystemElevation struct {

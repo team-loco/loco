@@ -925,6 +925,8 @@ SET agent_version = $2,
     volume_backups = $9,
     volume_largest_free_bytes = CASE WHEN $10::boolean THEN volume_largest_free_bytes
                                      ELSE $11::bigint END,
+    volume_backups_since = CASE WHEN $9
+        THEN COALESCE(clusters.volume_backups_since, NOW()) END,
     gateway_addresses = CASE WHEN $4::boolean THEN gateway_addresses
                              ELSE $12::text[] END,
     platforms = CASE WHEN $13::boolean THEN $14::text[] ELSE platforms END,
@@ -1009,6 +1011,8 @@ SET role = $1::cluster_role,
     volume_backups = $7,
     volume_largest_free_bytes = CASE WHEN $8::boolean THEN volume_largest_free_bytes
                                      ELSE $9::bigint END,
+    volume_backups_since = CASE WHEN $7
+        THEN COALESCE(clusters.volume_backups_since, NOW()) END,
     gateway_addresses = CASE WHEN $2::boolean THEN gateway_addresses
                              ELSE $10::text[] END,
     platforms = CASE WHEN $11::boolean THEN $12::text[] ELSE platforms END,

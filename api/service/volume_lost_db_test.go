@@ -59,7 +59,7 @@ func TestAClusterIsToldThatAVolumeHadADisk(t *testing.T) {
 }
 
 // A cluster still deletes the old disk when loco.yaml creates the volume again in the same environment.
-func TestAVolumeAppliedAgainStartsWithoutADisk(t *testing.T) {
+func TestAVolumeAppliedAgainStartsWithoutADiskOrBackups(t *testing.T) {
 	t.Parallel()
 	f := newVolumeApplyFixture(t)
 	file := volumeFile(testVolumeSize, volumeService(fileDatabase, ""))
@@ -71,6 +71,7 @@ func TestAVolumeAppliedAgainStartsWithoutADisk(t *testing.T) {
 	f.resize(t, 20)
 	old := f.volumePlacement(t)
 	f.reportSize(t, old, 20)
+	f.exec(t, "UPDATE placements SET backup_failing_since = now(), last_daily_backup_at = now() - interval '9 days'")
 	f.apply(t, volumeFile(0, volumeService(fileDatabase, "")))
 	f.sweepDue(t)
 	if f.disks(t) != 1 {
@@ -78,8 +79,13 @@ func TestAVolumeAppliedAgainStartsWithoutADisk(t *testing.T) {
 	}
 	f.apply(t, file)
 
-	if created := f.volumePlacement(t); created.ID != old.ID || created.VolumeSizeGib != nil {
+	created := f.volumePlacement(t)
+	if created.ID != old.ID || created.VolumeSizeGib != nil {
 		t.Fatalf("placement = %s with %v GiB, want %s without a size", created.ID, created.VolumeSizeGib, old.ID)
+	}
+	if created.BackupFailingSince != nil || created.LastDailyBackupAt != nil {
+		t.Errorf("the new volume has the old one's backups: failing since %v, last %v",
+			created.BackupFailingSince, created.LastDailyBackupAt)
 	}
 	f.reportSize(t, old, 20)
 	f.wantSize(t, testVolumeSize, testVolumeSize)

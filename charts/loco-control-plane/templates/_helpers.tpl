@@ -256,7 +256,7 @@ capabilities:
 {{- $_ := set $settings $env $value }}
 {{- end }}
 {{- end }}
-{{- range $key, $env := dict "pendingFor" "LOCO_ALERT_PENDING_FOR" "collectorQueuePercent" "LOCO_ALERT_COLLECTOR_QUEUE_PERCENT" "podLimitPercent" "LOCO_ALERT_POD_LIMIT_PERCENT" "agentReconnects" "LOCO_ALERT_AGENT_RECONNECTS" "clickhouseDiskPercent" "LOCO_ALERT_CLICKHOUSE_DISK_PERCENT" "postgresConnectionsPercent" "LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT" }}
+{{- range $key, $env := dict "pendingFor" "LOCO_ALERT_PENDING_FOR" "collectorQueuePercent" "LOCO_ALERT_COLLECTOR_QUEUE_PERCENT" "podLimitPercent" "LOCO_ALERT_POD_LIMIT_PERCENT" "agentReconnects" "LOCO_ALERT_AGENT_RECONNECTS" "clickhouseDiskPercent" "LOCO_ALERT_CLICKHOUSE_DISK_PERCENT" "objectStorePercent" "LOCO_ALERT_OBJECT_STORE_PERCENT" "postgresConnectionsPercent" "LOCO_ALERT_POSTGRES_CONNECTIONS_PERCENT" "volumePoolPercent" "LOCO_ALERT_VOLUME_POOL_PERCENT" }}
 {{- $value := index $.Values.api.alerts $key }}
 {{- if and (ne (toString $value) "<nil>") (ne (toString $value) "") }}
 {{- $_ := set $settings $env $value }}

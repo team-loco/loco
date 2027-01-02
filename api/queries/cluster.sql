@@ -11,6 +11,8 @@ SET agent_version = $2,
     volume_backups = sqlc.arg(volume_backups),
     volume_largest_free_bytes = CASE WHEN sqlc.arg(volume_room_unread)::boolean THEN volume_largest_free_bytes
                                      ELSE sqlc.narg(volume_largest_free_bytes)::bigint END,
+    volume_backups_since = CASE WHEN sqlc.arg(volume_backups)
+        THEN COALESCE(clusters.volume_backups_since, NOW()) END,
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,
@@ -83,6 +85,8 @@ SET role = sqlc.arg(role)::cluster_role,
     volume_backups = sqlc.arg(volume_backups),
     volume_largest_free_bytes = CASE WHEN sqlc.arg(volume_room_unread)::boolean THEN volume_largest_free_bytes
                                      ELSE sqlc.narg(volume_largest_free_bytes)::bigint END,
+    volume_backups_since = CASE WHEN sqlc.arg(volume_backups)
+        THEN COALESCE(clusters.volume_backups_since, NOW()) END,
     gateway_addresses = CASE WHEN sqlc.arg(gateway_unread)::boolean THEN gateway_addresses
                              ELSE sqlc.arg(gateway_addresses)::text[] END,
     platforms = CASE WHEN sqlc.arg(has_capacity)::boolean THEN sqlc.arg(platforms)::text[] ELSE platforms END,

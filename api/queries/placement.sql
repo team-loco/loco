@@ -17,8 +17,10 @@ SET region = EXCLUDED.region,
     secret_env = EXCLUDED.secret_env,
     -- A volume created again while its deletion is under way gets a new disk.
     volume_backup_requested_at = CASE WHEN NOT placements.desired_deleted THEN placements.volume_backup_requested_at END,
-    volume_had_disk = placements.volume_had_disk AND NOT placements.desired_deleted,
+    volume_disk_since = CASE WHEN NOT placements.desired_deleted THEN placements.volume_disk_since END,
     volume_size_gib = CASE WHEN NOT placements.desired_deleted THEN placements.volume_size_gib END,
+    backup_failing_since = CASE WHEN NOT placements.desired_deleted THEN placements.backup_failing_since END,
+    last_daily_backup_at = CASE WHEN NOT placements.desired_deleted THEN placements.last_daily_backup_at END,
     desired_deleted = false,
     desired_revision = placements.desired_revision + 1,
     applied_error = NULL,
@@ -129,6 +131,8 @@ UPDATE placements
 SET applied_error = sqlc.arg(applied_error),
     apply_attempts = policy.attempts,
     apply_failed = policy.attempts >= policy.max_attempts,
+    problem_since = CASE WHEN policy.attempts >= policy.max_attempts AND NOT placements.apply_failed
+        THEN NOW() ELSE placements.problem_since END,
     retry_after = CASE WHEN sqlc.arg(retrying)::boolean OR policy.attempts >= policy.max_attempts THEN NULL
         ELSE NOW() + policy.retry_delay END,
     updated_at = NOW()
@@ -186,10 +190,11 @@ SET observed_revision = sqlc.arg(observed_revision), ready_replicas = sqlc.arg(r
     -- A late report does not lower the size; a cluster that reports none has none.
     volume_size_gib = CASE WHEN sqlc.narg(volume_size_gib)::integer IS NOT NULL
         THEN GREATEST(placements.volume_size_gib, sqlc.narg(volume_size_gib)) END,
-    volume_had_disk = placements.volume_had_disk OR COALESCE(sqlc.narg(volume_size_gib)::integer, 0) > 0,
     volume_backup_requested_at = CASE WHEN placements.volume_backup_requested_at
         > COALESCE(sqlc.narg(volume_backup_answered_at)::timestamptz, '-infinity')
         THEN placements.volume_backup_requested_at END,
+    volume_disk_since = CASE WHEN sqlc.narg(volume_size_gib)::integer > 0
+        THEN COALESCE(placements.volume_disk_since, NOW()) ELSE placements.volume_disk_since END,
     status_updated_at = NOW(), updated_at = NOW()
 FROM accepted
 WHERE placements.id = accepted.id
@@ -329,7 +334,8 @@ WHERE removed_at <= sqlc.arg(cutoff)::timestamptz;
 
 -- name: ChangePlacementProblemReason :execrows
 -- Changes nothing while the placement's volume is being deleted.
-UPDATE placements p SET problem_reason = sqlc.arg(reason)
+UPDATE placements p SET problem_reason = sqlc.arg(reason),
+    problem_since = CASE WHEN sqlc.arg(reason) <> '' THEN sqlc.arg(since)::timestamptz ELSE p.problem_since END
 WHERE p.id = sqlc.arg(id) AND p.problem_reason <> sqlc.arg(reason) AND NOT EXISTS (
     SELECT 1 FROM resource_environments re
     WHERE re.resource_id = p.resource_id AND re.environment_id = p.environment_id AND re.volume_delete_after IS NOT NULL

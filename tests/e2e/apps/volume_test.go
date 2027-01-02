@@ -21,6 +21,9 @@ import (
 // volumeTimeout covers the time an old replica may take to stop and release the disk.
 const volumeTimeout = 4 * time.Minute
 
+// alertTimeout covers two of the API's one-minute alert evaluations.
+const alertTimeout = 4 * time.Minute
+
 // volumeFolder is where the tests mount a volume.
 const volumeFolder = "/data"
 
@@ -73,6 +76,19 @@ func TestVolumeKeepsFilesUntilItIsDeletedForGood(t *testing.T) {
 		}
 		return nil
 	})
+	platform.Eventually(
+		t,
+		alertTimeout,
+		"the install webhook to receive the alert on the disk",
+		func(context.Context) error {
+			for _, event := range p.Webhook.Events() {
+				if event.Type == "alert.firing" && event.Data.Labels["alertname"] == "VolumeNotUpdated" {
+					return nil
+				}
+			}
+			return fmt.Errorf("no VolumeNotUpdated among %d events", len(p.Webhook.Events()))
+		},
+	)
 	if kept := a.exec(t, "cat", file); kept != written {
 		t.Fatalf("%s after the resize = %q, want %q", file, kept, written)
 	}

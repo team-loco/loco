@@ -168,7 +168,7 @@ func TestJobsRunEveryPeriodicJob(t *testing.T) {
 
 	want := []string{
 		"audit_retention", "cluster_silence_sweep", "events_retention", "github_delivery_retention", "image_sweep",
-		"placement_window_sweep", "registry_credential_sweep", "source_sweep", "token_cleanup",
+		"placement_window_sweep", "registry_credential_sweep", "source_sweep", "storage_count", "token_cleanup",
 		"waiting_builds", "webhook_delivery_retention",
 	}
 	deadline := time.Now().Add(periodicRunTimeout)

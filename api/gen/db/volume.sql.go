@@ -795,26 +795,50 @@ func (q *Queries) LockVolume(ctx context.Context, arg LockVolumeParams) (LockVol
 }
 
 const saveVolumeBackups = `-- name: SaveVolumeBackups :exec
-INSERT INTO volume_backups AS b (resource_id, environment_id, report)
-SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || $1::jsonb
-FROM resource_environments re
-JOIN resources r ON r.id = re.resource_id
-WHERE re.resource_id = $2 AND re.environment_id = $3 AND r.type = 'volume'
-ON CONFLICT (resource_id, environment_id) DO UPDATE
-SET report = jsonb_build_object('backups', b.report->'backups') || $1::jsonb, reported_at = NOW()
-WHERE b.report IS DISTINCT FROM jsonb_build_object('backups', b.report->'backups') || $1::jsonb
+WITH saved AS (
+    INSERT INTO volume_backups AS b (resource_id, environment_id, report)
+    SELECT re.resource_id, re.environment_id, jsonb_build_object('backups', '[]'::jsonb) || $1::jsonb
+    FROM resource_environments re
+    JOIN resources r ON r.id = re.resource_id
+    WHERE re.resource_id = $2 AND re.environment_id = $3 AND r.type = 'volume'
+    ON CONFLICT (resource_id, environment_id) DO UPDATE
+    SET report = jsonb_build_object('backups', b.report->'backups') || $1::jsonb, reported_at = NOW()
+    WHERE b.report IS DISTINCT FROM jsonb_build_object('backups', b.report->'backups') || $1::jsonb
+), reported AS (
+    SELECT p.id, CASE WHEN f.failed_at IS NOT NULL THEN COALESCE(p.backup_failing_since, f.failed_at) END AS failing_since,
+           COALESCE(f.made_at, p.last_daily_backup_at) AS made_at
+    FROM placements p
+    CROSS JOIN (
+        SELECT ($1::jsonb->'failure'->>'failedAt')::timestamptz AS failed_at,
+               (SELECT max((backup->>'createdAt')::timestamptz)
+                FROM jsonb_array_elements($1::jsonb->'backups') backup
+                WHERE NOT COALESCE((backup->>'manual')::boolean, false)) AS made_at
+    ) f
+    WHERE p.id = $4
+)
+UPDATE placements p
+SET backup_failing_since = reported.failing_since, last_daily_backup_at = reported.made_at
+FROM reported
+WHERE p.id = reported.id
+  AND (p.backup_failing_since, p.last_daily_backup_at) IS DISTINCT FROM (reported.failing_since, reported.made_at)
 `
 
 type SaveVolumeBackupsParams struct {
 	Report        []byte    `json:"report"`
 	ResourceID    uuid.UUID `json:"resourceId"`
 	EnvironmentID uuid.UUID `json:"environmentId"`
+	PlacementID   uuid.UUID `json:"placementId"`
 }
 
 // An unchanged report writes nothing. A volume that lost its disk reports no copies until the next one, and keeps the
 // ones it had. Stores nothing for a volume that has been deleted.
 func (q *Queries) SaveVolumeBackups(ctx context.Context, arg SaveVolumeBackupsParams) error {
-	_, err := q.db.Exec(ctx, saveVolumeBackups, arg.Report, arg.ResourceID, arg.EnvironmentID)
+	_, err := q.db.Exec(ctx, saveVolumeBackups,
+		arg.Report,
+		arg.ResourceID,
+		arg.EnvironmentID,
+		arg.PlacementID,
+	)
 	return err
 }
 

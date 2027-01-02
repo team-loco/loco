@@ -8,7 +8,50 @@ package db
 import (
 	"context"
 	"time"
+
+	"github.com/google/uuid"
 )
+
+const countClusterStorage = `-- name: CountClusterStorage :exec
+WITH problems AS (
+    SELECT problem, count(*) AS count, (array_agg(name ORDER BY since, resource_id))[1:2] AS examples
+    FROM storage_problems WHERE cluster_id = $1 GROUP BY problem
+), volumes AS (
+    SELECT count(*) AS volumes, COALESCE(sum(volume_size_gib), 0) AS gib
+    FROM placements
+    WHERE cluster_id = $1 AND volume_size_gib IS NOT NULL AND NOT desired_deleted
+), held AS (
+    SELECT count(*) AS buckets
+    FROM placements p
+    JOIN buckets b ON b.resource_id = p.resource_id AND b.environment_id = p.environment_id
+    WHERE p.cluster_id = $1 AND NOT p.desired_deleted
+)
+INSERT INTO cluster_storage (cluster_id, volumes, volume_gib, buckets, backups_off, problems, counted_at)
+SELECT c.id, volumes.volumes, volumes.gib, held.buckets,
+       NOT c.volume_backups AND EXISTS (
+           SELECT 1
+           FROM placements p
+           JOIN resource_environments re ON re.resource_id = p.resource_id AND re.environment_id = p.environment_id
+               AND re.volume_delete_after IS NULL
+           JOIN workspaces w ON w.id = re.workspace_id
+           JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
+           WHERE p.cluster_id = c.id AND NOT p.desired_deleted AND p.volume_size_gib > 0
+       ),
+       COALESCE((SELECT jsonb_agg(to_jsonb(problems)) FROM problems), '[]'), NOW()
+FROM clusters c, volumes, held
+WHERE c.id = $1
+ON CONFLICT (cluster_id) DO UPDATE
+SET volumes = EXCLUDED.volumes, volume_gib = EXCLUDED.volume_gib, buckets = EXCLUDED.buckets,
+    backups_off = EXCLUDED.backups_off, problems = EXCLUDED.problems,
+    counted_at = EXCLUDED.counted_at
+`
+
+// Stores the volumes, buckets and storage problems of one cluster. Backups that are off matter only for a volume with
+// a disk that is not being deleted, of an organization that is not suspended.
+func (q *Queries) CountClusterStorage(ctx context.Context, clusterID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, countClusterStorage, clusterID)
+	return err
+}
 
 const deleteAlert = `-- name: DeleteAlert :exec
 DELETE FROM alerts WHERE fingerprint = $1
@@ -66,6 +109,77 @@ func (q *Queries) ListAlerts(ctx context.Context) ([]Alert, error) {
 	return items, nil
 }
 
+const listClusterStorage = `-- name: ListClusterStorage :many
+SELECT c.id, c.created_at, COALESCE(s.backups_off, false)::boolean AS backups_off, s.problems, s.counted_at
+FROM clusters c
+LEFT JOIN cluster_storage s ON s.cluster_id = c.id
+WHERE c.removed_at IS NULL
+`
+
+type ListClusterStorageRow struct {
+	ID         uuid.UUID  `json:"id"`
+	CreatedAt  time.Time  `json:"createdAt"`
+	BackupsOff bool       `json:"backupsOff"`
+	Problems   []byte     `json:"problems"`
+	CountedAt  *time.Time `json:"countedAt"`
+}
+
+// The last count of every cluster that is not removed; problems and counted_at are NULL before its first one.
+func (q *Queries) ListClusterStorage(ctx context.Context) ([]ListClusterStorageRow, error) {
+	rows, err := q.db.Query(ctx, listClusterStorage)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListClusterStorageRow
+	for rows.Next() {
+		var i ListClusterStorageRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CreatedAt,
+			&i.BackupsOff,
+			&i.Problems,
+			&i.CountedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listClustersToCount = `-- name: ListClustersToCount :many
+SELECT c.id
+FROM clusters c
+LEFT JOIN cluster_storage s ON s.cluster_id = c.id
+WHERE c.removed_at IS NULL
+ORDER BY GREATEST(s.counted_at, s.failed_at) NULLS FIRST
+`
+
+// Every cluster that is not removed, those never tried first and then the oldest try first.
+func (q *Queries) ListClustersToCount(ctx context.Context) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listClustersToCount)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markAlertAbsent = `-- name: MarkAlertAbsent :exec
 UPDATE alerts SET absent_since = $1 WHERE fingerprint = $2
 `
@@ -116,4 +230,15 @@ func (q *Queries) ObserveAlert(ctx context.Context, arg ObserveAlertParams) (Ale
 		&i.AbsentSince,
 	)
 	return i, err
+}
+
+const saveStorageCountFailure = `-- name: SaveStorageCountFailure :exec
+INSERT INTO cluster_storage (cluster_id, failed_at) VALUES ($1, NOW())
+ON CONFLICT (cluster_id) DO UPDATE SET failed_at = EXCLUDED.failed_at
+`
+
+// Stores that the count of a cluster failed.
+func (q *Queries) SaveStorageCountFailure(ctx context.Context, clusterID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, saveStorageCountFailure, clusterID)
+	return err
 }

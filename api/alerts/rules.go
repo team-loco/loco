@@ -3,6 +3,7 @@ package alerts
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	genDb "github.com/team-loco/loco/api/gen/db"
@@ -52,6 +53,13 @@ func (c clusterSet) name(id string) string {
 	return id
 }
 
+// silent reports whether the cluster is registered and its agent stopped reporting.
+func (c clusterSet) silent(id string) bool {
+	return slices.ContainsFunc(c.rows, func(row genDb.ListAdminClustersRow) bool {
+		return row.ID.String() == id && row.RemovedAt == nil && row.SilentSince != nil
+	})
+}
+
 // stale is the clusters TelemetryStale found, or every cluster when it fired fleet-wide.
 type stale struct {
 	fleet    bool
@@ -81,18 +89,22 @@ func (s stale) covers(cluster string) bool {
 
 func (e *Evaluator) ruleList() []rule {
 	postgres := rule{name: "PostgresConnectionsNearMax", severity: severityCritical, eval: e.postgresConnections}
+	rules := append([]rule{postgres}, e.storageRules()...)
 	if e.clickhouse == nil {
-		return []rule{postgres}
+		return rules
 	}
-	return append([]rule{
-		postgres,
+	rules = append(rules, []rule{
 		{name: "ClickHouseDiskNearFull", severity: severityCritical, eval: e.clickhouseDisks},
 		{name: "ClickHouseInsertsFailing", severity: severityWarning, eval: e.failedInserts},
 		// Its own per-cluster alerts stay while it fires fleet-wide.
 		{name: telemetryStale, severity: severityWarning, telemetry: true, eval: e.telemetryStale},
 		{name: "CollectorQueueBackingUp", severity: severityWarning, telemetry: true, eval: e.collectorQueues},
 		{name: "ServiceNearLimit", severity: severityWarning, telemetry: true, eval: e.podLimits},
-	}, e.counterRules()...)
+		{name: "ObjectStoreDown", severity: severityCritical, telemetry: true, eval: e.objectStoresDown},
+		{name: "ObjectStoreDegraded", severity: severityWarning, telemetry: true, eval: e.objectStoresDegraded},
+		{name: "ObjectStoreNearFull", severity: severityCritical, telemetry: true, eval: e.objectStoresNearFull},
+	}...)
+	return append(rules, e.counterRules()...)
 }
 
 func (e *Evaluator) postgresConnections(ctx context.Context, _ evaluation) ([]sample, error) {
