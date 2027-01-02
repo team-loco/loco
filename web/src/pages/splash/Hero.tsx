@@ -18,7 +18,7 @@ export function Hero({ onSignIn, redirecting }: { onSignIn: () => void; redirect
 					of infrastructure.
 				</h1>
 				<p className="mx-auto mt-[26px] mb-0 max-w-[700px] text-[20px] text-balance text-fg2">
-					Deploy to every region. Trace every request. Own every server.
+					100% open source. Deploy, scale and observe your apps on infrastructure you control.
 				</p>
 				<div className="mt-[30px]">
 					<SplashCtas onSignIn={onSignIn} redirecting={redirecting} />
