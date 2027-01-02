@@ -32,6 +32,7 @@ import {
 	replicasLabel,
 	tableParsers,
 	type ListRow,
+	typeOptions,
 } from "./table";
 
 function withTable<R>(rows: ListRow[], sorting: ColumnSort, read: (table: DataTableInstance<ListRow>) => R): R {
@@ -325,8 +326,26 @@ describe("placeholderRows", () => {
 		).toBe(3);
 	});
 
+	test("rows the view leaves out hold no placeholder", () => {
+		const volumes = create(ResourceFacetsSchema, { types: [{ type: ResourceType.VOLUME, count: 3 }] });
+		expect(placeholderRows(volumes, "volume", 10, 2)).toBe(1);
+	});
+
 	test("before the facets load only services hold rows", () => {
 		expect(placeholderRows(undefined, "job", 10)).toBe(0);
 		expect(placeholderRows(undefined, "service", 25)).toBe(DEFAULT_PLACEHOLDER_ROWS);
 	});
+});
+
+test("All types counts no volume that is in use", () => {
+	const facets = create(ResourceFacetsSchema, {
+		types: [
+			{ type: ResourceType.SERVICE, count: 4 },
+			{ type: ResourceType.VOLUME, count: 3 },
+		],
+		attachedVolumes: 2,
+	});
+	const counts = new Map(typeOptions(facets).map((option) => [option.value, option.count]));
+	expect(counts.get("all")).toBe(5);
+	expect(counts.get("volume")).toBe(3);
 });

@@ -23,7 +23,9 @@ import (
 // per-environment sort values, scoped to $10's.
 // $1 workspace, $2 cluster silence in seconds, $3 environment or NULL, $4 ILIKE pattern or ”,
 // $5 status name or ”, $6 not deployed, $7 region or ”, $8 type or ”, $9 environment scoped,
-// $10 sort environment or NULL, $11 the resources to list, or NULL for every resource.
+// $10 sort environment or NULL, $11 the resources to list, or NULL for every resource,
+// $12 the environment that decides which volumes are attached, or NULL, $13 leave those out.
+// matching ignores $13; matched applies it.
 const resourceListSQL = `WITH ws AS MATERIALIZED (
   SELECT r.id, r.name, r.slug, r.description, r.type::text AS type, r.created_at
   FROM resources r WHERE r.workspace_id = $1 AND ($11::uuid[] IS NULL OR r.id = ANY($11::uuid[]))
@@ -41,6 +43,16 @@ regions AS MATERIALIZED (
 cells AS (
   SELECT resource_id, environment_id, environment_status(array_agg(status)) AS status
   FROM regions GROUP BY resource_id, environment_id
+),
+volumes_in_use AS (
+  SELECT v.resource_id AS id FROM resource_environments v
+  WHERE $12::uuid IS NOT NULL
+    AND v.resource_id = ANY(ARRAY(SELECT id FROM ws WHERE type = 'volume'))
+    AND (v.environment_id = $12::uuid OR NOT EXISTS (
+      SELECT 1 FROM resource_environments h WHERE h.resource_id = v.resource_id AND h.environment_id = $12::uuid))
+  GROUP BY v.resource_id
+  HAVING bool_and(EXISTS (SELECT 1 FROM volume_mounts vm
+    WHERE vm.volume_id = v.resource_id AND vm.environment_id = v.environment_id))
 ),
 facts AS (
   SELECT ws.id, ws.name, ws.slug, ws.description, ws.type, ws.created_at, lower(ws.name) AS name_key,
@@ -61,16 +73,20 @@ facts AS (
     (SELECT max(n.at) FROM (
       SELECT DISTINCT ON (d.environment_id) COALESCE(d.started_at, d.created_at) AS at FROM deployments d
       WHERE d.resource_id = ws.id AND ($10::uuid IS NULL OR d.environment_id = $10::uuid)
-      ORDER BY d.environment_id, d.created_at DESC, d.id DESC) n) AS deployed_at
+      ORDER BY d.environment_id, d.created_at DESC, d.id DESC) n) AS deployed_at,
+    ws.id IN (SELECT u.id FROM volumes_in_use u) AS attached
   FROM ws
 ),
-matched AS (
+matching AS NOT MATERIALIZED (
   SELECT * FROM facts f
   WHERE ($4 = '' OR f.name ILIKE $4 OR f.slug ILIKE $4 OR f.description ILIKE $4
       OR EXISTS (SELECT 1 FROM resource_domains rd
         WHERE rd.resource_id = f.id AND ($3::uuid IS NULL OR rd.environment_id = $3::uuid)
           AND rd.domain ILIKE $4)
-      OR EXISTS (SELECT 1 FROM unnest(f.regions || f.images) v WHERE v ILIKE $4))
+      OR EXISTS (SELECT 1 FROM unnest(f.regions || f.images) v WHERE v ILIKE $4)
+      OR EXISTS (SELECT 1 FROM volume_mounts vm JOIN resources v ON v.id = vm.volume_id
+        WHERE vm.resource_id = f.id AND ($3::uuid IS NULL OR vm.environment_id = $3::uuid)
+          AND (v.name ILIKE $4 OR v.slug ILIKE $4)))
     AND ($5 = '' OR $5 = ANY(f.statuses))
     AND (NOT $6 OR cardinality(f.statuses) = 0)
     AND ($7 = '' OR $7 = ANY(f.regions))
@@ -79,6 +95,9 @@ matched AS (
       OR EXISTS (SELECT 1 FROM resource_environments re
         WHERE re.resource_id = f.id AND re.environment_id = $3::uuid)
       OR NOT EXISTS (SELECT 1 FROM resource_environments re WHERE re.resource_id = f.id))
+),
+matched AS (
+  SELECT * FROM matching WHERE NOT ($13 AND attached)
 )`
 
 const resourceSizeSQL = `
@@ -138,12 +157,16 @@ type resourceFilter struct {
 	sortEnvironmentID *uuid.UUID
 	// ids limits the list to these resources; nil lists every resource of the workspace.
 	ids []uuid.UUID
+	// attachedEnvironmentID decides which volumes are attached; nil attaches none.
+	attachedEnvironmentID *uuid.UUID
+	hideAttached          bool
 }
 
 func (f resourceFilter) args() []any {
 	return []any{
 		f.workspaceID, f.silentSeconds, f.environmentID, f.pattern, f.status, f.notDeployed,
 		f.region, f.resourceType, f.environmentScoped, f.sortEnvironmentID, f.ids,
+		f.attachedEnvironmentID, f.hideAttached,
 	}
 }
 
@@ -210,7 +233,8 @@ func (s *ResourceServer) ListWorkspaceResources(
 	count := func(ctx context.Context, limit int32) (int64, error) {
 		var n int64
 		sql := apiDb.Named("CountMatchedWorkspaceResources",
-			resourceListSQL+" SELECT count(*) FROM (SELECT 1 FROM matched LIMIT $12) capped")
+			fmt.Sprintf("%s SELECT count(*) FROM (SELECT 1 FROM matched LIMIT $%d) capped",
+				resourceListSQL, len(filter.args())+1))
 		scanErr := s.db.QueryRow(ctx, sql, append(filter.args(), limit)...).Scan(&n)
 		return n, scanErr
 	}
@@ -262,6 +286,7 @@ func (s *ResourceServer) resourceFilter(
 		notDeployed:       req.GetNotDeployed(),
 		region:            req.GetRegion(),
 		environmentScoped: req.GetEnvironmentScoped(),
+		hideAttached:      req.GetHideAttachedVolumes(),
 	}
 	if req.GetStatus() != resourcev1.ResourceStatus_RESOURCE_STATUS_UNSPECIFIED {
 		filter.status = req.GetStatus().String()
@@ -275,6 +300,14 @@ func (s *ResourceServer) resourceFilter(
 		wsID,
 		"environment_id",
 		req.GetEnvironmentId(),
+	); err != nil {
+		return resourceFilter{}, err
+	}
+	if filter.attachedEnvironmentID, err = s.workspaceEnvironment(
+		ctx,
+		wsID,
+		"attached_volumes_environment_id",
+		req.GetAttachedVolumesEnvironmentId(),
 	); err != nil {
 		return resourceFilter{}, err
 	}
@@ -334,8 +367,10 @@ func (s *ResourceServer) resourcePage(
 		direction, beyond = "DESC", "<"
 	}
 	if after.ID != uuid.Nil {
-		sql += " WHERE (k1, k2, kt) " + beyond + " ($12, $13, $14)" +
-			" OR ((k1, k2, kt) = ($12, $13, $14) AND (name_key, id) > ($15, $16))"
+		n := len(args)
+		sql += fmt.Sprintf(" WHERE (k1, k2, kt) %[1]s ($%[2]d, $%[3]d, $%[4]d)"+
+			" OR ((k1, k2, kt) = ($%[2]d, $%[3]d, $%[4]d) AND (name_key, id) > ($%[5]d, $%[6]d))",
+			beyond, n+1, n+2, n+3, n+4, n+5)
 		args = append(args, after.K1, after.K2, after.Text, after.Name, after.ID)
 	}
 	sql += fmt.Sprintf(" ORDER BY k1 %[1]s, k2 %[1]s, kt %[1]s, name_key, id LIMIT $%[2]d", direction, len(args)+1)
@@ -463,11 +498,17 @@ func (s *ResourceServer) resourceFacets(
 	byType := filter
 	byType.resourceType = ""
 	types, err := s.facetCounts(ctx, "CountWorkspaceResourcesByType", byType,
-		" SELECT type, count(*) FROM matched GROUP BY type ORDER BY type")
+		` SELECT t, count(*) FROM matching m CROSS JOIN LATERAL (
+	    SELECT m.type UNION ALL SELECT '' WHERE m.attached) x (t)
+	  GROUP BY t ORDER BY t`)
 	if err != nil {
 		return nil, fmt.Errorf("count resources by type: %w", err)
 	}
 	for _, c := range types {
+		if c.value == "" {
+			facets.AttachedVolumes = c.count
+			continue
+		}
 		resourceType, typeErr := resourceTypeProto(c.value)
 		if typeErr != nil {
 			return nil, typeErr

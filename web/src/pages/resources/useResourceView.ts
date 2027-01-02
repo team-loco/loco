@@ -79,6 +79,9 @@ export function useResourceView(orgId: string, workspaceId: string) {
 		query: filter.query.trim(),
 		region: filter.region === ALL ? "" : filter.region,
 		type: typeInput(filter.type),
+		// A volume that is in use is listed only when the type filter asks for volumes.
+		attachedVolumesEnvironmentId: active?.id ?? "",
+		hideAttachedVolumes: filter.type !== "volume" && active !== undefined,
 	};
 	const draftsOnly = filter.status === DRAFT;
 	const facets = useResourceFacets(counted, filter.region === ALL ? undefined : { ...counted, region: "" });

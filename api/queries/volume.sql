@@ -172,6 +172,13 @@ JOIN resources r ON r.id = held.resource_id
 JOIN resource_environments re ON re.resource_id = held.resource_id AND re.environment_id = held.environment_id
 ORDER BY held.volume_id, held.environment_id, held.attached DESC, r.id;
 
+-- name: ListMountedVolumes :many
+-- The volume each of the services and jobs mounts in each environment.
+SELECT m.resource_id, m.environment_id, m.volume_id, v.name AS volume_name
+FROM volume_mounts m
+JOIN resources v ON v.id = m.volume_id
+WHERE m.resource_id = ANY(sqlc.arg(resource_ids)::uuid[]);
+
 -- name: ListReadableVolumes :many
 -- The volumes among filter_resource_ids in the environment that the caller can read.
 SELECT r.id, r.workspace_id

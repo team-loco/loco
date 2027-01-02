@@ -140,13 +140,14 @@ func resourceEnvironmentsToProto(
 			}
 		}
 		result = append(result, &resourcev1.ResourceEnvironment{
-			EnvironmentId: config.EnvironmentID.String(),
-			Spec:          spec,
-			SpecVersion:   config.SpecVersion,
-			Revision:      config.Revision,
-			RunRevision:   config.RunRevision,
-			Run:           run,
-			Volume:        volume,
+			EnvironmentId:  config.EnvironmentID.String(),
+			Spec:           spec,
+			SpecVersion:    config.SpecVersion,
+			Revision:       config.Revision,
+			RunRevision:    config.RunRevision,
+			Run:            run,
+			Volume:         volume,
+			AttachedVolume: volumes.mounted[resourceEnvironmentKey{config.ResourceID, config.EnvironmentID}],
 			FailurePolicy: defaults.FailurePolicy(config.RestartPolicy, config.MaxRestarts, config.DeployTimeoutSeconds).
 				Proto(),
 		})

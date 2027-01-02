@@ -251,12 +251,18 @@ type volumeStates struct {
 	reported map[resourceEnvironmentKey]bool
 	// sizes holds the sizes clusters reported for the volumes' disks, in GiB.
 	sizes map[resourceEnvironmentKey]*int32
+	// mounted holds the volume each service or job mounts.
+	mounted map[resourceEnvironmentKey]*resourcev1.AttachedVolume
 }
 
 func readVolumeStates(ctx context.Context, q genDb.Querier, resources []genDb.Resource) (volumeStates, error) {
+	mounted, err := mountedVolumes(ctx, q, resources)
+	if err != nil {
+		return volumeStates{}, err
+	}
 	volumeIDs := volumeResourceIDs(resources)
 	if len(volumeIDs) == 0 {
-		return volumeStates{}, nil
+		return volumeStates{mounted: mounted}, nil
 	}
 	users, err := volumeUsers(ctx, q, volumeIDs)
 	if err != nil {
@@ -278,5 +284,34 @@ func readVolumeStates(ctx context.Context, q genDb.Querier, resources []genDb.Re
 	for _, row := range sizeRows {
 		sizes[resourceEnvironmentKey{row.ResourceID, row.EnvironmentID}] = row.VolumeSizeGib
 	}
-	return volumeStates{users: users, reported: reported, sizes: sizes}, nil
+	return volumeStates{users: users, reported: reported, sizes: sizes, mounted: mounted}, nil
+}
+
+// mountedVolumes names the volume each service or job among resources mounts in each environment.
+func mountedVolumes(
+	ctx context.Context,
+	q genDb.Querier,
+	resources []genDb.Resource,
+) (map[resourceEnvironmentKey]*resourcev1.AttachedVolume, error) {
+	var ids []uuid.UUID
+	for _, res := range resources {
+		if res.Type == genDb.ResourceTypeService || res.Type == genDb.ResourceTypeJob {
+			ids = append(ids, res.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	rows, err := q.ListMountedVolumes(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list mounted volumes: %w", err)
+	}
+	mounted := make(map[resourceEnvironmentKey]*resourcev1.AttachedVolume, len(rows))
+	for _, row := range rows {
+		mounted[resourceEnvironmentKey{row.ResourceID, row.EnvironmentID}] = &resourcev1.AttachedVolume{
+			VolumeId:   row.VolumeID.String(),
+			VolumeName: row.VolumeName,
+		}
+	}
+	return mounted, nil
 }

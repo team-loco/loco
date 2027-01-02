@@ -21,6 +21,7 @@ import {
 	ResourceStatus,
 	ResourceType,
 	type Resource,
+	VolumeStateSchema,
 } from "@gen/loco/resource/v1/resource_pb";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -866,4 +867,53 @@ test("jobs page in tens, twenty-fives or fifties, and an old hundred falls back 
 	await expect.element(page.getByRole("table", { name: "Jobs", exact: true }).getByRole("row")).toHaveLength(11);
 	const sizes = api.requests(ResourceService, "queryJobActivity").map((r) => r.resourceIds.length);
 	expect(Math.max(...sizes)).toBe(10);
+});
+
+test("a service row names the volume it mounts in the selected environment", async () => {
+	const withVolume = create(ResourceSchema, {
+		id: "svc-pg",
+		workspaceId: "wks-1",
+		slug: "postgres",
+		name: "postgres",
+		type: ResourceType.SERVICE,
+		environments: [{ environmentId: "env-1", attachedVolume: { volumeId: "vol-1", volumeName: "pgdata" } }],
+		environmentStatuses: status("us-ca-1"),
+	});
+	await setup("resources", desktop, groupsApi([withVolume, ...resources]));
+	const rows = page.getByRole("table", { name: "Services", exact: true }).getByRole("row");
+	await expect.element(rows.filter({ hasText: "postgres" }).getByText("pgdata", { exact: true })).toBeVisible();
+	expect(document.querySelectorAll('[data-slot="volume-label"]')).toHaveLength(1);
+});
+
+test("attached volumes are left out until the Volume type is chosen", async () => {
+	const { api } = await setup("resources", desktop, groupsApi([...everything, volume(true)]));
+	const volumeRequest = () =>
+		api
+			.requests(ResourceService, "listWorkspaceResources")
+			.findLast((r) => r.type === ResourceType.VOLUME && r.includeTotalCount);
+	await expect.poll(volumeRequest).toMatchObject({
+		hideAttachedVolumes: true,
+		attachedVolumesEnvironmentId: "env-1",
+	});
+	await page.getByRole("button", { name: /^Type/ }).click();
+	await page.getByRole("menuitemradio", { name: /^Volume/ }).click();
+	await expect.poll(volumeRequest).toMatchObject({ hideAttachedVolumes: false, attachedVolumesEnvironmentId: "env-1" });
+});
+
+test("a deleted volume's row says how long is left and restores it", async () => {
+	const deleted = volume();
+	deleted.environments[0]!.volume = create(VolumeStateSchema, {
+		deleteAfter: timestampFromMs(Date.now() + 46.5 * 60 * 60 * 1000),
+	});
+	const { api } = await setup(
+		"resources",
+		desktop,
+		groupsApi([deleted]).on(ResourceService, { restoreVolume: () => ({}) }),
+	);
+	const row = page.getByRole("table", { name: "Volumes", exact: true }).getByRole("row").filter({ hasText: "pgdata" });
+	await expect.element(row.getByText("47 hours left to restore", { exact: true })).toBeVisible();
+	await row.getByRole("button", { name: "Restore", exact: true }).click();
+	await expect
+		.poll(() => api.requests(ResourceService, "restoreVolume"))
+		.toMatchObject([{ resourceId: "vol-1", environmentId: "env-1" }]);
 });

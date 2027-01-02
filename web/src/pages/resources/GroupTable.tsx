@@ -86,7 +86,8 @@ export function GroupTable({
 			/>
 		);
 	const { loading } = group;
-	const placeholders = placeholderRows(view.facets, kind, group.size);
+	const hidden = kind === "volume" && view.filter.type !== "volume" ? (view.facets?.attachedVolumes ?? 0) : 0;
+	const placeholders = placeholderRows(view.facets, kind, group.size, hidden);
 	const claimsNoRows = loading ? placeholders === 0 : resources.length + drafts.length === 0;
 	if (claimsNoRows) return null;
 	return (
