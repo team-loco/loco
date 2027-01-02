@@ -12,6 +12,7 @@ import (
 
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
+	"google.golang.org/protobuf/proto"
 	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -39,16 +40,23 @@ type pruneSyncServer struct {
 	done    chan struct{}
 }
 
-// Sync asks the agent to prune a namespace it cannot delete, waits for each refusal, then asks again.
+// Sync waits for the agent to report its empty environment, asks it to prune that one, whose namespace the agent
+// cannot delete, waits for each refusal, then asks again.
 func (s *pruneSyncServer) Sync(ctx context.Context, stream agentv1connect.AgentServiceSyncServerStream) error {
 	if s.streams.Add(1) > 1 {
 		return connect.NewError(connect.CodeAborted, errTestStreamDropped.Error())
 	}
-	keep := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_KeepWorkspaces{
-		KeepWorkspaces: &agentv1.KeepWorkspaces{},
-	}}
+	var empty []string
+	for empty == nil {
+		msg, err := stream.Receive()
+		if err != nil {
+			return err
+		}
+		empty = msg.GetEmptyEnvironments().GetEnvironmentIds()
+	}
+	prune := &agentv1.SyncResponse{Message: &agentv1.SyncResponse_Prune{Prune: &agentv1.Prune{EnvironmentIds: empty}}}
 	for range testPrunes {
-		if err := stream.Send(keep); err != nil {
+		if err := stream.Send(prune); err != nil {
 			return err
 		}
 		select {
@@ -131,21 +139,19 @@ func TestSyncStreamOutlivesAPruneTheClusterRefuses(t *testing.T) {
 	t.Logf("%d refused prunes on one open stream", testPrunes)
 }
 
-func TestQueuePruneKeepsOrphansOfARequestNotYetTaken(t *testing.T) {
-	prunes := make(chan *agentv1.KeepWorkspaces, 1)
-	queuePrune(prunes, &agentv1.KeepWorkspaces{
+func TestQueuePruneAddsToARequestNotYetTaken(t *testing.T) {
+	prunes := make(chan *agentv1.Prune, 1)
+	queuePrune(prunes, &agentv1.Prune{
 		OrphanPlacementIds: []string{"first"}, FailedDeletePlacementIds: []string{"failed"},
 	})
-	newest := []*agentv1.KeepWorkspaces_Environment{{WorkspaceId: "w", EnvironmentId: "e"}}
-	queuePrune(prunes, &agentv1.KeepWorkspaces{Environments: newest, OrphanPlacementIds: []string{"second"}})
-	keep := <-prunes
-	if got := keep.GetOrphanPlacementIds(); len(got) != 2 || got[0] != "first" || got[1] != "second" {
-		t.Fatalf("orphans = %v, want both requests' orphans", got)
+	queuePrune(prunes, &agentv1.Prune{EnvironmentIds: []string{"empty"}, OrphanPlacementIds: []string{"second"}})
+	got := <-prunes
+	want := &agentv1.Prune{
+		EnvironmentIds:           []string{"empty"},
+		OrphanPlacementIds:       []string{"first", "second"},
+		FailedDeletePlacementIds: []string{"failed"},
 	}
-	if got := keep.GetFailedDeletePlacementIds(); len(got) != 1 || got[0] != "failed" {
-		t.Fatalf("failed deletes = %v, want the first request's", got)
-	}
-	if len(keep.GetEnvironments()) != 1 {
-		t.Fatalf("environments = %v, want the newest keep list", keep.GetEnvironments())
+	if !proto.Equal(got, want) {
+		t.Fatalf("queued prune = %v, want %v", got, want)
 	}
 }

@@ -18,7 +18,7 @@ import (
 	"github.com/team-loco/loco/agent/pkg/kube"
 	"github.com/team-loco/loco/gen/go/loco/agent/v1/agentv1connect"
 	clusterv1 "github.com/team-loco/loco/gen/go/loco/cluster/v1"
-	corev1 "k8s.io/api/core/v1"
+	locov1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 	"k8s.io/client-go/kubernetes/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	fakeclient "sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -51,12 +51,13 @@ func TestSyncAgainstRealAPIBacklog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The API has none of the fixture's Placements, so it answers the inventory with a Prune, and the agent lists them.
 	inventorySeen := make(chan struct{}, 1)
 	clusterClient := fakeclient.NewClientBuilder().
 		WithScheme(scheme).
 		WithInterceptorFuncs(interceptor.Funcs{
 			List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
-				if _, ok := list.(*corev1.NamespaceList); ok {
+				if _, ok := list.(*locov1.PlacementList); ok {
 					select {
 					case inventorySeen <- struct{}{}:
 					default:

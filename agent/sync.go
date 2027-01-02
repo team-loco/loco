@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	"github.com/team-loco/loco/agent/pkg/applier"
 	"github.com/team-loco/loco/agent/pkg/reconciler"
@@ -20,6 +23,9 @@ import (
 // silentHeartbeats is how many heartbeat intervals the agent waits for a message from the API before it
 // opens a new stream. The API answers with a HeartbeatAck while it handles what the agent sends.
 const silentHeartbeats = 3
+
+// emptyEnvironmentChunk matches the list limit of the EmptyEnvironments message.
+const emptyEnvironmentChunk = 1000
 
 var (
 	errAPISilent  = errors.New("the API stopped sending on the sync stream")
@@ -149,7 +155,7 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	workers.Go(func() { a.reportState(sessionCtx, session) })
 	workers.Go(func() { a.sendHeartbeats(sessionCtx, session.enqueue) })
 	workers.Go(func() { a.runBuildOps(sessionCtx, buildOps, session) })
-	prunes := make(chan *agentv1.KeepWorkspaces, 1)
+	prunes := make(chan *agentv1.Prune, 1)
 	workers.Go(func() { a.runPrunes(sessionCtx, prunes) })
 
 	silenceLimit := silentHeartbeats * a.heartbeatInterval
@@ -178,8 +184,8 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 			if a.stats.connected.Swap(1) == 0 {
 				slog.InfoContext(ctx, "sync stream connected")
 			}
-		case *agentv1.SyncResponse_KeepWorkspaces:
-			queuePrune(prunes, m.KeepWorkspaces)
+		case *agentv1.SyncResponse_Prune:
+			queuePrune(prunes, m.Prune)
 		case *agentv1.SyncResponse_JobRunAck:
 			a.jobs.Acknowledge(m.JobRunAck)
 		case *agentv1.SyncResponse_JobMissedAck:
@@ -195,33 +201,48 @@ func (a *Agent) syncLoop(ctx context.Context) (result error) {
 	}
 }
 
-// queuePrune hands keep to the prune worker, adding the placements of a request the worker has not
-// taken yet. The receive loop is the only sender, so after the drain the send finds the slot empty.
-func queuePrune(prunes chan *agentv1.KeepWorkspaces, keep *agentv1.KeepWorkspaces) {
+// queuePrune hands prune to the prune worker, adding what a request the worker has not taken yet
+// names. The receive loop is the only sender, so after the drain the send finds the slot empty.
+func queuePrune(prunes chan *agentv1.Prune, prune *agentv1.Prune) {
 	select {
 	case waiting := <-prunes:
-		keep.OrphanPlacementIds = append(waiting.GetOrphanPlacementIds(), keep.GetOrphanPlacementIds()...)
-		keep.FailedDeletePlacementIds = append(
-			waiting.GetFailedDeletePlacementIds(), keep.GetFailedDeletePlacementIds()...,
-		)
+		proto.Merge(waiting, prune)
+		prune = waiting
 	default:
 	}
-	prunes <- keep
+	prunes <- prune
 }
 
-// runPrunes applies KeepWorkspaces requests off the receive loop; a failed prune waits for the
-// next inventory's request instead of ending the stream.
-func (a *Agent) runPrunes(ctx context.Context, prunes <-chan *agentv1.KeepWorkspaces) {
+// runPrunes applies Prune requests off the receive loop; a failed prune waits for the API to name
+// the same objects again instead of ending the stream.
+func (a *Agent) runPrunes(ctx context.Context, prunes <-chan *agentv1.Prune) {
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case keep := <-prunes:
-			err := a.applier.KeepWorkspaces(ctx, keep)
+		case prune := <-prunes:
+			err := a.applier.Prune(ctx, prune)
 			if err != nil && ctx.Err() == nil {
-				slog.ErrorContext(ctx, "failed to prune workspaces", "error", err)
+				slog.ErrorContext(ctx, "failed to prune the cluster", "error", err)
 			}
 		}
+	}
+}
+
+// sweepUnused deletes the staged env Secrets no Placement references and reports the environments
+// without a Placement.
+func (a *Agent) sweepUnused(ctx context.Context, session *syncSession) {
+	if err := a.applier.PruneSecrets(ctx); err != nil && ctx.Err() == nil {
+		slog.ErrorContext(ctx, "failed to prune staged env Secrets", "error", err)
+	}
+	empty, err := a.applier.EmptyEnvironments(ctx)
+	if err != nil && ctx.Err() == nil {
+		slog.ErrorContext(ctx, "failed to find the empty environments", "error", err)
+	}
+	for ids := range slices.Chunk(empty, emptyEnvironmentChunk) {
+		session.enqueue(&agentv1.SyncRequest{Message: &agentv1.SyncRequest_EmptyEnvironments{
+			EmptyEnvironments: &agentv1.EmptyEnvironments{EnvironmentIds: ids},
+		}})
 	}
 }
 
@@ -262,10 +283,12 @@ func (a *Agent) reportState(ctx context.Context, session *syncSession) {
 	a.reportInventory(ctx, session, send)
 }
 
+// reportInventory sweeps what the cluster no longer uses at once and after each later inventory.
 func (a *Agent) reportInventory(ctx context.Context, session *syncSession, send func(*agentv1.Inventory) error) {
 	ticker := time.NewTicker(a.cfg.InventoryInterval)
 	defer ticker.Stop()
 	for {
+		a.sweepUnused(ctx, session)
 		select {
 		case <-ctx.Done():
 			return

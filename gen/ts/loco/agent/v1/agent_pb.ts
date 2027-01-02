@@ -21,7 +21,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file loco/agent/v1/agent.proto.
  */
 export const file_loco_agent_v1_agent: GenFile = /*@__PURE__*/
-  fileDesc("Chlsb2NvL2FnZW50L3YxL2FnZW50LnByb3RvEg1sb2NvLmFnZW50LnYxIqQECg9SZWdpc3RlclJlcXVlc3QSFQoNYWdlbnRfdmVyc2lvbhgBIAEoCRIuCghjYXBhY2l0eRgCIAEoCzIcLmxvY28uYWdlbnQudjEuQWdlbnRDYXBhY2l0eRI2CgRyb2xlGAMgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlQgq6SAeCAQQQASAAEh0KC2NsdXN0ZXJfa2V5GAQgASgJQgi6SAVyA7ABARItCgplbnJvbGxtZW50GAUgASgLMhkubG9jby5hZ2VudC52MS5FbnJvbGxtZW50Eh0KB2RvbWFpbnMYBiADKAlCDLpICZIBBiIEcgJoARIaChJyZWNvdmVyX2NsdXN0ZXJfaWQYCCABKAgSDgoGcmVnaW9uGAkgASgJEhQKDG9iamVjdF9zdG9yZRgKIAEoCBIoChFnYXRld2F5X2FkZHJlc3NlcxgLIAMoCUINukgKkgEHIgVyA6gBARIWCg5nYXRld2F5X3VucmVhZBgMIAEoCBIpChVvYmplY3Rfc3RvcmVfaG9zdG5hbWUYDSABKAlCCrpIB9gBAXICaAESDwoHdm9sdW1lcxgOIAEoCBIvChl2b2x1bWVfbGFyZ2VzdF9mcmVlX2J5dGVzGA8gASgDQge6SAQiAigASACIAQESFgoOdm9sdW1lX2JhY2t1cHMYECABKAhCHAoaX3ZvbHVtZV9sYXJnZXN0X2ZyZWVfYnl0ZXMiRgoKRW5yb2xsbWVudBIbCgpqb2luX3Rva2VuGAEgASgJQge6SARyAhABEhsKCnB1YmxpY19rZXkYAiABKAxCB7pIBHoCaCAiXQoQUmVnaXN0ZXJSZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJEjUKEmhlYXJ0YmVhdF9pbnRlcnZhbBgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiLzAgoLU3luY1JlcXVlc3QSMwoPaW52ZW50b3J5X2NodW5rGAYgASgLMhgubG9jby5hZ2VudC52MS5JbnZlbnRvcnlIABIpCgdhcHBsaWVkGAIgASgLMhYubG9jby5hZ2VudC52MS5BcHBsaWVkSAASMAoGc3RhdHVzGAMgASgLMh4ubG9jby5hZ2VudC52MS5QbGFjZW1lbnRTdGF0dXNIABIyCgxidWlsZF9zdGF0dXMYBCABKAsyGi5sb2NvLmFnZW50LnYxLkJ1aWxkU3RhdHVzSAASLQoJaGVhcnRiZWF0GAUgASgLMhgubG9jby5hZ2VudC52MS5IZWFydGJlYXRIABIuCgdqb2JfcnVuGAcgASgLMhsubG9jby5hZ2VudC52MS5Kb2JSdW5SZXBvcnRIABI0Cgpqb2JfbWlzc2VkGAggASgLMh4ubG9jby5hZ2VudC52MS5Kb2JNaXNzZWRSZXBvcnRIAEIJCgdtZXNzYWdlIpoBCglJbnZlbnRvcnkSLgoHZW50cmllcxgBIAMoCzIdLmxvY28uYWdlbnQudjEuSW52ZW50b3J5RW50cnkSLQoGYnVpbGRzGAIgAygLMh0ubG9jby5hZ2VudC52MS5JbnZlbnRvcnlCdWlsZBIQCghjb21wbGV0ZRgEIAEoCBIcChRidWlsZF9zdGFydF9zZXF1ZW5jZRgFIAEoBCKBAQoOSW52ZW50b3J5RW50cnkSFAoMcGxhY2VtZW50X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgDEhoKEmVudl9zZWNyZXRfcGVuZGluZxgDIAEoCBIrChJqb2JfZGVwbG95bWVudF9pZHMYBCADKAlCD7pIDJIBCRBkIgVyA7ABASJgCg5JbnZlbnRvcnlCdWlsZBIaCghidWlsZF9pZBgBIAEoCUIIukgFcgOwAQESMgoFcGhhc2UYAiABKA4yGS5sb2NvLmFnZW50LnYxLkJ1aWxkUGhhc2VCCLpIBYIBAhABIuEDCgtCdWlsZFN0YXR1cxIaCghidWlsZF9pZBgBIAEoCUIIukgFcgOwAQESNAoFcGhhc2UYAiABKA4yGS5sb2NvLmFnZW50LnYxLkJ1aWxkUGhhc2VCCrpIB4IBBBABIAASNQoMaW1hZ2VfZGlnZXN0GAMgASgJQh+6SBxyGjIYXihzaGEyNTY6W2EtZjAtOV17NjR9KT8kEjUKDGNhY2hlX2RpZ2VzdBgEIAEoCUIfukgcchoyGF4oc2hhMjU2OlthLWYwLTldezY0fSk/JBIZCgdtZXNzYWdlGAUgASgJQgi6SAVyAxiAIBINCgVzdGFnZRgGIAEoCRIvCgtzdGFnZV9zaW5jZRgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEiQKDXN0YXJ0X2NvbW1hbmQYCSABKAlCCLpIBXIDGIAgSACIAQESPAoNaW1hZ2Vfdm9sdW1lcxgKIAEoCzIgLmxvY28uZGVwbG95bWVudC52MS5JbWFnZVZvbHVtZXNIAYgBAUIQCg5fc3RhcnRfY29tbWFuZEIQCg5faW1hZ2Vfdm9sdW1lcyJSCgdBcHBsaWVkEhQKDHBsYWNlbWVudF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAxINCgVlcnJvchgDIAEoCRIQCghyZXRyeWluZxgEIAEoCCKmBAoPUGxhY2VtZW50U3RhdHVzEhQKDHBsYWNlbWVudF9pZBgBIAEoCRIZChFvYnNlcnZlZF9yZXZpc2lvbhgCIAEoAxIWCg5yZWFkeV9yZXBsaWNhcxgEIAEoBRIYChBkZXNpcmVkX3JlcGxpY2FzGAkgASgFEhEKCWF2YWlsYWJsZRgKIAEoCBItCghyZXBsaWNhcxgMIAMoCzIbLmxvY28uZGVwbG95bWVudC52MS5SZXBsaWNhEi0KB3Byb2JsZW0YDSABKAsyHC5sb2NvLmFnZW50LnYxLlByb2JsZW1SZXBvcnQSFQoNZGVwbG95bWVudF9pZBgOIAEoCRIPCgdoZWFsdGh5GA8gASgIEi4KCmhlYWx0aHlfYXQYECABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KB3N0b3BwZWQYESABKAsyHi5sb2NvLmFnZW50LnYxLlN0b3BwZWRSZXZpc2lvbhIQCghkZXBsb3llZBgUIAEoCBIuCgNqb2IYFSABKAsyIS5sb2NvLmFnZW50LnYxLkpvYlBsYWNlbWVudFN0YXR1cxI5Cg52b2x1bWVfYmFja3VwcxgWIAEoCzIhLmxvY28uZGVwbG95bWVudC52MS5Wb2x1bWVCYWNrdXBzEiUKD3ZvbHVtZV9zaXplX2dpYhgXIAEoBUIHukgEGgIoAEgAiAEBQhIKEF92b2x1bWVfc2l6ZV9naWIiRQoSSm9iUGxhY2VtZW50U3RhdHVzEi8KC25leHRfcnVuX2F0GAEgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCKaBAoMSm9iUnVuUmVwb3J0Eh4KDHBsYWNlbWVudF9pZBgBIAEoCUIIukgFcgOwAQESGAoHam9iX3VpZBgCIAEoCUIHukgEcgIQARIZCghqb2JfbmFtZRgDIAEoCUIHukgEcgIQARIYCgZydW5faWQYBCABKAlCCLpIBXIDsAEBEh8KDWRlcGxveW1lbnRfaWQYBSABKAlCCLpIBXIDsAEBEjgKDHNjaGVkdWxlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARJECgdvdXRjb21lGAcgASgOMiEubG9jby5kZXBsb3ltZW50LnYxLkpvYlJ1bk91dGNvbWVCELpIDYIBChgCGAMYBBgFGAYSLgoKc3RhcnRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoLZmluaXNoZWRfYXQYCSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhkKB21lc3NhZ2UYCiABKAlCCLpIBXIDGIAIEj4KCGF0dGVtcHRzGAsgAygLMiIubG9jby5hZ2VudC52MS5Kb2JSdW5BdHRlbXB0UmVwb3J0Qgi6SAWSAQIQEBI+Cgd0cmlnZ2VyGAwgASgOMiEubG9jby5kZXBsb3ltZW50LnYxLkpvYlJ1blRyaWdnZXJCCrpIB4IBBBgBGAIi6wEKE0pvYlJ1bkF0dGVtcHRSZXBvcnQSGAoHcG9kX3VpZBgBIAEoCUIHukgEcgIQARIZCghwb2RfbmFtZRgCIAEoCUIHukgEcgIQARIuCgpzdGFydGVkX2F0GAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoJZXhpdF9jb2RlGAUgASgFSACIAQESGAoGcmVhc29uGAYgASgJQgi6SAVyAxiAAkIMCgpfZXhpdF9jb2RlIrIBCg9Kb2JNaXNzZWRSZXBvcnQSHgoMcGxhY2VtZW50X2lkGAEgASgJQgi6SAVyA7ABARI4CgV0aWNrcxgCIAMoCzIcLmxvY28uYWdlbnQudjEuSm9iTWlzc2VkVGlja0ILukgIkgEFCAEQoAISJAoTcGxhY2VtZW50X25hbWVzcGFjZRgDIAEoCUIHukgEcgIQARIfCg5wbGFjZW1lbnRfbmFtZRgEIAEoCUIHukgEcgIQASKwAQoNSm9iTWlzc2VkVGljaxI4CgxzY2hlZHVsZWRfYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wQga6SAPIAQESPwoGcmVhc29uGAIgASgOMiMubG9jby5kZXBsb3ltZW50LnYxLkpvYk1pc3NlZFJlYXNvbkIKukgHggEEEAEgABIkChNibG9ja2VkX2J5X2pvYl9uYW1lGAMgASgJQge6SARyAhg/IvMBCg9TdG9wcGVkUmV2aXNpb24SGgoScGxhY2VtZW50X3JldmlzaW9uGAEgASgDEikKBnJlYXNvbhgHIAEoDjIZLmxvY28uYWdlbnQudjEuU3RvcFJlYXNvbhIUCgxyZXBsaWNhX25hbWUYAiABKAkSEAoIcmVzdGFydHMYAyABKAUSOAoMbGFzdF9yZXN0YXJ0GAQgASgLMiIubG9jby5kZXBsb3ltZW50LnYxLlJlcGxpY2FSZXN0YXJ0EiYKAmF0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIPCgdyb2xsb3V0GAYgASgIIqsBCg1Qcm9ibGVtUmVwb3J0Eg4KBnJlYXNvbhgBIAEoCRIUCgxyZXBsaWNhX25hbWUYAiABKAkSGAoGZGV0YWlsGAMgASgJQgi6SAVyAxiACBIpCgVzaW5jZRgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoFZmFjdHMYBSABKAsyIC5sb2NvLmRlcGxveW1lbnQudjEuUHJvYmxlbUZhY3RzIqcDCgxTeW5jUmVzcG9uc2USJQoFYXBwbHkYASABKAsyFC5sb2NvLmFnZW50LnYxLkFwcGx5SAASJwoGZGVsZXRlGAIgASgLMhUubG9jby5hZ2VudC52MS5EZWxldGVIABIwCgtzdGFydF9idWlsZBgDIAEoCzIZLmxvY28uYWdlbnQudjEuU3RhcnRCdWlsZEgAEjIKDGNhbmNlbF9idWlsZBgEIAEoCzIaLmxvY28uYWdlbnQudjEuQ2FuY2VsQnVpbGRIABI4Cg9rZWVwX3dvcmtzcGFjZXMYBiABKAsyHS5sb2NvLmFnZW50LnYxLktlZXBXb3Jrc3BhY2VzSAASLwoLam9iX3J1bl9hY2sYByABKAsyGC5sb2NvLmFnZW50LnYxLkpvYlJ1bkFja0gAEjUKDmpvYl9taXNzZWRfYWNrGAggASgLMhsubG9jby5hZ2VudC52MS5Kb2JNaXNzZWRBY2tIABI0Cg1oZWFydGJlYXRfYWNrGAkgASgLMhsubG9jby5hZ2VudC52MS5IZWFydGJlYXRBY2tIAEIJCgdtZXNzYWdlIg4KDEhlYXJ0YmVhdEFjayKJAgoOS2VlcFdvcmtzcGFjZXMSPwoMZW52aXJvbm1lbnRzGAEgAygLMikubG9jby5hZ2VudC52MS5LZWVwV29ya3NwYWNlcy5FbnZpcm9ubWVudBIuChRvcnBoYW5fcGxhY2VtZW50X2lkcxgCIAMoCUIQukgNkgEKEOgHIgVyA7ABARI1ChtmYWlsZWRfZGVsZXRlX3BsYWNlbWVudF9pZHMYAyADKAlCELpIDZIBChDoByIFcgOwAQEaTwoLRW52aXJvbm1lbnQSHgoMd29ya3NwYWNlX2lkGAEgASgJQgi6SAVyA7ABARIgCg5lbnZpcm9ubWVudF9pZBgCIAEoCUIIukgFcgOwAQEiUAoJSm9iUnVuQWNrEg8KB2pvYl91aWQYASABKAkSMgoHb3V0Y29tZRgCIAEoDjIhLmxvY28uZGVwbG95bWVudC52MS5Kb2JSdW5PdXRjb21lIoYBCgxKb2JNaXNzZWRBY2sSFAoMcGxhY2VtZW50X2lkGAEgASgJEisKBXRpY2tzGAIgAygLMhwubG9jby5hZ2VudC52MS5Kb2JNaXNzZWRUaWNrEhsKE3BsYWNlbWVudF9uYW1lc3BhY2UYAyABKAkSFgoOcGxhY2VtZW50X25hbWUYBCABKAkipgEKBUFwcGx5EhQKDHBsYWNlbWVudF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAxITCgtyZXNvdXJjZV9pZBgDIAEoCRITCgthcHBsaWNhdGlvbhgEIAEoDBIsCgplbnZfc2VjcmV0GAUgASgLMhgubG9jby5hZ2VudC52MS5FbnZTZWNyZXQSHQoLdHJhY2VwYXJlbnQYBiABKAlCCLpIBXIDGIACInwKCUVudlNlY3JldBIQCghyZXZpc2lvbhgBIAEoAxIwCgRkYXRhGAIgAygLMiIubG9jby5hZ2VudC52MS5FbnZTZWNyZXQuRGF0YUVudHJ5GisKCURhdGFFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAw6AjgBIl0KBkRlbGV0ZRIWCg5lbnZpcm9ubWVudF9pZBgEIAEoCRIUCgxwbGFjZW1lbnRfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKAMSEwoLcmVzb3VyY2VfaWQYAyABKAkitwMKClN0YXJ0QnVpbGQSGgoIYnVpbGRfaWQYASABKAlCCLpIBXIDsAEBEh4KDHdvcmtzcGFjZV9pZBgCIAEoCUIIukgFcgOwAQESHQoLcmVzb3VyY2VfaWQYAyABKAlCCLpIBXIDsAEBEhwKCnNvdXJjZV91cmwYBCABKAlCCLpIBXIDiAEBEiUKD2RvY2tlcmZpbGVfcGF0aBgFIAEoCUIHukgEcgIQAUgAiAEBEiEKEGltYWdlX3JlcG9zaXRvcnkYBiABKAlCB7pIBHICEAESEQoJY2FjaGVfcmVmGAcgASgJEhgKB2NvbnRleHQYCCABKAlCB7pIBHICEAESJAoPb3JnYW5pemF0aW9uX2lkGAkgASgJQgu6SAjYAQFyA7ABARIbChNyZWdpc3RyeV9jcmVkZW50aWFsGAogASgJEjEKCHBsYXRmb3JtGAsgASgJQh+6SBxyGlILbGludXgvYW1kNjRSC2xpbnV4L2FybTY0Eh0KC3RyYWNlcGFyZW50GAwgASgJQgi6SAVyAxiAAhIQCghzZXF1ZW5jZRgNIAEoBEISChBfZG9ja2VyZmlsZV9wYXRoIikKC0NhbmNlbEJ1aWxkEhoKCGJ1aWxkX2lkGAEgASgJQgi6SAVyA7ABASK5AwoJSGVhcnRiZWF0Ei4KCGNhcGFjaXR5GAEgASgLMhwubG9jby5hZ2VudC52MS5BZ2VudENhcGFjaXR5EioKBmhlYWx0aBgCIAEoCzIaLmxvY28uYWdlbnQudjEuQWdlbnRIZWFsdGgSNgoEcm9sZRgDIAEoDjIcLmxvY28uY2x1c3Rlci52MS5DbHVzdGVyUm9sZUIKukgHggEEEAEgABIdCgdkb21haW5zGAQgAygJQgy6SAmSAQYiBHICaAESFAoMb2JqZWN0X3N0b3JlGAUgASgIEigKEWdhdGV3YXlfYWRkcmVzc2VzGAYgAygJQg26SAqSAQciBXIDqAEBEhYKDmdhdGV3YXlfdW5yZWFkGAcgASgIEikKFW9iamVjdF9zdG9yZV9ob3N0bmFtZRgIIAEoCUIKukgH2AEBcgJoARIPCgd2b2x1bWVzGAkgASgIEi8KGXZvbHVtZV9sYXJnZXN0X2ZyZWVfYnl0ZXMYCiABKANCB7pIBCICKABIAIgBARIWCg52b2x1bWVfYmFja3VwcxgLIAEoCEIcChpfdm9sdW1lX2xhcmdlc3RfZnJlZV9ieXRlcyKqAgoNQWdlbnRDYXBhY2l0eRIcChRjcHVfbWlsbGljb3Jlc190b3RhbBgBIAEoAxIgChhjcHVfbWlsbGljb3Jlc19yZXF1ZXN0ZWQYAiABKAMSGgoSbWVtb3J5X2J5dGVzX3RvdGFsGAMgASgDEh4KFm1lbW9yeV9ieXRlc19yZXF1ZXN0ZWQYBCABKAMSEgoKcG9kc190b3RhbBgFIAEoBRIUCgxwb2RzX3J1bm5pbmcYBiABKAUSNAoJcGxhdGZvcm1zGAcgAygJQiG6SB6SARsiGXIXMhVebGludXgvKGFtZDY0fGFybTY0KSQSFQoNcG9kc19hc3NpZ25lZBgIIAEoBRImCgVub2RlcxgJIAMoCzIXLmxvY28uYWdlbnQudjEuTm9kZVJvb20i6AEKCE5vZGVSb29tEhUKBG5hbWUYASABKAlCB7pIBHICEAESLgoIcGxhdGZvcm0YAiABKAlCHLpIGXIXMhVebGludXgvKGFtZDY0fGFybTY0KSQSJAoTY3B1X21pbGxpY29yZXNfZnJlZRgDIAEoA0IHukgEIgIoABIiChFtZW1vcnlfYnl0ZXNfZnJlZRgEIAEoA0IHukgEIgIoABIaCglwb2RzX2ZyZWUYBSABKAVCB7pIBBoCKAASLwoLcmVhZHlfc2luY2UYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIlYKC0FnZW50SGVhbHRoEhoKEmt1YmVybmV0ZXNfaGVhbHRoeRgBIAEoCBIaChJjb250cm9sbGVyX2hlYWx0aHkYAiABKAgSDwoHbWVzc2FnZRgDIAEoCSqoAQoKQnVpbGRQaGFzZRIbChdCVUlMRF9QSEFTRV9VTlNQRUNJRklFRBAAEhcKE0JVSUxEX1BIQVNFX1BFTkRJTkcQARIXChNCVUlMRF9QSEFTRV9SVU5OSU5HEAISGQoVQlVJTERfUEhBU0VfU1VDQ0VFREVEEAMSFgoSQlVJTERfUEhBU0VfRkFJTEVEEAQSGAoUQlVJTERfUEhBU0VfQ0FOQ0VMRUQQBSqNAQoKU3RvcFJlYXNvbhIbChdTVE9QX1JFQVNPTl9VTlNQRUNJRklFRBAAEiIKHlNUT1BfUkVBU09OX1JFU1RBUlRTX0VYSEFVU1RFRBABEh4KGlNUT1BfUkVBU09OX0RFUExPWV9USU1FT1VUEAISHgoaU1RPUF9SRUFTT05fU1RBUlRVUF9GQUlMRUQQAzKgAQoMQWdlbnRTZXJ2aWNlEksKCFJlZ2lzdGVyEh4ubG9jby5hZ2VudC52MS5SZWdpc3RlclJlcXVlc3QaHy5sb2NvLmFnZW50LnYxLlJlZ2lzdGVyUmVzcG9uc2USQwoEU3luYxIaLmxvY28uYWdlbnQudjEuU3luY1JlcXVlc3QaGy5sb2NvLmFnZW50LnYxLlN5bmNSZXNwb25zZSgBMAFCOFo2Z2l0aHViLmNvbS90ZWFtLWxvY28vbG9jby9nZW4vZ28vbG9jby9hZ2VudC92MTthZ2VudHYxYgZwcm90bzM", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_loco_cluster_v1_cluster, file_loco_deployment_v1_deployment, file_loco_deployment_v1_job, file_loco_deployment_v1_volume]);
+  fileDesc("Chlsb2NvL2FnZW50L3YxL2FnZW50LnByb3RvEg1sb2NvLmFnZW50LnYxIqQECg9SZWdpc3RlclJlcXVlc3QSFQoNYWdlbnRfdmVyc2lvbhgBIAEoCRIuCghjYXBhY2l0eRgCIAEoCzIcLmxvY28uYWdlbnQudjEuQWdlbnRDYXBhY2l0eRI2CgRyb2xlGAMgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlQgq6SAeCAQQQASAAEh0KC2NsdXN0ZXJfa2V5GAQgASgJQgi6SAVyA7ABARItCgplbnJvbGxtZW50GAUgASgLMhkubG9jby5hZ2VudC52MS5FbnJvbGxtZW50Eh0KB2RvbWFpbnMYBiADKAlCDLpICZIBBiIEcgJoARIaChJyZWNvdmVyX2NsdXN0ZXJfaWQYCCABKAgSDgoGcmVnaW9uGAkgASgJEhQKDG9iamVjdF9zdG9yZRgKIAEoCBIoChFnYXRld2F5X2FkZHJlc3NlcxgLIAMoCUINukgKkgEHIgVyA6gBARIWCg5nYXRld2F5X3VucmVhZBgMIAEoCBIpChVvYmplY3Rfc3RvcmVfaG9zdG5hbWUYDSABKAlCCrpIB9gBAXICaAESDwoHdm9sdW1lcxgOIAEoCBIvChl2b2x1bWVfbGFyZ2VzdF9mcmVlX2J5dGVzGA8gASgDQge6SAQiAigASACIAQESFgoOdm9sdW1lX2JhY2t1cHMYECABKAhCHAoaX3ZvbHVtZV9sYXJnZXN0X2ZyZWVfYnl0ZXMiRgoKRW5yb2xsbWVudBIbCgpqb2luX3Rva2VuGAEgASgJQge6SARyAhABEhsKCnB1YmxpY19rZXkYAiABKAxCB7pIBHoCaCAiXQoQUmVnaXN0ZXJSZXNwb25zZRISCgpjbHVzdGVyX2lkGAEgASgJEjUKEmhlYXJ0YmVhdF9pbnRlcnZhbBgCIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvbiKzAwoLU3luY1JlcXVlc3QSMwoPaW52ZW50b3J5X2NodW5rGAYgASgLMhgubG9jby5hZ2VudC52MS5JbnZlbnRvcnlIABIpCgdhcHBsaWVkGAIgASgLMhYubG9jby5hZ2VudC52MS5BcHBsaWVkSAASMAoGc3RhdHVzGAMgASgLMh4ubG9jby5hZ2VudC52MS5QbGFjZW1lbnRTdGF0dXNIABIyCgxidWlsZF9zdGF0dXMYBCABKAsyGi5sb2NvLmFnZW50LnYxLkJ1aWxkU3RhdHVzSAASLQoJaGVhcnRiZWF0GAUgASgLMhgubG9jby5hZ2VudC52MS5IZWFydGJlYXRIABIuCgdqb2JfcnVuGAcgASgLMhsubG9jby5hZ2VudC52MS5Kb2JSdW5SZXBvcnRIABI0Cgpqb2JfbWlzc2VkGAggASgLMh4ubG9jby5hZ2VudC52MS5Kb2JNaXNzZWRSZXBvcnRIABI+ChJlbXB0eV9lbnZpcm9ubWVudHMYCSABKAsyIC5sb2NvLmFnZW50LnYxLkVtcHR5RW52aXJvbm1lbnRzSABCCQoHbWVzc2FnZSI+ChFFbXB0eUVudmlyb25tZW50cxIpCg9lbnZpcm9ubWVudF9pZHMYASADKAlCELpIDZIBChDoByIFcgOwAQEimgEKCUludmVudG9yeRIuCgdlbnRyaWVzGAEgAygLMh0ubG9jby5hZ2VudC52MS5JbnZlbnRvcnlFbnRyeRItCgZidWlsZHMYAiADKAsyHS5sb2NvLmFnZW50LnYxLkludmVudG9yeUJ1aWxkEhAKCGNvbXBsZXRlGAQgASgIEhwKFGJ1aWxkX3N0YXJ0X3NlcXVlbmNlGAUgASgEIoEBCg5JbnZlbnRvcnlFbnRyeRIUCgxwbGFjZW1lbnRfaWQYASABKAkSEAoIcmV2aXNpb24YAiABKAMSGgoSZW52X3NlY3JldF9wZW5kaW5nGAMgASgIEisKEmpvYl9kZXBsb3ltZW50X2lkcxgEIAMoCUIPukgMkgEJEGQiBXIDsAEBImAKDkludmVudG9yeUJ1aWxkEhoKCGJ1aWxkX2lkGAEgASgJQgi6SAVyA7ABARIyCgVwaGFzZRgCIAEoDjIZLmxvY28uYWdlbnQudjEuQnVpbGRQaGFzZUIIukgFggECEAEi4QMKC0J1aWxkU3RhdHVzEhoKCGJ1aWxkX2lkGAEgASgJQgi6SAVyA7ABARI0CgVwaGFzZRgCIAEoDjIZLmxvY28uYWdlbnQudjEuQnVpbGRQaGFzZUIKukgHggEEEAEgABI1CgxpbWFnZV9kaWdlc3QYAyABKAlCH7pIHHIaMhheKHNoYTI1NjpbYS1mMC05XXs2NH0pPyQSNQoMY2FjaGVfZGlnZXN0GAQgASgJQh+6SBxyGjIYXihzaGEyNTY6W2EtZjAtOV17NjR9KT8kEhkKB21lc3NhZ2UYBSABKAlCCLpIBXIDGIAgEg0KBXN0YWdlGAYgASgJEi8KC3N0YWdlX3NpbmNlGAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJAoNc3RhcnRfY29tbWFuZBgJIAEoCUIIukgFcgMYgCBIAIgBARI8Cg1pbWFnZV92b2x1bWVzGAogASgLMiAubG9jby5kZXBsb3ltZW50LnYxLkltYWdlVm9sdW1lc0gBiAEBQhAKDl9zdGFydF9jb21tYW5kQhAKDl9pbWFnZV92b2x1bWVzIlIKB0FwcGxpZWQSFAoMcGxhY2VtZW50X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgDEg0KBWVycm9yGAMgASgJEhAKCHJldHJ5aW5nGAQgASgIIqYECg9QbGFjZW1lbnRTdGF0dXMSFAoMcGxhY2VtZW50X2lkGAEgASgJEhkKEW9ic2VydmVkX3JldmlzaW9uGAIgASgDEhYKDnJlYWR5X3JlcGxpY2FzGAQgASgFEhgKEGRlc2lyZWRfcmVwbGljYXMYCSABKAUSEQoJYXZhaWxhYmxlGAogASgIEi0KCHJlcGxpY2FzGAwgAygLMhsubG9jby5kZXBsb3ltZW50LnYxLlJlcGxpY2ESLQoHcHJvYmxlbRgNIAEoCzIcLmxvY28uYWdlbnQudjEuUHJvYmxlbVJlcG9ydBIVCg1kZXBsb3ltZW50X2lkGA4gASgJEg8KB2hlYWx0aHkYDyABKAgSLgoKaGVhbHRoeV9hdBgQIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLwoHc3RvcHBlZBgRIAEoCzIeLmxvY28uYWdlbnQudjEuU3RvcHBlZFJldmlzaW9uEhAKCGRlcGxveWVkGBQgASgIEi4KA2pvYhgVIAEoCzIhLmxvY28uYWdlbnQudjEuSm9iUGxhY2VtZW50U3RhdHVzEjkKDnZvbHVtZV9iYWNrdXBzGBYgASgLMiEubG9jby5kZXBsb3ltZW50LnYxLlZvbHVtZUJhY2t1cHMSJQoPdm9sdW1lX3NpemVfZ2liGBcgASgFQge6SAQaAigASACIAQFCEgoQX3ZvbHVtZV9zaXplX2dpYiJFChJKb2JQbGFjZW1lbnRTdGF0dXMSLwoLbmV4dF9ydW5fYXQYASABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wIpoECgxKb2JSdW5SZXBvcnQSHgoMcGxhY2VtZW50X2lkGAEgASgJQgi6SAVyA7ABARIYCgdqb2JfdWlkGAIgASgJQge6SARyAhABEhkKCGpvYl9uYW1lGAMgASgJQge6SARyAhABEhgKBnJ1bl9pZBgEIAEoCUIIukgFcgOwAQESHwoNZGVwbG95bWVudF9pZBgFIAEoCUIIukgFcgOwAQESOAoMc2NoZWR1bGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcEIGukgDyAEBEkQKB291dGNvbWUYByABKA4yIS5sb2NvLmRlcGxveW1lbnQudjEuSm9iUnVuT3V0Y29tZUIQukgNggEKGAIYAxgEGAUYBhIuCgpzdGFydGVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgtmaW5pc2hlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGQoHbWVzc2FnZRgKIAEoCUIIukgFcgMYgAgSPgoIYXR0ZW1wdHMYCyADKAsyIi5sb2NvLmFnZW50LnYxLkpvYlJ1bkF0dGVtcHRSZXBvcnRCCLpIBZIBAhAQEj4KB3RyaWdnZXIYDCABKA4yIS5sb2NvLmRlcGxveW1lbnQudjEuSm9iUnVuVHJpZ2dlckIKukgHggEEGAEYAiLrAQoTSm9iUnVuQXR0ZW1wdFJlcG9ydBIYCgdwb2RfdWlkGAEgASgJQge6SARyAhABEhkKCHBvZF9uYW1lGAIgASgJQge6SARyAhABEi4KCnN0YXJ0ZWRfYXQYAyABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi8KC2ZpbmlzaGVkX2F0GAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIWCglleGl0X2NvZGUYBSABKAVIAIgBARIYCgZyZWFzb24YBiABKAlCCLpIBXIDGIACQgwKCl9leGl0X2NvZGUisgEKD0pvYk1pc3NlZFJlcG9ydBIeCgxwbGFjZW1lbnRfaWQYASABKAlCCLpIBXIDsAEBEjgKBXRpY2tzGAIgAygLMhwubG9jby5hZ2VudC52MS5Kb2JNaXNzZWRUaWNrQgu6SAiSAQUIARCgAhIkChNwbGFjZW1lbnRfbmFtZXNwYWNlGAMgASgJQge6SARyAhABEh8KDnBsYWNlbWVudF9uYW1lGAQgASgJQge6SARyAhABIrABCg1Kb2JNaXNzZWRUaWNrEjgKDHNjaGVkdWxlZF9hdBgBIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBrpIA8gBARI/CgZyZWFzb24YAiABKA4yIy5sb2NvLmRlcGxveW1lbnQudjEuSm9iTWlzc2VkUmVhc29uQgq6SAeCAQQQASAAEiQKE2Jsb2NrZWRfYnlfam9iX25hbWUYAyABKAlCB7pIBHICGD8i8wEKD1N0b3BwZWRSZXZpc2lvbhIaChJwbGFjZW1lbnRfcmV2aXNpb24YASABKAMSKQoGcmVhc29uGAcgASgOMhkubG9jby5hZ2VudC52MS5TdG9wUmVhc29uEhQKDHJlcGxpY2FfbmFtZRgCIAEoCRIQCghyZXN0YXJ0cxgDIAEoBRI4CgxsYXN0X3Jlc3RhcnQYBCABKAsyIi5sb2NvLmRlcGxveW1lbnQudjEuUmVwbGljYVJlc3RhcnQSJgoCYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEg8KB3JvbGxvdXQYBiABKAgiqwEKDVByb2JsZW1SZXBvcnQSDgoGcmVhc29uGAEgASgJEhQKDHJlcGxpY2FfbmFtZRgCIAEoCRIYCgZkZXRhaWwYAyABKAlCCLpIBXIDGIAIEikKBXNpbmNlGAQgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIvCgVmYWN0cxgFIAEoCzIgLmxvY28uZGVwbG95bWVudC52MS5Qcm9ibGVtRmFjdHMiqwMKDFN5bmNSZXNwb25zZRIlCgVhcHBseRgBIAEoCzIULmxvY28uYWdlbnQudjEuQXBwbHlIABInCgZkZWxldGUYAiABKAsyFS5sb2NvLmFnZW50LnYxLkRlbGV0ZUgAEjAKC3N0YXJ0X2J1aWxkGAMgASgLMhkubG9jby5hZ2VudC52MS5TdGFydEJ1aWxkSAASMgoMY2FuY2VsX2J1aWxkGAQgASgLMhoubG9jby5hZ2VudC52MS5DYW5jZWxCdWlsZEgAEi8KC2pvYl9ydW5fYWNrGAcgASgLMhgubG9jby5hZ2VudC52MS5Kb2JSdW5BY2tIABI1Cg5qb2JfbWlzc2VkX2FjaxgIIAEoCzIbLmxvY28uYWdlbnQudjEuSm9iTWlzc2VkQWNrSAASNAoNaGVhcnRiZWF0X2FjaxgJIAEoCzIbLmxvY28uYWdlbnQudjEuSGVhcnRiZWF0QWNrSAASJQoFcHJ1bmUYCiABKAsyFC5sb2NvLmFnZW50LnYxLlBydW5lSABCCQoHbWVzc2FnZUoECAYQB1IPa2VlcF93b3Jrc3BhY2VzIg4KDEhlYXJ0YmVhdEFjayKZAQoFUHJ1bmUSKQoPZW52aXJvbm1lbnRfaWRzGAEgAygJQhC6SA2SAQoQ6AciBXIDsAEBEi4KFG9ycGhhbl9wbGFjZW1lbnRfaWRzGAIgAygJQhC6SA2SAQoQ6AciBXIDsAEBEjUKG2ZhaWxlZF9kZWxldGVfcGxhY2VtZW50X2lkcxgDIAMoCUIQukgNkgEKEOgHIgVyA7ABASJQCglKb2JSdW5BY2sSDwoHam9iX3VpZBgBIAEoCRIyCgdvdXRjb21lGAIgASgOMiEubG9jby5kZXBsb3ltZW50LnYxLkpvYlJ1bk91dGNvbWUihgEKDEpvYk1pc3NlZEFjaxIUCgxwbGFjZW1lbnRfaWQYASABKAkSKwoFdGlja3MYAiADKAsyHC5sb2NvLmFnZW50LnYxLkpvYk1pc3NlZFRpY2sSGwoTcGxhY2VtZW50X25hbWVzcGFjZRgDIAEoCRIWCg5wbGFjZW1lbnRfbmFtZRgEIAEoCSKmAQoFQXBwbHkSFAoMcGxhY2VtZW50X2lkGAEgASgJEhAKCHJldmlzaW9uGAIgASgDEhMKC3Jlc291cmNlX2lkGAMgASgJEhMKC2FwcGxpY2F0aW9uGAQgASgMEiwKCmVudl9zZWNyZXQYBSABKAsyGC5sb2NvLmFnZW50LnYxLkVudlNlY3JldBIdCgt0cmFjZXBhcmVudBgGIAEoCUIIukgFcgMYgAIifAoJRW52U2VjcmV0EhAKCHJldmlzaW9uGAEgASgDEjAKBGRhdGEYAiADKAsyIi5sb2NvLmFnZW50LnYxLkVudlNlY3JldC5EYXRhRW50cnkaKwoJRGF0YUVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoDDoCOAEiXQoGRGVsZXRlEhYKDmVudmlyb25tZW50X2lkGAQgASgJEhQKDHBsYWNlbWVudF9pZBgBIAEoCRIQCghyZXZpc2lvbhgCIAEoAxITCgtyZXNvdXJjZV9pZBgDIAEoCSK3AwoKU3RhcnRCdWlsZBIaCghidWlsZF9pZBgBIAEoCUIIukgFcgOwAQESHgoMd29ya3NwYWNlX2lkGAIgASgJQgi6SAVyA7ABARIdCgtyZXNvdXJjZV9pZBgDIAEoCUIIukgFcgOwAQESHAoKc291cmNlX3VybBgEIAEoCUIIukgFcgOIAQESJQoPZG9ja2VyZmlsZV9wYXRoGAUgASgJQge6SARyAhABSACIAQESIQoQaW1hZ2VfcmVwb3NpdG9yeRgGIAEoCUIHukgEcgIQARIRCgljYWNoZV9yZWYYByABKAkSGAoHY29udGV4dBgIIAEoCUIHukgEcgIQARIkCg9vcmdhbml6YXRpb25faWQYCSABKAlCC7pICNgBAXIDsAEBEhsKE3JlZ2lzdHJ5X2NyZWRlbnRpYWwYCiABKAkSMQoIcGxhdGZvcm0YCyABKAlCH7pIHHIaUgtsaW51eC9hbWQ2NFILbGludXgvYXJtNjQSHQoLdHJhY2VwYXJlbnQYDCABKAlCCLpIBXIDGIACEhAKCHNlcXVlbmNlGA0gASgEQhIKEF9kb2NrZXJmaWxlX3BhdGgiKQoLQ2FuY2VsQnVpbGQSGgoIYnVpbGRfaWQYASABKAlCCLpIBXIDsAEBIrkDCglIZWFydGJlYXQSLgoIY2FwYWNpdHkYASABKAsyHC5sb2NvLmFnZW50LnYxLkFnZW50Q2FwYWNpdHkSKgoGaGVhbHRoGAIgASgLMhoubG9jby5hZ2VudC52MS5BZ2VudEhlYWx0aBI2CgRyb2xlGAMgASgOMhwubG9jby5jbHVzdGVyLnYxLkNsdXN0ZXJSb2xlQgq6SAeCAQQQASAAEh0KB2RvbWFpbnMYBCADKAlCDLpICZIBBiIEcgJoARIUCgxvYmplY3Rfc3RvcmUYBSABKAgSKAoRZ2F0ZXdheV9hZGRyZXNzZXMYBiADKAlCDbpICpIBByIFcgOoAQESFgoOZ2F0ZXdheV91bnJlYWQYByABKAgSKQoVb2JqZWN0X3N0b3JlX2hvc3RuYW1lGAggASgJQgq6SAfYAQFyAmgBEg8KB3ZvbHVtZXMYCSABKAgSLwoZdm9sdW1lX2xhcmdlc3RfZnJlZV9ieXRlcxgKIAEoA0IHukgEIgIoAEgAiAEBEhYKDnZvbHVtZV9iYWNrdXBzGAsgASgIQhwKGl92b2x1bWVfbGFyZ2VzdF9mcmVlX2J5dGVzIqoCCg1BZ2VudENhcGFjaXR5EhwKFGNwdV9taWxsaWNvcmVzX3RvdGFsGAEgASgDEiAKGGNwdV9taWxsaWNvcmVzX3JlcXVlc3RlZBgCIAEoAxIaChJtZW1vcnlfYnl0ZXNfdG90YWwYAyABKAMSHgoWbWVtb3J5X2J5dGVzX3JlcXVlc3RlZBgEIAEoAxISCgpwb2RzX3RvdGFsGAUgASgFEhQKDHBvZHNfcnVubmluZxgGIAEoBRI0CglwbGF0Zm9ybXMYByADKAlCIbpIHpIBGyIZchcyFV5saW51eC8oYW1kNjR8YXJtNjQpJBIVCg1wb2RzX2Fzc2lnbmVkGAggASgFEiYKBW5vZGVzGAkgAygLMhcubG9jby5hZ2VudC52MS5Ob2RlUm9vbSLoAQoITm9kZVJvb20SFQoEbmFtZRgBIAEoCUIHukgEcgIQARIuCghwbGF0Zm9ybRgCIAEoCUIcukgZchcyFV5saW51eC8oYW1kNjR8YXJtNjQpJBIkChNjcHVfbWlsbGljb3Jlc19mcmVlGAMgASgDQge6SAQiAigAEiIKEW1lbW9yeV9ieXRlc19mcmVlGAQgASgDQge6SAQiAigAEhoKCXBvZHNfZnJlZRgFIAEoBUIHukgEGgIoABIvCgtyZWFkeV9zaW5jZRgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiVgoLQWdlbnRIZWFsdGgSGgoSa3ViZXJuZXRlc19oZWFsdGh5GAEgASgIEhoKEmNvbnRyb2xsZXJfaGVhbHRoeRgCIAEoCBIPCgdtZXNzYWdlGAMgASgJKqgBCgpCdWlsZFBoYXNlEhsKF0JVSUxEX1BIQVNFX1VOU1BFQ0lGSUVEEAASFwoTQlVJTERfUEhBU0VfUEVORElORxABEhcKE0JVSUxEX1BIQVNFX1JVTk5JTkcQAhIZChVCVUlMRF9QSEFTRV9TVUNDRUVERUQQAxIWChJCVUlMRF9QSEFTRV9GQUlMRUQQBBIYChRCVUlMRF9QSEFTRV9DQU5DRUxFRBAFKo0BCgpTdG9wUmVhc29uEhsKF1NUT1BfUkVBU09OX1VOU1BFQ0lGSUVEEAASIgoeU1RPUF9SRUFTT05fUkVTVEFSVFNfRVhIQVVTVEVEEAESHgoaU1RPUF9SRUFTT05fREVQTE9ZX1RJTUVPVVQQAhIeChpTVE9QX1JFQVNPTl9TVEFSVFVQX0ZBSUxFRBADMqABCgxBZ2VudFNlcnZpY2USSwoIUmVnaXN0ZXISHi5sb2NvLmFnZW50LnYxLlJlZ2lzdGVyUmVxdWVzdBofLmxvY28uYWdlbnQudjEuUmVnaXN0ZXJSZXNwb25zZRJDCgRTeW5jEhoubG9jby5hZ2VudC52MS5TeW5jUmVxdWVzdBobLmxvY28uYWdlbnQudjEuU3luY1Jlc3BvbnNlKAEwAUI4WjZnaXRodWIuY29tL3RlYW0tbG9jby9sb2NvL2dlbi9nby9sb2NvL2FnZW50L3YxO2FnZW50djFiBnByb3RvMw", [file_buf_validate_validate, file_google_protobuf_duration, file_google_protobuf_timestamp, file_loco_cluster_v1_cluster, file_loco_deployment_v1_deployment, file_loco_deployment_v1_job, file_loco_deployment_v1_volume]);
 
 /**
  * RegisterRequest is sent by the agent on startup to announce itself.
@@ -375,6 +375,12 @@ export type SyncRequest = Message<"loco.agent.v1.SyncRequest"> & {
      */
     value: JobMissedReport;
     case: "jobMissed";
+  } | {
+    /**
+     * @generated from field: loco.agent.v1.EmptyEnvironments empty_environments = 9;
+     */
+    value: EmptyEnvironments;
+    case: "emptyEnvironments";
   } | { case: undefined; value?: undefined };
 };
 
@@ -416,6 +422,11 @@ export type SyncRequestJson = {
    * @generated from field: loco.agent.v1.JobMissedReport job_missed = 8;
    */
   jobMissed?: JobMissedReportJson;
+
+  /**
+   * @generated from field: loco.agent.v1.EmptyEnvironments empty_environments = 9;
+   */
+  emptyEnvironments?: EmptyEnvironmentsJson;
 };
 
 /**
@@ -424,6 +435,39 @@ export type SyncRequestJson = {
  */
 export const SyncRequestSchema: GenMessage<SyncRequest, {jsonType: SyncRequestJson}> = /*@__PURE__*/
   messageDesc(file_loco_agent_v1_agent, 3);
+
+/**
+ * EmptyEnvironments names environments whose namespace on the cluster holds no Placement. The API answers with
+ * a Prune naming the ones to delete, and with nothing when the cluster keeps them all.
+ *
+ * @generated from message loco.agent.v1.EmptyEnvironments
+ */
+export type EmptyEnvironments = Message<"loco.agent.v1.EmptyEnvironments"> & {
+  /**
+   * @generated from field: repeated string environment_ids = 1;
+   */
+  environmentIds: string[];
+};
+
+/**
+ * EmptyEnvironments names environments whose namespace on the cluster holds no Placement. The API answers with
+ * a Prune naming the ones to delete, and with nothing when the cluster keeps them all.
+ *
+ * @generated from message loco.agent.v1.EmptyEnvironments
+ */
+export type EmptyEnvironmentsJson = {
+  /**
+   * @generated from field: repeated string environment_ids = 1;
+   */
+  environmentIds?: string[];
+};
+
+/**
+ * Describes the message loco.agent.v1.EmptyEnvironments.
+ * Use `create(EmptyEnvironmentsSchema)` to create a new message.
+ */
+export const EmptyEnvironmentsSchema: GenMessage<EmptyEnvironments, {jsonType: EmptyEnvironmentsJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 4);
 
 /**
  * @generated from message loco.agent.v1.Inventory
@@ -488,7 +532,7 @@ export type InventoryJson = {
  * Use `create(InventorySchema)` to create a new message.
  */
 export const InventorySchema: GenMessage<Inventory, {jsonType: InventoryJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 4);
+  messageDesc(file_loco_agent_v1_agent, 5);
 
 /**
  * @generated from message loco.agent.v1.InventoryEntry
@@ -551,7 +595,7 @@ export type InventoryEntryJson = {
  * Use `create(InventoryEntrySchema)` to create a new message.
  */
 export const InventoryEntrySchema: GenMessage<InventoryEntry, {jsonType: InventoryEntryJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 5);
+  messageDesc(file_loco_agent_v1_agent, 6);
 
 /**
  * @generated from message loco.agent.v1.InventoryBuild
@@ -588,7 +632,7 @@ export type InventoryBuildJson = {
  * Use `create(InventoryBuildSchema)` to create a new message.
  */
 export const InventoryBuildSchema: GenMessage<InventoryBuild, {jsonType: InventoryBuildJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 6);
+  messageDesc(file_loco_agent_v1_agent, 7);
 
 /**
  * @generated from message loco.agent.v1.BuildStatus
@@ -719,7 +763,7 @@ export type BuildStatusJson = {
  * Use `create(BuildStatusSchema)` to create a new message.
  */
 export const BuildStatusSchema: GenMessage<BuildStatus, {jsonType: BuildStatusJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 7);
+  messageDesc(file_loco_agent_v1_agent, 8);
 
 /**
  * @generated from message loco.agent.v1.Applied
@@ -776,7 +820,7 @@ export type AppliedJson = {
  * Use `create(AppliedSchema)` to create a new message.
  */
 export const AppliedSchema: GenMessage<Applied, {jsonType: AppliedJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 8);
+  messageDesc(file_loco_agent_v1_agent, 9);
 
 /**
  * @generated from message loco.agent.v1.PlacementStatus
@@ -979,7 +1023,7 @@ export type PlacementStatusJson = {
  * Use `create(PlacementStatusSchema)` to create a new message.
  */
 export const PlacementStatusSchema: GenMessage<PlacementStatus, {jsonType: PlacementStatusJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 9);
+  messageDesc(file_loco_agent_v1_agent, 10);
 
 /**
  * JobPlacementStatus is the schedule state the controller reports for a job placement.
@@ -1014,7 +1058,7 @@ export type JobPlacementStatusJson = {
  * Use `create(JobPlacementStatusSchema)` to create a new message.
  */
 export const JobPlacementStatusSchema: GenMessage<JobPlacementStatus, {jsonType: JobPlacementStatusJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 10);
+  messageDesc(file_loco_agent_v1_agent, 11);
 
 /**
  * JobRunReport is the state of a job run's Kubernetes Job. The agent sends it when the Job starts
@@ -1185,7 +1229,7 @@ export type JobRunReportJson = {
  * Use `create(JobRunReportSchema)` to create a new message.
  */
 export const JobRunReportSchema: GenMessage<JobRunReport, {jsonType: JobRunReportJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 11);
+  messageDesc(file_loco_agent_v1_agent, 12);
 
 /**
  * JobRunAttemptReport is one pod of a job run.
@@ -1266,7 +1310,7 @@ export type JobRunAttemptReportJson = {
  * Use `create(JobRunAttemptReportSchema)` to create a new message.
  */
 export const JobRunAttemptReportSchema: GenMessage<JobRunAttemptReport, {jsonType: JobRunAttemptReportJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 12);
+  messageDesc(file_loco_agent_v1_agent, 13);
 
 /**
  * JobMissedReport carries the missed ticks a job placement holds in its status. The control
@@ -1333,7 +1377,7 @@ export type JobMissedReportJson = {
  * Use `create(JobMissedReportSchema)` to create a new message.
  */
 export const JobMissedReportSchema: GenMessage<JobMissedReport, {jsonType: JobMissedReportJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 13);
+  messageDesc(file_loco_agent_v1_agent, 14);
 
 /**
  * JobMissedTick is one scheduled time that started no run.
@@ -1388,7 +1432,7 @@ export type JobMissedTickJson = {
  * Use `create(JobMissedTickSchema)` to create a new message.
  */
 export const JobMissedTickSchema: GenMessage<JobMissedTick, {jsonType: JobMissedTickJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 14);
+  messageDesc(file_loco_agent_v1_agent, 15);
 
 /**
  * StoppedRevision is a placement revision the controller stopped.
@@ -1491,7 +1535,7 @@ export type StoppedRevisionJson = {
  * Use `create(StoppedRevisionSchema)` to create a new message.
  */
 export const StoppedRevisionSchema: GenMessage<StoppedRevision, {jsonType: StoppedRevisionJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 15);
+  messageDesc(file_loco_agent_v1_agent, 16);
 
 /**
  * @generated from message loco.agent.v1.ProblemReport
@@ -1562,7 +1606,7 @@ export type ProblemReportJson = {
  * Use `create(ProblemReportSchema)` to create a new message.
  */
 export const ProblemReportSchema: GenMessage<ProblemReport, {jsonType: ProblemReportJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 16);
+  messageDesc(file_loco_agent_v1_agent, 17);
 
 /**
  * @generated from message loco.agent.v1.SyncResponse
@@ -1597,12 +1641,6 @@ export type SyncResponse = Message<"loco.agent.v1.SyncResponse"> & {
     case: "cancelBuild";
   } | {
     /**
-     * @generated from field: loco.agent.v1.KeepWorkspaces keep_workspaces = 6;
-     */
-    value: KeepWorkspaces;
-    case: "keepWorkspaces";
-  } | {
-    /**
      * @generated from field: loco.agent.v1.JobRunAck job_run_ack = 7;
      */
     value: JobRunAck;
@@ -1619,6 +1657,12 @@ export type SyncResponse = Message<"loco.agent.v1.SyncResponse"> & {
      */
     value: HeartbeatAck;
     case: "heartbeatAck";
+  } | {
+    /**
+     * @generated from field: loco.agent.v1.Prune prune = 10;
+     */
+    value: Prune;
+    case: "prune";
   } | { case: undefined; value?: undefined };
 };
 
@@ -1647,11 +1691,6 @@ export type SyncResponseJson = {
   cancelBuild?: CancelBuildJson;
 
   /**
-   * @generated from field: loco.agent.v1.KeepWorkspaces keep_workspaces = 6;
-   */
-  keepWorkspaces?: KeepWorkspacesJson;
-
-  /**
    * @generated from field: loco.agent.v1.JobRunAck job_run_ack = 7;
    */
   jobRunAck?: JobRunAckJson;
@@ -1665,6 +1704,11 @@ export type SyncResponseJson = {
    * @generated from field: loco.agent.v1.HeartbeatAck heartbeat_ack = 9;
    */
   heartbeatAck?: HeartbeatAckJson;
+
+  /**
+   * @generated from field: loco.agent.v1.Prune prune = 10;
+   */
+  prune?: PruneJson;
 };
 
 /**
@@ -1672,7 +1716,7 @@ export type SyncResponseJson = {
  * Use `create(SyncResponseSchema)` to create a new message.
  */
 export const SyncResponseSchema: GenMessage<SyncResponse, {jsonType: SyncResponseJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 17);
+  messageDesc(file_loco_agent_v1_agent, 18);
 
 /**
  * HeartbeatAck shows that the API handles what the agent sends. The API sends one after it stores a
@@ -1701,18 +1745,20 @@ export type HeartbeatAckJson = {
  * Use `create(HeartbeatAckSchema)` to create a new message.
  */
 export const HeartbeatAckSchema: GenMessage<HeartbeatAck, {jsonType: HeartbeatAckJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 18);
+  messageDesc(file_loco_agent_v1_agent, 19);
 
 /**
- * KeepWorkspaces is the complete set of workspace environments the cluster keeps.
+ * Prune names what the agent deletes from the cluster. Nothing it leaves out is deleted.
  *
- * @generated from message loco.agent.v1.KeepWorkspaces
+ * @generated from message loco.agent.v1.Prune
  */
-export type KeepWorkspaces = Message<"loco.agent.v1.KeepWorkspaces"> & {
+export type Prune = Message<"loco.agent.v1.Prune"> & {
   /**
-   * @generated from field: repeated loco.agent.v1.KeepWorkspaces.Environment environments = 1;
+   * Environments whose namespace the agent deletes, each only while it holds no Placement.
+   *
+   * @generated from field: repeated string environment_ids = 1;
    */
-  environments: KeepWorkspaces_Environment[];
+  environmentIds: string[];
 
   /**
    * Placements reported by this cluster that have no row in the API. The agent keeps the ones that
@@ -1732,15 +1778,17 @@ export type KeepWorkspaces = Message<"loco.agent.v1.KeepWorkspaces"> & {
 };
 
 /**
- * KeepWorkspaces is the complete set of workspace environments the cluster keeps.
+ * Prune names what the agent deletes from the cluster. Nothing it leaves out is deleted.
  *
- * @generated from message loco.agent.v1.KeepWorkspaces
+ * @generated from message loco.agent.v1.Prune
  */
-export type KeepWorkspacesJson = {
+export type PruneJson = {
   /**
-   * @generated from field: repeated loco.agent.v1.KeepWorkspaces.Environment environments = 1;
+   * Environments whose namespace the agent deletes, each only while it holds no Placement.
+   *
+   * @generated from field: repeated string environment_ids = 1;
    */
-  environments?: KeepWorkspaces_EnvironmentJson[];
+  environmentIds?: string[];
 
   /**
    * Placements reported by this cluster that have no row in the API. The agent keeps the ones that
@@ -1760,48 +1808,11 @@ export type KeepWorkspacesJson = {
 };
 
 /**
- * Describes the message loco.agent.v1.KeepWorkspaces.
- * Use `create(KeepWorkspacesSchema)` to create a new message.
+ * Describes the message loco.agent.v1.Prune.
+ * Use `create(PruneSchema)` to create a new message.
  */
-export const KeepWorkspacesSchema: GenMessage<KeepWorkspaces, {jsonType: KeepWorkspacesJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 19);
-
-/**
- * @generated from message loco.agent.v1.KeepWorkspaces.Environment
- */
-export type KeepWorkspaces_Environment = Message<"loco.agent.v1.KeepWorkspaces.Environment"> & {
-  /**
-   * @generated from field: string workspace_id = 1;
-   */
-  workspaceId: string;
-
-  /**
-   * @generated from field: string environment_id = 2;
-   */
-  environmentId: string;
-};
-
-/**
- * @generated from message loco.agent.v1.KeepWorkspaces.Environment
- */
-export type KeepWorkspaces_EnvironmentJson = {
-  /**
-   * @generated from field: string workspace_id = 1;
-   */
-  workspaceId?: string;
-
-  /**
-   * @generated from field: string environment_id = 2;
-   */
-  environmentId?: string;
-};
-
-/**
- * Describes the message loco.agent.v1.KeepWorkspaces.Environment.
- * Use `create(KeepWorkspaces_EnvironmentSchema)` to create a new message.
- */
-export const KeepWorkspaces_EnvironmentSchema: GenMessage<KeepWorkspaces_Environment, {jsonType: KeepWorkspaces_EnvironmentJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 19, 0);
+export const PruneSchema: GenMessage<Prune, {jsonType: PruneJson}> = /*@__PURE__*/
+  messageDesc(file_loco_agent_v1_agent, 20);
 
 /**
  * JobRunAck confirms the control plane committed a JobRunReport. The agent releases a Job only
@@ -1852,7 +1863,7 @@ export type JobRunAckJson = {
  * Use `create(JobRunAckSchema)` to create a new message.
  */
 export const JobRunAckSchema: GenMessage<JobRunAck, {jsonType: JobRunAckJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 20);
+  messageDesc(file_loco_agent_v1_agent, 21);
 
 /**
  * JobMissedAck confirms the control plane saved the ticks of a JobMissedReport, or dropped them
@@ -1917,7 +1928,7 @@ export type JobMissedAckJson = {
  * Use `create(JobMissedAckSchema)` to create a new message.
  */
 export const JobMissedAckSchema: GenMessage<JobMissedAck, {jsonType: JobMissedAckJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 21);
+  messageDesc(file_loco_agent_v1_agent, 22);
 
 /**
  * @generated from message loco.agent.v1.Apply
@@ -1998,7 +2009,7 @@ export type ApplyJson = {
  * Use `create(ApplySchema)` to create a new message.
  */
 export const ApplySchema: GenMessage<Apply, {jsonType: ApplyJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 22);
+  messageDesc(file_loco_agent_v1_agent, 23);
 
 /**
  * EnvSecret carries the secret values a placement declares, beside the Placement that never holds them.
@@ -2039,7 +2050,7 @@ export type EnvSecretJson = {
  * Use `create(EnvSecretSchema)` to create a new message.
  */
 export const EnvSecretSchema: GenMessage<EnvSecret, {jsonType: EnvSecretJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 23);
+  messageDesc(file_loco_agent_v1_agent, 24);
 
 /**
  * @generated from message loco.agent.v1.Delete
@@ -2096,7 +2107,7 @@ export type DeleteJson = {
  * Use `create(DeleteSchema)` to create a new message.
  */
 export const DeleteSchema: GenMessage<Delete, {jsonType: DeleteJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 24);
+  messageDesc(file_loco_agent_v1_agent, 25);
 
 /**
  * @generated from message loco.agent.v1.StartBuild
@@ -2265,7 +2276,7 @@ export type StartBuildJson = {
  * Use `create(StartBuildSchema)` to create a new message.
  */
 export const StartBuildSchema: GenMessage<StartBuild, {jsonType: StartBuildJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 25);
+  messageDesc(file_loco_agent_v1_agent, 26);
 
 /**
  * @generated from message loco.agent.v1.CancelBuild
@@ -2292,7 +2303,7 @@ export type CancelBuildJson = {
  * Use `create(CancelBuildSchema)` to create a new message.
  */
 export const CancelBuildSchema: GenMessage<CancelBuild, {jsonType: CancelBuildJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 26);
+  messageDesc(file_loco_agent_v1_agent, 27);
 
 /**
  * Heartbeat is sent periodically by the agent.
@@ -2453,7 +2464,7 @@ export type HeartbeatJson = {
  * Use `create(HeartbeatSchema)` to create a new message.
  */
 export const HeartbeatSchema: GenMessage<Heartbeat, {jsonType: HeartbeatJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 27);
+  messageDesc(file_loco_agent_v1_agent, 28);
 
 /**
  * AgentCapacity reports cluster resource capacity.
@@ -2574,7 +2585,7 @@ export type AgentCapacityJson = {
  * Use `create(AgentCapacitySchema)` to create a new message.
  */
 export const AgentCapacitySchema: GenMessage<AgentCapacity, {jsonType: AgentCapacityJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 28);
+  messageDesc(file_loco_agent_v1_agent, 29);
 
 /**
  * NodeRoom is one node's allocatable resources minus the requests of the non-terminal pods
@@ -2661,7 +2672,7 @@ export type NodeRoomJson = {
  * Use `create(NodeRoomSchema)` to create a new message.
  */
 export const NodeRoomSchema: GenMessage<NodeRoom, {jsonType: NodeRoomJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 29);
+  messageDesc(file_loco_agent_v1_agent, 30);
 
 /**
  * AgentHealth reports agent and cluster health status.
@@ -2712,7 +2723,7 @@ export type AgentHealthJson = {
  * Use `create(AgentHealthSchema)` to create a new message.
  */
 export const AgentHealthSchema: GenMessage<AgentHealth, {jsonType: AgentHealthJson}> = /*@__PURE__*/
-  messageDesc(file_loco_agent_v1_agent, 30);
+  messageDesc(file_loco_agent_v1_agent, 31);
 
 /**
  * @generated from enum loco.agent.v1.BuildPhase
