@@ -163,7 +163,7 @@ func (q *Queries) GetRunningReplica(ctx context.Context, arg GetRunningReplicaPa
 
 const getVolumeBackups = `-- name: GetVolumeBackups :one
 SELECT b.report, COALESCE(c.volume_backups, false)::boolean AS enabled,
-       b.reported_at, h.last_heartbeat
+       b.reported_at, h.last_heartbeat, p.volume_backup_requested_at AS requested_at
 FROM resource_environments re
 JOIN resources r ON r.id = re.resource_id
 LEFT JOIN volume_backups b ON b.resource_id = re.resource_id AND b.environment_id = re.environment_id
@@ -184,6 +184,7 @@ type GetVolumeBackupsRow struct {
 	Enabled       bool       `json:"enabled"`
 	ReportedAt    *time.Time `json:"reportedAt"`
 	LastHeartbeat *time.Time `json:"lastHeartbeat"`
+	RequestedAt   *time.Time `json:"requestedAt"`
 }
 
 // report is NULL while the region has never reported. The cluster that holds the volume can be gone.
@@ -195,6 +196,7 @@ func (q *Queries) GetVolumeBackups(ctx context.Context, arg GetVolumeBackupsPara
 		&i.Enabled,
 		&i.ReportedAt,
 		&i.LastHeartbeat,
+		&i.RequestedAt,
 	)
 	return i, err
 }

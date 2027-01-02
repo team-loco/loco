@@ -28,7 +28,8 @@ import (
 const (
 	// Command is the controller's first argument that works on a volume's repository; the second is a Task.
 	Command = "volume-copy"
-	// Kept is how many days of copies a volume keeps in the store, one copy for each.
+	// Kept is how many days of copies a volume keeps in the store, one copy for each, and how many copies that
+	// someone asked for.
 	Kept = 7
 	// MaxRemoved is how many copies one run names for removal, so that they fit its answer.
 	MaxRemoved = 20
@@ -43,6 +44,8 @@ const (
 	// EnvCopy is the ID of the copy TaskRestore writes.
 	EnvCopy = "LOCO_BACKUP_COPY"
 	EnvTime = "LOCO_BACKUP_TIME"
+	// EnvManual is set for a copy that someone asked for.
+	EnvManual = "LOCO_BACKUP_MANUAL"
 	// EnvSince is when the volume's disk was new.
 	EnvSince   = "LOCO_BACKUP_SINCE"
 	EnvSource  = "LOCO_BACKUP_SOURCE"
@@ -66,6 +69,8 @@ const (
 	jsonEscapeLen = 6
 	// completeTag marks the copies that hold every file.
 	completeTag = "complete"
+	// manualTag marks the copies that someone asked for.
+	manualTag = "manual"
 
 	exitIncomplete    = 3
 	exitNoRepository  = 10
@@ -106,8 +111,8 @@ const (
 
 // Result is what one run answers.
 type Result struct {
-	// Copies are the last complete copy of each of the newest Kept days, oldest first. Without a Failure the last
-	// is this run's.
+	// Copies are the last complete daily copy of each of the newest Kept days and the newest Kept complete manual
+	// ones, oldest first. Without a Failure the last is this run's.
 	Copies []locov1alpha1.VolumeCopy `json:"copies,omitempty"`
 	// Remove is the IDs of the oldest other copies in the store, and of the incomplete ones.
 	Remove  []string `json:"remove,omitempty"`
@@ -128,6 +133,8 @@ type Runner struct {
 	Time time.Time
 	// Since is when the volume's disk was new. Older copies are of a disk that is gone.
 	Since time.Time
+	// Manual is whether someone asked for the copy.
+	Manual bool
 	// Remove and Keep are the IDs of the copies that Prune deletes and of the ones it must not.
 	Remove, Keep []string
 	// Copy is the ID of the copy that Restore writes.
@@ -184,6 +191,7 @@ func Main(ctx context.Context, task Task, terminationLog string) int {
 	switch task {
 	case TaskCopy:
 		runner.Time, runner.Since = mustTime(EnvTime), mustTime(EnvSince)
+		runner.Manual = os.Getenv(EnvManual) != ""
 		result = runner.Run(ctx)
 	case TaskPrune:
 		runner.Remove = strings.Split(os.Getenv(EnvRemove), ",")
@@ -238,7 +246,7 @@ func (r *Runner) Run(ctx context.Context) Result {
 	if err != nil {
 		return resultOf(ctx, err)
 	}
-	result := Result{Copies: lastOfEachDay(stored, r.Since)}
+	result := Result{Copies: kept(stored, r.Since)}
 	for _, old := range stored {
 		listed := slices.ContainsFunc(result.Copies, func(c locov1alpha1.VolumeCopy) bool { return c.ID == old.ID })
 		if !listed && len(result.Remove) < MaxRemoved {
@@ -265,8 +273,12 @@ func (r *Runner) copy(ctx context.Context) ([]snapshot, error) {
 		return nil, err
 	}
 	// restic exits 3 and keeps the copy when it misses a file; that one stays without the tag.
-	out, err := r.restic(ctx, "backup", "--quiet", "--json", "--no-scan", "--host", host,
-		"--time", r.Time.UTC().Format(time.DateTime), "--exclude", r.Source+"/lost+found", r.Source)
+	args := []string{"backup", "--quiet", "--json", "--no-scan", "--host", host,
+		"--time", r.Time.UTC().Format(time.DateTime), "--exclude", r.Source + "/lost+found"}
+	if r.Manual {
+		args = append(args, "--tag", manualTag)
+	}
+	out, err := r.restic(ctx, append(args, r.Source)...)
 	if err != nil {
 		return nil, err
 	}
@@ -290,7 +302,33 @@ func (r *Runner) copy(ctx context.Context) ([]snapshot, error) {
 	return stored, nil
 }
 
-// lastOfEachDay is the last complete copy of each of the newest Kept days. A day on which the volume got a new disk has
+// kept is the copies a volume lists. Both lists are oldest first.
+func kept(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy {
+	var daily, manual []snapshot
+	for _, next := range stored {
+		switch {
+		case !next.complete():
+		case next.manual():
+			manual = append(manual, next)
+		default:
+			daily = append(daily, next)
+		}
+	}
+	copies := lastOfEachDay(daily, since)
+	for _, next := range manual[max(0, len(manual)-Kept):] {
+		copies = append(copies, volumeCopy(next))
+	}
+	slices.SortStableFunc(copies, func(a, b locov1alpha1.VolumeCopy) int { return a.Time.Compare(b.Time.Time) })
+	return copies
+}
+
+func volumeCopy(stored snapshot) locov1alpha1.VolumeCopy {
+	return locov1alpha1.VolumeCopy{
+		ID: stored.ID, Time: metav1.NewTime(stored.Time), SizeBytes: stored.Summary.Size, Manual: stored.manual(),
+	}
+}
+
+// lastOfEachDay is the last copy of each of the newest Kept days. A day on which the volume got a new disk has
 // two: the last one of the old disk and the last one of the new. Both lists are oldest first.
 func lastOfEachDay(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy {
 	type slot struct {
@@ -300,17 +338,12 @@ func lastOfEachDay(stored []snapshot, since time.Time) []locov1alpha1.VolumeCopy
 	var copies []locov1alpha1.VolumeCopy
 	var last slot
 	for _, next := range stored {
-		if !next.complete() {
-			continue
-		}
 		in := slot{date: next.Time.UTC().Format(time.DateOnly), oldDisk: next.Time.Before(since)}
 		if in == last {
 			copies = copies[:len(copies)-1]
 		}
 		last = in
-		copies = append(copies, locov1alpha1.VolumeCopy{
-			ID: next.ID, Time: metav1.NewTime(next.Time), SizeBytes: next.Summary.Size,
-		})
+		copies = append(copies, volumeCopy(next))
 	}
 	return copies[max(0, len(copies)-Kept):]
 }
@@ -418,6 +451,9 @@ type snapshot struct {
 
 // complete is whether the copy holds every file.
 func (s snapshot) complete() bool { return slices.Contains(s.Tags, completeTag) }
+
+// manual is whether someone asked for the copy.
+func (s snapshot) manual() bool { return slices.Contains(s.Tags, manualTag) }
 
 // snapshots lists everything in the store, oldest first.
 func (r *Runner) snapshots(ctx context.Context) ([]snapshot, error) {

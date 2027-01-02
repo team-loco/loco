@@ -155,7 +155,15 @@ An environment, workspace or organization that holds a volume cannot be deleted,
 
 ## Backups
 
-In a region whose operator has [set up backup storage](../reference/installation.md#volumes), Loco backs up a volume once a day after it gets its first files, from a service, a job or a restored backup, and keeps one backup for each of the last 7 days. The service keeps running. A backup holds the files as they were at one moment, so a database starts from it the way it starts after a power cut. Up to a day of changes is newer than the last backup; use the database's own tools when that is too much to lose. A region without backup storage makes no backups.
+In a region whose operator has [set up backup storage](../reference/installation.md#volumes), Loco backs up a volume once a day after it gets its first files, from a service, a job or a restored backup, and keeps one backup for each of the last 7 days. The service keeps running. A backup holds the files as they were at one moment, so a database starts from it the way it starts after a power cut. Up to a day of changes is newer than the last daily backup; use the database's own tools when that is too much to lose. A region without backup storage makes no backups.
+
+Back up a volume yourself before a risky change, such as a database upgrade:
+
+```sh
+loco volume backup pgdata --env production
+```
+
+The region makes this manual backup as soon as it has room for it; restores and due daily backups go first. While a manual backup waits or is being made, asking again changes nothing. Loco keeps the last 7 manual backups of a volume apart from its daily ones, so neither kind pushes the other out. A manual backup that fails is not tried again, and the daily backups go on as before. Loco refuses a manual backup while the region is offline or the volume is being deleted, and for a volume that has no files yet.
 
 A restore never changes the old volume. It makes a new volume with the files of the chosen backup, in the same environment and region and at least as large as the old one. The new volume is ready once every file is there, and a service attached to it starts then. Look at the files, then attach the new volume to your service in place of the old one.
 
@@ -166,9 +174,9 @@ loco volume backups pgdata --env production
 loco volume create pgdata-restored --from-backup pgdata/3f9a1c2b7d40 --env production
 ```
 
-The new volume needs a name of its own. It has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the dashboard, the volume's page lists the backups, and **Fork a volume from this backup** creates the new volume. In the API, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
+The new volume needs a name of its own. It has the size of the old one; `--size` makes it larger. `loco resource status pgdata-restored` shows when it is ready. Once it exists, declare it in `loco.yaml` like any other volume. In the dashboard, the volume's page lists the backups, and **Fork a volume from this backup** creates the new volume. In the API, `TriggerVolumeBackup` makes a manual backup, `ListVolumeBackups` lists the backups, and `CreateResource` takes the chosen one in `restore_from`.
 
-`loco volume backups` also says when the region makes no backups, when the last one failed and why, and when the region last reported.
+`loco volume backups` shows whether each backup is `daily` or `manual`. It also says when a manual backup waits or a backup is being made, when the region makes no backups, when the last one failed and why, and when the region last reported.
 
 A volume's backups can be restored when its disk or its whole cluster is lost, and while the deleted volume can still be restored. They are deleted together with its files, which Loco keeps until every restore from them has ended.
 

@@ -15,19 +15,20 @@ import (
 func BuildVolumeCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "volume",
-		Short: "Create, resize, delete and restore volumes, and list their backups",
-		Long: `Create, resize, delete and restore volumes, and list their backups. A volume is a disk in one region
+		Short: "Create, resize, back up, delete and restore volumes",
+		Long: `Create, resize, back up, delete and restore volumes. A volume is a disk in one region
 that keeps the files of one service or job across deploys and restarts.
 
 Attach a volume to a service or job in loco.yaml or in the dashboard.
 loco resource status <volume> shows its state, region, size, used space and the service or job it is
 attached to.
 
-loco volume restore brings back a deleted volume. To get older files back, list the backups with
-loco volume backups <volume> and create a new volume from one with loco volume create --from-backup.`,
+loco volume backup backs up a volume now. loco volume restore brings back a deleted volume. To get older
+files back, list the backups with loco volume backups <volume> and create a new volume from one with
+loco volume create --from-backup.`,
 	}
 	cmd.AddCommand(newListCmd(), newCreateCmd(), newResizeCmd(), newDeleteCmd(), newRestoreCmd(),
-		newBackupsCmd())
+		newBackupCmd(), newBackupsCmd())
 	return cmd
 }
 

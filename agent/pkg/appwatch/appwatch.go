@@ -175,6 +175,7 @@ func (w *Watcher) volumeBackups(app *locoControllerV1.Placement) *deploymentv1.V
 	for _, stored := range backups.Copies {
 		report.Backups = append(report.Backups, &deploymentv1.VolumeBackup{
 			Id: stored.ID, CreatedAt: timestamppb.New(stored.Time.Time), SizeBytes: stored.SizeBytes,
+			Manual: stored.Manual,
 		})
 	}
 	if failure := backups.Failure; failure != nil {
@@ -184,6 +185,7 @@ func (w *Watcher) volumeBackups(app *locoControllerV1.Placement) *deploymentv1.V
 	}
 	if running := backups.Running; running != nil && copying(running.Phase) {
 		report.RunningSince = timestamppb.New(running.StartedAt.Time)
+		report.RunningManual = running.RequestedAt != nil
 	}
 	return report
 }
@@ -230,6 +232,9 @@ func (w *Watcher) observe(app *locoControllerV1.Placement) {
 		w.observeMissed(app)
 	}
 	status.VolumeBackups = w.volumeBackups(app)
+	if backups := app.Status.Backups; backups != nil && backups.AnsweredAt != nil {
+		status.VolumeBackupAnsweredAt = timestamppb.New(backups.AnsweredAt.Time)
+	}
 	status.VolumeSizeGib = volumeSizeGiB(app.Status.VolumeSize)
 	if rollout := app.Status.Rollout; rollout != nil {
 		status.DesiredReplicas = rollout.DesiredReplicas

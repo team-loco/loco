@@ -688,6 +688,9 @@ type Querier interface {
 	// Moves the organization's installation on the same account, and the sources that read through it,
 	// to a reinstalled app's ID.
 	ReplaceGitHubInstallation(ctx context.Context, arg ReplaceGitHubInstallationParams) (GithubInstallation, error)
+	// Gives the volume's placement a new revision, so its cluster receives the request. No deployment changes. The caller
+	// holds the volume's lock.
+	RequestVolumeBackup(ctx context.Context, arg RequestVolumeBackupParams) (RequestVolumeBackupRow, error)
 	RequeueWebhookDelivery(ctx context.Context, id uuid.UUID) error
 	ReserveBuildPlacement(ctx context.Context, arg ReserveBuildPlacementParams) error
 	ResetLockTimeout(ctx context.Context) error

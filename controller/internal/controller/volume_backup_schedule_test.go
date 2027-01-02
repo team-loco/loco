@@ -19,8 +19,57 @@ func backedUpVolume(backups locov1alpha1.VolumeBackupStatus) *locov1alpha1.Place
 	app := &locov1alpha1.Placement{}
 	app.UID = types.UID("volume")
 	app.CreationTimestamp = metav1.NewTime(time.Date(2027, time.January, 1, 0, 0, 0, 0, time.UTC))
+	app.Spec.VolumeSpec = &locov1alpha1.VolumeSpec{}
 	app.Status.Backups = &backups
 	return app
+}
+
+func TestARequestedCopyComesBetweenTheDailyOnes(t *testing.T) {
+	now := time.Date(2027, time.January, 10, 12, 0, 0, 0, time.UTC)
+	slot := latestSlot("volume", volumeCopyPeriod, now).Truncate(time.Second)
+	requested := metav1.NewMicroTime(slot.Add(time.Hour))
+	app := backedUpVolume(locov1alpha1.VolumeBackupStatus{
+		Copies: []locov1alpha1.VolumeCopy{{Time: metav1.NewTime(slot.Add(time.Minute))}},
+	})
+	app.Spec.VolumeSpec.BackupRequestedAt = &requested
+	backups := app.Status.Backups
+	if got := nextVolumeCopy(app); !got.Equal(requested.Time) {
+		t.Fatalf("next copy at %s, want the request's time %s", got, requested)
+	}
+	if got := dueRequest(app, now); got == nil || !got.Equal(&requested) {
+		t.Fatalf("the next copy answers %v, want %v", got, requested)
+	}
+	if got := dueRequest(app, slot.Add(volumeCopyPeriod)); got != nil {
+		t.Fatalf("the copy of the next slot answers %v, want the daily one first", got)
+	}
+	backups.Copies = append(backups.Copies, locov1alpha1.VolumeCopy{Time: metav1.NewTime(requested.Time), Manual: true})
+	backups.AnsweredAt = &requested
+	if got, want := nextVolumeCopy(app), slot.Add(volumeCopyPeriod); !got.Equal(want) {
+		t.Fatalf("next copy at %s, want the next slot %s", got, want)
+	}
+	again := metav1.NewMicroTime(requested.Add(time.Microsecond))
+	app.Spec.VolumeSpec.BackupRequestedAt = &again
+	if got := nextVolumeCopy(app); !got.Equal(again.Time) {
+		t.Fatalf("next copy at %s, want the second request's time %s", got, again)
+	}
+}
+
+func TestEveryDailyCopyGoesBeforeARequestedOne(t *testing.T) {
+	reader := placementReader()
+	var admissions copyAdmissions
+	requested, daily := askFor("requested", "", 0), askFor("daily", "", 50)
+	requested.requestedAt = &metav1.MicroTime{Time: requested.due}
+	for _, request := range []copyRequest{requested, daily} {
+		if refusal := mustAdmit(t, &admissions, reader, 0, request); refusal != reasonBackupWaited {
+			t.Fatalf("%s got a place of none: %q", request.key.Name, refusal)
+		}
+	}
+	if refusal := mustAdmit(t, &admissions, reader, 1, requested); refusal != reasonBackupWaited {
+		t.Fatalf("the requested copy went first: %q", refusal)
+	}
+	if refusal := mustAdmit(t, &admissions, reader, 1, daily); refusal != "" {
+		t.Fatalf("the daily copy was refused: %q", refusal)
+	}
 }
 
 func TestNextVolumeCopy(t *testing.T) {

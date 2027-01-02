@@ -121,6 +121,27 @@ func newBackupFixture(
 	return f
 }
 
+// newRequestFixture is a volume whose daily copy was made an hour ago.
+func newRequestFixture(cached client.Client, name string) *backupFixture {
+	GinkgoHelper()
+	f := newBackupFixture(cached, name)
+	f.app.Status.Backups = &locov1alpha1.VolumeBackupStatus{Copies: []locov1alpha1.VolumeCopy{{
+		ID: "daily", Time: metav1.NewTime(volumeCopySlot(f.app, f.clock.Now())), SizeBytes: 1,
+	}}}
+	Expect(k8sClient.Status().Update(ctx, f.app)).To(Succeed())
+	return f
+}
+
+// requestBackup asks for a copy the way the agent delivers it, and returns when.
+func (f *backupFixture) requestBackup() time.Time {
+	GinkgoHelper()
+	f.clock.SetTime(f.clock.Now().Add(time.Second))
+	requested := metav1.NewMicroTime(f.clock.Now().Add(-time.Microsecond))
+	f.app.Spec.VolumeSpec.BackupRequestedAt = &requested
+	Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+	return requested.Time
+}
+
 // newDisklessFixture is a volume that has just been created.
 func newDisklessFixture(
 	cached client.Client, name string, changes ...func(*locov1alpha1.Placement),
@@ -776,6 +797,109 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.phase()).To(BeEmpty())
 	})
 
+	It("makes one manual copy for a request and leaves the daily schedule as it is", func() {
+		f := newRequestFixture(cached, "manual")
+		daily, slot := f.backups().Copies, nextVolumeCopy(f.app)
+		requested := f.requestBackup()
+		f.reach(locov1alpha1.VolumeCopyUpload)
+		started := runningCopy(f.app).StartedAt
+		Expect(jobEnv(f.awaitJob(), volumecopy.EnvManual)).NotTo(BeEmpty())
+		Expect(f.backups().AnsweredAt).To(BeNil())
+		f.finishJob(volumecopy.Result{Copies: append(daily, locov1alpha1.VolumeCopy{
+			ID: testNewestCopy, Time: started, SizeBytes: 2, Manual: true,
+		})})
+		f.reach("")
+		Expect(f.backups().AnsweredAt.Time).To(BeTemporally("==", requested))
+		Expect(f.backups().Copies).To(HaveLen(2))
+		Expect(f.leftovers()).To(BeEmpty())
+
+		// A control plane that came back sends the same request again.
+		f.app.Annotations[locov1alpha1.KeyPlacementRevision] = "99"
+		Expect(k8sClient.Update(ctx, f.app)).To(Succeed())
+		Expect(f.backUp().RequeueAfter).To(Equal(slot.Sub(f.clock.Now())))
+		Expect(f.phase()).To(BeEmpty())
+
+		f.requestBackup()
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+	})
+
+	It("keeps the volume in use while it takes a request", func() {
+		f := newRequestFixture(cached, "manual-status")
+		f.requestBackup()
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+		f.reconcile()
+		Expect(f.app.Status.Rollout.Available).To(BeTrue())
+		Expect(f.app.Status.Rollout.Problem).To(BeNil())
+		Expect(f.app.Status.Rollout.DeployedRevision).To(Equal(f.app.Status.ObservedPlacementRevision))
+	})
+
+	It("makes the daily copy first when both are due, and the manual one after it", func() {
+		f := newRequestFixture(cached, "manual-after-daily")
+		daily := f.backups().Copies
+		f.requestBackup()
+		f.clock.SetTime(nextDailyCopy(f.app).Add(time.Hour))
+		f.reach(locov1alpha1.VolumeCopyUpload)
+		Expect(runningCopy(f.app).RequestedAt).To(BeNil())
+		Expect(jobEnv(f.awaitJob(), volumecopy.EnvManual)).To(BeEmpty())
+		f.finishJob(volumecopy.Result{Copies: append(daily, locov1alpha1.VolumeCopy{
+			ID: testNewestCopy, Time: runningCopy(f.app).StartedAt, SizeBytes: 2,
+		})})
+		f.reach(locov1alpha1.VolumeCopyCleanup)
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+		Expect(runningCopy(f.app).RequestedAt).NotTo(BeNil())
+	})
+
+	It("answers a request with a failure once and leaves the daily schedule as it is", func() {
+		f := newRequestFixture(cached, "manual-refused")
+		slot := nextVolumeCopy(f.app)
+		requested := f.requestBackup()
+		f.reach(locov1alpha1.VolumeCopyUpload)
+		f.finishJob(volumecopy.Result{Failure: volumecopy.FailureFull})
+		f.reach("")
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupFull))
+		Expect(f.backups().AnsweredAt.Time).To(BeTemporally("==", requested))
+		Expect(nextVolumeCopy(f.app)).To(Equal(slot))
+		Expect(f.backUp().RequeueAfter).To(Equal(slot.Sub(f.clock.Now())))
+	})
+
+	It("keeps the retry of a failed daily copy when a requested one fails", func() {
+		f := newBackupFixture(cached, "manual-retry")
+		f.reach(locov1alpha1.VolumeCopyUpload)
+		f.finishJob(volumecopy.Result{Failure: volumecopy.FailureFull})
+		f.reach("")
+		retryAt := f.backups().Failure.RetryAt
+		f.clock.SetTime(f.clock.Now().Add(time.Minute))
+		f.requestBackup()
+		setBackupNode(corev1.ConditionFalse, false)
+		awaitNode(cached, func(node *corev1.Node) bool { return !takesPods(node) })
+		result := f.backUp()
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupServerDown))
+		Expect(f.backups().AnsweredAt).NotTo(BeNil())
+		Expect(f.backups().Failure.RetryAt).To(Equal(retryAt))
+		Expect(result.RequeueAfter).To(Equal(retryAt.Sub(f.clock.Now())))
+	})
+
+	It("keeps a request that waits half a day for a free place", func() {
+		f := newRequestFixture(cached, "manual-waiting")
+		f.config.MaxConcurrent = 0
+		f.requestBackup()
+		f.clock.SetTime(f.clock.Now().Add(volumeOverdue + time.Minute))
+		Expect(f.backUp().RequeueAfter).To(Equal(volumeCopyWait))
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupWaited))
+		Expect(f.backups().AnsweredAt).To(BeNil())
+		f.config.MaxConcurrent = 1
+		f.reach(locov1alpha1.VolumeCopySnapshot)
+		Expect(runningCopy(f.app).RequestedAt).NotTo(BeNil())
+	})
+
+	It("fails a request for a volume without a disk", func() {
+		f := newDisklessFixture(cached, "manual-diskless")
+		f.requestBackup()
+		f.backUp()
+		Expect(f.backups().Failure.Reason).To(Equal(reasonBackupNoDisk))
+		Expect(pendingRequest(f.app)).To(BeNil())
+	})
+
 	It("waits for a running resize", func() {
 		f := newBackupFixture(cached, "growing")
 		slot := nextVolumeCopy(f.app)
@@ -882,7 +1006,7 @@ var _ = Describe("Volume backups", Ordered, func() {
 		Expect(f.leftovers()).NotTo(BeEmpty())
 		f.grow()
 		f.reconcile()
-		f.expectProblem("after the region finishes the disk's daily backup")
+		f.expectProblem("after the region finishes the disk's backup")
 		f.expectReady(true)
 
 		f.reach("")

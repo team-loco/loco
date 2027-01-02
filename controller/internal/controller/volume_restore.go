@@ -187,7 +187,9 @@ func (r *VolumeBackupReconciler) begin(
 	phase locov1alpha1.VolumeCopyPhase,
 ) (string, error) {
 	now := metav1.Time{Time: request.at}
-	running := &locov1alpha1.RunningVolumeCopy{Phase: phase, PhaseAt: now, StartedAt: now, Node: request.node}
+	running := &locov1alpha1.RunningVolumeCopy{
+		Phase: phase, PhaseAt: now, StartedAt: now, Node: request.node, RequestedAt: request.requestedAt,
+	}
 	return r.admissions.admit(ctx, r.Client, r.Config.MaxConcurrent, request, running, func() error {
 		return r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) { backups.Running = running })
 	})

@@ -103,6 +103,7 @@ const AUDIT_TYPES: Record<string, AuditType> = {
 	"resource.keys_revealed": { label: "Revealed a bucket's keys", category: "deploys" },
 	"volume.delete_scheduled": { label: "Deleted a volume", category: "deploys" },
 	"volume.restored": { label: "Restored a volume", category: "deploys" },
+	"volume.backup_triggered": { label: "Backed up a volume now", category: "deploys" },
 	"volume.deleted": { label: "Deleted a volume's disk", category: "deploys" },
 	"job_run.cancel_requested": { label: "Canceled a job run", category: "deploys" },
 	"bucket_object.uploaded": { label: "Uploaded a bucket object", category: "deploys" },

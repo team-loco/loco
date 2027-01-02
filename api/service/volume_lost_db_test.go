@@ -11,8 +11,8 @@ import (
 	locoControllerV1 "github.com/team-loco/loco/k8sapi/v1alpha1"
 )
 
-// sentHadDisk is whether the volume's cluster is told that the volume had a disk.
-func (f *volumeFixture) sentHadDisk(t *testing.T) bool {
+// sentVolume is the volume as its cluster gets it.
+func (f *volumeFixture) sentVolume(t *testing.T) *locoControllerV1.VolumeSpec {
 	t.Helper()
 	sent, err := listSyncPlacements(t.Context(), f.queries, f.clusterID, []uuid.UUID{f.volumePlacement(t).ID})
 	if err != nil {
@@ -25,7 +25,13 @@ func (f *volumeFixture) sentHadDisk(t *testing.T) bool {
 	if err = json.Unmarshal(sent[0].DesiredSpec, &payload); err != nil {
 		t.Fatal(err)
 	}
-	return payload.AppSpec.VolumeSpec.HadDisk
+	return payload.AppSpec.VolumeSpec
+}
+
+// sentHadDisk is whether the volume's cluster is told that the volume had a disk.
+func (f *volumeFixture) sentHadDisk(t *testing.T) bool {
+	t.Helper()
+	return f.sentVolume(t).HadDisk
 }
 
 func TestAClusterIsToldThatAVolumeHadADisk(t *testing.T) {

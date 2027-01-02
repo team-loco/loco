@@ -55,7 +55,7 @@ const (
 	detailVolumeGrowFailed = "the region's storage could not grow the disk to %s" + detailVolumeUnchanged
 	detailVolumeGrowNoRoom = "the node that holds the disk has no room to grow it to %s" + detailVolumeUnchanged
 	detailVolumeGrowNoNode = "the node that holds the disk is gone, so the disk cannot grow to %s" + detailVolumeUnchanged
-	detailVolumeGrowCopied = "the disk grows to %s after the region finishes the disk's daily backup" +
+	detailVolumeGrowCopied = "the disk grows to %s after the region finishes the disk's backup" +
 		detailVolumeUnchanged
 	detailVolumeUnchanged = "; it keeps its current size and its data, and Loco keeps trying"
 )

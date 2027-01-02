@@ -177,7 +177,7 @@ Each volume attaches to the node of its service, so a cloud's limit on attached 
 
 ### Volume backups
 
-`volumes.backups` backs up every volume that has files once a day to an S3 bucket and keeps one backup for each of the last 7 days. Use a bucket outside the cluster, so the backups survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no backups. A new volume can start with one of these backups, and the backups of a volume are deleted with it.
+`volumes.backups` backs up every volume that has files once a day to an S3 bucket and keeps one backup for each of the last 7 days. Whoever may change a volume can also ask for a backup at any time, and Loco keeps the last 7 of those too. Use a bucket outside the cluster, so the backups survive it. Turn on the bucket's versioning, with a rule that removes old versions after some days, to get back objects that were deleted or overwritten. An empty `endpoint`, the default, makes no backups. A new volume can start with one of these backups, and the backups of a volume are deleted with it.
 
 ```yaml
 volumes:
@@ -230,9 +230,9 @@ An Argo CD project that restricts its destinations has to allow `loco-volume-cop
 
 The backup's pod gets the two storage keys and the password of its own volume's backups. `encryptionKey` stays in the release's namespace.
 
-`volumes.backups.maxConcurrent` limits the backups that run at once, and a node runs one at a time. Restores and the deletion of a volume's backups take places too. A restore goes before every daily backup, and after that the backup that is due longest goes first. A backup that has waited 12 hours says so on its volume and keeps its turn. An upload has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most.
+`volumes.backups.maxConcurrent` limits the backups that run at once, and a node runs one at a time. Restores and the deletion of a volume's backups take places too. A restore goes before every daily backup, and a daily backup before every one that someone asked for. Among backups of one kind, the one that is due longest goes first. A backup that has waited 12 hours says so on its volume and keeps its turn. An upload has a time limit of one hour plus the time its disk's size takes at 10 MiB a second, 12 hours at most.
 
-A failed backup is tried again after an hour. One that reached its time limit, or whose snapshot or temporary disk failed, waits for the volume's next daily time.
+A failed daily backup is tried again after an hour. One that reached its time limit, or whose snapshot or temporary disk failed, waits for the volume's next daily time. A failed backup that someone asked for is not tried again.
 
 Once the volume lists the new backup and the temporary disk is gone, a second Job removes the older backups that Loco does not keep. It has an hour, and its failure changes nothing for the volume.
 
@@ -265,7 +265,7 @@ Loco cannot delete backups in these cases. Delete everything under `<environment
 - The volume was deleted while `endpoint` was empty. Turning backups off also lets go of the volumes that wait for the deletion of their backups.
 - The volume was set up again in a rebuilt cluster, and was deleted there within a day.
 
-Loco does not limit the backups of one organization. One with many volumes can hold all places for a while, and the other volumes wait for their turn.
+A volume has at most one requested backup that waits or runs. Loco does not limit the backups of one organization. One with many volumes can hold all places for a while, and the other volumes wait for their turn.
 
 restic keeps its list of the stored files on the node, up to 5 GiB. The node stops a backup that needs more, and its volume says "the backup stopped before it was finished".
 

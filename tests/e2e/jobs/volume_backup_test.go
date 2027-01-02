@@ -41,7 +41,7 @@ var (
 )
 
 // TestAVolumeIsCopiedToBackupStorage checks the copies of a volume a pod is writing to, what the volume says
-// when the store refuses its keys, and that nothing of a copy stays on the cluster.
+// when the store refuses its keys, a copy someone asks for, and that nothing of a copy stays on the cluster.
 func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	w := p.NewTenant(t)
 	created, err := p.User.Resource.CreateResource(t.Context(), &resourcev1.CreateResourceRequest{
@@ -100,9 +100,16 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	v.makeDue(t)
 	second := v.awaitCopy(t)
 	v.awaitCleanup(t)
-	// The second copy of a day takes the place of the first.
+	// The second daily copy of a day takes the place of the first.
 	if stored := v.expectFiles(t, second.ID, "second"); stored != second.ID {
 		t.Errorf("the store holds the copies %q, want only %s", stored, second.ID)
+	}
+	v.exec(t, "echo third > /data/rows")
+	manual := v.backUpNow(t)
+	v.awaitCleanup(t)
+	stored := v.expectFiles(t, manual, "third")
+	if !strings.Contains(stored, second.ID) || !strings.Contains(stored, manual) {
+		t.Errorf("the store holds the copies %q, want the daily %s and the manual %s", stored, second.ID, manual)
 	}
 	secrets := p.MustKubectl(t, "-n", w.Namespace, "get", "secrets", "-o", "yaml")
 	if strings.Contains(secrets, platform.BackupSecret) {
@@ -112,6 +119,34 @@ func TestAVolumeIsCopiedToBackupStorage(t *testing.T) {
 	if left := v.storedCopies(t); left != "" {
 		t.Errorf("the store still holds the deleted volume's copies %q", left)
 	}
+}
+
+// backUpNow asks the API for a backup, waits until the API lists it beside the daily one, and returns its ID.
+func (v *backedUpVolume) backUpNow(t *testing.T) string {
+	t.Helper()
+	request := &resourcev1.TriggerVolumeBackupRequest{ResourceId: v.id, EnvironmentId: v.w.EnvironmentID}
+	if _, err := p.User.Resource.TriggerVolumeBackup(t.Context(), request); err != nil {
+		t.Fatalf("ask for a backup: %v", err)
+	}
+	var made string
+	platform.Eventually(t, volumeCopyTimeout, "the manual backup", func(ctx context.Context) error {
+		listed, err := p.User.Resource.ListVolumeBackups(ctx, &resourcev1.ListVolumeBackupsRequest{
+			ResourceId: v.id, EnvironmentId: v.w.EnvironmentID,
+		})
+		if err != nil {
+			return err
+		}
+		backups := listed.GetBackups().GetBackups()
+		if len(backups) != 2 || listed.GetRequestedAt() != nil {
+			return fmt.Errorf("%w: %v", errNoCopy, listed)
+		}
+		if backups[0].GetManual() || !backups[1].GetManual() {
+			t.Fatalf("backups = %v, want a daily one and then a manual one", backups)
+		}
+		made = backups[1].GetId()
+		return nil
+	})
+	return made
 }
 
 // expectFiles restores a copy, compares it with the volume and returns the IDs of the copies in the store.

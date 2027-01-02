@@ -88,10 +88,12 @@ func TestStatusReportsAVolumesBackups(t *testing.T) {
 	volume.Status.Backups = &locoControllerV1.VolumeBackupStatus{
 		Copies: []locoControllerV1.VolumeCopy{
 			{ID: "older", Time: at, SizeBytes: 1},
-			{ID: "newer", Time: at, SizeBytes: 2},
+			{ID: "newer", Time: at, SizeBytes: 2, Manual: true},
 		},
 		Failure: &locoControllerV1.VolumeBackupFailure{Time: at, Reason: "full"},
-		Running: &locoControllerV1.RunningVolumeCopy{Phase: locoControllerV1.VolumeCopyUpload, StartedAt: at},
+		Running: &locoControllerV1.RunningVolumeCopy{
+			Phase: locoControllerV1.VolumeCopyUpload, StartedAt: at, RequestedAt: &metav1.MicroTime{Time: at.Time},
+		},
 	}
 	var got []*agentv1.PlacementStatus
 	w.Attach(func(status *agentv1.PlacementStatus) { got = append(got, status) })
@@ -99,17 +101,25 @@ func TestStatusReportsAVolumesBackups(t *testing.T) {
 	when := timestamppb.New(at.Time)
 	want := &deploymentv1.VolumeBackups{
 		Backups: []*deploymentv1.VolumeBackup{
-			{Id: "older", CreatedAt: when, SizeBytes: 1}, {Id: "newer", CreatedAt: when, SizeBytes: 2},
+			{Id: "older", CreatedAt: when, SizeBytes: 1}, {Id: "newer", CreatedAt: when, SizeBytes: 2, Manual: true},
 		},
 		Failure:      &deploymentv1.VolumeBackupFailure{FailedAt: when, Reason: "full"},
-		RunningSince: when,
+		RunningSince: when, RunningManual: true,
 	}
 	if len(got) != 1 || !proto.Equal(got[0].GetVolumeBackups(), want) {
 		t.Fatalf("statuses = %v, want the backups %v", got, want)
 	}
+	if answered := got[0].GetVolumeBackupAnsweredAt(); answered != nil {
+		t.Fatalf("answered = %v while the backup is being made", answered)
+	}
+	answeredAt := metav1.NewMicroTime(at.Add(time.Microsecond))
+	volume.Status.Backups.AnsweredAt = &answeredAt
 	volume.Status.Backups.Running.Phase = locoControllerV1.VolumeCopyPrune
 	w.observe(volume)
-	if len(got) != 2 || got[1].GetVolumeBackups().GetRunningSince() != nil {
+	if len(got) != 2 || !got[1].GetVolumeBackupAnsweredAt().AsTime().Equal(answeredAt.Time) {
+		t.Fatalf("statuses = %v, want the answered request %s", got, answeredAt)
+	}
+	if got[1].GetVolumeBackups().GetRunningSince() != nil {
 		t.Fatalf("statuses = %v, want no running copy once it is in the list", got)
 	}
 }

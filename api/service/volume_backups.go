@@ -5,12 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"connectrpc.com/connect/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/protobuf/encoding/protojson"
 
+	"github.com/team-loco/loco/api/audit"
 	"github.com/team-loco/loco/api/authz/actions"
 	genDb "github.com/team-loco/loco/api/gen/db"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
@@ -35,7 +37,15 @@ var (
 		connect.CodeFailedPrecondition,
 		"a backup of this volume is still being restored; wait until it is, or delete the new volume for good first",
 	)
-	errRestoreOff = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the region has no backup storage to restore from")
+	errBackupsOff    = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the volume's region makes no backups")
+	errBackupOffline = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition, "the volume's region is offline; ask for the backup once it is back",
+	)
+	errBackupNoDisk = rpcerr.NewCoded(connect.CodeFailedPrecondition, "the volume has no disk to back up")
+	errRestoreOff   = rpcerr.NewCoded(
+		connect.CodeFailedPrecondition,
+		"the region has no backup storage to restore from",
+	)
 )
 
 // ListVolumeBackups returns the backups of a volume as its region last reported them.
@@ -70,7 +80,59 @@ func (s *ResourceServer) ListVolumeBackups(
 	}
 	return &resourcev1.ListVolumeBackupsResponse{
 		Enabled: row.Enabled, Backups: backups, RegionReportedAt: optionalTimestamp(reportedAt),
+		RequestedAt: optionalTimestamp(row.RequestedAt),
 	}, nil
+}
+
+// TriggerVolumeBackup asks the volume's region for one backup, unless one that someone asked for is pending.
+func (s *ResourceServer) TriggerVolumeBackup(
+	ctx context.Context,
+	req *resourcev1.TriggerVolumeBackupRequest,
+) (*resourcev1.TriggerVolumeBackupResponse, error) {
+	target, err := s.volumeTarget(ctx, req.GetResourceId(), req.GetEnvironmentId(), actions.TriggerVolumeBackup)
+	if err != nil {
+		return nil, err
+	}
+	var requestedAt *time.Time
+	err = s.changeVolume(ctx, target, func(_ pgx.Tx, qtx *genDb.Queries, volume lockedVolume) error {
+		if activeErr := checkOrganizationActive(ctx, qtx, target.resource.ID); activeErr != nil {
+			return activeErr
+		}
+		state, stateErr := qtx.GetVolumeBackups(ctx, genDb.GetVolumeBackupsParams{
+			VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
+		})
+		if stateErr != nil {
+			return fmt.Errorf("get volume backups: %w", stateErr)
+		}
+		switch {
+		case volume.VolumeDeleteAfter != nil:
+			return errVolumeDeleting.Detail("%s", volume.Slug)
+		case !volume.ClusterAvailable:
+			return errBackupOffline.Detail("%s", volume.Region)
+		case !state.Enabled:
+			return errBackupsOff.Detail("%s", volume.Region)
+		case volume.VolumeSizeGib == nil || *volume.VolumeSizeGib == 0:
+			return errBackupNoDisk.Detail("%s", volume.Slug)
+		case state.RequestedAt != nil:
+			requestedAt = state.RequestedAt
+			return nil
+		}
+		requested, requestErr := qtx.RequestVolumeBackup(ctx, genDb.RequestVolumeBackupParams{
+			VolumeID: target.resource.ID, EnvironmentID: target.env.ID,
+		})
+		if requestErr != nil {
+			return fmt.Errorf("request volume backup: %w", requestErr)
+		}
+		requestedAt = &requested.RequestedAt
+		if notifyErr := notifyCluster(ctx, qtx, requested.ClusterID); notifyErr != nil {
+			return notifyErr
+		}
+		return audit.Record(ctx, qtx, target.action(audit.VolumeBackupTriggered, nil))
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &resourcev1.TriggerVolumeBackupResponse{RequestedAt: optionalTimestamp(requestedAt)}, nil
 }
 
 // decodeVolumeBackups returns nil for a volume whose region has never reported.

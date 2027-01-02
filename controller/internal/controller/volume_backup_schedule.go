@@ -3,9 +3,11 @@ package controller
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -34,9 +36,22 @@ func nextVolumeCopy(app *locov1alpha1.Placement) time.Time {
 		}
 		return app.CreationTimestamp.Time
 	}
+	due := nextDailyCopy(app)
+	if request := pendingRequest(app); request != nil && request.Time.Before(due) {
+		return request.Time
+	}
+	return due
+}
+
+// nextDailyCopy is when the volume's next daily copy is due, which no other copy changes.
+func nextDailyCopy(app *locov1alpha1.Placement) time.Time {
+	backups := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{})
 	last := app.CreationTimestamp.Time
-	if count := len(backups.Copies); count > 0 {
-		last = backups.Copies[count-1].Time.Time
+	for _, stored := range slices.Backward(backups.Copies) {
+		if !stored.Manual {
+			last = stored.Time.Time
+			break
+		}
 	}
 	// The last copy's time has lost its fraction of a second.
 	due := volumeCopySlot(app, last.Add(time.Second)).Add(volumeCopyPeriod)
@@ -44,6 +59,25 @@ func nextVolumeCopy(app *locov1alpha1.Placement) time.Time {
 		return backups.Failure.RetryAt.Time
 	}
 	return due
+}
+
+// pendingRequest is when someone asked for a copy that is neither made nor failed yet, nil without one.
+func pendingRequest(app *locov1alpha1.Placement) *metav1.MicroTime {
+	request := app.Spec.VolumeSpec.BackupRequestedAt
+	answered := ptr.Deref(app.Status.Backups, locov1alpha1.VolumeBackupStatus{}).AnsweredAt
+	if request == nil || (answered != nil && !request.After(answered.Time)) {
+		return nil
+	}
+	return request
+}
+
+// dueRequest is the pending request that the volume's next copy answers, nil while a daily copy or a restore goes
+// first.
+func dueRequest(app *locov1alpha1.Placement, now time.Time) *metav1.MicroTime {
+	if app.Restoring() || !nextDailyCopy(app).After(now) {
+		return nil
+	}
+	return pendingRequest(app)
 }
 
 // volumeCopySlot is the volume's last daily slot, in whole seconds like the times of copies.
@@ -98,11 +132,16 @@ type copyRequest struct {
 	at  time.Time
 	// restores is whether someone waits for the files, which goes before every daily copy.
 	restores bool
+	// requestedAt is the request that the copy answers, which every other copy goes before.
+	requestedAt *metav1.MicroTime
 }
 
 func (c copyRequest) before(other copyRequest) bool {
 	if c.restores != other.restores {
 		return c.restores
+	}
+	if daily, otherDaily := c.requestedAt == nil, other.requestedAt == nil; daily != otherDaily {
+		return daily
 	}
 	return c.due.Before(other.due)
 }
@@ -110,6 +149,7 @@ func (c copyRequest) before(other copyRequest) bool {
 func requestCopy(app *locov1alpha1.Placement, node string, now time.Time) copyRequest {
 	return copyRequest{
 		key: client.ObjectKeyFromObject(app), node: node, due: nextVolumeCopy(app), at: now, restores: app.Restoring(),
+		requestedAt: dueRequest(app, now),
 	}
 }
 

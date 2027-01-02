@@ -86,6 +86,7 @@ const (
 	reasonBackupRefused     = "the region's backup storage refused the backup; the region's operator must fix it"
 	reasonBackupFull        = "the region's backup storage is full"
 	reasonBackupUnreadable  = "some files on the disk could not be read"
+	reasonBackupNoDisk      = "the volume has no disk to back up"
 )
 
 // copyFailureReasons are the words for the volume's owner; they name nothing of the region's storage.
@@ -146,9 +147,9 @@ func ParseVolumeBackupConfig(raw string) (VolumeBackupConfig, error) {
 // Enabled is whether the region makes copies.
 func (c *VolumeBackupConfig) Enabled() bool { return c.Endpoint != "" }
 
-// VolumeBackupReconciler copies each volume to the region's backup storage once a day, fills new volumes from these
-// copies, and deletes the copies of deleted volumes. The phase in the
-// Placement's status is the only record of a running copy, so any controller can carry it on.
+// VolumeBackupReconciler copies each volume to the region's backup storage once a day and on request, fills new volumes
+// from these copies, and deletes the copies of deleted volumes. The phase in the Placement's status is the only record
+// of a running copy, so any controller can carry it on.
 type VolumeBackupReconciler struct {
 	client.Client
 	APIReader     client.Reader
@@ -321,6 +322,9 @@ func (r *VolumeBackupReconciler) start(ctx context.Context, app *locov1alpha1.Pl
 			if err = r.hold(ctx, app); err != nil {
 				return ctrl.Result{}, err
 			}
+		}
+		if request := pendingRequest(app); request != nil {
+			return r.failRequest(ctx, app, request, reasonBackupNoDisk, "the claim has no disk")
 		}
 		next := latestSlot(app.UID, volumeCopyPeriod, now).Add(volumeCopyPeriod)
 		return ctrl.Result{RequeueAfter: next.Sub(now)}, nil
@@ -524,6 +528,9 @@ func (r *VolumeBackupReconciler) upload(ctx context.Context, app *locov1alpha1.P
 	}
 	err = r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		backups.Copies, backups.Failure, backups.Running.Remove = run.result.Copies, nil, run.result.Remove
+		if running.RequestedAt != nil {
+			backups.AnsweredAt = running.RequestedAt
+		}
 		backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyCleanup, metav1.Time{
 			Time: r.Clock.Now(),
 		}
@@ -579,13 +586,52 @@ func (r *VolumeBackupReconciler) fail(
 	app *locov1alpha1.Placement,
 	reason, detail string,
 ) (ctrl.Result, error) {
+	now := r.Clock.Now()
+	request := dueRequest(app, now)
+	if running := runningCopy(app); running != nil {
+		request = running.RequestedAt
+	}
+	if request != nil {
+		return r.failRequest(ctx, app, request, reason, detail)
+	}
+	return r.recordFailure(ctx, app, reason, detail, retryVolumeCopy(app, reason, now), nil)
+}
+
+// failRequest is fail for a copy that someone asked for. It leaves the time of the next daily copy as it is.
+func (r *VolumeBackupReconciler) failRequest(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	request *metav1.MicroTime,
+	reason, detail string,
+) (ctrl.Result, error) {
+	retryAt := backupFailure(app).RetryAt.Time
+	if retryAt.IsZero() {
+		retryAt = r.Clock.Now()
+	}
+	if waitsForPlace(reason) {
+		// It keeps its turn.
+		request = nil
+	}
+	return r.recordFailure(ctx, app, reason, detail, retryAt, request)
+}
+
+// recordFailure writes the failure and the request it answers, nil for none.
+func (r *VolumeBackupReconciler) recordFailure(
+	ctx context.Context,
+	app *locov1alpha1.Placement,
+	reason, detail string,
+	retryAt time.Time,
+	answered *metav1.MicroTime,
+) (ctrl.Result, error) {
 	slog.ErrorContext(ctx, "a volume's backup failed", "resource", app.Spec.ResourceID, "environment",
 		app.Spec.EnvironmentID, "reason", reason, "detail", detail)
 	now := r.Clock.Now()
-	retryAt := retryVolumeCopy(app, reason, now)
 	err := r.record(ctx, app, func(backups *locov1alpha1.VolumeBackupStatus) {
 		backups.Failure = &locov1alpha1.VolumeBackupFailure{
 			Time: metav1.Time{Time: now}, Reason: reason, RetryAt: metav1.Time{Time: retryAt},
+		}
+		if answered != nil {
+			backups.AnsweredAt = answered
 		}
 		if backups.Running != nil {
 			backups.Running.Phase, backups.Running.PhaseAt = locov1alpha1.VolumeCopyCleanup, metav1.Time{Time: now}
@@ -595,7 +641,7 @@ func (r *VolumeBackupReconciler) fail(
 		return ctrl.Result{}, err
 	}
 	if runningCopy(app) == nil {
-		return ctrl.Result{RequeueAfter: max(volumeCopyWait, retryAt.Sub(now))}, nil
+		return ctrl.Result{RequeueAfter: max(volumeCopyWait, nextVolumeCopy(app).Sub(now))}, nil
 	}
 	return ctrl.Result{RequeueAfter: volumeCopyStep}, nil
 }
