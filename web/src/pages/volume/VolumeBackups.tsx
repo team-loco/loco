@@ -113,11 +113,11 @@ function BackupSample({
 
 	/** Picks a backup from the core, and scrolls its row into the list. */
 	const pickInCore = (index: number) => {
-		const id = oldestFirst[index]!.id;
-		setPickedId(id);
+		const at = backups.length - 1 - index;
+		setPickedId(backups[at]!.id);
 		const list = listRef.current;
 		if (list === null) return;
-		const top = (backups.length - 1 - index) * ROW_PX;
+		const top = at * ROW_PX;
 		list.scrollTop = Math.max(top + ROW_PX - listHeight, Math.min(top, list.scrollTop));
 	};
 
