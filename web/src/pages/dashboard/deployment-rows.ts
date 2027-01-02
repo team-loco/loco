@@ -69,11 +69,15 @@ export function barHeight({ counts }: ActivityBar, state: DeploymentState): numb
 	return total === 0 ? 0 : (counts.get(state) ?? 0) / Math.sqrt(total);
 }
 
-export function activityBars(buckets: readonly DeploymentBucket[], startMs: number): ActivityBar[] {
+/** The charted half hours, counting the deployments a filter lists. */
+export function activityBars(buckets: readonly DeploymentBucket[], startMs: number, filter: string): ActivityBar[] {
+	const statuses = filterStatuses(filter);
 	const byIndex = new Map(buckets.map((bucket) => [bucket.index, bucket]));
 	return Array.from({ length: ACTIVITY_BARS }, (_, index) => ({
 		startMs: startMs + index * HALF_HOUR_MS,
-		counts: deploymentCounts(byIndex.get(index)?.statusCounts ?? []),
+		counts: deploymentCounts(
+			(byIndex.get(index)?.statusCounts ?? []).filter((c) => statuses.length === 0 || statuses.includes(c.status)),
+		),
 	}));
 }
 

@@ -276,7 +276,7 @@ export function RecentDeployments({
 			refetchInterval: pollMs,
 		},
 	);
-	const bars = activityBars(charted.data?.buckets ?? [], day.startMs);
+	const bars = activityBars(charted.data?.buckets ?? [], day.startMs, filter);
 	const picks = charted.data?.buckets.filter(
 		(b) => selected === null || b.index === (selected - day.startMs) / HALF_HOUR_MS,
 	);
@@ -366,7 +366,14 @@ export function RecentDeployments({
 				/>
 			) : (
 				<>
-					{charted.data !== undefined && <DeploymentActivity bars={bars} selected={selected} onSelect={setPicked} />}
+					{charted.data !== undefined && (
+						<DeploymentActivity
+							bars={bars}
+							filtered={filter !== ALL_DEPLOYMENTS}
+							selected={selected}
+							onSelect={setPicked}
+						/>
+					)}
 					{selected !== null && (
 						<div className="px-3 pt-2">
 							<Button
