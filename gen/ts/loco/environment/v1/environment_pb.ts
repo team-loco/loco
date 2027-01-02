@@ -210,8 +210,9 @@ export type CreateEnvironmentRequest = Message<"loco.environment.v1.CreateEnviro
 
   /**
    * An environment of the workspace to copy from: every service and job with settings there gets
-   * them in the new environment, as AddResource copies them, in the same transaction. Buckets and
-   * volumes are not copied, and a service or job comes without its volume.
+   * them in the new environment, as AddResource copies them, in the same transaction. Each one that
+   * uses a volume gets its own, empty volume of the same region and size; without room for all of
+   * them the request fails and creates nothing. Buckets are not copied.
    *
    * @generated from field: optional string source_environment_id = 6;
    */
@@ -250,8 +251,9 @@ export type CreateEnvironmentRequestJson = {
 
   /**
    * An environment of the workspace to copy from: every service and job with settings there gets
-   * them in the new environment, as AddResource copies them, in the same transaction. Buckets and
-   * volumes are not copied, and a service or job comes without its volume.
+   * them in the new environment, as AddResource copies them, in the same transaction. Each one that
+   * uses a volume gets its own, empty volume of the same region and size; without room for all of
+   * them the request fails and creates nothing. Buckets are not copied.
    *
    * @generated from field: optional string source_environment_id = 6;
    */

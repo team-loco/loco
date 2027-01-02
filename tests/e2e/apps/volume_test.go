@@ -14,6 +14,7 @@ import (
 
 	adminv1 "github.com/team-loco/loco/gen/go/loco/admin/v1"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
+	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 	"github.com/team-loco/loco/internal/locofile"
 	loco "github.com/team-loco/loco/k8sapi/v1alpha1"
@@ -254,6 +255,50 @@ func TestAVolumeAboveAFolderTheImageKeepsIsRefused(t *testing.T) {
 	a.saveRun(t, nil)
 	a.waitFree(t)
 	a.w.DeleteVolume(t, a.volumeID, volume)
+}
+
+// TestACopiedEnvironmentGetsAnEmptyVolume copies an environment whose service has a file on its volume: the service
+// starts in the copy with an empty volume at the same folder, and the file stays where it was.
+func TestACopiedEnvironmentGetsAnEmptyVolume(t *testing.T) {
+	t.Parallel()
+	const volume, file = "copied-files", volumeFolder + "/kept"
+	a := newVolumeApp(t, "copied-volume-app", volume, p.PublicImage)
+	a.saveRun(t, &deploymentv1.VolumeMount{VolumeId: a.volumeID, Path: volumeFolder, User: new(int64(101))})
+	a.deploy(t)
+	a.exec(t, "cp", "/etc/hostname", file)
+	written := a.exec(t, "cat", file)
+
+	created, err := p.User.Environment.CreateEnvironment(t.Context(), &environmentv1.CreateEnvironmentRequest{
+		WorkspaceId: a.w.ID, Name: "copy", SourceEnvironmentId: &a.w.EnvironmentID,
+	})
+	if err != nil {
+		t.Fatalf("copy the environment: %v", err)
+	}
+	w := *a.w
+	w.EnvironmentID = created.GetEnvironmentId()
+	w.Namespace = p.EnvironmentNamespace(w.EnvironmentID)
+	copied := *a
+	copied.w = &w
+	copied.deploy(t)
+	if mounts := copied.exec(t, "grep", "-c", " "+volumeFolder+" ", "/proc/mounts"); mounts != "1" {
+		t.Errorf("%s is mounted %s times in the copy, want its volume there", volumeFolder, mounts)
+	}
+	if files := copied.exec(t, "find", volumeFolder, "-type", "f"); files != "" {
+		t.Errorf("the volume of the copy holds %q, want it empty", files)
+	}
+	copied.exec(t, "touch", volumeFolder+"/copy")
+	if files := a.exec(t, "find", volumeFolder, "-type", "f"); files != file {
+		t.Errorf("the volume of the source holds %q, want only %s", files, file)
+	}
+	if kept := a.exec(t, "cat", file); kept != written {
+		t.Errorf("%s in the source = %q, want %q", file, kept, written)
+	}
+
+	deleteService(t, a.serviceID)
+	for _, app := range []*volumeApp{a, &copied} {
+		app.waitFree(t)
+		app.w.DeleteVolume(t, app.volumeID, volume)
+	}
 }
 
 // diskFull is what a service with a volume says when its process fails on a full disk.

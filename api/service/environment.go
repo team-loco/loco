@@ -69,7 +69,7 @@ type EnvironmentServer struct {
 }
 
 // NewEnvironmentServer creates a new EnvironmentServer instance; provider wraps the data keys of
-// the secrets a copy between environments re-encrypts, and placer creates the volume of an added service.
+// the secrets a copy between environments re-encrypts, and placer creates the volumes of the copied services and jobs.
 func NewEnvironmentServer(
 	db *pgxpool.Pool,
 	queries genDb.Querier,
@@ -123,6 +123,9 @@ func (s *EnvironmentServer) CreateEnvironment(
 	defer c.secrets.zero()
 	var env genDb.Environment
 	err = withTx(ctx, s.db, func(qtx *genDb.Queries) error {
+		if lockErr := lockOrganization(ctx, qtx, workspaceID); lockErr != nil {
+			return lockErr
+		}
 		if limitErr := checkWorkspaceLimit(
 			ctx, qtx, s.counts, limits.EnvironmentsPerWorkspace, workspaceID, qtx.CountWorkspaceEnvironments,
 		); limitErr != nil {
@@ -155,8 +158,12 @@ func (s *EnvironmentServer) CreateEnvironment(
 			}
 			c.target = env
 			data[events.FieldFrom] = c.source.ID
-			if _, copyErr := copySettings(ctx, qtx, s.counts, c, env.Revision); copyErr != nil {
+			copied, copyErr := copySettings(ctx, qtx, s.counts, c, env.Revision)
+			if copyErr != nil {
 				return copyErr
+			}
+			if volumeErr := s.addVolumes(ctx, qtx, copied, c); volumeErr != nil {
+				return volumeErr
 			}
 		}
 		return audit.Record(ctx, qtx, audit.Action{

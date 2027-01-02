@@ -293,8 +293,9 @@ type CreateEnvironmentRequest struct {
 	// A DNS label, unique in the workspace, that never changes. If omitted, it is derived from name.
 	Slug *string `protobuf:"bytes,5,opt,name=slug,proto3,oneof" json:"slug,omitempty"`
 	// An environment of the workspace to copy from: every service and job with settings there gets
-	// them in the new environment, as AddResource copies them, in the same transaction. Buckets and
-	// volumes are not copied, and a service or job comes without its volume.
+	// them in the new environment, as AddResource copies them, in the same transaction. Each one that
+	// uses a volume gets its own, empty volume of the same region and size; without room for all of
+	// them the request fails and creates nothing. Buckets are not copied.
 	SourceEnvironmentId *string `protobuf:"bytes,6,opt,name=source_environment_id,json=sourceEnvironmentId,proto3,oneof" json:"source_environment_id,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache

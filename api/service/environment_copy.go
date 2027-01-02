@@ -120,7 +120,7 @@ func (s *EnvironmentServer) AddResource(
 			}
 			return fmt.Errorf("copy of resource %s copied nothing", resource.ID)
 		}
-		if volumeErr := s.addVolume(ctx, qtx, resource.ID, c); volumeErr != nil {
+		if volumeErr := s.addVolumes(ctx, qtx, copied, c); volumeErr != nil {
 			return volumeErr
 		}
 		return audit.Record(ctx, qtx, audit.Action{
@@ -138,20 +138,58 @@ func (s *EnvironmentServer) AddResource(
 	return &environmentv1.AddResourceResponse{}, nil
 }
 
+// addVolumes gives each copied service and job that uses a volume in the source its own in the target. The caller
+// holds the locks of the organization and the workspace's environments.
+func (s *EnvironmentServer) addVolumes(
+	ctx context.Context, qtx *genDb.Queries, copied []uuid.UUID, c settingsCopy,
+) error {
+	mounts, err := qtx.ListMountedVolumes(ctx, copied)
+	if err != nil {
+		return fmt.Errorf("list mounted volumes: %w", err)
+	}
+	mounts = slices.DeleteFunc(mounts, func(mount genDb.ListMountedVolumesRow) bool {
+		return mount.EnvironmentID != c.source.ID
+	})
+	if len(mounts) == 0 {
+		return nil
+	}
+	volumeIDs := make([]uuid.UUID, 0, len(mounts))
+	for _, mount := range mounts {
+		volumeIDs = append(volumeIDs, mount.VolumeID)
+	}
+	if _, err = lockResources(ctx, qtx, volumeIDs); err != nil {
+		return err
+	}
+	stored, err := qtx.ListEnvironmentVolumes(ctx, genDb.ListEnvironmentVolumesParams{
+		EnvironmentID: c.source.ID, SilentAfterSeconds: s.placer.clusterSilentAfter.Seconds(),
+	})
+	if err != nil {
+		return fmt.Errorf("list volumes: %w", err)
+	}
+	var regions []string
+	for _, volume := range stored {
+		if slices.Contains(volumeIDs, volume.ID) {
+			regions = append(regions, volume.Region)
+		}
+	}
+	if err = s.placer.lockVolumeRooms(ctx, qtx, regions); err != nil {
+		return err
+	}
+	for _, mount := range mounts {
+		if err = s.addVolume(ctx, qtx, mount.ResourceID, mount.VolumeID, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // addVolume gives the copied service or job the volume it has in the source, as the target has it or new and
-// empty. The caller holds the locks of the workspace's environments.
+// empty. The caller holds the volume's lock.
 func (s *EnvironmentServer) addVolume(
-	ctx context.Context, qtx *genDb.Queries, resourceID uuid.UUID, c settingsCopy,
+	ctx context.Context, qtx *genDb.Queries, resourceID, volumeID uuid.UUID, c settingsCopy,
 ) error {
 	source, err := storedRun(ctx, qtx, resourceID, c.source.ID)
-	if err != nil || source.GetVolume() == nil {
-		return err
-	}
-	volumeID, err := parseID("volume_id", source.GetVolume().GetVolumeId())
 	if err != nil {
-		return err
-	}
-	if err = lockResource(ctx, qtx, volumeID); err != nil {
 		return err
 	}
 	volume, err := lockVolume(ctx, qtx, volumeID, c.target.ID, s.placer.clusterSilentAfter)

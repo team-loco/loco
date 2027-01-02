@@ -5,13 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/google/uuid"
-
 	genDb "github.com/team-loco/loco/api/gen/db"
-	"github.com/team-loco/loco/api/limits"
 	"github.com/team-loco/loco/api/pkg/converter"
 	deploymentv1 "github.com/team-loco/loco/gen/go/loco/deployment/v1"
-	environmentv1 "github.com/team-loco/loco/gen/go/loco/environment/v1"
 	resourcev1 "github.com/team-loco/loco/gen/go/loco/resource/v1"
 )
 
@@ -63,28 +59,6 @@ func TestAnEnvironmentHoldingAVolumeNamesIt(t *testing.T) {
 	wantCode(t, err, errVolumesHeld.Code())
 	if want := testVolumeSlug + " in "; !strings.Contains(err.Error(), want) {
 		t.Errorf("refusal = %q, want it to name %q", err, testVolumeSlug)
-	}
-}
-
-func TestACopiedEnvironmentLeavesVolumesOut(t *testing.T) {
-	t.Parallel()
-	f := newVolumeFixture(t)
-	f.attach(t)
-	server := NewEnvironmentServer(f.pool, f.queries, f.provider, limits.Defaults(), nil, nil)
-	created, err := server.CreateEnvironment(f.tenant.owner(t), &environmentv1.CreateEnvironmentRequest{
-		WorkspaceId: f.workspaceID(t).String(), Name: copyEnvironment, SourceEnvironmentId: new(f.envID.String()),
-	})
-	if err != nil {
-		t.Fatalf("copy the environment: %v", err)
-	}
-	environmentID := uuid.MustParse(created.GetEnvironmentId())
-	run := storedRunOf(t, f.deployFixture, f.resourceID, environmentID)
-	if run.GetBuild() == nil || run.GetVolume() != nil {
-		t.Errorf("copied run settings = %v, want the image without the volume", run)
-	}
-	volume, err := attachedVolume(t.Context(), f.queries, f.resourceID, environmentID)
-	if err != nil || volume != nil {
-		t.Errorf("volume in the copy = %v, %v, want none", volume, err)
 	}
 }
 
