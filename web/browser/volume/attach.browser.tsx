@@ -212,7 +212,6 @@ test("a new volume's save stays busy from the create to the attach", async () =>
 	});
 	await renderSettings(fixture, "compute");
 	await button("Add volume").click();
-	await button("New volume").click();
 	await page.getByRole("button", { name: `Store in ${VOLUME_REGION}` }).click();
 	await field("Size").fill("5");
 	await field("Folder").fill("/data");
