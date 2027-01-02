@@ -1761,7 +1761,9 @@ type StorageProblem struct {
 	Name          string       `json:"name"`
 	Kind          ResourceType `json:"kind"`
 	OrgID         uuid.UUID    `json:"orgId"`
+	OrgName       string       `json:"orgName"`
 	WorkspaceID   uuid.UUID    `json:"workspaceId"`
+	WorkspaceName string       `json:"workspaceName"`
 }
 
 type SystemElevation struct {

@@ -56,7 +56,7 @@ WHERE
 -- What is wrong with each volume and bucket as its cluster last reported it, one row per problem; placement_id is the
 -- placement whose report says so. Volumes that are being deleted, suspended organizations and removed clusters have none.
 CREATE VIEW storage_problems AS
-SELECT found.*, r.name, r.type AS kind, w.org_id, r.workspace_id
+SELECT found.*, r.name, r.type AS kind, w.org_id, o.name AS org_name, r.workspace_id, w.name AS workspace_name
 FROM (
     SELECT CASE
                WHEN r.type = 'bucket' THEN 'bucket_not_ready'
@@ -106,7 +106,8 @@ JOIN resource_environments re ON re.resource_id = found.resource_id AND re.envir
     AND re.volume_delete_after IS NULL
 JOIN resources r ON r.id = found.resource_id
 JOIN workspaces w ON w.id = r.workspace_id
-JOIN organizations o ON o.id = w.org_id AND o.suspended_at IS NULL
+-- The LIMIT looks each organization up by its key. PostgreSQL may read every organization for each row of a plain join.
+JOIN LATERAL (SELECT name, suspended_at FROM organizations WHERE id = w.org_id LIMIT 1) o ON o.suspended_at IS NULL
 JOIN clusters c ON c.id = found.cluster_id AND c.removed_at IS NULL;
 
 -- What each cluster held when it was last counted. backups_off is whether it held a volume of somebody and made no
