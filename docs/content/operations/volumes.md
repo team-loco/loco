@@ -125,7 +125,7 @@ Change `size` in `loco.yaml` and apply the file, or use the CLI or the volume's 
 loco volume resize pgdata --size 20Gi
 ```
 
-The service keeps running while the disk grows. A volume cannot get smaller than its disk. When the region could not start to grow the disk, for example because it has no room, set the old size again. A volume that no service has used yet has no disk and takes any size.
+The service keeps running while the disk grows. A volume cannot get smaller than its disk. A volume grows on the server that holds it. When that server has no room, the volume keeps its size and its files, its page says so, and Loco tries again every minute. To stop that, set the old size again. A volume that no service has used yet has no disk and takes any size.
 
 For a volume that `loco.yaml` manages, change the file too: otherwise the next plan goes back to the size in the file, or is an error when the disk is larger.
 
@@ -192,5 +192,5 @@ Each [preview environment](../deployment/previews.md) gets its own empty volume 
 - **Backups depend on the region.** A region without [backup storage](#backups) makes no backups. Back a database up yourself there, for example with a [job](../deployment/loco-yaml.md#jobs) that runs `pg_dump` and uploads the result to a bucket.
 - **The cluster's disk.** The service runs where its volume is. While that cluster takes no deploys, a deploy of the service fails and says so; Loco never starts it in another place with an empty disk.
 - **Not every region has volumes.** Creating one in a region whose operator has not [turned volumes on](../reference/installation.md#volumes) is refused.
-- **A region can run out of room.** Loco refuses a new or larger volume that the region's disks have no room for, and says how much fits. In a region whose volumes take space only as files are written (OpenEBS LVM 1.8.0 or later with thin volumes), every volume still counts with its full size, and so does one that waits for its first service.
+- **A region can run out of room.** Loco refuses a new or larger volume that the region's disks have no room for, and says how much fits. In a region whose volumes take space only as files are written (OpenEBS LVM 1.8.0 or later with thin volumes), every volume still counts with its full size, and so does one that waits for its first service. A larger size that Loco accepts can still have to wait, when the server that holds the volume has less room than another.
 - **Suspension keeps the files.** While the organization is [suspended](access.md#suspend-an-organization), its services stop and its volumes stay.
